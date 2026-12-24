@@ -1,4 +1,4 @@
-import { mount } from "@vue/test-utils"
+import { mount, RouterLinkStub } from "@vue/test-utils"
 import { describe, expect, it, vi } from "vitest"
 import DriveDiscPickerModal from "@/components/DriveDiscPickerModal.vue"
 
@@ -94,6 +94,7 @@ describe("DriveDiscPickerModal provenance", () => {
 
   it("shows all sources and uses provenance Scanner sequence for display, search, and aria", async () => {
     const wrapper = mount(DriveDiscPickerModal, {
+      global: { stubs: { RouterLink: RouterLinkStub } },
       props: {
         show: true,
         slot: 1,

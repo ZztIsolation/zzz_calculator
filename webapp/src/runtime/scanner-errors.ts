@@ -1,4 +1,20 @@
-import { CAPTURE_MIN_HELPER_VERSION } from "@runtime/helper-manifest"
+import {
+  CAPTURE_MIN_HELPER_VERSION,
+  OCR_MIN_HELPER_VERSION,
+  compareReleaseVersions,
+} from "@runtime/helper-manifest"
+
+export function canFallbackToOcrDuringHelperUpgrade(
+  helperVersion?: unknown,
+  ocrMinVersion: string = OCR_MIN_HELPER_VERSION,
+  captureMinVersion: string = CAPTURE_MIN_HELPER_VERSION,
+): boolean {
+  const actual = String(helperVersion ?? "").trim()
+  if (actual) {
+    return compareReleaseVersions(actual, ocrMinVersion) >= 0
+  }
+  return compareReleaseVersions(ocrMinVersion, captureMinVersion) < 0
+}
 
 export type ScannerFailurePhase = "connect" | "helper" | "prepare" | "scan" | "capture" | "import"
 export type ScannerFailureSeverity = "error" | "warning"
@@ -189,10 +205,21 @@ export const SCANNER_ERROR_CATALOG: Record<string, FailureCatalogEntry> = {
   lease_expired: failure("capture", "抓包等待超时", "后台等待已超时，已自动停止。", "如需继续读取，请重新开始抓包。", retryCapture, { severity: "warning" }),
   capture_busy: failure("capture", "正在抓包", "当前已有正在进行的抓包任务。", "请等待完成，或先取消抓包后再试。", [{ kind: "open_logs", label: "打开日志" }], { severity: "warning" }),
   scanner_busy: failure("capture", "屏幕扫描正在运行", "屏幕扫描期间不能同时启动抓包。", "请先停止或等待屏幕扫描完成。", switchToOcr, { severity: "warning" }),
-  capture_unsupported: failure("helper", "需要更新扫描助手", "当前扫描助手版本不支持抓包读取。", `请更新到 v${CAPTURE_MIN_HELPER_VERSION} 或更高版本；更新前可先用屏幕扫描（OCR）。`, [
-    { kind: "update_helper", label: "更新助手" },
-    { kind: "switch_to_ocr", label: "暂用屏幕扫描（OCR）" },
-  ], { severity: "warning" }),
+  capture_unsupported: failure(
+    "helper",
+    "需要更新扫描助手",
+    "当前扫描助手版本不支持抓包读取。",
+    canFallbackToOcrDuringHelperUpgrade()
+      ? `请更新到 v${CAPTURE_MIN_HELPER_VERSION} 或更高版本；更新前可先用屏幕扫描（OCR）。`
+      : `请更新到 v${CAPTURE_MIN_HELPER_VERSION} 或更高版本后再继续导入。`,
+    canFallbackToOcrDuringHelperUpgrade()
+      ? [
+          { kind: "update_helper", label: "更新助手" },
+          { kind: "switch_to_ocr", label: "暂用屏幕扫描（OCR）" },
+        ]
+      : [{ kind: "update_helper", label: "更新助手" }],
+    { severity: "warning" },
+  ),
   capture_not_ready: failure("prepare", "抓包还没准备好", "抓包组件尚未完成检查。", "请重试抓包，或改用屏幕扫描（OCR）。", retryCapture, { severity: "warning" }),
   capture_prepare_timeout: failure("prepare", "抓包组件准备超时", "长时间未能完成下载或安装。", "请检查网络后重试，或先用屏幕扫描（OCR）。", repairCapture),
   capture_prepare_stalled: failure("prepare", "抓包组件下载无进展", "连续 90 秒没有下载进展。", "请检查网络后重试修复，或先用屏幕扫描（OCR）。", repairCapture),
@@ -220,10 +247,21 @@ export const SCANNER_ERROR_CATALOG: Record<string, FailureCatalogEntry> = {
   ]),
   capture_engine_failed: failure("capture", "抓包读取失败", "未能成功读取游戏数据。", "请重试抓包，或复制诊断信息反馈，也可改用屏幕扫描（OCR）。", retryCapture),
   capture_engine_exited: failure("capture", "抓包程序意外退出", "读取完成前抓包程序提前退出了。", "请检查安全软件是否有拦截提示并重试，或改用屏幕扫描（OCR）。", retryCapture),
-  helper_update_required: failure("helper", "需要更新扫描助手", "抓包组件需要更新版本的扫描助手。", "请更新到最新版扫描助手，更新前可先用屏幕扫描（OCR）。", [
-    { kind: "update_helper", label: "更新扫描助手" },
-    { kind: "switch_to_ocr", label: "暂用屏幕扫描（OCR）" },
-  ], { retryable: false, severity: "warning" }),
+  helper_update_required: failure(
+    "helper",
+    "需要更新扫描助手",
+    "抓包组件需要更新版本的扫描助手。",
+    canFallbackToOcrDuringHelperUpgrade()
+      ? "请更新到最新版扫描助手，更新前可先用屏幕扫描（OCR）。"
+      : "请更新到最新版扫描助手后再继续导入。",
+    canFallbackToOcrDuringHelperUpgrade()
+      ? [
+          { kind: "update_helper", label: "更新扫描助手" },
+          { kind: "switch_to_ocr", label: "暂用屏幕扫描（OCR）" },
+        ]
+      : [{ kind: "update_helper", label: "更新扫描助手" }],
+    { retryable: false, severity: "warning" },
+  ),
   capture_import_failed: failure("import", "保存数据失败", "游戏数据已读取，但写入当前账号时出错。", "请确认目标账号正确后重试导入。", [
     { kind: "retry_import", label: "重试导入" },
     { kind: "open_logs", label: "打开日志" },
@@ -273,7 +311,7 @@ function asPhase(value: unknown, fallback: ScannerFailurePhase): ScannerFailureP
 
 export function normalizeScannerFailure(
   value: unknown,
-  fallback: { phase?: ScannerFailurePhase; code?: string } = {},
+  fallback: { phase?: ScannerFailurePhase; code?: string; helperVersion?: string; ocrMinVersion?: string } = {},
 ): ScannerFailure {
   const input = value && typeof value === "object" ? value as Record<string, any> : {}
   const fallbackPhase = fallback.phase ?? "scan"
@@ -317,15 +355,29 @@ export function normalizeScannerFailure(
         }
     : null
 
+  const helperUpgradeCode = code === "capture_unsupported" || code === "helper_update_required"
+  const effectiveHelperVersion = fallback.helperVersion ?? input.helperVersion ?? sourceDetails.helperVersion
+  const ocrFallbackBlocked = helperUpgradeCode && !canFallbackToOcrDuringHelperUpgrade(
+    effectiveHelperVersion,
+    fallback.ocrMinVersion ?? OCR_MIN_HELPER_VERSION,
+  )
+  const resolvedActions = (!browserRecovery && actions.length ? actions : catalog.actions.map(action => ({ ...action })))
+    .filter(action => !(ocrFallbackBlocked && action.kind === "switch_to_ocr"))
+  const resolvedRemedy = ocrFallbackBlocked
+    ? (code === "capture_unsupported"
+      ? `请更新到 v${CAPTURE_MIN_HELPER_VERSION} 或更高版本后再继续导入。`
+      : "请更新到最新版扫描助手后再继续导入。")
+    : (!browserRecovery && hasChinese(input.remedy) ? String(input.remedy) : catalog.remedy)
+
   return {
     code,
     phase,
     severity: startupRecovery ? catalog.severity : input.severity === "warning" ? "warning" : catalog.severity,
     title: !browserRecovery && hasChinese(input.title) ? String(input.title) : catalog.title,
     message: !browserRecovery && hasChinese(rawMessage) ? String(rawMessage) : catalog.message,
-    remedy: !browserRecovery && hasChinese(input.remedy) ? String(input.remedy) : catalog.remedy,
+    remedy: resolvedRemedy,
     retryable: input.retryable === undefined ? catalog.retryable : input.retryable !== false,
-    actions: !browserRecovery && actions.length ? actions : catalog.actions.map(action => ({ ...action })),
+    actions: resolvedActions.length ? resolvedActions : [{ kind: "update_helper", label: "更新扫描助手" }],
     diagnosticId: String(input.diagnosticId ?? ""),
     details: {
       ...sourceDetails,

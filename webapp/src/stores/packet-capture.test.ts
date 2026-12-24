@@ -196,6 +196,112 @@ describe("usePacketCaptureStore", () => {
     vi.restoreAllMocks()
   })
 
+  it.each(["replaced", "updated", "reference", "unrelated", "keyOrder", "reordered"])("confirms only the previewed disc changes after switching (%s)", async change => {
+    const inventory = useInventoryStore()
+    const accounts = useAccountStore()
+    const capture = usePacketCaptureStore()
+    attachConnectedBridge(inventory, { version: "1.4.0", protocolVersion: 5, capabilities: ["packet-capture"] })
+    capture.manifestStatus = "ready"
+    const disc = {
+      id: "preview-disc", ownerId: "alt", setId: "woodpecker_electro", partition: 2, rarity: "S", level: 15,
+      mainStat: { stat: "atkFlat", value: 316 }, subStats: [{ stat: "critRate", value: 4.8 }],
+      equippedBy: null, locked: false, source: { type: "manual" }, provenance: { manual: { createdAt: "2026-01-31T00:00:00Z" } },
+    }
+    memory.store.driveDiscs.push(disc)
+    if (change === "reordered") memory.store.driveDiscs.push({ ...disc, id: "second" })
+    await capture.startCapture({ mode: "once", scope: "discs_only", overwriteMode: "overwrite" })
+    await capture.handleCaptureSnapshot({
+      taskId: "task-v5", snapshotSeq: 1, snapshotSha256: "8".repeat(64), snapshot: sampleSnapshot,
+    })
+    await capture.updatePreviewTargetOwner("alt")
+    expect(capture.previewPlan.preview.driveDiscs.summary.removed).toBe(change === "reordered" ? 2 : 1)
+    vi.spyOn(accounts, "switchTo").mockImplementation(async (id: string) => {
+      memory.store.currentOwnerId = id
+      if (change === "reordered") memory.store.driveDiscs.reverse()
+      if (change === "keyOrder") memory.store.driveDiscs[0] = Object.fromEntries(Object.entries(disc).reverse())
+      if (change === "replaced") memory.store.driveDiscs[0] = { ...disc, id: "other-manual" }
+      if (change === "updated") memory.store.driveDiscs[0] = { ...disc, subStats: [{ stat: "critRate", value: 7.2 }] }
+      if (change === "reference") memory.store.driveDiscLoadouts.push({
+        id: "new-set", ownerId: id, agentId: "soldier_11", driveDiscIdsBySlot: { 2: disc.id },
+      })
+      if (change === "unrelated") memory.store.driveDiscs.push({ ...disc, id: "unrelated", ownerId: "default" })
+      accounts.$patch({ summary: { currentOwnerId: id, owners: clone(memory.store.owners) } })
+    })
+    const result = await capture.confirmPreviewImport()
+    if (change === "keyOrder" || change === "reordered") {
+      expect(result).toBeTruthy()
+      expect(capture.status).toBe("done")
+    } else if (change === "unrelated") {
+      expect(result).toBeTruthy()
+      expect(memory.store.driveDiscs.some((row: any) => row.id === "unrelated")).toBe(true)
+    } else {
+      expect(result).toBeNull()
+      expect(capture.status).toBe("preview")
+      expect(capture.previewRefreshNotice).toContain("再次核对")
+      expect(memory.store.driveDiscs[0].id).toBe(change === "replaced" ? "other-manual" : disc.id)
+      expect(capture.previewPlan.removedDiscs[0].id).toBe(memory.store.driveDiscs[0].id)
+      expect(await capture.confirmPreviewImport()).toBeTruthy()
+    }
+  })
+
+
+  it.each(["switch", "replan"])("retains selection UI after target deletion during %s with a stale account list", async phase => {
+    const runtime = await import("@runtime/local-store.js")
+    const core = await import("@core/inventory-model.js")
+    const inventory = useInventoryStore()
+    const accounts = useAccountStore()
+    const capture = usePacketCaptureStore()
+    await accounts.load()
+    attachConnectedBridge(inventory, { version: "1.4.0", protocolVersion: 5, capabilities: ["packet-capture"] })
+    capture.manifestStatus = "ready"
+    await capture.startCapture({ mode: "once", scope: "discs_only", overwriteMode: "merge" })
+    await capture.handleCaptureSnapshot({
+      taskId: "task-v5", snapshotSeq: 1, snapshotSha256: "7".repeat(64), snapshot: sampleSnapshot,
+    })
+    await capture.updatePreviewTargetOwner("alt")
+    vi.mocked(runtime.switchAccount).mockImplementationOnce(async (id: string) => {
+      memory.store = core.deleteAccount(memory.store, id).nextStore
+      if (phase === "switch") return core.switchAccount(memory.store, id)
+      return { currentOwnerId: id, owners: clone(accounts.owners) }
+    })
+    await expect(capture.confirmPreviewImport()).resolves.toBeNull()
+    expect(capture.status).toBe("preview")
+    expect(capture.targetOwnerId).toBe("")
+    expect(capture.previewError?.code).toBe("TARGET_OWNER_MISSING")
+    expect(capture.pendingSnapshot).toBeTruthy()
+    expect(memory.store.driveDiscs).toEqual([])
+  })
+
+
+  it("keeps the captured commit but warns on a failed inventory read", async () => {
+    const inventory = useInventoryStore()
+    const capture = usePacketCaptureStore()
+    capture.targetOwnerId = "default"
+    capture.overwriteMode = "merge"
+    capture.pendingSnapshot = clone(sampleSnapshot)
+    await capture.buildPreviewPlan()
+    expect(capture.previewPlan).toBeTruthy()
+    vi.spyOn(inventory, "load").mockImplementationOnce(async () => { inventory.error = "read failed" })
+    const { useBuildStore } = await import("@/stores/build")
+    const initialize = vi.spyOn(useBuildStore(), "initialize")
+    await capture.confirmPreviewImport()
+    expect(memory.store.driveDiscs).toHaveLength(1)
+    expect(capture.status).toBe("done")
+    expect(capture.statusMessage).toContain("刷新失败")
+    expect(initialize).not.toHaveBeenCalled()
+    const record = clone(memory.store)
+    vi.mocked(inventory.load).mockRejectedValueOnce(new Error("read timeout"))
+    expect(await capture.retryImportRefresh()).toBe("failed")
+    expect(capture.refreshOwner).toBe("default")
+    expect(initialize).not.toHaveBeenCalled()
+    inventory.error = ""
+    vi.mocked(inventory.load).mockResolvedValueOnce("loaded")
+    await capture.retryImportRefresh()
+    expect(capture.refreshOwner).toBe("")
+    expect(memory.store).toEqual(record)
+    expect(initialize).toHaveBeenCalledOnce()
+  })
+
   it("reuses inventoryStore's shared ScannerBridge and completes once-mode capture -> preview -> commit", async () => {
     const inventoryStore = useInventoryStore()
     const captureStore = usePacketCaptureStore()
@@ -1073,7 +1179,7 @@ describe("usePacketCaptureStore", () => {
     captureStore.setStatus("ready")
     captureStore.modalOpen = false
 
-    // 2. Deleted preview target owner falls back to currentOwnerId and replans
+    // Deletion must invalidate the old decision, even when only one owner remains.
     await captureStore.stopCapture()
     captureStore.resetForNewCapture()
     memory.store.currentOwnerId = "default"
@@ -1099,7 +1205,13 @@ describe("usePacketCaptureStore", () => {
       },
     })
     await captureStore.reconcileDeletedTargetOwner()
-    expect(captureStore.targetOwnerId).toBe("default")
+    expect(captureStore.targetOwnerId).toBe("")
+    expect(captureStore.previewPlan).toBeNull()
+    expect(captureStore.previewError?.code).toBe("TARGET_OWNER_MISSING")
+    await captureStore.updateScope("discs_only")
+    expect(await captureStore.confirmPreviewImport()).toBeNull()
+    expect(captureStore.pendingSnapshot).toBeTruthy()
+    await captureStore.updatePreviewTargetOwner("default")
     expect(captureStore.previewPlan?.ownerId).toBe("default")
 
     // 3. Committing once increments lastImportCompletedSeq, and replaying the same snapshot produces zeroed noop summary
@@ -1527,5 +1639,96 @@ describe("usePacketCaptureStore", () => {
     expect(launchSpy).not.toHaveBeenCalled()
     expect(captureStore.helperWaitMode).toBe("")
     expect(captureStore.failure?.code).toBe("helper_origin_rejected")
+  })
+
+  it.each(["reset", "switch", "newer"])("discards a late capture read before notifying or initializing on %s", async trigger => {
+    const store = usePacketCaptureStore()
+    const inventory = useInventoryStore()
+    const account = useAccountStore()
+    vi.spyOn(account, "load").mockResolvedValue(account.summary)
+    vi.spyOn(useCatalogStore(), "load").mockResolvedValue(undefined)
+    const { useBuildStore } = await import("@/stores/build")
+    const init = vi.spyOn(useBuildStore(), "initialize")
+    const notify = vi.spyOn(account, "notifyExternalReload")
+    inventory.store = clone(memory.store)
+    let finish!: (value: "loaded") => void
+    let ready!: () => void
+    const started = new Promise<void>(resolve => { ready = resolve })
+    vi.spyOn(inventory, "load").mockImplementationOnce(() => new Promise(resolve => {
+      finish = resolve
+      ready()
+    }))
+    store.$patch({ status: "done", refreshOwner: "default", refreshTaskId: "old", refreshCommitSeq: 1 })
+    const pending = store.retryImportRefresh()
+    await started
+    if (trigger === "reset") store.resetCompletedOrFailedState()
+    if (trigger === "switch") {
+      account.summary = { currentOwnerId: "alt" }
+      account.summary = { currentOwnerId: "default" }
+    }
+    if (trigger === "newer") {
+      vi.mocked(inventory.load).mockResolvedValueOnce("failed")
+      await store.refreshStoresAfterCommit("default", "new-task")
+    }
+    finish("loaded")
+    expect(await pending).toBe("switched")
+    expect(init).not.toHaveBeenCalled()
+    expect(notify).not.toHaveBeenCalled()
+    expect(store.lastImportCompletedSeq).toBe(0)
+    expect(store.refreshingImport).toBe(false)
+    if (trigger === "newer") expect(store.refreshTaskId).toBe("new-task")
+  })
+
+  it("isolates capture refresh failure from later live write errors and clears stale refreshOwner on reset/stop", async () => {
+    const accountStore = useAccountStore()
+    const inventoryStore = useInventoryStore()
+    const catalogStore = useCatalogStore()
+    accountStore.$patch({
+      loadState: "ready",
+      summary: { currentOwnerId: "default", owners: [{ id: "default", label: "主账号" }] },
+    })
+    catalogStore.$patch({ loaded: true, catalog: {}, meta: {}, error: "" })
+    vi.spyOn(catalogStore, "load").mockResolvedValue(undefined as any)
+    vi.spyOn(accountStore, "load").mockResolvedValue(accountStore.summary as any)
+    const captureStore = usePacketCaptureStore()
+    captureStore.$patch({ status: "live", targetOwnerId: "default", taskId: "task-live-1" })
+
+    // 1. First sync committed, refresh fails -> refreshOwner is set
+    const invLoad = vi.spyOn(inventoryStore, "load").mockImplementationOnce(async () => {
+      inventoryStore.error = "读库失败"
+      return "failed"
+    })
+    expect(await captureStore.refreshStoresAfterCommit("default", "task-live-1")).toBe("failed")
+    expect(captureStore.refreshOwner).toBe("default")
+    expect(captureStore.refreshTaskId).toBe("task-live-1")
+
+    // 2. Later live sync fails to write -> liveLastError recorded alongside refreshOwner
+    captureStore.liveLastError = "第二次同步写入失败：数据库忙"
+
+    // 3. Read-only retry recovers first sync readback, but MUST preserve liveLastError
+    invLoad.mockImplementationOnce(async () => {
+      inventoryStore.error = ""
+      inventoryStore.store = { currentOwnerId: "default", owners: [{ id: "default", label: "主账号" }], driveDiscs: [], driveDiscLoadouts: [] } as any
+      return "loaded"
+    })
+    expect(await captureStore.retryImportRefresh()).toBe("loaded")
+    expect(captureStore.refreshOwner).toBe("")
+    expect(captureStore.liveLastError).toBe("第二次同步写入失败：数据库忙")
+
+    // 4. Resetting completed/new capture or stopping clears stale refreshOwner so next run never inherits old warning
+    captureStore.$patch({ status: "done", refreshOwner: "default", refreshTaskId: "old-task" })
+    captureStore.resetCompletedOrFailedState()
+    expect(captureStore.refreshOwner).toBe("")
+    expect(captureStore.refreshTaskId).toBe("")
+
+    captureStore.$patch({ status: "done", refreshOwner: "default", refreshTaskId: "old-task-2" })
+    captureStore.resetForNewCapture()
+    expect(captureStore.refreshOwner).toBe("")
+    expect(captureStore.refreshTaskId).toBe("")
+
+    captureStore.$patch({ status: "live", refreshOwner: "default", refreshTaskId: "old-task-3" })
+    await captureStore.stopCapture()
+    expect(captureStore.refreshOwner).toBe("")
+    expect(captureStore.refreshTaskId).toBe("")
   })
 })

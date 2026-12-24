@@ -2,10 +2,59 @@ import { mount } from "@vue/test-utils"
 import { NInputNumber, NSelect } from "naive-ui"
 import { reactive } from "vue"
 import combatBuffCatalog from "../../../../data/combat_buffs.json"
+import { SKILL_TARGET_STAT_KEYS } from "@core/effectRuleTargets.js"
+import { validateMaintenanceItem } from "@core/maintenanceValidation.js"
+import { statOptions } from "./maintenance-options"
 import { prepareDraft } from "./maintenance-model"
 import EffectRulesEditor from "./EffectRulesEditor.vue"
 
 describe("EffectRulesEditor", () => {
+  it("offers only savable fixed modifiers without losing valid skill or anomaly targets", () => {
+    const sample = combatBuffCatalog.fieldBuffs[0]
+    const blocked = ["turbulenceDamageBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus",
+      "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg"]
+    const catalog = { meta: { statRules: { statDisplay: Object.fromEntries(blocked.map(key => [key, {}])) } } }
+    for (const kind of ["skill", "attribute", "turbulence", "disorder", "release", "luminescence"]) {
+      const target = kind === "skill"
+        ? { kind, skillTargets: [{ kind: "skillType", skillType: "ultimate" }] }
+        : { kind: "anomaly", settlementTypes: [kind] }
+      const values = statOptions(catalog, target.kind, kind).map(option => option.value)
+      const validate = (stat: string | number) => validateMaintenanceItem("fieldBuffs", {
+        ...structuredClone(sample), scope: "inCombat", effects: [{
+          id: "test_effect", type: "fixed", target, stat, mode: "flat", value: 10,
+          coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+        }],
+      })
+      expect(values.filter(key => !validate(key).ok), kind).toEqual([])
+      if (kind === "skill") {
+        expect([...values].sort()).toEqual([...SKILL_TARGET_STAT_KEYS].sort())
+        expect(values).toEqual(expect.arrayContaining(["critDmg", "dmgBonus", "skillMultiplierBonus", "windDmg", "enemyIceResReduction"]))
+        for (const key of blocked) {
+          expect(values).not.toContain(key)
+          expect(validate(key).ok).toBe(false)
+        }
+      } else {
+        expect(values).toContain("anomalyCritRate")
+      }
+    }
+  })
+
+  it("keeps the original unsupported skill value until the editor chooses a replacement", () => {
+    const model = reactive({ scope: "inCombat", effects: [{
+      id: "legacy", type: "fixed", mode: "flat", value: 10, stat: "legacyUnknown",
+      target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "ultimate" }] },
+    }] })
+    const wrapper = mount(EffectRulesEditor, { props: { model, catalog: { meta: {} } } })
+    const field = wrapper.get('[data-field-key="stat"]')
+    expect(field.text()).toContain("原增幅不适用于技能")
+    expect(field.text()).not.toContain("legacyUnknown")
+    expect(model.effects[0].stat).toBe("legacyUnknown")
+    expect(wrapper.emitted("change")).toBeUndefined()
+    field.getComponent(NSelect).vm.$emit("update:value", "critDmg")
+    expect(model.effects[0].stat).toBe("critDmg")
+    wrapper.unmount()
+  })
+
   it("edits Astra's two independent fixed skill values for each cinema tier", () => {
     const astra = combatBuffCatalog.teammates.find(group => group.id === "yaojiayin")!
     const draft = prepareDraft("teammate-buffs", structuredClone(astra))

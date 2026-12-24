@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   message: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
   catalogLoad: vi.fn(async () => {}),
   buildInitialize: vi.fn(),
+  inventoryError: "",
   inventoryLoad: vi.fn(async () => {}),
   accountEnsureLoaded: vi.fn(async () => {}),
   accountStore: null as any,
@@ -50,7 +51,7 @@ vi.mock("@/stores/catalog", () => ({
   }),
 }))
 vi.mock("@/stores/build", () => ({ useBuildStore: () => ({ initialize: mocks.buildInitialize }) }))
-vi.mock("@/stores/inventory", () => ({ useInventoryStore: () => ({ load: mocks.inventoryLoad, loadouts: [], error: "" }) }))
+vi.mock("@/stores/inventory", () => ({ useInventoryStore: () => ({ load: mocks.inventoryLoad, loadouts: [], get error() { return mocks.inventoryError } }) }))
 vi.mock("@/stores/app-config", () => ({
   useAppConfigStore: () => ({
     get packetCaptureUiEnabled() { return mocks.packetCaptureUiEnabled },
@@ -256,6 +257,7 @@ function historyRecord(agent: any, overrides: any = {}) {
 }
 
 beforeEach(() => {
+  mocks.inventoryError = ""
   mocks.binding = null
   mocks.history = { version: 1, backfillVersion: 1, byAgent: {} }
   for (const value of Object.values(mocks)) {
@@ -348,6 +350,176 @@ beforeEach(() => {
 })
 
 describe("ImportView", () => {
+  it.each([true, false])("keeps initialization usable after a newer same-account refresh (showcase=%s)", async enabled => {
+    mocks.enkaImportEnabled = enabled
+    const old = deferred<any>()
+    if (enabled) mocks.hasCommittedEnkaUndo.mockImplementationOnce(() => old.promise).mockResolvedValue(true)
+    else mocks.readMergedAccountSyncSummary.mockImplementationOnce(() => old.promise)
+    const wrapper = mountView()
+    await flushPromises()
+    const panel = wrapper.findComponent({ name: "AccountSnapshotImportPanel" })
+    panel.vm.$emit("imported", { ownerId: "default" })
+    await flushPromises()
+    old.resolve(enabled ? false : { ownerId: "default", agents: [{ agentId: "obsolete", agentName: "obsolete" }], playableCount: 1, teammateOnlyCount: 0 })
+    await flushPromises()
+    if (enabled) expect(wrapper.get('[data-testid="enka-undo-btn"]').attributes("disabled")).toBeUndefined()
+    else expect(wrapper.find('[data-testid="synced-agents-toggle"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="snapshot-pick-file-btn"]').attributes("disabled")).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it("drops an obsolete undo read after switching A to B to A", async () => {
+    const first = deferred<boolean>()
+    mocks.hasCommittedEnkaUndo.mockResolvedValue(false).mockImplementationOnce(() => first.promise)
+    const wrapper = mountView()
+    await flushPromises()
+    expect(mocks.hasCommittedEnkaUndo).toHaveBeenCalledWith("default")
+    mocks.accountStore.owners.push({ id: "alt", label: "other" })
+    for (const id of ["alt", "default"]) {
+      mocks.accountStore.currentOwnerId = id
+      await flushPromises()
+    }
+    expect(mocks.hasCommittedEnkaUndo).toHaveBeenCalledTimes(3)
+    first.resolve(true)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="enka-undo-btn"]').exists()).toBe(false)
+  })
+
+  it.each(["import", "undo"])("retries only the read after a committed %s with a resolved error", async action => {
+    mocks.hasCommittedEnkaUndo.mockResolvedValue(true)
+    const wrapper = mountView()
+    await flushPromises()
+    mocks.inventoryLoad.mockImplementationOnce(async () => { mocks.inventoryError = "read failed" })
+    const operation = action === "import" ? mocks.applyEnkaImportPlan : mocks.undoLastEnkaImport
+    if (action === "import") {
+      await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
+      await button(wrapper, "读取展柜").trigger("click")
+      await flushPromises()
+      await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
+    } else {
+      await wrapper.get('[data-testid="enka-undo-btn"]').trigger("click")
+      await flushPromises()
+      await buttonWithin(wrapper.get("[data-modal]"), "确认撤销").trigger("click")
+    }
+    await flushPromises()
+    expect(operation).toHaveBeenCalledOnce()
+    expect(wrapper.text()).toContain("页面刷新失败")
+    expect(mocks.buildInitialize).not.toHaveBeenCalled()
+    mocks.inventoryLoad.mockRejectedValueOnce(new Error("再次读取失败"))
+    await wrapper.get('[data-testid="retry-import-refresh"]').trigger("click")
+    await flushPromises()
+    expect(mocks.buildInitialize).not.toHaveBeenCalled()
+    expect(operation).toHaveBeenCalledOnce()
+    mocks.inventoryError = ""
+    await wrapper.get('[data-testid="retry-import-refresh"]').trigger("click")
+    await flushPromises()
+    expect(mocks.buildInitialize).toHaveBeenCalledOnce()
+    expect(operation).toHaveBeenCalledOnce()
+    expect(wrapper.text()).not.toContain("页面刷新失败")
+  })
+
+  it("keeps the next account's undo and notices when an old undo finishes", async () => {
+    const pending = deferred<void>()
+    mocks.hasCommittedEnkaUndo.mockResolvedValue(true)
+    mocks.undoLastEnkaImport.mockImplementationOnce(() => pending.promise)
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="enka-undo-btn"]').trigger("click")
+    await flushPromises()
+    await buttonWithin(wrapper.get("[data-modal]"), "确认撤销").trigger("click")
+    await flushPromises()
+    mocks.accountStore.owners.push({ id: "alt", label: "other" })
+    mocks.accountStore.currentOwnerId = "alt"
+    await flushPromises()
+    expect(mocks.hasCommittedEnkaUndo).toHaveBeenCalledWith("alt")
+    expect(wrapper.find('[data-testid="enka-undo-btn"]').exists()).toBe(true)
+    pending.resolve()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="enka-undo-btn"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain("最近一次展柜数据导入已撤销")
+  })
+
+  it("ignores a previous account's late plan failure", async () => {
+    const pending = deferred<any>()
+    mocks.planEnkaImport.mockImplementationOnce(() => pending.promise)
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
+    await button(wrapper, "读取展柜").trigger("click")
+    await flushPromises()
+    await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
+    await flushPromises()
+    mocks.accountStore.owners.push({ id: "alt", label: "other" })
+    mocks.accountStore.currentOwnerId = "alt"
+    await flushPromises()
+    pending.reject(new Error("stale error"))
+    await flushPromises()
+    expect(wrapper.text()).not.toContain("stale error")
+    expect(mocks.message.error).not.toHaveBeenCalledWith("stale error")
+  })
+
+
+  it("delayed direct import on unmount", async () => {
+    const pendingPlan = deferred<any>()
+    mocks.planEnkaImport.mockImplementationOnce(() => pendingPlan.promise)
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
+    await button(wrapper, "读取展柜").trigger("click")
+    await flushPromises()
+    await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
+    expect(mocks.planEnkaImport).toHaveBeenCalledOnce()
+    wrapper.unmount()
+    mocks.buildInitialize.mockClear()
+    pendingPlan.resolve({
+      uid: "1302309616", ownerId: "default", agents, warnings: [], conflicts: [], blockingErrors: [], changeCount: 2,
+    })
+    await flushPromises()
+    expect(mocks.applyEnkaImportPlan).not.toHaveBeenCalled()
+  })
+
+  it("delayed undo refresh cannot bring back old account", async () => {
+    mocks.hasCommittedEnkaUndo.mockResolvedValue(true)
+    const pending = deferred<any>()
+    const wrapper = mountView()
+    await flushPromises()
+    mocks.inventoryLoad.mockImplementationOnce(() => pending.promise)
+    await wrapper.get('[data-testid="enka-undo-btn"]').trigger("click")
+    await flushPromises()
+    await buttonWithin(wrapper.get("[data-modal]"), "确认撤销").trigger("click")
+    await flushPromises()
+    expect(mocks.undoLastEnkaImport).toHaveBeenCalledOnce()
+    expect(mocks.inventoryLoad).toHaveBeenCalled()
+    wrapper.unmount()
+    mocks.accountStore.currentOwnerId = "alt"
+    mocks.accountStore.owners.push({ id: "alt", label: "other" })
+    mocks.buildInitialize.mockClear()
+    pending.resolve(undefined)
+    await flushPromises()
+    expect(mocks.buildInitialize).not.toHaveBeenCalled()
+  })
+
+  it("delayed import refresh cannot bring back old account", async () => {
+    const pending = deferred<any>()
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
+    await button(wrapper, "读取展柜").trigger("click")
+    await flushPromises()
+    mocks.inventoryLoad.mockImplementationOnce(() => pending.promise)
+    await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
+    await flushPromises()
+    expect(mocks.applyEnkaImportPlan).toHaveBeenCalledOnce()
+    expect(mocks.inventoryLoad).toHaveBeenCalled()
+    wrapper.unmount()
+    mocks.accountStore.currentOwnerId = "alt"
+    mocks.accountStore.owners.push({ id: "alt", label: "other" })
+    mocks.buildInitialize.mockClear()
+    pending.resolve(undefined)
+    await flushPromises()
+    expect(mocks.buildInitialize).not.toHaveBeenCalled()
+  })
+
   it("restores accumulated imported characters separately after a page refresh", async () => {
     mocks.binding = { uid: "1302309616" }
     mocks.history = {
@@ -1302,5 +1474,68 @@ describe("ImportView", () => {
     expect(listText).toContain("展柜")
     expect(listText).toContain("耀嘉音")
     expect(listText).toContain("账号文件")
+  })
+
+  it("reports repeated Enka import readback failures and clears rebind state once retry succeeds", async () => {
+    mocks.binding = { uid: "1302309616", region: "cn", importedAt: "2026-12-01T00:00:00.000Z" }
+    mocks.currentEnkaBinding.mockImplementation(async () => ({
+      ownerId: "default",
+      binding: mocks.binding,
+      rebindEligibility: { allowed: true },
+      history: mocks.history,
+    }))
+    mocks.planEnkaRebind.mockResolvedValue({
+      kind: "enka-rebind",
+      ownerId: "default",
+      uid: "1302309999",
+      previousUid: "1302309616",
+      agents: [{ agentId: "hoshimi_miyabi", agentName: "星见雅", changes: [{ field: "agentLevel", label: "角色等级", before: "40", after: "60" }] }],
+      rebind: { removedDriveDiscIds: [], cleanedReferenceAgentIds: [] },
+      blockingErrors: [],
+      warnings: [],
+      hasChanges: true,
+    })
+    mocks.applyPlannedEnkaRebind.mockResolvedValue({ ownerId: "default", isNoop: false })
+    mocks.importEnkaShowcase.mockResolvedValue({
+      uid: "1302309999",
+      mappedAgents: [agents[0]],
+      skippedAgents: [],
+      warnings: [],
+      ttlSeconds: 45,
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+    await button(wrapper, "更换 UID").trigger("click")
+    await flushPromises()
+    await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309999")
+    await button(wrapper, "读取新展柜").trigger("click")
+    await flushPromises()
+    await button(wrapper, "预览并更换 UID").trigger("click")
+    await flushPromises()
+
+    mocks.inventoryLoad
+      .mockResolvedValueOnce("failed" as any)
+      .mockResolvedValueOnce("failed" as any)
+      .mockResolvedValueOnce("loaded" as any)
+    mocks.binding = { uid: "1302309999", region: "cn", importedAt: "2026-12-22T00:00:00.000Z" }
+
+    await buttonWithin(wrapper.get("[data-modal]"), "确认更换 UID").trigger("click")
+    await flushPromises()
+    expect(mocks.applyPlannedEnkaRebind).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-testid="retry-import-refresh"]').exists()).toBe(true)
+
+    // Second readback failure reports warning and never replays write
+    await wrapper.get('[data-testid="retry-import-refresh"]').trigger("click")
+    await flushPromises()
+    expect(mocks.applyPlannedEnkaRebind).toHaveBeenCalledTimes(1)
+    expect(mocks.message.warning).toHaveBeenCalledWith(expect.stringContaining("页面刷新仍失败"))
+
+    // Third attempt succeeds read-only and clears pending alert
+    await wrapper.get('[data-testid="retry-import-refresh"]').trigger("click")
+    await flushPromises()
+    expect(mocks.applyPlannedEnkaRebind).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-testid="retry-import-refresh"]').exists()).toBe(false)
+    expect(mocks.message.success).toHaveBeenCalledWith("页面已重新加载。")
   })
 })

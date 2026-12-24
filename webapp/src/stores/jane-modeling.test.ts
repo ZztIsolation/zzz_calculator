@@ -1,3 +1,4 @@
+import { submitBuffDraft } from "./buff-test-fixture"
 import path from "node:path"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
@@ -68,7 +69,7 @@ describe("Jane main-character configuration", () => {
     }
   })
 
-  it("preserves panel formula outputs, targets and parameter sources across draft preparation", () => {
+  it("preserves panel formula outputs, targets and parameter sources across draft preparation", async () => {
     const draft = prepareDraft("agents", agent)
     const before = JSON.stringify(agent)
     const rules = draft.combatBuffs.corePassive.effects
@@ -106,9 +107,8 @@ describe("Jane main-character configuration", () => {
     const persisted = JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1")!)
     expect(persisted.byOwner.default.byAgent.jane_doe.combat.janeFrenzySplitVersion).toBe(1)
     // User chooses the opposite Frenzy state, leaving Core at its original state.
-    store.applyBuffState({ selectedBuffIds: enabled ? store.activeBuffIds(meta).filter(id => id !== frenzyId)
+    await submitBuffDraft(store, { selectedBuffIds: enabled ? store.activeBuffIds(meta).filter(id => id !== frenzyId)
       : [...store.activeBuffIds(meta), frenzyId], runtimeInputs: store.runtimeInputs }, meta)
-    await store.persist()
     setActivePinia(createPinia())
     const restored = useBuildStore()
     restored.initialize({}, meta)

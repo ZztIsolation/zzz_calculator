@@ -1,7 +1,9 @@
+import { createMaintenanceRouter, routeCatalog } from "./maintenance/routes.js"
+import { createCatalogState, createMaintenanceQueue } from "./maintenance/catalogState.js"
 import { createServer } from "node:http"
 import { normalizeAnomalyCritMode } from "../core/anomalyCrit.js"
-import { createHash, randomUUID } from "node:crypto"
-import { AgentMaintenanceError, AgentMaintenanceHistory, agentRevision, agentRevisions, assertAgentRevision } from "./agentMaintenance.js"
+import { randomUUID } from "node:crypto"
+import { AgentMaintenanceError, AgentMaintenanceHistory, agentRevision, assertAgentRevision } from "./agentMaintenance.js"
 import { serializeDataFile } from "./data-file-serializer.js"
 import { readFile, rename, rm, writeFile } from "node:fs/promises"
 import { createReadStream, existsSync, statSync } from "node:fs"
@@ -15,7 +17,7 @@ import {
     ScanTelemetryValidationError,
     validateScanTelemetryEvent,
 } from "./scanTelemetry.js"
-import { buildMeta, calculateInCombatPanel, calculateOutOfCombatPanel, isTurbulenceSettlement, loadCatalog, toWireCatalog } from "./calculator.js"
+import { buildMeta, calculateInCombatPanel, calculateOutOfCombatPanel, isTurbulenceSettlement, loadCatalog } from "./calculator.js"
 import { createEnkaProxy, EnkaProxyError } from "./enkaProxy.js"
 import { loadEnkaMappingSnapshot } from "./enkaMapping.js"
 import { parseEnkaShowcase } from "../core/enka-import/parse-enka.js"
@@ -43,8 +45,6 @@ import {
 import {
     applySystemManagedMaintenanceFields,
     assertValidMaintenanceItem,
-    fieldBuffModeOption,
-    fieldBuffPhaseName,
     repairDynamicValueSourceFallbacks,
     SYSTEM_MANAGED_SKILL_GROUP_COUNTS,
 } from "../core/maintenanceValidation.js"
@@ -55,10 +55,9 @@ import {
 } from "../core/defaultCalculationConfig.js"
 import { normalizeSkillTargetsInValue } from "../core/skillTargets.js"
 import {
-    normalizeEffectRuleTarget,
     normalizeLegacyEffectAppliesToInValue,
 } from "../core/effectRuleTargets.js"
-import { normalizeLegacyBuffStat } from "../core/shared-combat.js"
+import { cleanOptionalZh, maintenanceBuffCleaners, zhOnly } from "./maintenance/buffCleaners.js"
 import { migrateLegacyBloodMarrowWEngine } from "../core/effectFormula.js"
 import { disorderElapsedStepSeconds, normalizeElapsedSeconds, turbulenceElapsedStepSeconds } from "../core/damageEventMultipliers.js"
 import { isReleaseSettlement, normalizeAnomalySourceSnapshot } from "../core/anomalyRelease.js"
@@ -148,7 +147,6 @@ const enkaProxy = enkaImportEnabled
         maxQueue: Math.max(0, process.env.ENKA_IMPORT_MAX_QUEUE === undefined ? 32 : Number(process.env.ENKA_IMPORT_MAX_QUEUE) || 0),
     })
     : null
-await scanTelemetryStore?.init()
 
 function isMaintenanceEnabled() {
     return envFlag("MAINTENANCE_ENABLED") ?? nodeEnv !== "production"
@@ -256,8 +254,8 @@ function createRequestStore(input = {}) {
     }
 }
 
-let catalog = await loadCatalog(dataDir, exampleDir)
-let catalogResponse = serializeCatalog(catalog)
+const catalogs = await createCatalogState(() => loadCatalog(dataDir, exampleDir))
+const queueMaintenance = createMaintenanceQueue()
 const agentHistory = new AgentMaintenanceHistory(dataDir)
 await agentHistory.recover((await readDataFile("agents.json")).agents ?? []).catch(() => {
     console.error("角色维护历史待恢复；读取仍可用，下一次角色写入将重新核对。")
@@ -394,7 +392,7 @@ async function saveBossEncounter(input) {
 
 async function deleteBossMaintenanceItem(bossOrEncounterId, encounterId = "") {
     let deleted = false
-    await mutateDataFile("bosses.json", payload => {
+    const result = await mutateDataFile("bosses.json", payload => {
         let bosses = payload.bosses ?? []
         if (encounterId) {
             bosses = bosses.map(boss => boss.id === bossOrEncounterId
@@ -410,9 +408,7 @@ async function deleteBossMaintenanceItem(bossOrEncounterId, encounterId = "") {
         }
         return { payload: { ...payload, bosses }, value: payload }
     })
-    if (!deleted) {
-        await deleteMaintenanceItem("boss-buffs", bossOrEncounterId)
-    }
+    return deleted ? result : deleteMaintenanceItem("boss-buffs", bossOrEncounterId)
 }
 
 function applyDefaultCors(res) {
@@ -436,13 +432,8 @@ function sendJson(res, statusCode, payload) {
     res.end(text)
 }
 
-function serializeCatalog(value) {
-    const text = JSON.stringify(toWireCatalog(value))
-    return { text, etag: `"${createHash("sha256").update(text).digest("hex")}"` }
-}
-
 function sendCatalog(req, res) {
-    const { text, etag } = catalogResponse
+    const { text, etag } = catalogs.response
     const matches = String(req.headers["if-none-match"] ?? "").split(",").some(value => {
         const candidate = value.trim()
         return candidate === "*" || candidate.replace(/^W\//, "") === etag
@@ -525,26 +516,26 @@ async function readDataFile(fileName) {
     return JSON.parse(await readFile(path.join(dataDir, fileName), "utf8"))
 }
 
-async function writeDataFile(fileName, payload) {
+async function replaceDataFile(fileName, contents) {
     const targetPath = path.join(dataDir, fileName)
     const tempPath = path.join(dataDir, `.${fileName}.${process.pid}.${randomUUID()}.tmp`)
     try {
-        await writeFile(tempPath, serializeDataFile(fileName, payload), "utf8")
+        await writeFile(tempPath, contents, "utf8")
         await rename(tempPath, targetPath)
     } finally {
         await rm(tempPath, { force: true }).catch(() => {})
     }
-    // Prepare both before publishing so a failed reload retains the old body and ETag.
-    const nextCatalog = await loadCatalog(dataDir, exampleDir)
-    const nextResponse = serializeCatalog(nextCatalog)
-    catalog = nextCatalog
-    catalogResponse = nextResponse
 }
 
-let maintenanceMutationQueue = Promise.resolve()
+let catalogRefreshRequired = false
+
+async function publishCatalog() {
+    await catalogs.publish()
+    catalogRefreshRequired = false
+}
 
 function mutateDataFile(fileName, mutation) {
-    const run = maintenanceMutationQueue.then(async () => {
+    return queueMaintenance(async () => {
         const payload = await readDataFile(fileName)
         if (fileName === "agents.json") {
             try { await agentHistory.recover(payload.agents ?? []) }
@@ -554,31 +545,38 @@ function mutateDataFile(fileName, mutation) {
             }
         }
         const result = await mutation(payload)
+        const contents = serializeDataFile(fileName, result.payload)
         let transaction = null
         if (result.agentChange && agentRevision(result.agentChange.before) !== agentRevision(result.agentChange.after)) {
             try { transaction = await agentHistory.prepare(result.agentChange.before, result.agentChange.after) }
             catch (_) { throw new AgentMaintenanceError(503, "MAINTENANCE_HISTORY_UNAVAILABLE", "无法保存角色变更历史，请检查磁盘空间和目录权限后重试；角色资料未修改，草稿会保留。") }
         }
         try {
-            await writeDataFile(fileName, result.payload)
-        } catch (error) {
-            // A catalog reload can fail after the atomic rename has already succeeded.
-            const persisted = transaction && await readDataFile(fileName).catch(() => null)
-            const current = persisted?.agents?.find(item => item.id === transaction.record.agentId) ?? null
-            if (!transaction || !persisted || agentRevision(current) !== transaction.record.afterRevision) {
-                if (transaction && persisted) await agentHistory.abort(transaction).catch(() => {})
-                throw error
+            await replaceDataFile(fileName, contents)
+        } catch {
+            if (transaction) await agentHistory.abort(transaction).catch(() => {})
+            throw new AgentMaintenanceError(503, "MAINTENANCE_WRITE_FAILED", "资料文件写入失败，请检查目录权限和磁盘空间后重试。")
+        }
+
+        // The replacement has already occurred. Never replay or roll back this mutation on reload failure.
+        const receipt = { ...result.value }
+        try {
+            await publishCatalog()
+        } catch {
+            catalogRefreshRequired = true
+            const persisted = await readFile(path.join(dataDir, fileName), "utf8").catch(() => null)
+            if (persisted !== contents) {
+                // Leave any prepared agent history for recovery against the actual disk revision.
+                throw new AgentMaintenanceError(503, "MAINTENANCE_WRITE_UNCONFIRMED", "无法确认写入结果，请核对磁盘资料，暂勿重复提交。")
             }
-            result.value.maintenanceWarning = "资料已保存，运行目录刷新失败，请刷新页面后核对。"
+            receipt.catalogRefreshRequired = true
         }
         if (transaction) {
             try { await agentHistory.commit(transaction) }
-            catch (_) { result.value.maintenanceWarning = "资料已保存，历史待恢复；无需重复提交。" }
+            catch { receipt.maintenanceWarning = "资料已保存，历史待恢复；无需重复提交。" }
         }
-        return result.value
+        return receipt
     })
-    maintenanceMutationQueue = run.then(() => undefined, () => undefined)
-    return run
 }
 
 function optimizerPercent(metrics = {}, status = "running") {
@@ -648,7 +646,7 @@ function createOptimizerJob(store, input) {
     }
     optimizerJobs.set(job.id, job)
 
-    job.promise = optimizeDriveDiscsAsync(catalog, store, input, {
+    job.promise = optimizeDriveDiscsAsync(catalogs.catalog, store, input, {
         chunkSize: 10000,
         progressIntervalMs: 250,
         shouldCancel: () => job.cancelRequested,
@@ -659,7 +657,7 @@ function createOptimizerJob(store, input) {
         },
     })
         .then(result => {
-            job.result = result
+            job.result = job.cancelRequested ? null : result
             job.metrics = result.metrics
             job.settings = result.settings
             job.status = job.cancelRequested ? "cancelled" : "complete"
@@ -690,33 +688,7 @@ function randomId(prefix) {
     return `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 10)}`
 }
 
-function stableSlug(value, fallback = "item") {
-    const raw = String(value ?? "").trim()
-    const slug = raw
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "_")
-        .replace(/^_+|_+$/g, "")
-    if (slug) {
-        return slug
-    }
-    const hashSource = raw || fallback
-    return `${fallback}_${createHash("sha1").update(hashSource, "utf8").digest("hex").slice(0, 8)}`
-}
-
-function zhOnly(value) {
-    if (typeof value === "string") {
-        return { zhCN: value }
-    }
-
-    return {
-        zhCN: String(value?.zhCN ?? value?.en ?? "").trim(),
-    }
-}
-
-function cleanOptionalZh(value) {
-    const clean = zhOnly(value)
-    return clean.zhCN ? clean : null
-}
+const { cleanEffectRule, cleanBuffModifier, cleanBuff, cleanFieldBuff } = maintenanceBuffCleaners(randomId)
 
 function cleanImages(images = {}, key = "icon") {
     const imagePath = String(images?.[key] ?? images?.icon ?? images?.portrait ?? "").trim()
@@ -725,155 +697,6 @@ function cleanImages(images = {}, key = "icon") {
         ...(imagePath ? { [key]: imagePath } : {}),
         ...(source ? { source } : {}),
     }
-}
-
-function cleanEffectRule(effect = {}) {
-    if (["sharpOverflowPerCritRate", "sharpOverflowCap"].includes(String(effect.stat ?? ""))
-        || ["sharpOverflowPerCritRate", "sharpOverflowCap"].includes(String(effect.kind ?? ""))
-        || ["marrow-overflow-rate", "marrow-overflow-cap"].includes(String(effect.id ?? ""))) {
-        return null
-    }
-    const { sourceStat, ...rest } = effect
-    const next = normalizeEffectRuleTarget({
-        ...rest,
-        ...(rest.stat ? { stat: normalizeLegacyBuffStat(rest.stat) } : {}),
-        ...(rest.kind ? { kind: normalizeLegacyBuffStat(rest.kind) } : {}),
-        id: rest.id || randomId("effect"),
-    })
-
-    if (rest.sourceLabel) {
-        next.sourceLabel = zhOnly(rest.sourceLabel)
-    }
-
-    return next
-}
-
-function cleanBuffModifier(modifier = {}) {
-    const operation = modifier.operation ?? "multiplyResolvedValue"
-    const next = {
-        ...modifier,
-        id: modifier.id || randomId("modifier"),
-        operation,
-    }
-
-    if (operation === "addValue") {
-        delete next.factor
-        if (modifier.value !== undefined && modifier.value !== null && modifier.value !== "") {
-            next.value = Number(modifier.value)
-        }
-    } else {
-        delete next.value
-    }
-
-    if (modifier.label) {
-        next.label = zhOnly(modifier.label)
-    }
-
-    next.targetBuffIds = Array.isArray(modifier.targetBuffIds)
-        ? modifier.targetBuffIds.map(item => String(item ?? "").trim()).filter(Boolean)
-        : []
-    next.targetEffectIds = Array.isArray(modifier.targetEffectIds)
-        ? modifier.targetEffectIds.map(item => String(item ?? "").trim()).filter(Boolean)
-        : []
-
-    return next
-}
-
-function cleanBuff(buff = {}) {
-    const next = {
-        ...buff,
-        id: buff.id || randomId("buff"),
-        effects: (buff.effects ?? []).map(cleanEffectRule).filter(Boolean),
-        buffModifiers: (buff.buffModifiers ?? []).map(cleanBuffModifier),
-    }
-
-    if (buff.name) {
-        next.name = zhOnly(buff.name)
-    }
-
-    const source = cleanOptionalZh(buff.source ?? buff.sourceLabel)
-    if (source) {
-        next.source = source
-        next.sourceLabel = source
-    } else {
-        delete next.source
-        delete next.sourceLabel
-    }
-
-    const description = cleanOptionalZh(buff.description)
-    if (description) {
-        next.description = description
-    } else {
-        delete next.description
-    }
-
-    if (buff.conditionLabel && typeof buff.conditionLabel === "object") {
-        next.conditionLabel = zhOnly(buff.conditionLabel)
-    }
-
-    return next
-}
-
-function cleanFieldPeriod(period = {}) {
-    const modeId = String(period.modeId ?? "").trim()
-    const gameVersion = String(period.gameVersion ?? "").trim()
-    const phaseNo = Number(period.phaseNo)
-    const canonicalPhaseName = fieldBuffPhaseName(phaseNo)
-    return {
-        modeId,
-        gameVersion,
-        phaseNo: Number.isFinite(phaseNo) ? phaseNo : period.phaseNo,
-        phaseName: canonicalPhaseName ?? zhOnly(period.phaseName),
-    }
-}
-
-function fieldSourcePeriod(period = {}) {
-    const version = String(period.gameVersion ?? "").trim()
-    const phase = String(period.phaseName?.zhCN ?? period.phaseName ?? "").trim()
-    if (!version || !phase) {
-        return null
-    }
-    return { zhCN: `${version}版本${phase}` }
-}
-
-function cleanFieldBuff(buff = {}, options = {}) {
-    const originalId = String(options.originalId ?? buff.id ?? "").trim()
-    const next = cleanBuff({
-        ...buff,
-        ...(originalId ? { id: originalId } : {}),
-        sourceType: "field",
-        scope: "inCombat",
-    })
-    delete next._maintenanceOriginalId
-    next.period = cleanFieldPeriod(buff.period)
-    const mode = fieldBuffModeOption(next.period.modeId)
-    if (mode?.source) {
-        next.source = zhOnly(mode.source)
-        delete next.sourceLabel
-    }
-
-    const generatedSourcePeriod = fieldSourcePeriod(next.period)
-    if (generatedSourcePeriod) {
-        next.sourcePeriod = generatedSourcePeriod
-    } else {
-        delete next.sourcePeriod
-    }
-
-    if (!originalId) {
-        const versionSlug = String(next.period.gameVersion ?? "").replace(/\./g, "_")
-        const nameSlug = stableSlug(next.name?.en ?? next.name?.zhCN ?? next.name, "buff")
-        next.id = [
-            "field",
-            next.period.modeId || "unknown",
-            versionSlug ? `v${versionSlug}` : "vunknown",
-            next.period.phaseNo ? `p${next.period.phaseNo}` : "punknown",
-            nameSlug,
-        ].join(".")
-    } else {
-        next.id = originalId
-    }
-
-    return next
 }
 
 function cleanBossBuff(buff = {}) {
@@ -2609,6 +2432,14 @@ async function routeScanTelemetry(req, res, pathname, searchParams) {
     return true
 }
 
+const routeMaintenance = createMaintenanceRouter({
+    catalogs, needsRefresh: () => catalogRefreshRequired,
+    sendJson, readDataFile, readBody, queueMaintenance, publishCatalog,
+    saveTeammateBuff, saveBossEncounter, saveMaintenanceItem,
+    deleteTeammateBuff, deleteTeammate, deleteBossMaintenanceItem,
+    deleteAnomalyMaintenanceItem, deleteMaintenanceItem,
+})
+
 async function routeApi(req, res, pathname, searchParams) {
     if (await routeScanTelemetry(req, res, pathname, searchParams)) {
         return
@@ -2659,15 +2490,7 @@ async function routeApi(req, res, pathname, searchParams) {
         return
     }
 
-    if (req.method === "GET" && pathname === "/api/meta") {
-        sendJson(res, 200, buildMeta(catalog))
-        return
-    }
-
-    if (req.method === "GET" && pathname === "/api/catalog") {
-        sendCatalog(req, res)
-        return
-    }
+    if (routeCatalog(req, res, pathname, catalogs, sendJson, sendCatalog)) return
 
     if (pathname.startsWith("/api/enka/zzz/")) {
         if (req.method !== "GET") {
@@ -2686,7 +2509,7 @@ async function routeApi(req, res, pathname, searchParams) {
         try {
             const upstream = await enkaProxy.request(uid, { ip: requestClientIp(req) })
             const parsed = parseEnkaShowcase(upstream.showcase)
-            const mapped = mapShowcaseToCatalog(parsed, catalog, enkaMapping, { uid })
+            const mapped = mapShowcaseToCatalog(parsed, catalogs.catalog, enkaMapping, { uid })
             sendSameOriginJson(res, 200, {
                 ok: true,
                 uid,
@@ -2821,101 +2644,15 @@ async function routeApi(req, res, pathname, searchParams) {
         }
     }
 
-    if (req.method === "GET" && pathname === "/api/maintenance/catalog") {
-        const [agents, agentSkills, wEngines, driveDiscSets, combatBuffs, bosses, anomalyEffects] = await Promise.all([
-            readDataFile("agents.json"),
-            readDataFile("agent_skills.json"),
-            readDataFile("w_engines.json"),
-            readDataFile("drive_disc_sets.json"),
-            readDataFile("combat_buffs.json"),
-            readDataFile("bosses.json"),
-            readDataFile("anomaly_effects.json"),
-        ])
-        sendJson(res, 200, {
-            ok: true,
-            data: {
-                agents,
-                agentRevisions: agentRevisions(agents.agents ?? []),
-                agentSkills,
-                wEngines,
-                driveDiscSets,
-                combatBuffs,
-                bosses,
-                anomalyEffects,
-                meta: buildMeta(catalog),
-            },
-        })
-        return
-    }
-
-    if (pathname.startsWith("/api/maintenance/")) {
-        try {
-            const parts = pathname.slice("/api/maintenance/".length).split("/")
-            const resource = parts[0]
-
-            if (req.method === "POST" || req.method === "PUT") {
-                const body = JSON.parse(await readBody(req) || "{}")
-                const result = resource === "teammate-buffs"
-                    ? await saveTeammateBuff(body)
-                    : resource === "boss-buffs" && body?.boss && body?.encounter
-                        ? await saveBossEncounter(body)
-                        : await saveMaintenanceItem(resource, body, req.headers)
-                sendJson(res, 200, {
-                    ok: true,
-                    data: result.payload,
-                    savedItem: result.savedItem,
-                    ...(result.agentRevision ? { agentRevision: result.agentRevision } : {}),
-                    ...(result.maintenanceWarning ? { maintenanceWarning: result.maintenanceWarning } : {}),
-                    ...(result.savedBoss ? { savedBoss: result.savedBoss } : {}),
-                    ...(result.savedEncounter ? { savedEncounter: result.savedEncounter } : {}),
-                    ...(result.compatibilityRepairs?.length ? { compatibilityRepairs: result.compatibilityRepairs } : {}),
-                    meta: buildMeta(catalog),
-                })
-                return
-            }
-
-            if (req.method === "DELETE") {
-                let deleteResult
-                if (resource === "teammate-buffs") {
-                    if (parts[2]) {
-                        await deleteTeammateBuff(parts[1] ?? "", parts[2])
-                    } else {
-                        await deleteTeammate(parts[1] ?? "")
-                    }
-                } else if (resource === "boss-buffs") {
-                    await deleteBossMaintenanceItem(parts[1] ?? "", parts[2] ?? "")
-                } else if (resource === "anomaly-effects") {
-                    await deleteAnomalyMaintenanceItem(parts[1] ?? "anomaly", parts[2] ?? "")
-                } else {
-                    deleteResult = await deleteMaintenanceItem(resource, parts[1] ?? "", req.headers)
-                }
-                sendJson(res, 200, {
-                    ok: true,
-                    ...(deleteResult?.maintenanceWarning ? { maintenanceWarning: deleteResult.maintenanceWarning } : {}),
-                    meta: buildMeta(catalog),
-                })
-                return
-            }
-        } catch (error) {
-            if (error instanceof AgentMaintenanceError) {
-                sendJson(res, error.status, { ok: false, code: error.code, error: error.message, ...error.details })
-                return
-            }
-            sendJson(res, 400, {
-                ok: false,
-                error: error instanceof Error ? error.message : String(error),
-            })
-            return
-        }
-    }
+    if (pathname.startsWith("/api/maintenance/") && await routeMaintenance(req, res, pathname)) return
 
     if (req.method === "GET" && pathname === "/api/example/out-of-combat") {
-        sendJson(res, 200, catalog.example)
+        sendJson(res, 200, catalogs.catalog.example)
         return
     }
 
     if (req.method === "GET" && pathname === "/api/example/ye-shunguang") {
-        sendJson(res, 200, catalog.examples.yeShunguang)
+        sendJson(res, 200, catalogs.catalog.examples.yeShunguang)
         return
     }
 
@@ -2923,7 +2660,7 @@ async function routeApi(req, res, pathname, searchParams) {
         try {
             const body = await readBody(req)
             const input = JSON.parse(body || "{}")
-            const result = calculateOutOfCombatPanel(catalog, input)
+            const result = calculateOutOfCombatPanel(catalogs.catalog, input)
             sendJson(res, 200, {
                 ok: true,
                 data: result,
@@ -2941,7 +2678,7 @@ async function routeApi(req, res, pathname, searchParams) {
         try {
             const body = await readBody(req)
             const input = JSON.parse(body || "{}")
-            const result = calculateInCombatPanel(catalog, input)
+            const result = calculateInCombatPanel(catalogs.catalog, input)
             sendJson(res, 200, {
                 ok: true,
                 data: result,
@@ -2959,7 +2696,7 @@ async function routeApi(req, res, pathname, searchParams) {
         try {
             const body = await readBody(req)
             const input = JSON.parse(body || "{}")
-            const result = analyzeDriveDiscSubstats(catalog, input)
+            const result = analyzeDriveDiscSubstats(catalogs.catalog, input)
             sendJson(res, 200, {
                 ok: true,
                 data: result,
@@ -2977,7 +2714,7 @@ async function routeApi(req, res, pathname, searchParams) {
         try {
             const body = await readBody(req)
             const input = JSON.parse(body || "{}")
-            const result = analyzeDriveDiscStatDiffs(catalog, input)
+            const result = analyzeDriveDiscStatDiffs(catalogs.catalog, input)
             sendJson(res, 200, {
                 ok: true,
                 data: result,
@@ -2995,7 +2732,7 @@ async function routeApi(req, res, pathname, searchParams) {
         try {
             const body = await readBody(req)
             const input = JSON.parse(body || "{}")
-            const result = analyzeDriveDiscStatGains(catalog, input)
+            const result = analyzeDriveDiscStatGains(catalogs.catalog, input)
             sendJson(res, 200, {
                 ok: true,
                 data: result,
@@ -3019,7 +2756,7 @@ async function routeApi(req, res, pathname, searchParams) {
                 ...(input.settings ?? {}),
                 ownerId: input.settings?.ownerId ?? input.ownerId,
             }
-            const preview = previewDriveDiscOptimization(catalog, store, input)
+            const preview = previewDriveDiscOptimization(catalogs.catalog, store, input)
             sendJson(res, 200, {
                 ok: true,
                 data: preview,
@@ -3101,7 +2838,7 @@ async function routeApi(req, res, pathname, searchParams) {
                 ...(input.settings ?? {}),
                 ownerId: input.settings?.ownerId ?? input.ownerId,
             }
-            const result = optimizeDriveDiscs(catalog, store, input)
+            const result = optimizeDriveDiscs(catalogs.catalog, store, input)
             sendJson(res, 200, {
                 ok: true,
                 data: result,
@@ -3424,6 +3161,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (!existsSync(path.join(pagesDir, "index.html"))) {
         console.warn("Vue build not found. Run `npm run build:webapp` before `npm run serve`.")
     }
+    await scanTelemetryStore?.init()
     server.listen(port, host, () => {
         console.log(`ZZZ calculator running at http://${host}:${port}`)
     })

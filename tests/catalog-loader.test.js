@@ -49,6 +49,21 @@ async function withFetch(responses, callback) {
     }
 }
 
+let offline = true
+await withFetch({
+    "/api/catalog": () => offline ? response(null, { ok: false }) : response(baseCatalog),
+}, async calls => {
+    const loader = await import(loaderUrl("retry-after-failure"))
+    const first = await Promise.allSettled([loader.loadCatalog(), loader.loadMeta(), loader.loadMeta()])
+    assert.ok(first.every(entry => entry.status === "rejected"))
+    assert.equal(calls.length, 2)
+    offline = false
+    const [a, b] = await Promise.all([loader.loadMeta(), loader.loadMeta()])
+    assert.equal(a, b)
+    await loader.loadCatalog()
+    assert.equal(calls.length, 3)
+})
+
 let currentAgentId = "stale-agent"
 await withFetch({
     "/api/catalog": response({
@@ -200,5 +215,73 @@ await withFetch({
     assert.equal(calls.length, 2)
     assert.ok(calls.every(call => call.cache === "no-cache"), "invalidation must revalidate the HTTP cache")
 })
+
+// Immediate retry inside Promise.all catch must not hit a stale rejected metaPromise
+{
+    let attempt = 0
+    await withFetch({
+        "/api/catalog": () => {
+            attempt += 1
+            return attempt === 1
+                ? response(null, { ok: false, text: "transient api error" })
+                : response({ ...baseCatalog, agents: [{ id: "recovered-immediate" }] })
+        },
+        "/static/catalog.json": () => response(null, { ok: false, text: "transient static error" }),
+    }, async () => {
+        const loader = await import(loaderUrl("immediate-promise-all-retry"))
+        let recovered
+        try {
+            await Promise.all([loader.loadCatalog(), loader.loadMeta()])
+            assert.fail("First Promise.all must reject")
+        } catch {
+            recovered = await Promise.all([loader.loadCatalog(), loader.loadMeta()])
+        }
+        assert.equal(recovered[0].agents[0].id, "recovered-immediate")
+        assert.equal(recovered[1].agents[0].id, "recovered-immediate")
+    })
+}
+
+// Stale failure after invalidate + newer success must not wipe the fresh cache
+{
+    let rejectFirst
+    let callNum = 0
+    await withFetch({
+        "/api/catalog": () => {
+            callNum += 1
+            if (callNum === 1) {
+                return new Promise((_, reject) => { rejectFirst = reject })
+            }
+            return response({ ...baseCatalog, agents: [{ id: "newer-success" }] })
+        },
+        "/static/catalog.json": () => response(null, { ok: false }),
+    }, async calls => {
+        const loader = await import(loaderUrl("stale-failure-after-invalidate"))
+        const first = loader.loadMeta()
+        loader.invalidateCatalogCache()
+        const second = await loader.loadMeta()
+        assert.equal(second.agents[0].id, "newer-success")
+        rejectFirst(new Error("late failure"))
+        await assert.rejects(first)
+        const cachedAgain = await loader.loadMeta()
+        assert.equal(cachedAgain, second)
+        assert.equal(calls.length, 3)
+    })
+}
+
+// Catalog succeeds but malformed payload breaks buildMeta -> next retry recovers cleanly
+{
+    let broken = true
+    await withFetch({
+        "/api/catalog": () => broken
+            ? response({ ...baseCatalog, agents: [null] })
+            : response({ ...baseCatalog, agents: [{ id: "meta-recovered" }] }),
+    }, async () => {
+        const loader = await import(loaderUrl("meta-build-failure"))
+        await assert.rejects(loader.loadMeta())
+        broken = false
+        const meta = await loader.loadMeta()
+        assert.equal(meta.agents[0].id, "meta-recovered")
+    })
+}
 
 console.log("catalog loader tests passed")

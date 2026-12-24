@@ -127,11 +127,11 @@ const directDependencies = {
 assert.equal("tailwindcss" in directDependencies, false)
 assert.equal("katex" in directDependencies, false)
 assert.equal(scannerManifest.schemaVersion, 3)
-assert.equal(scannerManifest.launcherMinVersion, "1.3.1")
-assert.equal(scannerManifest.scannerVersion, "1.0.53")
+assert.equal(scannerManifest.launcherMinVersion, "1.4.0")
+assert.equal(scannerManifest.scannerVersion, "1.0.54")
 assert.equal(
     createHash("sha256").update(scannerManifestBytes).digest("hex"),
-    "7b353333423e6c5bab5a7e734625da16a5adfd79e8eaf8953a5a632339ffed0d",
+    "23c33a064a33504da14e25a13a79438303285c034d8fd647dbe7db639647c91d",
 )
 assert.equal(helperManifest.schemaVersion, 1)
 assert.equal(helperManifest.version, "1.4.0")
@@ -265,7 +265,7 @@ assert.equal(scannerManifest.support.minWindowsBuild, 17763)
 assert.deepEqual(scannerManifest.support.architectures, ["x64"])
 assert.deepEqual(scannerManifest.packages.map(packageInfo => packageInfo.id), ["win-x64-fdd", "win-x64-self-contained"])
 for (const packageInfo of scannerManifest.packages) {
-    assert.match(packageInfo.packageUrls[0], /^https:\/\/download\.zzzcaculator\.top\/downloads\/zzz-scanner\/1\.0\.53\//)
+    assert.match(packageInfo.packageUrls[0], /^https:\/\/download\.zzzcaculator\.top\/downloads\/zzz-scanner\/1\.0\.54\//)
     assert.equal(packageInfo.packageUrls.some(url => /^https:\/\//.test(url)), true)
     assert.match(packageInfo.sha256, /^[a-f0-9]{64}$/)
     assert.ok(packageInfo.size > 0)
@@ -420,5 +420,40 @@ assert.deepEqual(
     [],
     `Dead unreferenced Vue components found under webapp/src/components/: ${unreferencedComponents.join(", ")}`,
 )
+
+
+// Exercise only an isolated copy. The retired command must not read files,
+// fetch assets, or even attempt a first write on a partial checkout.
+{
+    const { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, rmSync } = await import("node:fs")
+    const { tmpdir } = await import("node:os")
+    const { spawnSync } = await import("node:child_process")
+    const dir = mkdtempSync(path.join(tmpdir(), "zzz-retired-import-"))
+    try {
+        mkdirSync(path.join(dir, "scripts"))
+        const script = "scripts/import-claret-official-data.mjs"
+        copyFileSync(fileURLToPath(new URL("../" + script, import.meta.url)), path.join(dir, script))
+        assert.doesNotMatch(readFileSync(path.join(dir, script), "utf8"), /^\s*(?:import|await|export|const|let|var|function)\b/m)
+        const files = [
+            ["data/agents.json", '{"agents":[{"id":"custom","hidden":true}]}'],
+            ["data/agent_skills.json", '{"agentSkills":[]}'],
+            ["data/w_engines.json", '{"wEngines":[{"id":"manual","atk":777}]}'],
+            ["webapp/public/assets/agents/claret.png", "manual-icon"],
+        ]
+        for (const [file, value] of files) {
+            const dest = path.join(dir, file)
+            mkdirSync(path.dirname(dest), { recursive: true })
+            writeFileSync(dest, value)
+            const check = spawnSync(process.execPath, [script], { cwd: dir, encoding: "utf8", timeout: 5000 })
+            assert.equal(check.status, 1)
+            assert.match(check.stderr, /导入器已停用/)
+            for (const [prior, data] of files.slice(0, files.findIndex(([name]) => name === file) + 1)) {
+                assert.equal(readFileSync(path.join(dir, prior), "utf8"), data)
+            }
+        }
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+}
 
 console.log(`repository integrity: ok (${referencedAssets.size} catalog assets verified)`)

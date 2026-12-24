@@ -1,3 +1,6 @@
+import { driveDiscImportFingerprint } from "@core/drive-disc-import/transaction-plan.js"
+import { useCustomPanelStore } from "@/stores/custom-panel"
+import { setWorkbenchMode } from "@runtime/workbench-mode"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import path from "node:path"
@@ -37,7 +40,7 @@ vi.mock("naive-ui", async importOriginal => {
 })
 
 vi.mock("@runtime/enka-teammate-sources", () => ({
-  readTeammateSources: vi.fn().mockResolvedValue({
+  readTeammateSources: () => Promise.resolve({
     build: "",
     legacy: "",
     sources: { ownerId: "default", history: {}, loadouts: [] },
@@ -489,19 +492,11 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain("driveDiscRuntimeInputs: selectedDriveDiscRuntimeInputs.value")
   })
 
-  it("marks retained optimizer rankings as stale after constraints or calculation inputs change", () => {
-    expect(source).toContain("optimizerStore.resultsAreStale")
-    expect(source).toContain("optimizerStore.calculationInputChanged(optimizerInput())")
-    expect(source).toContain("optimizerResultsAreStale")
-    expect(source).toContain("配置已更新，需重新优化")
-    expect(source).toContain(':stale="optimizerResultsAreStale"')
-  })
-
   it("keeps two-piece and four-piece limits in drafts until explicitly applied", () => {
     expect(source).toContain("fourPieceSetModalInitialIds.value = [...optimizerStore.fourPieceSetIds]")
-    expect(source).toContain("optimizerStore.setFourPieceSets(ids)")
+    expect(source).toContain("optimizerStore.setFourPieceSets(ids, buildStore.agentId)")
     expect(source).toContain("twoPieceSetModalInitialIds.value = [...optimizerStore.twoPieceSetIds]")
-    expect(source).toContain("optimizerStore.setTwoPieceSetIds(ids)")
+    expect(source).toContain("optimizerStore.setTwoPieceSetIds(ids, buildStore.agentId)")
     expect(source).toContain('@apply="applyFourPieceSetModalSelection"')
     expect(source).toContain('@apply="applyTwoPieceSetModalSelection"')
   })
@@ -536,12 +531,13 @@ describe("WorkbenchView optimizer result details", () => {
   })
 
   it("renders every optimizer result slot with full drive disc attributes", () => {
-    expect(source).toContain("OPTIMIZER_RESULT_SLOTS = [1, 2, 3, 4, 5, 6]")
+    const saveDraft = readFileSync(path.join(workbenchComponentDir, "useSaveLoadout.ts"), "utf8")
+    expect(saveDraft).toContain("OPTIMIZER_RESULT_SLOTS = [1, 2, 3, 4, 5, 6]")
     expect(source).toContain("selectedDriveDiscRows")
     expect(source).toContain("<DriveDiscSlotCard")
     expect(source).toContain('stat-layout="vertical"')
     expect(source).toContain(':show-reservation="reservationUiEnabled"')
-    expect(source).toContain(':reservation-action="reservationUiEnabled"')
+    expect(source).toContain(':reservation-action="reservationUiEnabled && inventoryReady && !provisionalScheme"')
     expect(source).toContain(':differs-from-manual="row.differsFromManual"')
     expect(source).toContain(':manual-difference-label="row.manualDifferenceLabel"')
     expect(source).toContain('const compareManual = buildStore.discMode !== "manual" && resolvedManualIdBySlot.size > 0')
@@ -616,55 +612,8 @@ describe("WorkbenchView optimizer result details", () => {
     expect(pickerSource).toContain("mainStatOptions")
     expect(pickerSource).toContain("search")
     expect(source).toContain("clearManualDriveDiscSlot")
-    expect(source).toContain("showSaveLoadoutModal")
-    expect(source).toContain("openSaveCurrentLoadout")
-    expect(source).toContain("source: { type: \"manual\", scope: \"workbench\" }")
     expect(source).not.toContain("disc-slot-picker")
     expect(source).not.toContain("discOptions(row.slot)")
-  })
-
-  it("freezes the loadout payload while the save modal is open", () => {
-    expect(source).toContain("type SaveLoadoutDraft = {")
-    expect(source).toContain("id: string")
-    expect(source).toContain("ownerId: string")
-    expect(source).toContain("const saveLoadoutDraft = ref<SaveLoadoutDraft | null>(null)")
-    expect(source).toContain("function createLoadoutId()")
-    expect(source.match(/id: createLoadoutId\(\)/g)).toHaveLength(2)
-    expect(source.match(/ownerId: String\(inventoryStore\.store\?\.currentOwnerId/g)).toHaveLength(2)
-    expect(source).toContain("driveDiscIdsBySlot: driveDiscIdsBySlotFromDiscs(scheme.driveDiscs)")
-    expect(source).toContain("agentId: String(buildStore.agentId ?? \"\")")
-    expect(source).toContain("score: scheme.score")
-    expect(source).toContain("source: { type: \"optimizer\", rank: scheme.rank }")
-    expect(source).toContain("id: draft.id")
-    expect(source).toContain("ownerId: draft.ownerId")
-    expect(source).toContain("driveDiscIdsBySlot: { ...draft.driveDiscIdsBySlot }")
-    expect(source).toContain("source: { ...draft.source }")
-  })
-
-  it("keeps a pending loadout save open and blocks duplicate or dismiss actions", () => {
-    expect(source).toContain("const saveLoadoutBusy = ref(false)")
-    expect(source).toContain("if (saveLoadoutBusy.value || !draft")
-    expect(source).toContain(':mask-closable="!saveLoadoutBusy"')
-    expect(source).toContain(':close-on-esc="!saveLoadoutBusy"')
-    expect(source).toContain(':closable="!saveLoadoutBusy"')
-    expect(source).toContain(':disabled="saveLoadoutBusy" @click="closeSaveLoadoutModal"')
-    expect(source).toContain(':loading="saveLoadoutBusy"')
-    expect(source).toContain(':disabled="saveLoadoutBusy || !saveLoadoutDiscCount"')
-    expect(source).toContain("saveLoadoutBusy.value = false")
-  })
-
-  it("keeps save failures visible and retryable with stable error guidance", () => {
-    expect(source).toContain("const SAVE_LOADOUT_WAIT_TIMEOUT_MS = 5_000")
-    expect(source).toContain("const SAVE_LOADOUT_STORAGE_TIMEOUT_MS = 15_000")
-    expect(source).toContain("waitTimeoutMs: SAVE_LOADOUT_WAIT_TIMEOUT_MS")
-    expect(source).toContain("storageTimeoutMs: SAVE_LOADOUT_STORAGE_TIMEOUT_MS")
-    expect(source).toContain('purpose: "保存套装"')
-    expect(source).toContain('code === "DRIVE_DISC_STORE_BUSY"')
-    expect(source).toContain('code === "DRIVE_DISC_STORAGE_TIMEOUT"')
-    expect(source).toContain('data-testid="save-loadout-error"')
-    expect(source).toContain("saveLoadoutError.value = saveLoadoutFailureMessage(error)")
-    expect(source).toContain("message.error(saveLoadoutError.value)")
-    expect(source).toContain('message.success("套装已保存")')
   })
 
   it("uses an icon-rich multi-select for manual drive disc sets", () => {
@@ -717,7 +666,7 @@ describe("WorkbenchView drive disc scheme source", () => {
     expect(source).toContain(':model-value="buildStore.discMode"')
     expect(source).toContain('role="radiogroup"')
     expect(source).toContain('role="radio"')
-    expect(source).toContain("@update:model-value=\"value => buildStore.setDiscMode(value as any)\"")
+    expect(source).toContain("@update:model-value=\"value => inventoryReady && buildStore.setDiscMode(value as any)\"")
     expect(source).not.toContain("drive-disc-mode-toolbar")
     expect(source).not.toContain("drive-disc-mode-row")
   })
@@ -750,7 +699,7 @@ describe("WorkbenchView default drive disc picker", () => {
 
 describe("WorkbenchView 0-disc warehouse guidance and cross-account guards", () => {
   it("routes 0-disc guidance directly to /discs and binds explicit ownerId and optimizer context", () => {
-    expect(source).toContain('buildStore.initialize(catalogStore.catalog, catalogStore.meta, { ownerId: ownerId ?? undefined })')
+    expect(source).toContain('buildStore.initialize(catalogStore.catalog, catalogStore.meta, { ownerId })')
     expect(source).toContain('optimizerStore.ensureResultContext(ownerId, buildStore.agentId, catalogFingerprint.value)')
     expect(source).toContain('data-testid="workbench-goto-discs-btn"')
     expect(source).toContain("仓库暂无驱动盘 · 前往驱动盘仓库 →")
@@ -775,7 +724,11 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     effects: [],
   }
 
-  async function mountWorkbenchWithStores(agent = miyabi) {
+  async function mountWorkbenchWithStores(agent = miyabi, restore?: {
+    mode: "manual" | "loadout" | "optimized"
+    rank: number
+    empty?: boolean
+  }) {
     const pinia = createPinia()
     setActivePinia(pinia)
     const catalogStore = useCatalogStore()
@@ -823,11 +776,13 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     })
     vi.spyOn(inventoryStore, "load").mockResolvedValue(undefined as any)
     accountStore.$patch({
-      currentOwnerId: "default",
-      owners: [{ id: "default", label: "默认账号" }] as any,
+      loadState: "ready",
+      summary: { currentOwnerId: "default", owners: [{ id: "default", label: "默认账号" }] },
     })
     vi.spyOn(buildStore, "initialize").mockImplementation(() => {
-      buildStore.applyAgentConfig(agent.id, meta, {})
+      buildStore.applyAgentConfig(agent.id, meta, restore ? {
+        discMode: restore.mode, selectedOptimizedRank: restore.rank, selectedLoadoutId: "mine",
+      } : {})
     })
     vi.spyOn(buildStore, "calculate").mockImplementation(() => {
       buildStore.result = {
@@ -840,11 +795,28 @@ describe("WorkbenchView runtime state & persistence guards", () => {
       buildStore.outOfCombat = { panel: { atk: 2500 } }
       buildStore.error = ""
     })
-    vi.spyOn(optimizerStore, "initialize").mockImplementation(() => {})
-    vi.spyOn(optimizerStore, "loadAgentSettings").mockImplementation(() => {})
-    vi.spyOn(optimizerStore, "reset").mockImplementation(() => {})
-    vi.spyOn(optimizerStore, "restoreSavedResults").mockReturnValue(false)
-    vi.spyOn(optimizerStore, "ensureResultContext").mockImplementation(() => {})
+    if (restore) {
+      const discs = sampleDiscs("ok")
+      inventoryStore.store.driveDiscs = restore.empty ? [] : discs
+      inventoryStore.store.driveDiscLoadouts = [{
+        id: "mine", ownerId: "default", agentId: agent.id,
+        driveDiscIdsBySlot: Object.fromEntries(discs.map(disc => [disc.partition, disc.id])),
+      }]
+      const entry = {
+        calculationSemanticsVersion: 4, completedSettings: { algorithm: "exact-super-bound" },
+        catalogFingerprint: driveDiscImportFingerprint(catalogStore.meta),
+        resultSchemes: [{ rank: 1, score: 200, driveDiscs: sampleDiscs("deleted") }, { rank: 2, score: 100, driveDiscs: discs }],
+      }
+      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
+        version: 2, entries: { ["default::" + agent.id]: entry },
+      }))
+    } else {
+      vi.spyOn(optimizerStore, "initialize").mockImplementation(() => { optimizerStore.activeAgentId = buildStore.agentId })
+      vi.spyOn(optimizerStore, "loadAgentSettings").mockImplementation(() => { optimizerStore.activeAgentId = buildStore.agentId })
+      vi.spyOn(optimizerStore, "reset").mockImplementation(() => {})
+      vi.spyOn(optimizerStore, "restoreSavedResults").mockReturnValue(false)
+      vi.spyOn(optimizerStore, "ensureResultContext").mockImplementation(() => {})
+    }
 
     const wrapper = mount(WorkbenchView, {
       global: {
@@ -864,8 +836,170 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     })
     await flushPromises()
     await nextTick()
-    return { wrapper, buildStore, accountStore, catalogStore, inventoryStore }
+    return { wrapper, buildStore, accountStore, catalogStore, inventoryStore, optimizerStore }
   }
+
+  const sampleDiscs = (prefix: string) => Array.from({ length: 6 }, (_, i) => ({
+    id: prefix + i, partition: i + 1, setId: firstSet.id, level: 15, mainStat: { stat: "atkFlat", value: 10 }, subStats: [],
+  }))
+
+  it.each(["manual", "loadout", "optimized"] as const)("restores surviving ranks without changing %s mode", async mode => {
+    const { wrapper, buildStore, optimizerStore } = await mountWorkbenchWithStores(miyabi, { mode, rank: 1 })
+    try {
+      expect(optimizerStore.resultSchemes.map(row => row.rank)).toEqual([2])
+      expect(buildStore.selectedOptimizedRank).toBe(2)
+      expect(buildStore.discMode).toBe(mode)
+    } finally {
+      wrapper.unmount()
+      localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+    }
+  })
+
+  it("protects individual provisional discs but keeps manual and completed controls", async () => {
+    const { wrapper, inventoryStore, optimizerStore, buildStore } = await mountWorkbenchWithStores()
+    const { useAppConfigStore } = await import("@/stores/app-config")
+    useAppConfigStore().$patch({ config: { driveDiscReservationsUiEnabled: true, driveDiscExclusionsUiEnabled: true } })
+    const discs = sampleDiscs("partial")
+    inventoryStore.store.driveDiscs = discs
+    const reserve = vi.spyOn(inventoryStore, "reserveDiscs")
+    const exclude = vi.spyOn(inventoryStore, "excludeDiscs")
+    optimizerStore.$patch({ resultSchemes: [{ rank: 1, score: 101, driveDiscs: discs }], resultsAreProvisional: true })
+    buildStore.selectedOptimizedRank = 1
+    buildStore.discMode = "optimized"
+    await nextTick()
+    const card = wrapper.getComponent({ name: "DriveDiscSlotCard" })
+    expect(card.props()).toMatchObject({ reservationAction: false, exclusionAction: false })
+    card.vm.$emit("toggle-reservation", discs[0])
+    card.vm.$emit("toggle-exclusion", discs[0])
+    await flushPromises()
+    expect(reserve).not.toHaveBeenCalled()
+    expect(exclude).not.toHaveBeenCalled()
+    buildStore.discMode = "manual"
+    await nextTick()
+    expect(card.props()).toMatchObject({ reservationAction: true, exclusionAction: true })
+    buildStore.discMode = "optimized"
+    optimizerStore.resultsAreProvisional = false
+    await nextTick()
+    expect(card.props()).toMatchObject({ reservationAction: true, exclusionAction: true })
+    wrapper.unmount()
+  })
+
+  it("returns to manual when no optimized ranks survive", async () => {
+    const { wrapper, buildStore, optimizerStore } = await mountWorkbenchWithStores(miyabi, {
+      mode: "optimized", rank: 1, empty: true,
+    })
+    try {
+      expect(optimizerStore.resultSchemes).toEqual([])
+      expect(buildStore.discMode).toBe("manual")
+    } finally {
+      wrapper.unmount()
+      localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+    }
+  })
+
+  it.each(["manual", "optimized"] as const)("freezes the %s selection and retries the same save", async mode => {
+    const { wrapper, accountStore, buildStore, inventoryStore, optimizerStore } = await mountWorkbenchWithStores()
+    accountStore.summary = { currentOwnerId: "save-owner", owners: [{ id: "save-owner", label: "保存账号" }, { id: "different-owner", label: "其他账号" }] } as any
+    inventoryStore.store.currentOwnerId = "save-owner"
+    await flushPromises()
+    await nextTick()
+    const first = sampleDiscs("a")
+    const second = sampleDiscs("b")
+    const selected = vi.spyOn(inventoryStore, "calculatorDriveDiscs").mockReturnValue(first)
+    optimizerStore.resultSchemes = [first, second].map((driveDiscs, i) => ({ driveDiscs, rank: i + 1, score: 200 - i }))
+    buildStore.discMode = mode
+    buildStore.selectedOptimizedRank = 1
+    let rejectSave!: (error: Error) => void
+    const save = vi.spyOn(inventoryStore, "saveLoadout")
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectSave = reject }))
+      .mockRejectedValueOnce({ code: "DRIVE_DISC_STORAGE_TIMEOUT" })
+      .mockResolvedValue({ id: "saved" } as any)
+    await nextTick()
+    await wrapper.get(".drive-disc-save-btn").trigger("click")
+    const modal = wrapper.getComponent({ name: "SaveLoadoutModal" })
+    expect(modal.props("show")).toBe(true)
+    modal.vm.$emit("update:name", "原始方案")
+    selected.mockReturnValue(second)
+    inventoryStore.store.currentOwnerId = "different-owner"
+    buildStore.agentId = dan.id
+    buildStore.manualDriveDiscIdsBySlot = { "1": "b0" }
+    buildStore.selectedOptimizedRank = 2
+    await nextTick()
+    modal.vm.$emit("save")
+    modal.vm.$emit("save")
+    modal.vm.$emit("cancel")
+    await nextTick()
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(modal.props()).toMatchObject({ busy: true, show: true })
+    const [payload, options] = save.mock.calls[0]
+    expect(payload).toMatchObject({
+      id: expect.any(String), name: "原始方案", agentId: miyabi.id,
+      driveDiscIdsBySlot: Object.fromEntries(first.map(d => [d.partition, d.id])),
+      ...(mode === "manual" ? { source: { type: "manual", scope: "workbench" } } : { score: 200, source: { type: "optimizer", rank: 1 } }),
+    })
+    expect(options).toMatchObject({ ownerId: "save-owner", waitTimeoutMs: 5000, storageTimeoutMs: 15000, purpose: "保存套装" })
+    rejectSave(Object.assign(new Error(), { code: "DRIVE_DISC_STORE_BUSY" }))
+    for (const text of ["其他页面", "数据库响应超时"]) {
+      await flushPromises()
+      expect(modal.props()).toMatchObject({ show: true, busy: false, name: "原始方案", error: expect.stringContaining(text) })
+      modal.vm.$emit("save")
+    }
+    await flushPromises()
+    expect(save.mock.calls).toEqual(Array(3).fill([payload, options]))
+    expect(buildStore.selectedLoadoutId).not.toBe("saved")
+    expect(modal.props("show")).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("keeps rankings visible and marks only changed scoring inputs or constraints stale", async () => {
+    const { wrapper, optimizerStore, buildStore, inventoryStore, catalogStore } = await mountWorkbenchWithStores()
+    const discsA = sampleDiscs("a")
+    inventoryStore.store.driveDiscs = discsA
+    class WorkerStub {
+      onmessage: any
+      terminate() {}
+      postMessage({ runId }: any) {
+        queueMicrotask(() => this.onmessage({ data: { type: "complete", runId, result: {
+          settings: { ownerId: "default" }, metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
+          results: [{ rank: 1, score: 200, driveDiscs: discsA }],
+        } } }))
+      }
+    }
+    optimizerStore.fourPieceSetIds = [firstSet.id]
+    vi.stubGlobal("Worker", WorkerStub)
+    try {
+      const input = { ...buildStore.buildInput(catalogStore.catalog, catalogStore.meta, []), ownerId: "default" }
+      await optimizerStore.run(catalogStore.catalog, inventoryStore.store, input)
+      buildStore.discMode = "optimized"
+      await nextTick()
+      const warning = "配置已更新，需重新优化"
+      expect(optimizerStore.resultSchemes).toHaveLength(1)
+      expect(wrapper.text()).not.toContain(warning)
+      buildStore.buffPickerState = { teammateSlots: [null, null] } as any
+      await nextTick()
+      expect(wrapper.text()).not.toContain(warning)
+      const old = optimizerStore.fourPieceSetIds
+      optimizerStore.fourPieceSetIds = ["new-set"]
+      await nextTick()
+      expect(wrapper.text()).toContain(warning)
+      optimizerStore.fourPieceSetIds = old
+      await nextTick()
+      expect(wrapper.text()).not.toContain(warning)
+      buildStore.cinemaLevel = buildStore.cinemaLevel === 6 ? 0 : 6
+      await nextTick()
+      expect(wrapper.text()).toContain(warning)
+      const selectors = wrapper.findAllComponents({ name: "OptimizerResultSelector" })
+      expect(selectors.length).toBeGreaterThan(0)
+      for (const selector of selectors) {
+        expect(selector.props("stale")).toBe(true)
+        expect(selector.props("results")[0]).toMatchObject({ rank: 1, score: 200 })
+      }
+      expect(optimizerStore.resultSchemes[0].score).toBe(200)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
 
   afterEach(() => {
     vi.restoreAllMocks()
@@ -877,22 +1011,45 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     localStorage.clear()
   })
 
-  it("recalculates when only the teammate skill tier changes", async () => {
+  it("routes second-slot scaling changes only to the custom calculation", async () => {
+    const { wrapper, buildStore, catalogStore } = await mountWorkbenchWithStores()
+    const load = vi.spyOn(useCustomPanelStore(), "loadForContext").mockResolvedValue(undefined as any)
+    try {
+      catalogStore.meta.teammateCombatBuffGroups = combatBuffCatalog.teammates.filter(group => group.id === "robin")
+      buildStore.selectedBuffIds = ["robin.special.guardian_aria"]
+      buildStore.buffPickerState = { teammateSlots: [null, { teammateId: "robin", cinemaLevel: 2 }] }
+      setWorkbenchMode("customPanel", { broadcast: false })
+      await flushPromises()
+      vi.mocked(buildStore.calculate).mockClear()
+      load.mockClear()
+      buildStore.buffPickerState.teammateSlots[1]!.cinemaLevel = 3
+      await nextTick()
+      expect(load).toHaveBeenCalledTimes(1)
+      expect(load.mock.calls[0][3].combatBuffs.teammateCinemaLevels).toEqual({ robin: 3 })
+      expect(buildStore.calculate).not.toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
+      setWorkbenchMode("driveDisc", { broadcast: false })
+    }
+  })
+
+  it.each([0, 1])("recalculates only for enabled teammate skills in slot %i", async slot => {
     const { wrapper, buildStore, catalogStore } = await mountWorkbenchWithStores()
     catalogStore.meta.teammateCombatBuffGroups = combatBuffCatalog.teammates.filter(group => group.id === "robin")
     buildStore.selectedBuffIds = ["robin.special.guardian_aria"]
-    buildStore.buffPickerState = { teammateSlots: [{ teammateId: "robin", cinemaLevel: 2 }, null] }
+    buildStore.buffPickerState = { teammateSlots: [null, null] }
+    buildStore.buffPickerState.teammateSlots[slot] = { teammateId: "robin", cinemaLevel: 2 }
     await nextTick()
-    for (const cinemaLevel of [3, 5, 2]) {
+    for (const cinemaLevel of [3, 4, 5, 2]) {
       vi.mocked(buildStore.calculate).mockClear()
-      buildStore.buffPickerState.teammateSlots[0]!.cinemaLevel = cinemaLevel
+      buildStore.buffPickerState.teammateSlots[slot]!.cinemaLevel = cinemaLevel
       await nextTick()
       expect(buildStore.calculate).toHaveBeenCalledTimes(1)
     }
     buildStore.selectedBuffIds = ["robin.core_polyphonic_resonance"]
     await nextTick()
     vi.mocked(buildStore.calculate).mockClear()
-    buildStore.buffPickerState.teammateSlots[0]!.cinemaLevel = 6
+    buildStore.buffPickerState.teammateSlots[slot]!.cinemaLevel = 6
     await nextTick()
     expect(buildStore.calculate).not.toHaveBeenCalled()
     wrapper.unmount()
@@ -1028,5 +1185,189 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     await nextTick()
     expect(trigger.attributes("disabled")).toBeDefined()
     wrapper.unmount()
+  })
+
+  it("recovers full workbench state from drive-disc retry button after initial inventory failure", async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const catalogStore = useCatalogStore()
+    const inventoryStore = useInventoryStore()
+    const accountStore = useAccountStore()
+    const buildStore = useBuildStore()
+    const optimizerStore = useOptimizerStore()
+    const meta = {
+      agents: [miyabi],
+      displayAgents: [miyabi],
+      wEngines: [miyabiWEngine],
+      displayWEngines: [miyabiWEngine],
+      driveDiscSets: [firstSet],
+      displayDriveDiscSets: [firstSet],
+      agentSkills: (agentSkillsData as any).agentSkills,
+      displayAgentSkills: (agentSkillsData as any).agentSkills,
+      combatBuffs: [sampleBoss],
+      bossCombatBuffs: [sampleBoss],
+      damageTargetPresets: [{ id: "normal-boss", name: { zhCN: "正常boss" }, defense: 952.8 }],
+    }
+    catalogStore.$patch({
+      loaded: true,
+      loading: false,
+      catalog: {
+        agents: [miyabi],
+        wEngines: [miyabiWEngine],
+        driveDiscSets: [firstSet],
+        agentSkills: (agentSkillsData as any).agentSkills,
+        combatBuffs: [sampleBoss],
+        defaultAgentId: miyabi.id,
+      },
+      meta,
+      combatBuffs: [sampleBoss],
+    })
+    vi.spyOn(catalogStore, "load").mockResolvedValue(undefined as any)
+    accountStore.$patch({
+      loadState: "ready",
+      summary: { currentOwnerId: "default", owners: [{ id: "default", label: "默认账号" }] },
+    })
+    const discs = sampleDiscs("ok")
+    const invLoad = vi.spyOn(inventoryStore, "load")
+      .mockImplementationOnce(async () => {
+        inventoryStore.error = "IndexedDB 读取失败"
+        inventoryStore.store = null
+        return "failed"
+      })
+      .mockImplementationOnce(async () => {
+        inventoryStore.error = ""
+        inventoryStore.store = { currentOwnerId: "default", owners: [{ id: "default", label: "默认账号" }], driveDiscs: discs, driveDiscLoadouts: [] } as any
+        return "loaded"
+      })
+    vi.spyOn(buildStore, "initialize").mockImplementation(() => {
+      buildStore.applyAgentConfig(miyabi.id, meta, {})
+    })
+    const calcSpy = vi.spyOn(buildStore, "calculate").mockImplementation(() => {
+      buildStore.result = { damage: { totalFinalDamage: 50000, finalDamage: 50000, events: [{}] }, inCombat: { panel: { atk: 3000 }, activeEffects: [] }, outOfCombat: { panel: { atk: 2500 }, base: { atk: 1500 } } }
+      buildStore.outOfCombat = { panel: { atk: 2500 } }
+    })
+    const persistSpy = vi.spyOn(buildStore, "persist").mockResolvedValue(undefined as any)
+    vi.spyOn(optimizerStore, "initialize").mockImplementation(() => { optimizerStore.activeAgentId = buildStore.agentId })
+    vi.spyOn(optimizerStore, "loadAgentSettings").mockImplementation(() => { optimizerStore.activeAgentId = buildStore.agentId })
+    vi.spyOn(optimizerStore, "reset").mockImplementation(() => {})
+    vi.spyOn(optimizerStore, "restoreSavedResults").mockReturnValue(false)
+    vi.spyOn(optimizerStore, "ensureResultContext").mockImplementation(() => {})
+
+    const wrapper = mount(WorkbenchView, {
+      global: {
+        plugins: [pinia],
+        stubs: {
+          AgentSelect: true, WEngineSelect: true, DriveDiscSlotCard: true, OptimizerResultSelector: true,
+          SaveLoadoutModal: true, SchemeReservationConflictModal: true, WorkbenchQuickModals: true, DamageWhiteBox: true, PanelStatTable: true,
+        },
+      },
+    })
+    await flushPromises()
+    await nextTick()
+    buildStore.wEngineLevel = 42
+    await nextTick()
+    expect(invLoad).toHaveBeenCalledTimes(1)
+    expect(calcSpy).not.toHaveBeenCalled()
+    expect(persistSpy).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="open-buff-picker"]').attributes("disabled")).toBeDefined()
+    expect(wrapper.find('[data-testid="workbench-retry-inventory-btn"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="workbench-retry-inventory-btn"]').trigger("click")
+    await flushPromises()
+    await nextTick()
+    await flushPromises()
+    await nextTick()
+    expect(invLoad).toHaveBeenCalledTimes(2)
+    expect(buildStore.wEngineLevel).toBe(42)
+    expect(calcSpy).toHaveBeenCalled()
+    expect(wrapper.find(".workbench-inline-error").exists()).toBe(false)
+    expect(wrapper.get('[data-testid="open-buff-picker"]').attributes("disabled")).toBeUndefined()
+    expect(wrapper.find('[data-testid="workbench-retry-inventory-btn"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("keeps custom panel operational when inventory fails and isolates previous account discs on failed switch", async () => {
+    const { wrapper, accountStore, inventoryStore, buildStore } = await mountWorkbenchWithStores(miyabi)
+    const customLoad = vi.spyOn(useCustomPanelStore(), "loadForContext").mockResolvedValue(undefined as any)
+    const persistSpy = vi.spyOn(buildStore, "persist").mockResolvedValue(undefined as any)
+    try {
+      const discsA = sampleDiscs("owner-a")
+      inventoryStore.store = { currentOwnerId: "default", owners: [{ id: "default", label: "A" }, { id: "owner-b", label: "B" }], driveDiscs: discsA, driveDiscLoadouts: [] } as any
+      buildStore.manualDriveDiscIdsBySlot = Object.fromEntries(discsA.map(disc => [String(disc.partition), disc.id]))
+      await nextTick()
+
+      // Switch to owner-b with failing inventory load: must never leak owner-a's discs
+      vi.spyOn(inventoryStore, "load").mockImplementationOnce(async () => {
+        inventoryStore.error = "读取 B 账号库存失败"
+        return "failed"
+      })
+      persistSpy.mockClear()
+      accountStore.summary = { currentOwnerId: "owner-b", owners: [{ id: "default", label: "A" }, { id: "owner-b", label: "B" }] } as any
+      await flushPromises()
+      await nextTick()
+      expect(wrapper.find('[data-testid="workbench-retry-inventory-btn"]').exists()).toBe(true)
+      expect(wrapper.get(".drive-disc-save-btn").attributes("disabled")).toBeDefined()
+      expect(persistSpy).not.toHaveBeenCalled()
+
+      expect(wrapper.getComponent({ name: "WorkbenchResultColumn" }).props("calculationContext").result).toBeNull()
+      expect(wrapper.get('[data-testid="open-optimizer-config"]').attributes("disabled")).toBeDefined()
+      expect(wrapper.get('[data-testid="start-optimization-btn"]').attributes("disabled")).toBeDefined()
+      // Switch to custom panel mode while inventory is still broken: custom panel still calculates independently
+      customLoad.mockClear()
+      setWorkbenchMode("customPanel", { broadcast: false })
+      await flushPromises()
+      await nextTick()
+      expect(customLoad).toHaveBeenCalledTimes(1)
+      expect(customLoad.mock.calls[0][0]).toBe("owner-b")
+    } finally {
+      wrapper.unmount()
+      setWorkbenchMode("driveDisc", { broadcast: false })
+    }
+  })
+
+  it("passes sameAsReference=true for identical 6-disc loadout so floating-point tail diffs still show optimal 100%", async () => {
+    const { wrapper, buildStore, inventoryStore, optimizerStore, catalogStore } = await mountWorkbenchWithStores(miyabi)
+    const bestDiscs = sampleDiscs("best")
+    inventoryStore.store.driveDiscs = bestDiscs
+    inventoryStore.store.driveDiscLoadouts = [{
+      id: "saved-best", ownerId: "default", agentId: miyabi.id,
+      driveDiscIdsBySlot: Object.fromEntries(bestDiscs.map(disc => [disc.partition, disc.id])),
+    }]
+    class WorkerStub {
+      onmessage: any
+      terminate() {}
+      postMessage({ runId }: any) {
+        queueMicrotask(() => this.onmessage({ data: { type: "complete", runId, result: {
+          settings: { ownerId: "default" }, metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
+          results: [{ rank: 1, score: 24472789.602230452, driveDiscs: bestDiscs }],
+        } } }))
+      }
+    }
+    vi.stubGlobal("Worker", WorkerStub)
+    try {
+      const fp = driveDiscImportFingerprint(catalogStore.meta)
+      optimizerStore.setCatalogFingerprint(fp)
+      optimizerStore.fourPieceSetIds = [firstSet.id]
+      const input = { ...buildStore.buildInput(catalogStore.catalog, catalogStore.meta, []), ownerId: "default" }
+      await optimizerStore.run(catalogStore.catalog, inventoryStore.store, input)
+      vi.mocked(buildStore.calculate).mockImplementation(() => {
+        buildStore.result = {
+          damage: { totalFinalDamage: 24472789.602230445, finalDamage: 24472789.602230445, events: [{}] },
+          inCombat: { panel: { atk: 3000 }, activeEffects: [] },
+          outOfCombat: { panel: { atk: 2500 }, base: { atk: 1500 } },
+        }
+        buildStore.outOfCombat = { panel: { atk: 2500 } }
+      })
+      buildStore.discMode = "loadout"
+      buildStore.selectedLoadoutId = "saved-best"
+      await nextTick()
+      const selector = wrapper.getComponent({ name: "OptimizerResultSelector" })
+      expect(selector.props("sameAsReference")).toBe(true)
+      expect(selector.props("showPercentage")).toBe(true)
+      expect(selector.props("referenceScore")).toBe(24472789.602230452)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
   })
 })

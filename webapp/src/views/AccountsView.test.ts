@@ -92,7 +92,7 @@ const ConfirmDialogStub = defineComponent({
 function mountAccountsView(pinia?: ReturnType<typeof createPinia>) {
   return mount(AccountsView, {
     global: {
-      ...(pinia ? { plugins: [pinia] } : {}),
+      plugins: [pinia ?? createPinia()],
       stubs: {
         ConfirmDialog: ConfirmDialogStub,
       },

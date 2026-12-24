@@ -269,6 +269,12 @@ describe("DamageWhiteBox", () => {
 
   it("shows row sources inside the floating popover and opens the full details modal from the toolbar", async () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1600 })
+    const zero = { label: "零贡献", category: "unknown", categoryLabel: "其他", displayValue: "0%", value: 0, coverage: 0 }
+    const sources = [
+      { id: "disc-sub-atk", label: "驱动盘｜副词条 攻击力%", category: "driveDisc", categoryLabel: "驱动盘",
+        displayValue: "21%（面板 +201.72，7 条）", value: 201.72, coverage: 0.123456 },
+      { ...zero, id: "zero-a" }, { ...zero, id: "zero-b" },
+    ]
     const wrapper = mount(DamageWhiteBox, {
       attachTo: document.body,
       props: {
@@ -290,17 +296,13 @@ describe("DamageWhiteBox", () => {
                 formula: "来自局内面板攻击力",
                 value: 3000,
                 displayValue: "3000",
-                sources: [
-                  { id: "disc-sub-atk", label: "驱动盘｜副词条 攻击力%", category: "driveDisc", categoryLabel: "驱动盘", displayValue: "21%（面板 +201.72，7 条）", value: 201.72 },
-                ],
+                sources,
                 sourceGroups: [
                   {
                     key: "atk",
                     label: "局内攻击力",
                     totalDisplayValue: "3000",
-                    items: [
-                      { id: "disc-sub-atk", label: "驱动盘｜副词条 攻击力%", category: "driveDisc", categoryLabel: "驱动盘", displayValue: "21%（面板 +201.72，7 条）", value: 201.72 },
-                    ],
+                    items: sources,
                   },
                 ],
               },
@@ -350,6 +352,11 @@ describe("DamageWhiteBox", () => {
     expect(popover.textContent).toContain("驱动盘｜副词条 攻击力%")
     expect(popover.textContent).toContain("21%（面板 +201.72，7 条）")
 
+    const names = (selector: string) => Array.from(document.querySelectorAll(selector), item => item.textContent)
+    expect(names(".inline-source-item-name")).toEqual(sources.map(item => item.label))
+    expect(popover.textContent).toContain("覆盖率 12.35%")
+    expect(popover.textContent).toContain("覆盖率 0%")
+
     // 点击底部结果条可查看并入的分段明细
     await wrapper.get(".damage-whitebox-sum").trigger("click")
     await wrapper.vm.$nextTick()
@@ -359,6 +366,13 @@ describe("DamageWhiteBox", () => {
     await wrapper.vm.$nextTick()
     expect(document.body.textContent).toContain("伤害详情")
     expect(document.body.querySelectorAll(".damage-detail-row").length).toBe(4)
+    const detail = document.querySelector<HTMLElement>(".damage-detail-row")!
+    detail.click()
+    await wrapper.vm.$nextTick()
+    expect(names(".detail-source-item-name")).toEqual(sources.map(item => item.label))
+    expect(document.querySelector(".damage-detail-block-count")?.textContent).toContain("3 项")
+    expect(document.body.textContent).toContain("覆盖率 12.35%")
+    expect(document.body.textContent).toContain("覆盖率 0%")
 
     wrapper.unmount()
     document.body.innerHTML = ""

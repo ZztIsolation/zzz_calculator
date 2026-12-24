@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue"
+import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { NAlert, NButton, useMessage } from "naive-ui"
 import ConfirmDialog from "./ConfirmDialog.vue"
+import { refreshCommittedImport } from "@/utils/importRefresh"
 import { useInventoryStore } from "@/stores/inventory"
 import { useAccountStore } from "@/stores/account"
 import { useCatalogStore } from "@/stores/catalog"
@@ -19,6 +20,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: "undone"): void
+  (e: "refreshPending", pending: boolean): void
 }>()
 
 const inventory = useInventoryStore()
@@ -27,6 +29,8 @@ const catalogStore = useCatalogStore()
 const buildStore = useBuildStore()
 const message = useMessage()
 const busy = ref(false)
+const refreshOwner = ref("")
+watch(refreshOwner, value => emit("refreshPending", !!value), { flush: "sync" })
 const error = ref("")
 const plan = ref<any>(null)
 const previewedOwnerId = ref("")
@@ -65,24 +69,30 @@ const undoWarning = computed(() => plan.value?.enkaUndoInvalidation
   ? "本次撤销不会恢复之前被该导入失效的展柜撤销记录。"
   : "")
 
+let generation = 0
+onBeforeUnmount(() => { generation += 1 })
 watch(() => accounts.currentOwnerId, () => {
+  generation += 1
+  refreshOwner.value = ""
   if (!busy.value) {
     plan.value = null
     previewedOwnerId.value = ""
     previewedJournalId.value = ""
     error.value = ""
   }
-})
+}, { flush: "sync" })
 
 async function preview() {
   if (busy.value || !available.value) return
   const targetOwnerId = String(accounts.currentOwnerId ?? "").trim()
   if (!targetOwnerId) return
+  const attempt = generation
   const targetJournalId = journalIdentity(committedJournal.value)
   busy.value = true
   error.value = ""
   try {
     const nextPlan = await previewLastDriveDiscImportUndo(targetOwnerId)
+    if (attempt !== generation) return
     if (String(accounts.currentOwnerId ?? "").trim() !== targetOwnerId) {
       error.value = "当前账号已切换，请重新打开撤销预览。"
       return
@@ -91,7 +101,7 @@ async function preview() {
     previewedOwnerId.value = targetOwnerId
     previewedJournalId.value = targetJournalId
   } catch (failure) {
-    error.value = String((failure as Error).message)
+    if (attempt === generation) error.value = String((failure as Error).message)
   } finally {
     busy.value = false
   }
@@ -122,11 +132,13 @@ async function confirm() {
   }
   busy.value = true
   error.value = ""
+  const started = generation
   const undoneOwnerId = String(plan.value?.ownerId ?? currentOwnerId).trim()
   try {
     await commitDriveDiscImportPlan(plan.value)
   } catch (failure) {
-    error.value = String((failure as Error).message)
+    if (started === generation) error.value = String((failure as Error).message)
+    else plan.value = null
     busy.value = false
     return
   }
@@ -134,19 +146,31 @@ async function confirm() {
   plan.value = null
   previewedOwnerId.value = ""
   previewedJournalId.value = ""
-  message.success("已撤销上一次成功导入")
-  // 撤销已经落盘；刷新失败只影响本次会话展示，不能反过来误报撤销失败。
+  if (started !== generation) { busy.value = false; return }
+  refreshOwner.value = undoneOwnerId
+  await performReloadUndo(undoneOwnerId, false)
+}
+
+async function retryReloadUndo() {
+  if (busy.value || !refreshOwner.value) return
+  await performReloadUndo(refreshOwner.value, true)
+}
+
+async function performReloadUndo(owner: string, isRetry: boolean) {
+  const attempt = generation
+  busy.value = true
   try {
-    await Promise.all([inventory.load(), accounts.load()])
-    if (catalogStore.catalog && catalogStore.meta) {
-      buildStore.initialize(catalogStore.catalog, catalogStore.meta, {
-        preserveSavedSelection: true,
-        ownerId: accounts.currentOwnerId ?? undefined,
-      })
+    const result = await refreshCommittedImport(owner, inventory, accounts, catalogStore, () => {
+      buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true, ownerId: owner })
+    }, () => attempt === generation)
+    if (attempt !== generation) return
+    refreshOwner.value = result === "failed" ? owner : ""
+    if (result === "loaded") {
+      message.success(isRetry ? "页面已重新加载。" : "已撤销上一次成功导入")
+      emit("undone")
+    } else if (result === "failed") {
+      message.warning(isRetry ? "已撤销上次导入，但页面刷新仍失败，请稍后重试。" : "已撤销导入，但页面刷新失败。")
     }
-    emit("undone")
-  } catch {
-    // 页面数据由后续显式刷新恢复。
   } finally {
     busy.value = false
   }
@@ -154,9 +178,23 @@ async function confirm() {
 </script>
 
 <template>
-  <NButton :disabled="!available || busy" :loading="busy" @click="preview">{{ resolvedLabel }}</NButton>
+  <span v-if="refreshOwner" class="undo-refresh-pending" role="status" data-testid="undo-refresh-pending">
+    <span class="undo-refresh-pending-text">已撤销上次导入，页面刷新失败。</span>
+    <NButton size="small" secondary :loading="busy" data-testid="undo-retry-refresh-btn" @click="retryReloadUndo">重新加载</NButton>
+  </span>
+  <NButton v-else :disabled="!available || busy" :loading="busy" @click="preview">{{ resolvedLabel }}</NButton>
   <NAlert v-if="error && !plan" type="error">{{ error }}</NAlert>
   <ConfirmDialog :show="Boolean(plan)" title="撤销上一次成功导入" :busy="busy" :error="error" :warning="undoWarning" danger
     :message="`将恢复本次导入前的 ${plan?.affected?.driveDiscIds?.length ?? 0} 张相关驱动盘、${plan?.affected?.loadoutIds?.length ?? 0} 个相关套装及配置。只可撤销最近一次导入（含抓包、扫描、JSON 或快照）；相关数据变化时会停止。`"
     confirm-text="确认撤销" @confirm="confirm" @update:show="value => { if (!value && !busy) { plan = null; previewedOwnerId = ''; previewedJournalId = '' } }" />
 </template>
+
+<style scoped>
+.undo-refresh-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--app-text-secondary);
+}
+</style>

@@ -1,3 +1,4 @@
+import { isSkillTargetStat } from "@core/effectRuleTargets.js"
 import { statLabel } from "@core/shared-combat.js"
 import { IN_COMBAT_FORMULA_SOURCE_STATS } from "@core/effectFormula.js"
 import { SKILL_TAGS, SKILL_TAG_LABELS, SKILL_TYPES, SKILL_TYPE_LABELS, skillMultiplierTargetId, skillTypeForMove } from "@core/skillTargets.js"
@@ -122,6 +123,12 @@ export function conditionLabel(value: string) {
   return CONDITION_LABELS[value] ?? (/^[\u3400-\u9fff]/.test(value) ? value : "现有触发条件（保留原值）")
 }
 
+const elementResistanceReductionLabels: Array<[string, string, "flat"]> = [
+  ["enemyPhysicalResReduction", "敌方物理抗性降低%", "flat"], ["enemyFireResReduction", "敌方火抗性降低%", "flat"],
+  ["enemyIceResReduction", "敌方冰抗性降低%", "flat"], ["enemyElectricResReduction", "敌方电抗性降低%", "flat"],
+  ["enemyEtherResReduction", "敌方以太抗性降低%", "flat"], ["enemyWindResReduction", "敌方风抗性降低%", "flat"],
+]
+
 export const PANEL_STATS: Array<[string, string, "flat" | "pct"]> = [
   ["atkFlat", "固定攻击力", "flat"], ["atkPct", "百分比攻击力%", "pct"],
   ["hpFlat", "固定生命值", "flat"], ["hpPct", "百分比生命值%", "pct"],
@@ -141,9 +148,7 @@ export const PANEL_STATS: Array<[string, string, "flat" | "pct"]> = [
   ["electricDmg", "电属性伤害加成%", "flat"], ["etherDmg", "以太伤害加成%", "flat"], ["windDmg", "风属性伤害加成%", "flat"],
   ["enemyDefReduction", "敌方防御力降低%", "flat"], ["enemyDefIgnore", "无视防御率%", "flat"],
   ["enemyDefFlatReduction", "敌方固定防御力降低", "flat"], ["enemyResReduction", "敌方全属性抗性降低%", "flat"],
-  ["enemyPhysicalResReduction", "敌方物理抗性降低%", "flat"], ["enemyFireResReduction", "敌方火抗性降低%", "flat"],
-  ["enemyIceResReduction", "敌方冰抗性降低%", "flat"], ["enemyElectricResReduction", "敌方电抗性降低%", "flat"],
-  ["enemyEtherResReduction", "敌方以太抗性降低%", "flat"], ["enemyWindResReduction", "敌方风抗性降低%", "flat"],
+  ...elementResistanceReductionLabels,
 ]
 
 export const EVENT_STATS: Array<[string, string, "flat"]> = [
@@ -172,19 +177,22 @@ export const EVENT_STATS: Array<[string, string, "flat"]> = [
   ["etherDefIgnore", "以太伤害无视防御率%", "flat"], ["windDefIgnore", "风属性伤害无视防御率%", "flat"],
 ]
 
-export const SKILL_TARGET_STATS: Array<[string, string, "flat"]> = [
+const skillTargetLabels: Array<[string, string, "flat"]> = [
   ["dmgBonus", "技能目标伤害加成%", "flat"], ["penRatio", "技能目标穿透率%", "flat"], ["physicalDmg", "物理伤害加成%", "flat"],
   ["fireDmg", "火属性伤害加成%", "flat"], ["iceDmg", "冰属性伤害加成%", "flat"],
   ["electricDmg", "电属性伤害加成%", "flat"], ["etherDmg", "以太伤害加成%", "flat"], ["windDmg", "风属性伤害加成%", "flat"],
   ["critRate", "暴击率%", "flat"], ["critDmg", "暴击伤害%", "flat"],
-  ...EVENT_STATS.filter(([value]) => !["anomalyDamageBonus", "alienationCoefficientBonus"].includes(value)), ["skillMultiplierBonus", "技能倍率加算%", "flat"], ["skillMultiplierScaleBonus", "直伤技能倍率乘算%", "flat"], ["lacerationDmg", "锐暴伤害%", "flat"],
+  ...EVENT_STATS, ["skillMultiplierBonus", "技能倍率加算%", "flat"], ["skillMultiplierScaleBonus", "直伤技能倍率乘算%", "flat"], ["lacerationDmg", "锐暴伤害%", "flat"],
   ["enemyDefReduction", "敌方防御力降低%", "flat"], ["enemyDefIgnore", "无视防御率%", "flat"],
   ["enemyResReduction", "敌方全属性抗性降低%", "flat"],
+  ...elementResistanceReductionLabels,
   ["allResIgnore", "全属性抗性无视%", "flat"],
   ["physicalResIgnore", "物理抗性无视%", "flat"], ["fireResIgnore", "火属性抗性无视%", "flat"],
   ["iceResIgnore", "冰属性抗性无视%", "flat"], ["electricResIgnore", "电属性抗性无视%", "flat"],
   ["etherResIgnore", "以太抗性无视%", "flat"], ["windResIgnore", "风属性抗性无视%", "flat"],
 ]
+
+export const SKILL_TARGET_STATS = skillTargetLabels.filter(([value]) => isSkillTargetStat(value))
 
 export const ANOMALY_TARGET_STATS: Array<[string, string, "flat"]> = [
   ["anomalyDamageBonus", "指定异常增伤%", "flat"], ["turbulenceDamageBonus", "乱流增伤%", "flat"], ["disorderDamageBonus", "紊乱增伤%", "flat"],

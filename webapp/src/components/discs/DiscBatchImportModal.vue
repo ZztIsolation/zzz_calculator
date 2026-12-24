@@ -12,6 +12,8 @@ import { formatDiscMainStat, type ImportPreviewSection } from "./discsHelpers"
 const props = defineProps<{
   show: boolean
   importText: string
+  readingFile?: boolean
+  loadedFileName?: string
   removeMissing: boolean
   importError: string
   importPreview: any
@@ -42,13 +44,11 @@ const fileInputRef = ref<HTMLInputElement | null>(null)
 const accountSnapshotBusy = ref(false)
 const pasteExpanded = ref(false)
 const isDragging = ref(false)
-const loadedFileName = ref("")
 
 watch(() => props.show, visible => {
   if (!visible) {
     pasteExpanded.value = false
     isDragging.value = false
-    loadedFileName.value = ""
   }
 })
 
@@ -57,10 +57,6 @@ watch(() => props.showAccountSnapshot, visible => {
 })
 
 function handleFileInputChange(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (file) {
-    loadedFileName.value = file.name
-  }
   emit("previewFile", event)
 }
 
@@ -81,7 +77,6 @@ function handleDrop(event: DragEvent) {
   if (controlsLocked.value) return
   const file = event.dataTransfer?.files?.[0]
   if (!file) return
-  loadedFileName.value = file.name
   emit("previewFile", file)
 }
 
@@ -170,7 +165,7 @@ function handleAccountSnapshotNavigateGuidance(targetRoute: string) {
             选择 JSON 文件
           </NButton>
           <span class="disc-json-dropzone-hint">
-            {{ isDragging ? "松开鼠标即可读取文件" : loadedFileName ? `当前文件：${loadedFileName}` : "也可直接把 .json 文件拖到这里（支持驱动盘与账号数据文件）" }}
+            {{ isDragging ? "松开鼠标即可读取文件" : readingFile ? "正在读取文件…" : loadedFileName ? `当前文件：${loadedFileName}` : "也可直接把 .json 文件拖到这里（支持驱动盘与账号数据文件）" }}
           </span>
         </div>
         <div class="disc-json-dropzone-meta">
@@ -183,7 +178,7 @@ function handleAccountSnapshotNavigateGuidance(targetRoute: string) {
           />
           <NCheckbox
             :checked="removeMissing"
-            :disabled="controlsLocked"
+            :disabled="modalLocked"
             @update:checked="emit('update:removeMissing', $event)"
           >
             {{ nativeImportPreview ? "删除文件中未包含的旧盘" : "删除本次未扫到的旧盘" }}
@@ -198,7 +193,7 @@ function handleAccountSnapshotNavigateGuidance(targetRoute: string) {
             placeholder="粘贴扫描器或计算器导出的 JSON"
             aria-label="驱动盘 JSON 内容"
             :autosize="{ minRows: 4, maxRows: 8 }"
-            :disabled="controlsLocked"
+            :disabled="controlsLocked || readingFile"
             @update:value="emit('update:importText', $event ?? '')"
           />
         </div>
@@ -208,7 +203,7 @@ function handleAccountSnapshotNavigateGuidance(targetRoute: string) {
             type="primary"
             secondary
             :loading="importApplying"
-            :disabled="controlsLocked || !importText.trim()"
+            :disabled="controlsLocked || readingFile || !importText.trim()"
             @click="emit('previewText')"
           >
             预览

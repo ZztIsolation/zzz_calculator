@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formulaLines, resolvedSourceGroups, sourceCountFor, sourceMeta, sourceRowKey } from "@/utils/whiteBoxDisplay"
 import { computed, nextTick, ref, watch } from "vue"
 import { NButton, NModal, NSelect } from "naive-ui"
 import { ChevronLeft, ChevronRight } from "lucide-vue-next"
@@ -52,29 +53,6 @@ interface DetailEntry {
   groupLabel: string
   isDerived: boolean
   sourceCount: number
-}
-
-function sourceRowKey(row: any, index: number): string {
-  return String(row?.key ?? `${row?.label ?? "row"}-${index}`)
-}
-
-function resolvedSourceGroups(row: any): any[] {
-  if (Array.isArray(row?.sourceGroups) && row.sourceGroups.length) {
-    return row.sourceGroups
-  }
-  if (!Array.isArray(row?.sources) || !row.sources.length) return []
-  return [{
-    key: "default",
-    label: "",
-    totalDisplayValue: "",
-    note: "",
-    items: row.sources,
-  }]
-}
-
-function sourceCountFor(row: any): number {
-  if (Array.isArray(row?.sources) && row.sources.length) return row.sources.length
-  return resolvedSourceGroups(row).reduce((sum, group) => sum + (group.items?.length ?? 0), 0)
 }
 
 function isDerivedRow(row: any): boolean {
@@ -175,44 +153,12 @@ watch(detailEntries, entries => {
   }
 })
 
-function formulaLines(row: any): string[] {
-  if (Array.isArray(row?.formulaLines)) {
-    return row.formulaLines.map((line: unknown) => String(line))
-  }
-  const formula = String(row?.formula ?? "").trim()
-  return formula ? formula.split(/\r?\n/u) : []
-}
-
 function rowDisplayValue(row: any): string {
   if (row?.displayValue !== null && row?.displayValue !== undefined) {
     return String(row.displayValue)
   }
   if (row?.value === null || row?.value === undefined) return "-"
   return formatNumber(row.value, 4)
-}
-
-function formatSourcePercent(value: number): string {
-  const number = Number(value) * 100
-  return `${Number.isInteger(number) ? number : Number(number.toFixed(2))}%`
-}
-
-function sourceMeta(source: any): string {
-  const parts: string[] = []
-  const coverage = Number(source?.coverage ?? 1)
-  if (Number.isFinite(coverage) && coverage !== 1) parts.push(`覆盖率 ${formatSourcePercent(coverage)}`)
-  const stacks = Number(source?.stacks ?? 1)
-  if (Number.isFinite(stacks) && stacks !== 1) parts.push(`层数 ×${formatNumber(stacks, 2)}`)
-  const modifierAddition = Number(source?.buffModifierAddition ?? 0)
-  if (Number.isFinite(modifierAddition) && modifierAddition !== 0) {
-    const sign = modifierAddition > 0 ? "+" : ""
-    const isPercentStat = String(source?.displayValue ?? "").includes("%")
-    parts.push(`修正 ${sign}${formatNumber(modifierAddition, 2)}${isPercentStat ? "%" : ""}`)
-  }
-  const modifierFactor = Number(source?.buffModifierFactor ?? 1)
-  if (Number.isFinite(modifierFactor) && modifierFactor !== 1) parts.push(`修正 ×${formatNumber(modifierFactor, 4)}`)
-  const condition = String(source?.condition ?? "").trim()
-  if (condition) parts.push(condition)
-  return parts.join(" · ")
 }
 
 function categoryBadgeClass(source: any): string {

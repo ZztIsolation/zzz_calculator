@@ -1,4 +1,6 @@
-import { isAppStorageKey, loadUserDriveDiscStoreFresh, saveUserDriveDiscStoreUnlocked, restoreUnreadableInventoryFallback } from "@runtime/local-store.js"
+import { clearRoleTabDraft } from "./storage-keys.js"
+import { FALLBACK_STORAGE_KEY as FALLBACK, storageKeyKind, legacyTransientKeys } from "./storage-keys.js"
+import { loadUserDriveDiscStoreFresh, saveUserDriveDiscStoreUnlocked, restoreUnreadableInventoryFallback } from "@runtime/local-store.js"
 import { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
 import { driveDiscImportFingerprint, pendingDriveDiscImportOwners } from "@core/drive-disc-import/transaction-plan.js"
 import {
@@ -10,17 +12,11 @@ import {
 import { isValidWorkbenchMode, WORKBENCH_MODE_STORAGE_KEY } from "@runtime/workbench-mode"
 
 const FORMAT = "zzz-calculator-personal-backup"
-const FALLBACK = "zzz-calculator.userStore.v1"
-const TRANSIENT_RUNTIME_KEYS = new Set([
-  "zzz-calculator.currentAccountSwitching.v1",
-  "zzz-calculator.webapp.packet-capture.active-owner.v1",
-  "zzz-calculator.packetCapture.activeOwner.v1",
-])
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value))
-const appKey = (key: string) => key !== FALLBACK && !TRANSIENT_RUNTIME_KEYS.has(key) && isAppStorageKey(key)
+const appKey = (key: string) => storageKeyKind(key) === "setting"
 
 function clearTransientRuntimeKeys() {
-  for (const key of TRANSIENT_RUNTIME_KEYS) {
+  for (const key of legacyTransientKeys) {
     try {
       localStorage.removeItem(key)
     } catch {
@@ -87,7 +83,7 @@ export function validatePersonalBackup(value: any): Snapshot {
   const keys = new Set<string>()
   const sanitizedRecords: Snapshot["localStorage"] = []
   for (const record of source.localStorage) {
-    const isTransient = typeof record?.key === "string" && TRANSIENT_RUNTIME_KEYS.has(record.key)
+    const isTransient = typeof record?.key === "string" && legacyTransientKeys.includes(record.key)
     if (typeof record?.key !== "string" || (!isTransient && !appKey(record.key)) || typeof record.value !== "string" || keys.has(record.key)) {
       throw new Error("备份包含无效或重复的设置记录。")
     }
@@ -150,7 +146,7 @@ export async function previewPersonalRestore(value: any) {
 function writeLocalDocuments(records: Snapshot["localStorage"]) {
   const target = new Map(
     records
-      .filter(record => !TRANSIENT_RUNTIME_KEYS.has(record.key))
+      .filter(record => !legacyTransientKeys.includes(record.key))
       .map(record => [record.key, record.value]),
   )
   for (const { key } of readLocalDocuments()) if (!target.has(key)) localStorage.removeItem(key)
@@ -186,6 +182,7 @@ export async function restorePersonalBackup(plan: any) {
       writeLocalDocuments(frozen.target.localStorage)
       await saveUserDriveDiscStoreUnlocked(frozen.target.inventory)
       clearAllCustomPanelSessionDrafts()
+      clearRoleTabDraft()
       bumpCustomPanelInvalidationEpoch()
     } catch (error) {
       try { await rollback(journal) }

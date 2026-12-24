@@ -229,6 +229,29 @@ try {
         assert.ok(JSON.stringify(rejected.body).includes("不支持技能倍率行"), JSON.stringify(rejected.body))
         assert.equal(await fs.readFile(agentFile, "utf8"), banyueDiskBeforeReject, "Rejected addValue on skill row must not mutate disk")
     }
+    // Publishing a committed agent a second time must not create another revision record.
+    const rulesFile = path.join(dataDir, "stat_rules.json")
+    const validRules = await fs.readFile(rulesFile)
+    const agentHistory = new AgentMaintenanceHistory(dataDir)
+    const historyBefore = await agentHistory.records()
+    const agent = (await read()).agents.agents.find(item => item.id === "velina")
+    const renamed = { ...agent, name: { zhCN: "待刷新角色" } }
+    await fs.writeFile(rulesFile, "{broken")
+    const pending = await write(renamed, match(agent))
+    assert.equal(pending.status, 200)
+    assert.equal(pending.body.catalogRefreshRequired, true)
+    assert.equal(pending.body.agentRevision, agentRevision(pending.body.savedItem))
+    assert.equal((await write(renamed, match(agent))).status, 412)
+    await fs.writeFile(rulesFile, validRules)
+    for (let count = 0; count < 2; count++) {
+        assert.equal((await fetch(`${base}/api/maintenance/refresh-catalog`, { method: "POST" })).status, 200)
+    }
+    const afterRefresh = await agentHistory.records()
+    assert.equal(afterRefresh.length, historyBefore.length + 1)
+    assert.equal(afterRefresh.filter(item => item.record.afterRevision === pending.body.agentRevision
+        && item.record.status === "committed").length, 1)
+    assert.equal((await read()).agentRevisions.velina, pending.body.agentRevision)
+
     const claret = (await read()).agents.agents.find(item => item.id === "claret")
     const claretSaved = await write(structuredClone(claret), match(claret))
     assert.equal(claretSaved.status, 200, JSON.stringify(claretSaved.body))

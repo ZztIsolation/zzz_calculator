@@ -20,7 +20,7 @@ export type {
   StoredPacketCaptureReceipt,
 } from "@runtime/drive-disc-import-transaction"
 
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map(canonicalJson).join(",")}]`
   }
@@ -86,6 +86,7 @@ export interface AccountSnapshotImportOptions {
   requireCurrentOwner?: boolean
   captureReceipt?: PacketCaptureReceiptInput | null
   now?: Date
+  importId?: string
   transactionId?: string
 }
 
@@ -104,6 +105,9 @@ export async function planAccountSnapshotImport(options: AccountSnapshotImportOp
   const now = options.now ?? new Date()
   const currentOwnerId = String(store.currentOwnerId ?? "default")
   const ownerId = String(options.ownerId ?? currentOwnerId)
+  if (options.captureReceipt && Array.isArray(store?.owners) && !store.owners.some((owner: any) => owner.id === ownerId)) {
+    throw Object.assign(new Error("目标账号已删除，请重新选择。"), { code: "TARGET_OWNER_MISSING" })
+  }
   if (options.requireCurrentOwner && ownerId !== currentOwnerId) {
     throw Object.assign(
       new Error(`当前账号已切换，已阻止将抓包数据规划到非当前账号（目标：${ownerId}，当前：${currentOwnerId}）。`),
@@ -130,7 +134,7 @@ export async function planAccountSnapshotImport(options: AccountSnapshotImportOp
     }
   }
 
-  const importId = `account-snapshot-${globalThis.crypto?.randomUUID?.() ?? now.getTime()}`
+  const importId = options.importId ?? `account-snapshot-${globalThis.crypto?.randomUUID?.() ?? now.getTime()}`
 
   const snapshotPlan = buildAccountSnapshotImportPlan({
     store,
@@ -146,7 +150,7 @@ export async function planAccountSnapshotImport(options: AccountSnapshotImportOp
     importId,
   })
 
-  return freezeAccountSnapshotImportPlan(snapshotPlan, {
+  const frozen = await freezeAccountSnapshotImportPlan(snapshotPlan, {
     now,
     transactionId: options.transactionId,
     requireCurrentOwner: Boolean(options.requireCurrentOwner),
@@ -155,6 +159,12 @@ export async function planAccountSnapshotImport(options: AccountSnapshotImportOp
     existingReceipt,
     metadata: normalizedReceipt ? { captureReceipt: normalizedReceipt } : {},
   })
+  if (!normalizedReceipt) return frozen
+  const before = frozen.journal.before.inventory.driveDiscs.entries
+  const afterIds = new Set(frozen.journal.after.inventory.driveDiscs.entries.map((row: any) => row.id))
+  // The journal contains only affected rows. Do not retain a second full store for the modal.
+  const removedDiscs = before.filter((row: any) => !afterIds.has(row.id)).map((row: any) => row.value)
+  return { ...frozen, removedDiscs, importId, importedAt: now.toISOString() }
 }
 
 export async function applyAccountSnapshotImportPlan(

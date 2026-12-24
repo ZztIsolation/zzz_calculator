@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib"
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { createServer } from "node:net"
@@ -40,6 +41,12 @@ async function saveEngine(engine) {
     })
 }
 
+async function refresh(origin = baseUrl) {
+    return fetch(`${baseUrl}/api/maintenance/refresh-catalog`, {
+        method: "POST", headers: { Origin: origin },
+    })
+}
+
 try {
     await mkdir(dataDir)
     for (const fileName of await readdir(path.join(rootDir, "data"))) {
@@ -49,7 +56,7 @@ try {
     }
     const loadedCatalog = await loadCatalog(dataDir, path.join(rootDir, "examples"))
     const expected = JSON.parse(JSON.stringify(toWireCatalog(loadedCatalog)))
-    server = spawn(process.execPath, ["backend/server.js"], {
+    server = spawn(process.execPath, ["--import", "./tests/fixtures/catalog-write-fault.js", "backend/server.js"], {
         cwd: rootDir,
         env: {
             ...process.env,
@@ -86,10 +93,11 @@ try {
         false,
         "wire catalog must not include derived display* arrays or empty *Map placeholders",
     )
-    assert.ok(
-        Buffer.byteLength(initial.text, "utf8") < 4 * 1024 * 1024,
-        `wire /api/catalog (${Buffer.byteLength(initial.text, "utf8")} bytes) must stay below the 4 MiB production validation limit`,
-    )
+    const wireBytes = Buffer.byteLength(initial.text)
+    const responseLimit = 4 * 1024 * 1024
+    console.log("/api/catalog", { wireBytes, remaining: responseLimit - wireBytes, simulatedGzipBytes: gzipSync(initial.text).length })
+    assert.ok(wireBytes < responseLimit,
+        `wire /api/catalog (${wireBytes} bytes) must stay below the 4 MiB production validation limit`)
     const reconstructed = normalizeCatalog(parsedInitial)
     assert.deepEqual(
         JSON.parse(JSON.stringify(reconstructed)),
@@ -124,24 +132,66 @@ try {
     assert.ok(JSON.parse(changed.text).wEngines.some(item => item.id === engine.id))
     assert.equal((await readCatalog(changed.etag)).status, 304)
 
-    // Break a separate source only in the disposable fixture, after the server is running.
+    const enginePath = path.join(dataDir, "w_engines.json")
+    const onDisk = async () => readFile(enginePath, "utf8")
+    const before = await onDisk()
+    assert.equal((await saveEngine({ ...engine, rarity: "INVALID" })).status, 400)
+    assert.equal(await onDisk(), before)
+    assert.deepEqual(await readCatalog(), changed)
+    const fault = path.join(tempRoot, "rename-fault")
+    await writeFile(fault, "before")
+    const pendingEngine = { ...engine, name: { zhCN: "重新加载后才可见" } }
+    assert.equal((await saveEngine(pendingEngine)).status, 503)
+    assert.equal(await onDisk(), before)
+    assert.deepEqual(await readCatalog(), changed)
+    await rm(fault)
+
+    // Only the disposable server reads these files. A broken unrelated file blocks publication.
     const rulesPath = path.join(dataDir, "stat_rules.json")
     const rulesText = await readFile(rulesPath, "utf8")
     await writeFile(rulesPath, "{invalid JSON", "utf8")
-    const pendingEngine = { ...engine, name: { zhCN: "重新加载后才可见" } }
-    const failed = await saveEngine(pendingEngine)
-    assert.equal(failed.status, 400, await failed.text())
-    const retained = await readCatalog()
-    assert.deepEqual(retained, changed, "failed reload must retain the previous complete response")
+    const pending = await saveEngine(pendingEngine)
+    const persisted = await onDisk()
+    assert.equal(JSON.parse(persisted).wEngines.find(item => item.id === engine.id).name.zhCN, pendingEngine.name.zhCN)
+    assert.equal(pending.status, 200)
+    const receipt = await pending.json()
+    assert.equal(receipt.catalogRefreshRequired, true)
+    assert.equal(receipt.savedItem.id, engine.id)
+    assert.deepEqual(await readCatalog(), changed)
     assert.equal((await readCatalog(changed.etag)).status, 304)
-
-    await writeFile(rulesPath, rulesText, "utf8")
-    const repaired = await saveEngine(pendingEngine)
-    assert.equal(repaired.status, 200, await repaired.text())
+    assert.equal((await refresh("https://untrusted.example")).status, 403)
+    for (let attempt = 0; attempt < 2; attempt++) {
+        assert.equal((await refresh()).status, 503)
+        assert.equal(await onDisk(), persisted)
+        assert.deepEqual(await readCatalog(), changed)
+    }
+    await writeFile(rulesPath, rulesText)
+    assert.equal((await refresh()).status, 200)
+    assert.equal(await onDisk(), persisted)
     const recovered = await readCatalog(changed.etag)
     assert.equal(recovered.status, 200)
     assert.notEqual(recovered.etag, changed.etag)
     assert.equal(JSON.parse(recovered.text).wEngines.find(item => item.id === engine.id).name.zhCN, pendingEngine.name.zhCN)
+    assert.equal((await readCatalog(recovered.etag)).status, 304)
+
+    await writeFile(rulesPath, "{invalid JSON")
+    const extra = { ...engine, id: engine.id + "_extra" }
+    assert.equal((await (await saveEngine(extra)).json()).catalogRefreshRequired, true)
+    assert.equal(JSON.parse(await onDisk()).wEngines.filter(item => item.id === extra.id).length, 1)
+    const deleted = await fetch(`${baseUrl}/api/maintenance/w-engines/${extra.id}`, { method: "DELETE", headers: { Origin: baseUrl } })
+    assert.equal((await deleted.json()).catalogRefreshRequired, true)
+    assert.equal(JSON.parse(await onDisk()).wEngines.some(item => item.id === extra.id), false)
+    assert.deepEqual(await readCatalog(), recovered)
+
+    // An external edit between replacement and verification must survive.
+    await writeFile(fault, "after")
+    const unknown = await saveEngine(engine)
+    assert.equal(unknown.status, 503)
+    assert.equal((await unknown.json()).code, "MAINTENANCE_WRITE_UNCONFIRMED")
+    assert.equal(JSON.parse(await onDisk()).wEngines.find(item => item.id === engine.id).name.zhCN, "外部修改")
+    await writeFile(rulesPath, rulesText)
+    assert.equal((await refresh()).status, 200)
+    assert.equal(JSON.parse((await readCatalog()).text).wEngines.find(item => item.id === engine.id).name.zhCN, "外部修改")
 
     console.log("catalog API cache, maintenance reload, and failed reload tests passed")
 } finally {

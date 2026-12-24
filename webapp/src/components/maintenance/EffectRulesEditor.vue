@@ -244,6 +244,10 @@ function settlementTypeForOptions(rule: any) {
   return settlementTypesForRule(rule).includes("release") ? "release" : settlementTypesForRule(rule)[0] ?? "attribute"
 }
 
+function unavailableSkillStat(value: string | number) {
+  return option(value, "原增幅不适用于技能，请重新选择")
+}
+
 function statOptionsForRule(rule: any) {
   const options = statOptions(props.catalog, rule.target?.kind, settlementTypeForOptions(rule))
   if (isInCombatFormulaRule(rule)) {
@@ -861,7 +865,7 @@ function setRuleLabel(rule: any, value: string) {
         <label v-if="!simple" class="maintenance-field"><span>计算类型</span><NSelect :value="rule.type ?? 'fixed'" :options="EFFECT_TYPE_OPTIONS" :disabled="disabled" @update:value="changeType(rule, String($event))" /></label>
       <label v-if="!simple" class="maintenance-field maintenance-field-wide"><span>增幅对象</span><NRadioGroup class="maintenance-target-mode" :value="targetMode(rule)" :disabled="disabled || (rule.type === 'formula' && formulaSourceKind(rule) === 'outOfCombatStat' && !allowsOutOfCombatAnomalyTarget(rule))" size="small"><NRadioButton v-for="item in TARGET_KIND_OPTIONS" :key="item.value" :value="item.value" :disabled="(allowsOutOfCombatAnomalyTarget(rule) && !['default', 'anomaly'].includes(String(item.value))) || (isInCombatFormulaRule(rule) && !inCombatFormulaAllowsTarget(rule, String(item.value)))" :label="item.label" @click="changeTarget(rule, String(item.value))" /></NRadioGroup></label>
       <label v-if="!simple" class="maintenance-field"><span>规则生效范围</span><NSelect :value="ruleScope(rule)" :options="SCOPE_OPTIONS" :disabled="disabled || (rule.type === 'formula' && formulaSourceKind(rule) !== 'runtime')" @update:value="setRuleScope(rule, String($event))" /></label>
-        <label class="maintenance-field" data-field-key="stat"><span>增幅类型</span><NSelect filterable :consistent-menu-width="false" :value="rule.stat" :options="statOptionsForRule(rule)" :disabled="disabled" @update:value="changeStat(rule, String($event))" /></label>
+        <label class="maintenance-field" data-field-key="stat"><span>增幅类型</span><NSelect filterable :consistent-menu-width="false" :value="rule.stat" :options="statOptionsForRule(rule)" :fallback-option="rule.target?.kind === 'skill' ? unavailableSkillStat : undefined" :disabled="disabled" @update:value="changeStat(rule, String($event))" /></label>
         <label v-if="!simple" class="maintenance-field maintenance-field-wide"><span>效果名称</span><NInput :value="textOf(rule.label)" :disabled="disabled" placeholder="留空使用系统名称" @update:value="setRuleLabel(rule, String($event))" /></label>
         <label v-if="valueSourceOptions().length > 1 && ['fixed', 'stacked'].includes(rule.type ?? 'fixed')" class="maintenance-field"><span>数值来源</span><NSelect :value="valueSourceOptionValue(rule)" :options="valueSourceOptions()" :disabled="disabled" @update:value="setValueSourceField(rule, $event ? String($event) : null)" /></label>
         <TeammateSkillFields v-if="rule.type === 'fixed' && rule.valueSource?.kind === 'teammateSkillScaling'"

@@ -49,7 +49,7 @@ test("Helper 1.1.x is offered a takeover upgrade without receiving scanner comma
   await ocrTab.click()
 
   await expect(page.getByText("扫描助手版本过低")).toBeVisible()
-  await expect(page.getByText("当前扫描助手 v1.1.0 需要更新到 v1.3.1。下载后运行安装器，完成后会自动连接。")).toBeVisible()
+  await expect(page.getByText("当前扫描助手 v1.1.0 需要更新到 v1.4.0。下载后运行安装器，完成后会自动连接。")).toBeVisible()
   await expect(page.getByText("错误代码：helper_outdated")).toBeHidden()
   await page.locator(".scanner-error-state details summary").click()
   await expect(page.getByText("错误代码：helper_outdated")).toBeVisible()
@@ -84,8 +84,9 @@ test("Helper 1.2.0 self-updates, reconnects, and resumes scanner preparation", a
       contentType: "application/json",
       body: JSON.stringify({
         service: "zzz-scanner-helper",
-        version: updated ? "1.3.1" : "1.2.0",
-        protocolVersion: updated ? 4 : 3,
+        version: updated ? "1.4.0" : "1.2.0",
+        protocolVersion: updated ? 5 : 3,
+        capabilities: updated ? ["ocr-scan", "packet-capture"] : [],
         scanner: { installed: false },
         helperUpdate: updated && !updateConfirmed
           ? { state: "pending_confirmation", transactionId: "tx-e2e-upgrade", previousVersion: "1.2.0" }
@@ -95,7 +96,7 @@ test("Helper 1.2.0 self-updates, reconnects, and resumes scanner preparation", a
   })
 
   await page.routeWebSocket("ws://127.0.0.1:22355/**", socket => {
-    const helloVersion = updated ? "1.3.1" : "1.2.0"
+    const helloVersion = updated ? "1.4.0" : "1.2.0"
     socket.onMessage(message => {
       const envelope = JSON.parse(String(message))
       const command = String(envelope.cmd ?? envelope.command ?? "")
@@ -104,17 +105,17 @@ test("Helper 1.2.0 self-updates, reconnects, and resumes scanner preparation", a
         const requestId = String(envelope.data?.requestId ?? "")
         socket.send(JSON.stringify({
           cmd: "helper_update_progress",
-          data: { requestId, stage: "download", percent: 64, message: "正在下载 Helper 1.3.1..." },
+          data: { requestId, stage: "download", percent: 64, message: "正在下载 Helper 1.4.0..." },
         }))
         updated = true
         socket.send(JSON.stringify({
           cmd: "helper_update_result",
-          data: { requestId, restarting: true, availableVersion: "1.3.1" },
+          data: { requestId, restarting: true, availableVersion: "1.4.0" },
         }))
       } else if (command === "get_diagnostics") {
         socket.send(JSON.stringify({
           cmd: "helper_diagnostics",
-          data: { requestId: envelope.data?.requestId, helperVersion: "1.3.1", protocolVersion: 4 },
+          data: { requestId: envelope.data?.requestId, helperVersion: "1.4.0", protocolVersion: 5 },
         }))
       } else if (command === "confirm_helper_update") {
         updateConfirmed = true
@@ -130,7 +131,7 @@ test("Helper 1.2.0 self-updates, reconnects, and resumes scanner preparation", a
       } else if (command === "ensure_scanner") {
         socket.send(JSON.stringify({
           cmd: "scanner_ready",
-          data: { version: "1.0.38" },
+          data: { version: "1.0.54" },
         }))
       }
     })
@@ -140,7 +141,8 @@ test("Helper 1.2.0 self-updates, reconnects, and resumes scanner preparation", a
         data: {
           service: "zzz-scanner-helper",
           version: helloVersion,
-          protocolVersion: updated ? 4 : 3,
+          protocolVersion: updated ? 5 : 3,
+          capabilities: updated ? ["ocr-scan", "packet-capture"] : [],
           helperUpdate: updated && !updateConfirmed
             ? { state: "pending_confirmation", transactionId: "tx-e2e-upgrade", previousVersion: "1.2.0" }
             : null,

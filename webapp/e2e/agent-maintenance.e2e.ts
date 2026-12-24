@@ -1,9 +1,11 @@
+import { readFile, writeFile } from "node:fs/promises"
+import path from "node:path"
+import { maintenanceSandbox } from "./maintenance-sandbox"
 import { expect, test, type Page } from "@playwright/test"
 import { APPLIED_DEFAULT_AGENT_STORAGE_KEY, appliedDefaultAgentDocument } from "./default-agent-helper"
-import path from "node:path"
 
 // This spec writes catalogs. The dedicated runner supplies a disposable data directory.
-test.skip(!path.basename(path.dirname(process.env.ZZZ_CALCULATOR_DATA_DIR || "")).startsWith("zzz-agent-browser-"), "Run with the isolated agent-maintenance browser runner")
+test.skip(!maintenanceSandbox, "Run with the isolated agent-maintenance browser runner")
 
 async function selectVelina(page: Page) {
   await page.goto("/maintenance")
@@ -96,6 +98,8 @@ test("Velina preserves old two-piece settings and a manual clear", async ({ page
 })
 
 test("role save conflict survives refresh and retains the default rotation", async ({ page, browser, request }, testInfo) => {
+  // Two editors, a reload and a final conditional write share the test timeout.
+  test.setTimeout(60_000)
   const data = (await (await request.get("/api/maintenance/catalog")).json()).data
   const original = data.agents.agents.find((agent: any) => agent.id === "velina")
   const otherContext = await browser.newContext({ baseURL: testInfo.project.use.baseURL as string, viewport: testInfo.project.use.viewport })
@@ -127,6 +131,39 @@ test("role save conflict survives refresh and retains the default rotation", asy
     await otherContext.close()
     const latest = (await (await request.get("/api/maintenance/catalog")).json()).data
     const response = await request.post("/api/maintenance/agents", { headers: { "If-Match": `"${latest.agentRevisions.velina}"` }, data: original })
+    expect(response.ok()).toBe(true)
+  }
+})
+
+test("same-origin editors keep unsaved changes across a save in another tab", async ({ page, request }) => {
+  test.setTimeout(60_000)
+  const data = (await (await request.get("/api/maintenance/catalog")).json()).data
+  const original = data.agents.agents.find((agent: any) => agent.id === "velina")
+  const other = await page.context().newPage()
+  try {
+    await selectVelina(page)
+    await selectVelina(other)
+    await nameInput(page).fill("维琳娜甲")
+    await nameInput(other).fill("维琳娜乙")
+    await page.getByRole("button", { name: "保存", exact: true }).first().click()
+    await expect(page.locator(".maintenance-save-strip")).toContainText("完整目录已刷新")
+    await expect(nameInput(other)).toHaveValue("维琳娜乙")
+    other.once("dialog", dialog => dialog.accept())
+    await other.reload()
+    const conflict = other.locator(".agent-conflict-panel")
+    await expect(conflict).toContainText("维琳娜乙", { timeout: 15_000 })
+    await expect(conflict).toContainText("维琳娜甲")
+    await expect(other.getByRole("button", { name: "保留我的修改", exact: true })).toBeVisible()
+    await expect(other.getByRole("button", { name: "保存", exact: true }).first()).toBeDisabled()
+    await page.reload()
+    await expect(page.locator(".record-option").first()).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole("button", { name: "保留我的修改", exact: true })).toHaveCount(0)
+  } finally {
+    await other.close()
+    const latest = (await (await request.get("/api/maintenance/catalog")).json()).data
+    const response = await request.post("/api/maintenance/agents", {
+      headers: { "If-Match": `"${latest.agentRevisions.velina}"` }, data: original,
+    })
     expect(response.ok()).toBe(true)
   }
 })
@@ -186,4 +223,43 @@ test("an existing Velina calculation survives reload without a recovery prompt",
   await page.reload()
   await expect(page.locator(".workbench-calculation-section")).toContainText("单个技能伤害")
   await expect(page.locator(".velina-default-restore")).toHaveCount(0)
+})
+
+test("maintenance refresh recovers an already written engine without resubmitting", async ({ page, request }) => {
+  const data = process.env.ZZZ_CALCULATOR_DATA_DIR!
+  const rules = path.join(data, "stat_rules.json")
+  const originalRules = await readFile(rules)
+  const engineFile = path.join(data, "w_engines.json")
+  const engines = async () => JSON.parse(await readFile(engineFile, "utf8")).wEngines
+  const original = (await engines())[0]
+  const edited = "临时音擎·刷新验证"
+  const writes: string[] = []
+  page.on("request", req => {
+    if (req.method() === "POST") writes.push(new URL(req.url()).pathname)
+  })
+  try {
+    await page.goto("/maintenance")
+    await page.locator(".maintenance-tabs button").filter({ hasText: "音擎" }).click()
+    await expect(nameInput(page)).toHaveValue(original.name.zhCN)
+    await nameInput(page).fill(edited)
+    await writeFile(rules, "{broken")
+    await page.getByRole("button", { name: "保存", exact: true }).first().click()
+    const status = page.locator(".maintenance-save-strip")
+    await expect(status).toContainText("已保存，刷新失败")
+    expect((await engines())[0].name.zhCN).toBe(edited)
+    const liveName = async () => (await (await request.get("/api/catalog")).json()).wEngines[0].name.zhCN
+    expect(await liveName()).toBe(original.name.zhCN)
+    const retry = page.getByRole("button", { name: "刷新", exact: true }).first()
+    await retry.click()
+    await expect(status).toContainText("运行目录仍无法刷新")
+    await writeFile(rules, originalRules)
+    await retry.click()
+    await expect(status).toContainText("完整目录已刷新")
+    expect(await liveName()).toBe(edited)
+    await expect(nameInput(page)).toHaveValue(edited)
+    expect(writes).toEqual(["/api/maintenance/w-engines", "/api/maintenance/refresh-catalog", "/api/maintenance/refresh-catalog"])
+  } finally {
+    await writeFile(rules, originalRules)
+    expect((await request.post("/api/maintenance/w-engines", { data: original })).ok()).toBe(true)
+  }
 })

@@ -1,3 +1,5 @@
+import { currentState, persistUnlocked } from "@runtime/importSnapshotStorage"
+import { assertAccountSelectionReady } from "@runtime/selection-storage.js"
 import {
   applyDriveDiscImportSnapshot,
   buildDriveDiscImportTransactionPlan,
@@ -25,6 +27,8 @@ import {
   readLegacySelectionDocument,
   writeSelectionDocuments,
 } from "@runtime/build-storage"
+
+const persistState = (snapshot: any) => persistUnlocked(snapshot, "驱动盘导入")
 
 function plainSnapshot<T>(value: T): T {
   if (value === null || value === undefined || typeof value !== "object") {
@@ -95,30 +99,6 @@ function actualLoadoutReferenceChanges(inventoryPlan: any, ownerId: string, opti
   return {
     loadoutIdRemap,
     deletedLoadoutIds: [...deletedLoadoutIds].map(String),
-  }
-}
-
-async function currentState() {
-  return {
-    store: await loadUserDriveDiscStoreFresh(),
-    buildSelection: readBuildSelectionDocument(),
-    legacySelection: readLegacySelectionDocument(),
-  }
-}
-
-async function persistState(snapshot: any) {
-  const previousBuildSelection = readBuildSelectionDocument()
-  const previousLegacySelection = readLegacySelectionDocument()
-  try {
-    writeSelectionDocuments(snapshot.buildSelection, snapshot.legacySelection)
-    return await saveUserDriveDiscStoreUnlocked(snapshot.store)
-  } catch (error) {
-    try {
-      writeSelectionDocuments(previousBuildSelection, previousLegacySelection)
-    } catch (restoreError) {
-      throw new Error(`保存驱动盘导入快照失败，且配置恢复未完成：${error instanceof Error ? error.message : String(error)}；恢复错误：${restoreError instanceof Error ? restoreError.message : String(restoreError)}`)
-    }
-    throw error
   }
 }
 
@@ -393,6 +373,7 @@ export async function commitDriveDiscImportPlan(plan: any, options: CommitDriveD
       }
     }
 
+    assertAccountSelectionReady(before.store.currentOwnerId)
     if (captureReceipt) {
       const existingReceipt = readCaptureReceipt(before.store, frozenPlan.ownerId, captureReceipt)
       assertCaptureReceiptCompatible(existingReceipt, captureReceipt)
@@ -482,7 +463,15 @@ export async function commitDriveDiscImportPlan(plan: any, options: CommitDriveD
         try {
           const current = await currentState()
           const journal = pendingDriveDiscImportJournal(current.store, frozenPlan.ownerId) ?? frozenPlan.journal
-          await persistState(applyDriveDiscImportSnapshot({ ...current, journal }, "before"))
+          const rollback = applyDriveDiscImportSnapshot({ ...current, journal }, "before")
+          // If both documents are still at the original baseline, avoid converting
+          // an untouched v1 document or introducing a missing storage key.
+          if (JSON.stringify(before.buildSelection) === JSON.stringify(current.buildSelection)
+            && JSON.stringify(before.legacySelection) === JSON.stringify(current.legacySelection)) {
+            await saveUserDriveDiscStoreUnlocked(rollback.store)
+          } else {
+            await persistState(rollback)
+          }
         } catch (rollbackError) {
           throw new Error(`导入失败且自动回滚未完成；刷新页面将再次恢复。原错误：${error instanceof Error ? error.message : String(error)}；回滚错误：${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`)
         }
@@ -513,7 +502,34 @@ export async function recoverAllPendingDriveDiscImports(
   return result
 }
 
-export async function freezeDriveDiscInventoryImportPlan(inventoryPlan: any, options: any = {}): Promise<any> {
+function prepareImportUndo(transactionPlan: any, ownerId: string, sourcePreview: any, invalidationWarning: string) {
+  transactionPlan.journal.metadata.undoContext = plainSnapshot(undoContext({
+    store: transactionPlan.nextStore,
+    buildSelection: transactionPlan.nextBuildSelection,
+    legacySelection: transactionPlan.nextLegacySelection,
+  }, ownerId))
+  // The prepared journal must carry the same undo context across a browser crash.
+  transactionPlan.preparedStore.driveDiscImportState.byOwner[ownerId].pendingJournal = plainSnapshot(transactionPlan.journal)
+  const preview = plainSnapshot(sourcePreview ?? null)
+  if (preview && transactionPlan.enkaUndoInvalidation) {
+    preview.warnings = [...new Set([...(preview.warnings ?? []), invalidationWarning])]
+  }
+  return preview
+}
+
+export interface FrozenInventoryPlan {
+  ownerId: string
+  transactionId: string
+  kind: string
+  hasUnresolvedConflicts: boolean
+  preview: Record<string, unknown>
+  summary: { removed?: number; [key: string]: unknown } | null
+  conflicts: unknown[]
+  preparedStore: object
+  [key: string]: unknown
+}
+
+export async function freezeDriveDiscInventoryImportPlan(inventoryPlan: any, options: any = {}): Promise<FrozenInventoryPlan> {
   if (!inventoryPlan?.currentStore || !inventoryPlan?.nextStore) {
     throw new Error("驱动盘库存导入计划不完整。")
   }
@@ -549,20 +565,8 @@ export async function freezeDriveDiscInventoryImportPlan(inventoryPlan: any, opt
     now: options.now ?? new Date(),
     hasUnresolvedConflicts: Boolean(inventoryPlan.hasUnresolvedConflicts),
   })
-  transactionPlan.journal.metadata.undoContext = plainSnapshot(undoContext({
-    store: transactionPlan.nextStore,
-    buildSelection: transactionPlan.nextBuildSelection,
-    legacySelection: transactionPlan.nextLegacySelection,
-  }, ownerId))
-  // The prepared journal must carry the same undo context across a browser crash.
-  transactionPlan.preparedStore.driveDiscImportState.byOwner[ownerId].pendingJournal = plainSnapshot(transactionPlan.journal)
-  const preview = plainSnapshot(inventoryPlan.preview ?? null)
-  const invalidationWarning = transactionPlan.enkaUndoInvalidation
-    ? "本次导入会修改上次展柜数据导入涉及的库存或配置，原撤销记录将失效。"
-    : ""
-  if (preview && invalidationWarning) {
-    preview.warnings = [...new Set([...(preview.warnings ?? []), invalidationWarning])]
-  }
+  const preview = prepareImportUndo(transactionPlan, ownerId, inventoryPlan.preview,
+    "本次导入会修改上次展柜数据导入涉及的库存或配置，原撤销记录将失效。")
   return {
     ...transactionPlan,
     preview,
@@ -604,19 +608,8 @@ export async function freezeAccountSnapshotImportPlan(snapshotPlan: any, options
     },
     now: options.now ?? new Date(),
   })
-  transactionPlan.journal.metadata.undoContext = plainSnapshot(undoContext({
-    store: transactionPlan.nextStore,
-    buildSelection: transactionPlan.nextBuildSelection,
-    legacySelection: transactionPlan.nextLegacySelection,
-  }, ownerId))
-  transactionPlan.preparedStore.driveDiscImportState.byOwner[ownerId].pendingJournal = plainSnapshot(transactionPlan.journal)
-  const preview = plainSnapshot(snapshotPlan.preview ?? null)
-  const invalidationWarning = transactionPlan.enkaUndoInvalidation
-    ? "本次导入会修改上次展柜数据导入涉及的库存或配置，原展柜撤销记录将失效。"
-    : ""
-  if (preview && invalidationWarning) {
-    preview.warnings = [...new Set([...(preview.warnings ?? []), invalidationWarning])]
-  }
+  const preview = prepareImportUndo(transactionPlan, ownerId, snapshotPlan.preview,
+    "本次导入会修改上次展柜数据导入涉及的库存或配置，原展柜撤销记录将失效。")
   return {
     ...transactionPlan,
     hasChanges: Boolean(snapshotPlan.hasChanges),

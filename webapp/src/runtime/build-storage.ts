@@ -76,8 +76,23 @@ export function writeLegacySelectionDocument(document: any): void {
 }
 
 export function writeSelectionDocuments(buildSelection: any, legacySelection: any): void {
+  // Restore the exact first value (including absence) if the second write fails.
+  // Both operations are synchronous; no new storage reads on ordinary loads.
+  const before = localStorage.getItem(WEBAPP_BUILD_STORAGE_KEY)
   writeBuildSelectionDocument(buildSelection)
-  writeLegacySelectionDocument(legacySelection)
+  try {
+    writeLegacySelectionDocument(legacySelection)
+  } catch (error) {
+    try {
+      if (localStorage.getItem(WEBAPP_BUILD_STORAGE_KEY) !== before) {
+        if (before === null) localStorage.removeItem(WEBAPP_BUILD_STORAGE_KEY)
+        else localStorage.setItem(WEBAPP_BUILD_STORAGE_KEY, before)
+      }
+    } catch (restoreError) {
+      throw new AggregateError([error, restoreError], "保存配装失败，恢复原配置时也失败。")
+    }
+    throw error
+  }
 }
 
 export function writeEnkaSelectionDocuments(buildSelection: any, legacySelection: any): void {

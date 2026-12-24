@@ -2,6 +2,7 @@ import { formatPercent, labelOf, skillRowLabel } from "@/utils/format"
 import { damageSkillRowsWithGeneratedTotals } from "@core/skillMultiplierCandidates.js"
 import { isLuminescenceSettlement } from "@core/luminescence.js"
 
+export { normalizeEventCountRange } from "@/utils/eventCountRange"
 export { ARIA_RELEASE_CORE_DESCRIPTION } from "./releaseUiDescriptors"
 
 export interface ReleaseContext {
@@ -131,20 +132,6 @@ export function eventStunValue(event: any) {
 
 export function critOptionsForEvent(event: any) {
   return event?.kind === "sharp" ? sharpCritModeOptions : critModeOptions
-}
-
-export function normalizeEventCountRange(value: any) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null
-  const min = Number.isFinite(Number(value.min)) ? Number(value.min) : 0
-  const requestedMax = Number(value.max)
-  const max = Number.isFinite(requestedMax) ? Math.max(min, requestedMax) : null
-  const requestedDefault = Number(value.default)
-  const fallbackDefault = Number.isFinite(requestedDefault) ? requestedDefault : min
-  return {
-    min,
-    max,
-    default: Math.max(min, max === null ? fallbackDefault : Math.min(max, fallbackDefault)),
-  }
 }
 
 export function normalizedCountForRange(value: unknown, range: any) {

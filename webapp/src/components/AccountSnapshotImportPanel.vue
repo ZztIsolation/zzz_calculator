@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance, inject, ref, watch } from "vue"
+import { computed, onBeforeUnmount, getCurrentInstance, inject, ref, watch } from "vue"
 import { routerKey } from "vue-router"
 import { NAlert, NButton, NCard, NCheckbox, NInput, NTag, useMessage } from "naive-ui"
 import { ChevronRight, Download, Eye, Upload } from "lucide-vue-next"
@@ -16,6 +16,7 @@ import { labelOf } from "@/utils/format"
 import { useAccountStore } from "@/stores/account"
 import { useBuildStore } from "@/stores/build"
 import { useCatalogStore } from "@/stores/catalog"
+import { refreshCommittedImport } from "@/utils/importRefresh"
 import { useInventoryStore } from "@/stores/inventory"
 import {
   applyAccountSnapshotImportPlan,
@@ -61,6 +62,38 @@ const baselineChangedAgentIds = ref<string[]>([])
 const baselineAgentPreviewById = ref<Map<string, any>>(new Map())
 const error = ref("")
 const statusNotice = ref("")
+const refreshOwner = ref("")
+let committedSnapshot: unknown
+const refreshing = ref(false)
+let refreshGeneration = 0
+onBeforeUnmount(() => { refreshGeneration += 1 })
+
+async function reloadSnapshot(owner: string) {
+  if (refreshing.value) return "failed" as const
+  const generation = ++refreshGeneration
+  const retry = refreshOwner.value === owner
+  refreshing.value = true
+  try {
+    const result = await refreshCommittedImport(owner, inventoryStore, accountStore, catalogStore, () => {
+      buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true, ownerId: owner })
+    }, () => generation === refreshGeneration)
+    if (generation !== refreshGeneration || owner !== accountStore.currentOwnerId) {
+      return "switched" as const
+    }
+    refreshOwner.value = result === "failed" ? owner : ""
+    if (retry && result === "loaded") {
+      statusNotice.value = "页面已重新加载。"
+      message.success(statusNotice.value)
+      emit("imported", committedSnapshot)
+      committedSnapshot = undefined
+    } else if (retry && result === "failed") {
+      message.warning("导入已提交，但页面刷新仍失败，请稍后重试。")
+    }
+    return result
+  } finally {
+    if (generation === refreshGeneration) refreshing.value = false
+  }
+}
 const planning = ref(false)
 const applying = ref(false)
 const exporting = ref(false)
@@ -69,7 +102,7 @@ const removeMissing = ref(false)
 const selectedAgentIds = ref<string[]>([])
 let planGeneration = 0
 
-const controlsLocked = computed(() => planning.value || applying.value || exporting.value)
+const controlsLocked = computed(() => planning.value || applying.value || exporting.value || refreshing.value || !!refreshOwner.value)
 const preview = computed(() => plan.value?.preview ?? (planning.value && parsedInput.value ? lastPreview.value : null))
 const allMappedAgents = computed<any[]>(() => preview.value?.allMappedAgents ?? [])
 const teammateOnlyMappedCount = computed(() => allMappedAgents.value.filter(item => item.teammateOnly).length)
@@ -93,7 +126,7 @@ const showOptionsBar = computed(() => Boolean(
 ))
 const canConfirmImport = computed(() => !controlsLocked.value && Boolean(plan.value) && Boolean(plan.value?.preview?.hasChanges))
 
-watch(controlsLocked, locked => {
+watch(() => planning.value || applying.value || exporting.value || refreshing.value, locked => {
   emit("busyChange", locked)
 }, { immediate: true })
 
@@ -388,12 +421,14 @@ function clearDraft() {
 
 async function confirmImport() {
   if (!canConfirmImport.value || !plan.value) return
+  const startGeneration = refreshGeneration
   const frozenPlan = plan.value
   applying.value = true
   error.value = ""
   statusNotice.value = ""
   try {
     const result = await applyAccountSnapshotImportPlan(frozenPlan, { requireCurrentOwner: true })
+    if (startGeneration !== refreshGeneration && result?.isNoop) return
     if (result?.isNoop) {
       statusNotice.value = "当前账号数据已是最新，无需更改。"
       message.info(statusNotice.value)
@@ -401,6 +436,7 @@ async function confirmImport() {
     }
     const committedOwnerId = String(frozenPlan?.ownerId ?? accountStore.currentOwnerId ?? "").trim()
     broadcastAppDataSync("import-committed", { ownerId: committedOwnerId || undefined })
+    if (startGeneration !== refreshGeneration) return
     const discSummary = frozenPlan.preview?.driveDiscs?.summary
     const updatedCount = (frozenPlan.preview?.agents ?? []).filter((item: any) => item.hasChanges).length
     planGeneration += 1
@@ -414,23 +450,19 @@ async function confirmImport() {
     loadedFileName.value = ""
     removeMissing.value = false
     pasteExpanded.value = false
-    try {
-      await Promise.all([inventoryStore.load(), accountStore.load(), catalogStore.load()])
-      if (catalogStore.catalog && catalogStore.meta) {
-        buildStore.initialize(catalogStore.catalog, catalogStore.meta, {
-          preserveSavedSelection: true,
-          ownerId: accountStore.currentOwnerId ?? undefined,
-        })
-      }
-    } catch {
-      // Data is already persisted; UI refresh failure should not report import failure.
+    const refreshed = await reloadSnapshot(committedOwnerId)
+    if (refreshed === "switched") return
+    if (refreshed === "failed") {
+      message.warning("导入已提交，但页面刷新失败。")
+      committedSnapshot = result
+      return
     }
     const summaryText = `导入完成：新增 ${discSummary?.added ?? 0} 张盘、更新 ${discSummary?.updated ?? 0} 张盘，更新 ${updatedCount} 个角色`
     statusNotice.value = summaryText
     message.success(summaryText)
     emit("imported", result)
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : String(failure)
+    if (startGeneration === refreshGeneration) error.value = failure instanceof Error ? failure.message : String(failure)
   } finally {
     applying.value = false
   }
@@ -466,6 +498,10 @@ async function exportSnapshot() {
 }
 
 watch(() => accountStore.currentOwnerId, (nextOwnerId, prevOwnerId) => {
+  refreshGeneration += 1
+  refreshing.value = false
+  refreshOwner.value = ""
+  committedSnapshot = undefined
   if (!nextOwnerId || nextOwnerId === prevOwnerId) return
   planGeneration += 1
   planning.value = false
@@ -481,7 +517,7 @@ watch(() => accountStore.currentOwnerId, (nextOwnerId, prevOwnerId) => {
       statusNotice.value = "当前账号已切换，请重新预览后再确认导入。"
     }
   }
-})
+}, { flush: "sync" })
 
 watch(() => props.initialText, value => {
   const next = String(value ?? "")
@@ -609,6 +645,9 @@ watch(() => props.initialText, value => {
               {{ wrongEntryGuidance.actionLabel }} →
             </NButton>
           </div>
+        </NAlert>
+        <NAlert v-if="refreshOwner" type="warning" title="导入已提交，但页面刷新失败。">
+          <NButton size="small" secondary :loading="refreshing" @click="reloadSnapshot(refreshOwner)">重新加载</NButton>
         </NAlert>
         <NAlert v-if="error" type="error" :title="error" />
         <NAlert v-if="statusNotice" type="success" :title="statusNotice" />

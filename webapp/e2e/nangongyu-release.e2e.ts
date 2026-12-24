@@ -1,3 +1,4 @@
+import { maintenanceSandbox } from "./maintenance-sandbox"
 import { expect, test } from "@playwright/test"
 import { APPLIED_DEFAULT_AGENT_STORAGE_KEY, appliedDefaultAgentDocument } from "./default-agent-helper"
 import { readdirSync } from "node:fs"
@@ -35,8 +36,8 @@ test("Nangongyu C2 release preview survives save and reload", async ({ page }) =
   await expect(page.locator('[data-layout-field="event-multiplier"]')).toContainText("765%")
 })
 
-test("Nangongyu cinema table saves and reloads within its maintenance container", async ({ page, request }, testInfo) => {
-  test.skip(!path.basename(process.env.ZZZ_CALCULATOR_DATA_DIR || "").startsWith("zzz-agent-browser-"), "Requires a disposable maintenance catalog")
+test("Nangongyu cinema table saves and reloads within its maintenance container", { tag: "@maintenance" }, async ({ page, request }, testInfo) => {
+  test.skip(!maintenanceSandbox, "Requires a disposable maintenance catalog")
   test.setTimeout(60_000)
   const read = async () => (await (await request.get("/api/maintenance/catalog")).json()).data
   const original = (await read()).agents.agents.find((agent: any) => agent.id === "nangongyu")

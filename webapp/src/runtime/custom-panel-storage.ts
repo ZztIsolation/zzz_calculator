@@ -1,9 +1,10 @@
+import { CUSTOM_PANEL_INVALIDATION_EPOCH_KEY } from "./storage-keys.js"
 import { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
 import { readSafeJson, storageIssues } from "@runtime/storage-guard.js"
 
 export const CUSTOM_PANELS_STORAGE_KEY = "zzz-calculator.webapp.custom-panels.v1"
 export const CUSTOM_PANEL_SESSION_DRAFTS_KEY = "zzz-calculator.webapp.custom-panel-drafts.v1"
-export const CUSTOM_PANEL_INVALIDATION_EPOCH_KEY = "zzz-calculator.webapp.custom-panel-epoch.v1"
+export { CUSTOM_PANEL_INVALIDATION_EPOCH_KEY }
 export const CUSTOM_PANELS_STORAGE_VERSION = 1
 
 type CustomPanelInvalidationEpochDoc = {

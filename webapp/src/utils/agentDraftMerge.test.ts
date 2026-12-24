@@ -1,7 +1,29 @@
 import { describe, expect, it } from "vitest"
-import { applyDraftValue, mergeAgentDraft, parseAgentBaseline } from "./agentDraftMerge"
+import { rebaseAgentDraft, applyDraftValue, mergeAgentDraft, parseAgentBaseline } from "./agentDraftMerge"
 
 describe("role maintenance three-way merge", () => {
+  it("keeps blocked drafts intact and uses the remote version after rebasing", () => {
+    const local = { id: "a", name: "local" }
+    const base = { id: "a", name: "base" }
+    const latest = { id: "a", name: "remote" }
+    const prepare = (record: typeof local) => ({ ...record })
+    expect(rebaseAgentDraft(base, local, null, "v", prepare).block).toBe("deleted")
+    expect(rebaseAgentDraft(null, local, latest, "v", prepare).block).toBe("baseline")
+    expect(rebaseAgentDraft(base, local, latest, null, prepare).block).toBe("version")
+    const result = rebaseAgentDraft(base, local, latest, "v2", prepare)
+    expect(result).toMatchObject({ block: "", revision: "v2", baselineText: JSON.stringify(latest), merged: local })
+    expect(result.conflicts).toHaveLength(1)
+    if (result.block) throw new Error(result.block)
+    const newer = { ...latest, extra: 3 }
+    const reloaded = rebaseAgentDraft(latest, local, newer, "v3", prepare, result.conflicts)
+    expect(reloaded.conflicts).toEqual(result.conflicts)
+    expect(reloaded.merged).toEqual({ ...local, extra: 3 })
+    const chosen = result.conflicts.map(conflict => ({ ...conflict, choice: "local" as const }))
+    expect(rebaseAgentDraft(latest, local, newer, "v3", prepare, chosen).conflicts).toEqual([])
+    const remoteRename = { ...newer, name: "another server edit" }
+    expect(rebaseAgentDraft(latest, local, remoteRename, "v4", prepare, chosen).conflicts).toHaveLength(1)
+  })
+
   it("retains a server-added rotation when an old draft changes only text", () => {
     const base = { id: "velina", name: { zhCN: "原始" } }
     const local = { ...base, name: { zhCN: "本机修改" } }

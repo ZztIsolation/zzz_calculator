@@ -2196,6 +2196,32 @@ describe("CalculationConfigModal", () => {
     expect(saved.events[0].skillRef.moveId).toBe("potential_firepower_burst")
   })
 
+  it.each([
+    [{ min: 2, default: 3 }, 4, 4],
+    [{ min: 2, max: 5, default: 3 }, 4, 4],
+    [{ min: 2, max: 5, default: 3 }, 7, 3],
+    [{ min: 0, max: 0, default: 0 }, 1, 0],
+  ] as const)("preserves valid counts when selecting a row with range %j", async (range, count, expected) => {
+    const skillCatalog = structuredClone(miyabiSkillCatalog)
+    const target = skillCatalog.categories[0].moves[0].rows.find((row: any) => row.id === "hit_2")
+    target.eventCountRange = range
+    const wrapper = mountModal({
+      skillCatalog,
+      damageConfig: { mode: "custom", selectedEventId: "old",
+        events: [{ id: "old", kind: "direct", count, critMode: "expected", skillMultiplier: 100 }] },
+    })
+    await openModal(wrapper)
+    await openCustomEventEditor(0)
+    const button = document.body.querySelector<HTMLButtonElement>(
+      '[data-testid="custom-edit-pane"] [data-testid="skill-pick-basic-windflower_opening-hit_2"]',
+    )!
+    button.click()
+    await nextTick()
+    const saved = await saveModal(wrapper)
+    expect(saved.events[0].skillRef.rowId).toBe("hit_2")
+    expect(saved.events[0].count).toBe(expected)
+  })
+
   it("clamps a potential extra-hit event to its authored count range", async () => {
     const event = {
       id: "potential-extra-hit",
@@ -2224,6 +2250,9 @@ describe("CalculationConfigModal", () => {
     expect(countInput?.value).toBe("6")
     const saved = await saveModal(wrapper)
     expect(saved.events[0].count).toBe(6)
+    await wrapper.setProps({ show: false, damageConfig: saved })
+    await openModal(wrapper)
+    expect((document.body.querySelector(".calc-step-input") as HTMLInputElement).value).toBe("6")
   })
 
   it("keeps sharp events on common fields and strips legacy sharp controls", async () => {

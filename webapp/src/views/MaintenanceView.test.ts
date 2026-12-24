@@ -1,4 +1,4 @@
-import { enableAutoUnmount, mount } from "@vue/test-utils"
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createPinia } from "pinia"
 import { createMemoryHistory, createRouter, RouterView } from "vue-router"
@@ -163,8 +163,9 @@ function makeCatalog() {
   }
 }
 
-async function mountView(options: { failCatalogAfterSave?: boolean, delayFieldSave?: boolean, dynamicCore?: boolean, dynamicMismatch?: boolean, failAgentSave?: boolean, initialAgent?: any, initialDriveDiscSet?: any, turbulenceEffect?: any, expectedText?: string } = {}) {
+async function mountView(options: { initialField?: any, uncertain?: boolean, initialRefresh?: boolean, refreshRequired?: boolean, failCatalogAfterSave?: boolean, delayFieldSave?: boolean, dynamicCore?: boolean, dynamicMismatch?: boolean, failAgentSave?: boolean, initialAgent?: any, initialDriveDiscSet?: any, turbulenceEffect?: any, expectedText?: string } = {}) {
   let currentCatalog = structuredClone(makeCatalog())
+  if (options.initialField) currentCatalog.combatBuffs.fieldBuffs = [structuredClone(options.initialField)]
   if (options.initialAgent) currentCatalog.agents.agents[0] = structuredClone(options.initialAgent)
   if (options.initialDriveDiscSet) currentCatalog.driveDiscSets.sets = [structuredClone(options.initialDriveDiscSet)]
   if (options.turbulenceEffect) currentCatalog.anomalyEffects.effects.push(structuredClone(options.turbulenceEffect))
@@ -194,7 +195,11 @@ async function mountView(options: { failCatalogAfterSave?: boolean, delayFieldSa
   const fieldSaveGate = options.delayFieldSave ? new Promise<void>(resolve => { releaseFieldSave = resolve }) : null
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === "/api/app-config") return jsonResponse({ maintenanceEnabled: true })
+    if (url === "/api/maintenance/refresh-catalog" && init?.method === "POST") {
+      return options.refreshRequired ? jsonResponse({ ok: false, error: "目录不可用" }, 503) : jsonResponse({ ok: true })
+    }
     if (url === "/api/maintenance/catalog") {
+      if (options.initialRefresh) return jsonResponse({ ok: true, data: currentCatalog, catalogRefreshRequired: true })
       if (options.failCatalogAfterSave && successfulSaveCount > 0) return jsonResponse({ ok: false, error: "catalog refresh unavailable" }, 503)
       return jsonResponse({ ok: true, data: { ...currentCatalog, agentRevisions: Object.fromEntries(currentCatalog.agents.agents.map((item: any) => [item.id, testAgentRevision(item)])) } })
     }
@@ -221,13 +226,14 @@ async function mountView(options: { failCatalogAfterSave?: boolean, delayFieldSa
       return jsonResponse({ ok: true, savedItem })
     }
     if (url === "/api/maintenance/field-buffs" && init?.method === "POST") {
+      if (options.uncertain) return jsonResponse({ ok: false, code: "MAINTENANCE_WRITE_UNCONFIRMED" }, 503)
       await fieldSaveGate
       const body = JSON.parse(String(init.body ?? "{}"))
       const savedItem = { ...body, id: body._maintenanceOriginalId ?? body.id ?? "generated_field_buff" }
       delete savedItem._maintenanceOriginalId
       currentCatalog.combatBuffs.fieldBuffs = [savedItem]
       successfulSaveCount += 1
-      return jsonResponse({ ok: true, savedItem })
+      return jsonResponse({ ok: true, savedItem, catalogRefreshRequired: options.refreshRequired })
     }
     if (url === "/api/maintenance/teammate-buffs" && init?.method === "POST") {
       const body = JSON.parse(String(init.body ?? "{}"))
@@ -253,7 +259,7 @@ async function mountView(options: { failCatalogAfterSave?: boolean, delayFieldSa
     }
     if (url === "/api/maintenance/teammate-buffs/teammate_a" && init?.method === "DELETE") {
       currentCatalog.combatBuffs.teammates = []
-      return jsonResponse({ ok: true })
+      return jsonResponse({ ok: true, catalogRefreshRequired: options.refreshRequired })
     }
     return jsonResponse({ ok: false, error: `Unhandled request: ${url}` }, 500)
   })
@@ -353,10 +359,194 @@ function field(scope: any, label: string) {
   return row!
 }
 
-beforeEach(() => localStorage.clear())
-afterEach(() => { vi.unstubAllGlobals(); localStorage.clear() })
+beforeEach(() => { localStorage.clear(); sessionStorage.clear() })
+afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear() })
 
 describe("MaintenanceView role revision protection", () => {
+  it("clears the role tab copy when all browser data is cleared", async () => {
+    const { clearAllBrowserData } = await import("@runtime/local-store.js")
+    const one = await mountView()
+    await field(one.wrapper, "中文名称").find("input").setValue("本页草稿")
+    one.wrapper.unmount()
+    await clearAllBrowserData()
+    const next = await mountView()
+    expect(field(next.wrapper, "中文名称").find("input").element.value).toBe("角色甲")
+  })
+
+  it.each([false, true])("restores the backup's role draft even after a local discard=%s", async discard => {
+    const { createPersonalBackup, previewPersonalRestore, restorePersonalBackup } = await import("@runtime/personal-backup")
+    const { saveUserDriveDiscStore } = await import("@runtime/local-store.js")
+    await saveUserDriveDiscStore({ version: 1, currentOwnerId: "default", owners: [{ id: "default", label: "A" }],
+      driveDiscs: [], driveDiscLoadouts: [], imports: [] })
+    const { wrapper } = await mountView()
+    const input = field(wrapper, "中文名称").find("input")
+    await input.setValue("备份草稿")
+    const backup = await createPersonalBackup()
+    await input.setValue("本页草稿")
+    if (discard) {
+      await switchResource(wrapper, "w-engines")
+      await button(wrapper, "放弃并继续").trigger("click")
+    }
+    wrapper.unmount()
+    await restorePersonalBackup(await previewPersonalRestore(backup))
+    const next = await mountView()
+    expect(field(next.wrapper, "中文名称").find("input").element.value).toBe("备份草稿")
+  })
+
+  it("ignores a broken v4 fallback while restoring a valid role draft", async () => {
+    const { wrapper } = await mountView()
+    localStorage.setItem("zzz_maintenance_vue_draft_v4", "{bad")
+    await field(wrapper, "中文名称").find("input").setValue("可恢复")
+    wrapper.unmount()
+    sessionStorage.clear()
+    const next = await mountView()
+    expect(field(next.wrapper, "中文名称").find("input").element.value).toBe("可恢复")
+  })
+
+  it.each(["role", "marker"])("does not revive discarded work after partial %s storage failure", async stage => {
+    const { wrapper } = await mountView()
+    const input = field(wrapper, "中文名称").find("input")
+    if (stage === "role") await input.setValue("早期副本")
+    const blocked = stage === "role" ? "zzz_maintenance_agent_draft_v5" : "zzz_maintenance_vue_draft_v4"
+    const original = Storage.prototype.setItem
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (key === blocked) throw new DOMException("full", "QuotaExceededError")
+      return original.call(this, key, value)
+    })
+    try { await input.setValue("仅此标签") } finally { spy.mockRestore() }
+    wrapper.unmount()
+    const reloaded = await mountView()
+    expect(field(reloaded.wrapper, "中文名称").find("input").element.value).toBe("仅此标签")
+    await switchResource(reloaded.wrapper, "w-engines")
+    await button(reloaded.wrapper, "放弃并继续").trigger("click")
+    reloaded.wrapper.unmount()
+    sessionStorage.clear()
+    const next = await mountView()
+    expect(field(next.wrapper, "中文名称").find("input").element.value).toBe("角色甲")
+  })
+
+  it("does not use tab storage to restore an older field over a newer record", async () => {
+    const first = await mountView()
+    await switchResource(first.wrapper, "field-buffs")
+    await first.wrapper.find(".maintenance-editor input").setValue("场地甲")
+    expect(sessionStorage.getItem("zzz_maintenance_tab_draft_v1")).toBeNull()
+    first.wrapper.unmount()
+    const second = await mountView()
+    await second.wrapper.find(".maintenance-editor input").setValue("场地乙")
+    await button(second.wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(second.wrapper.text()).toContain("完整目录已刷新"))
+    const latest = second.fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/field-buffs" && init?.method === "POST")
+    second.wrapper.unmount()
+    const current = await mountView({ initialField: JSON.parse(String(latest![1]!.body)) })
+    await switchResource(current.wrapper, "field-buffs")
+    expect(current.wrapper.find(".maintenance-editor input").element.value).toBe("场地乙")
+  })
+
+  it.each(["corrupt", "quota"])("falls back to the latest shared draft after %s", async reason => {
+    const one = await mountView()
+    const key = "zzz_maintenance_tab_draft_v1"
+    const input = field(one.wrapper, "中文名称").find("input")
+    await input.setValue("初稿")
+    const original = Storage.prototype.setItem
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (keyName, value) {
+      if (reason === "quota" && keyName === key) throw new DOMException("full", "QuotaExceededError")
+      return original.call(this, keyName, value)
+    })
+    try {
+      await input.setValue("最新草稿")
+    } finally {
+      spy.mockRestore()
+    }
+    if (reason === "corrupt") sessionStorage.setItem(key, "{bad")
+    one.wrapper.unmount()
+    const restored = await mountView()
+    expect(field(restored.wrapper, "中文名称").find("input").element.value).toBe("最新草稿")
+  })
+
+  it("reads a valid role tab even when both shared keys are unreadable", async () => {
+    const one = await mountView()
+    await field(one.wrapper, "中文名称").find("input").setValue("本页新稿")
+    one.wrapper.unmount()
+    const read = Storage.prototype.getItem
+    const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (key) {
+      if (this === localStorage && key.startsWith("zzz_maintenance_")) throw new DOMException("denied", "SecurityError")
+      return read.call(this, key)
+    })
+    try {
+      const next = await mountView()
+      expect(field(next.wrapper, "中文名称").find("input").element.value).toBe("本页新稿")
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it("keeps the smaller tab draft if the optional shared ownership metadata exceeds quota", async () => {
+    const { wrapper } = await mountView()
+    const input = field(wrapper, "中文名称").find("input")
+    await input.setValue("原稿")
+    const put = Storage.prototype.setItem
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (key === "zzz_maintenance_agent_draft_v5" || value.includes('"priorShared"')) {
+        throw new DOMException("full", "QuotaExceededError")
+      }
+      put.call(this, key, value)
+    })
+    try { await input.setValue("新稿") } finally { spy.mockRestore() }
+    wrapper.unmount()
+    const next = await mountView()
+    expect(field(next.wrapper, "中文名称").find("input").element.value).toBe("新稿")
+  })
+
+  it("discards a migrated role draft after a v4 marker failure and reload", async () => {
+    const key = "zzz_maintenance_vue_draft_v4"
+    const legacy = structuredClone(makeCatalog().agents.agents[0])
+    const baselineText = JSON.stringify(legacy)
+    legacy.name.zhCN = "待放弃的旧稿"
+    localStorage.setItem(key, JSON.stringify({
+      version: 4, resource: "agents", selectedKey: legacy.id, draft: legacy,
+      draftIsNew: false, baselineText, originalIdentity: { id: legacy.id },
+    }))
+    const put = Storage.prototype.setItem
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (name, value) {
+      if (name === key) throw new DOMException("full", "QuotaExceededError")
+      put.call(this, name, value)
+    })
+    try {
+      const first = await mountView()
+      expect(field(first.wrapper, "中文名称").find("input").element.value).toBe("待放弃的旧稿")
+      first.wrapper.unmount()
+    } finally {
+      spy.mockRestore()
+    }
+    const second = await mountView()
+    await switchResource(second.wrapper, "w-engines")
+    await button(second.wrapper, "放弃并继续").trigger("click")
+    second.wrapper.unmount()
+    sessionStorage.clear()
+    const next = await mountView()
+    expect(field(next.wrapper, "中文名称").find("input").element.value).toBe("角色甲")
+  })
+
+  it("does not resolve a different tab's agent draft on save", async () => {
+    const { wrapper } = await mountView()
+    const key = "zzz_maintenance_agent_draft_v5"
+    await field(wrapper, "中文名称").find("input").setValue("甲编辑")
+    const other = JSON.parse(localStorage.getItem(key)!)
+    other.draft.name.zhCN = "乙草稿"
+    const otherRaw = JSON.stringify(other)
+    localStorage.setItem(key, otherRaw)
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("完整目录已刷新"))
+    expect(localStorage.getItem(key)).toBe(otherRaw)
+    wrapper.unmount()
+    const ownReload = await mountView()
+    expect(field(ownReload.wrapper, "中文名称").find("input").element.value).not.toBe("乙草稿")
+    ownReload.wrapper.unmount()
+    sessionStorage.clear()
+    const otherReload = await mountView()
+    expect(field(otherReload.wrapper, "中文名称").find("input").element.value).toBe("乙草稿")
+  })
+
   it("does not let an unreadable role draft block another resource's stored draft", async () => {
     localStorage.setItem("zzz_maintenance_agent_draft_v5", "{broken")
     const record = structuredClone(makeCatalog().wEngines.wEngines[0])
@@ -589,7 +779,7 @@ describe("MaintenanceView structured editor", () => {
     expect(field(newCategory, "招式大类").find("select").element.value).toBe("dodge")
   })
 
-  it("creates an agent through the wizard and lets the backend generate its id", async () => {
+  it("creates an agent through the wizard and reserves a stable id before submitting", async () => {
     const { wrapper, fetchMock } = await mountView()
     await button(wrapper, "新增").trigger("click")
     const modal = wrapper.find(".modal")
@@ -602,7 +792,7 @@ describe("MaintenanceView structured editor", () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain("完整目录已刷新"))
     const call = fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")!
     const body = JSON.parse(String(call[1]?.body ?? "{}"))
-    expect(body.id).toBeUndefined()
+    expect(body.id).toMatch(/^agent_[a-z0-9]+$/)
     expect(body.name.zhCN).toBe("新增角色")
   })
 
@@ -704,6 +894,83 @@ describe("MaintenanceView structured editor", () => {
     expect(second.wrapper.find(".modal").text()).toContain("全部 3 个 Buff")
     await button(second.wrapper.find(".modal"), "删除").trigger("click")
     await vi.waitFor(() => expect(second.fetchMock).toHaveBeenCalledWith("/api/maintenance/teammate-buffs/teammate_a", { method: "DELETE" }))
+  })
+
+  it.each(["truncated", "disconnected"])("blocks resubmission after a %s create receipt", async failure => {
+    const { wrapper, fetchMock } = await mountView()
+    await button(wrapper, "新增").trigger("click")
+    const modal = wrapper.find(".modal")
+    await modal.find("input").setValue("新增角色")
+    await button(modal, "创建草稿").trigger("click")
+    const original = fetchMock.getMockImplementation()!
+    let committed = false
+    fetchMock.mockImplementationOnce(async (url, init) => {
+      const ok = await original(url, init)
+      committed = ok.status === 200
+      if (failure === "disconnected") throw new Error("connection lost")
+      return new Response("{", { status: 200 })
+    })
+    await button(wrapper, "保存").trigger("click")
+    await flushPromises()
+    expect(committed).toBe(true)
+    expect(button(wrapper, "保存").attributes("disabled")).toBeDefined()
+    await button(wrapper, "保存").trigger("click")
+    await flushPromises()
+    const writes = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")
+    expect(writes).toHaveLength(1)
+    expect(wrapper.text()).toContain("写入结果待核对")
+    const id = JSON.parse(String(writes[0][1]?.body)).id
+    expect(id).toMatch(/^agent_/)
+    expect(Object.values(localStorage).some(text => text.includes(id))).toBe(true)
+  })
+
+  it("keeps an uncertain write blocked and preserves the edited draft", async () => {
+    const { wrapper, fetchMock } = await mountView({ uncertain: true })
+    await switchResource(wrapper, "field-buffs")
+    const input = wrapper.find(".maintenance-editor input")
+    await input.setValue("待核对场地")
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("写入结果待核对"))
+    expect(button(wrapper, "保存").attributes("disabled")).toBeDefined()
+    expect(localStorage.getItem("zzz_maintenance_vue_draft_v4")).toContain("待核对场地")
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1)
+  })
+
+  it("rebuilds a stale catalog after reopening without repeating the original save", async () => {
+    const options = { initialRefresh: true, expectedText: "运行目录暂未更新" }
+    const { wrapper, fetchMock } = await mountView(options)
+    expect(wrapper.text()).toContain("运行目录暂未更新")
+    options.initialRefresh = false
+    await button(wrapper, "重试").trigger("click")
+    await vi.waitFor(() => expect(wrapper.find(".record-option").exists()).toBe(true))
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST").map(([url]) => url))
+      .toEqual(["/api/maintenance/refresh-catalog"])
+  })
+
+  it.each(["保存", "删除"])("retries publication without repeating %s", async action => {
+    const options = { refreshRequired: true }
+    const { wrapper, fetchMock } = await mountView(options)
+    if (action === "保存") {
+      await switchResource(wrapper, "field-buffs")
+      await button(wrapper, "保存").trigger("click")
+    } else {
+      await switchResource(wrapper, "teammate-buffs")
+      await button(wrapper, "删除角色").trigger("click")
+      await button(wrapper.find(".modal"), "删除").trigger("click")
+    }
+    await vi.waitFor(() => expect(wrapper.text()).toContain(`已${action}，刷新失败`))
+    for (let i = 0; i < 2; i++) {
+      await button(wrapper, "刷新").trigger("click")
+      await flushPromises()
+      expect(wrapper.text()).toContain(`已${action}，刷新失败`)
+      expect(wrapper.text()).not.toContain("完整目录已刷新")
+    }
+    options.refreshRequired = false
+    await button(wrapper, "刷新").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("完整目录已刷新"))
+    const calls = fetchMock.mock.calls
+    expect(calls.filter(([url]) => url === "/api/maintenance/refresh-catalog")).toHaveLength(3)
+    expect(calls.filter(([url, init]) => url !== "/api/maintenance/refresh-catalog" && ["POST", "DELETE"].includes(init?.method ?? ""))).toHaveLength(1)
   })
 
   it("does not repeat a successful POST when the full catalog refresh fails", async () => {
@@ -1353,5 +1620,60 @@ describe("MaintenanceView structured editor", () => {
     await targetEffectSelect().setValue("core_effect")
     await field(modCard, "追加数值").find("input").setValue("15")
     expect(field(modCard, "追加数值").find("input").element.value).toBe("15")
+  })
+
+  it("locks conflict panel actions during unconfirmed write while keeping draft export available", async () => {
+    const { wrapper, updateAgent, fetchMock } = await mountView()
+    await field(wrapper, "中文名称").find("input").setValue("角色甲本机修改")
+    updateAgent(agent => { agent.name.zhCN = "角色甲服务端修改" })
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("资料存在冲突"))
+    await button(wrapper, "保留我的修改").trigger("click")
+    expect(button(wrapper, "保存").attributes("disabled")).toBeUndefined()
+
+    // Trigger an unconfirmed write (network failure on save)
+    const prevImpl = fetchMock.getMockImplementation()
+    fetchMock.mockImplementationOnce(async () => { throw new Error("network reset") })
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("写入结果待核对"))
+    if (prevImpl) fetchMock.mockImplementation(prevImpl)
+
+    // Conflict actions must all be locked while unconfirmedWrite is active; draft export remains enabled
+    expect(button(wrapper, "加载最新资料").attributes("disabled")).toBeDefined()
+    expect(button(wrapper, "保留我的修改").attributes("disabled")).toBeDefined()
+    expect(button(wrapper, "采用最新资料").attributes("disabled")).toBeDefined()
+    expect(button(wrapper, "导出草稿").attributes("disabled")).toBeUndefined()
+  })
+
+  it("rebuilds runtime catalog automatically when loadLatestAgent hits catalogRefreshRequired", async () => {
+    const { wrapper, updateAgent, fetchMock } = await mountView()
+    await field(wrapper, "中文名称").find("input").setValue("角色甲本地改")
+    updateAgent(agent => { agent.name.zhCN = "角色甲远端最新" })
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("资料存在冲突"))
+
+    const baseImpl = fetchMock.getMockImplementation()!
+    let requireRefresh = true
+    let refreshCalls = 0
+    fetchMock.mockImplementation(async (input: any, init?: any) => {
+      const url = String(input)
+      if (url === "/api/maintenance/refresh-catalog" && init?.method === "POST") {
+        refreshCalls += 1
+        requireRefresh = false
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } })
+      }
+      if (url === "/api/maintenance/catalog" && requireRefresh) {
+        return new Response(JSON.stringify({ ok: true, catalogRefreshRequired: true, data: {} }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      }
+      return baseImpl(input, init)
+    })
+
+    await button(wrapper, "加载最新资料").trigger("click")
+    await vi.waitFor(() => expect(refreshCalls).toBe(1))
+    // Discard confirmation opens after fetching latest agent cleanly
+    await vi.waitFor(() => expect(wrapper.text()).toContain("放弃未保存修改"))
   })
 })

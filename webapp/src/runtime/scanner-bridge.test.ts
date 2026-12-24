@@ -379,6 +379,41 @@ describe("ScannerBridge terminal watchdogs", () => {
     await assertion
   })
 
+  it.each(["heartbeat","stop"])("isolates queued frames after %s timeout", async mode => {
+    vi.useFakeTimers()
+    const bridge = connectedBridge()
+    const socket = bridge._ws
+    bridge._bindMessageHandler(socket, bridge.connectionEpoch)
+    const emit = (ws: any, cmd: string, data: any) => ws.onmessage({ data: JSON.stringify({ cmd, data }) })
+    const done = vi.fn()
+    const error = vi.fn()
+    bridge.onComplete = done
+    bridge.onError = error
+    bridge.startScan()
+    emit(socket, "scan_item", { index: 1, name: "before" })
+    if (mode === "stop") bridge.stopScan()
+    await vi.advanceTimersByTimeAsync(mode === "stop" ? 15000 : 31000)
+    expect(socket.close).toHaveBeenCalledOnce()
+    expect(bridge.connected).toBe(false)
+    expect(error).toHaveBeenCalledOnce()
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({
+      retainedItems: [{ index: 1, name: "before" }],
+    }))
+    const next = { readyState: WebSocket.OPEN, send: vi.fn(), close: vi.fn() }
+    bridge._ws = next
+    bridge._bindMessageHandler(next, bridge.connectionEpoch)
+    bridge.startScan()
+    emit(socket, "scan_item", { index: 1, name: "late" })
+    emit(socket, "scan_complete", { completed: 1 })
+    expect(done).not.toHaveBeenCalled()
+    emit(next, "scan_item", { index: 1, name: "fresh" })
+    emit(next, "scan_complete", { completed: 1 })
+    expect(done).toHaveBeenCalledOnce()
+    expect(done).toHaveBeenCalledWith(expect.objectContaining({
+      retainedItems: [{ index: 1, name: "fresh" }],
+    }))
+  })
+
   it("reports a visible-page heartbeat loss after 30 seconds", async () => {
     vi.useFakeTimers()
     const bridge = connectedBridge()
@@ -445,8 +480,19 @@ describe("ScannerBridge terminal watchdogs", () => {
     })
 
     expect(onComplete).toHaveBeenCalledTimes(1)
-    expect(onComplete.mock.calls[0][0]).toMatchObject({ streamIncomplete: false, scanRunId: 1 })
+    // Keep the deduplicated items for recovery but refuse destructive cleanup.
+    expect(onComplete.mock.calls[0][0]).toMatchObject({ streamIncomplete: true, scanRunId: 1 })
     expect(onComplete.mock.calls[0][0].items.map((item: any) => item.名称)).toEqual(["第一张", "第二张-更新"])
+  })
+
+  it("does not treat a terminal array as a complete stream", () => {
+    const bridge = connectedBridge()
+    const onComplete = vi.fn()
+    bridge.onComplete = onComplete
+    bridge.startScan()
+    const items = [{ 序号: 1, 名称: "保留" }]
+    bridge._handleMessage({ cmd: "scan_complete", data: { resultDelivery: "stream-items-v1", itemCount: 1, items } })
+    expect(onComplete.mock.calls[0][0]).toMatchObject({ streamIncomplete: true, items })
   })
 
   it("marks missing streamed items partial and retains items on transport failure", () => {

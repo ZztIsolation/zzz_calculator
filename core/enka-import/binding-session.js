@@ -1,3 +1,4 @@
+import { ownerSelection, withOwnerSelection } from "../ownerSelection.js"
 const SESSION_VERSION = 1
 
 const CONFIG_PATHS = [
@@ -43,35 +44,6 @@ function sameValue(left, right) {
 
 function ownerIdOf(item) {
   return String(item?.ownerId ?? "default")
-}
-
-function ownerSelection(document, ownerId) {
-  if (document?.byOwner && typeof document.byOwner === "object") {
-    return document.byOwner[ownerId] ?? { currentAgentId: null, byAgent: {} }
-  }
-  if (ownerId === "default" && document && typeof document === "object" && !Array.isArray(document)) {
-    return { currentAgentId: document.currentAgentId ?? null, byAgent: document.byAgent ?? {} }
-  }
-  return { currentAgentId: null, byAgent: {} }
-}
-
-function withOwnerSelection(document, ownerId, selection) {
-  const source = document && typeof document === "object" && !Array.isArray(document) ? clone(document) : {}
-  if (source.byOwner && typeof source.byOwner === "object") {
-    source.byOwner = { ...source.byOwner, [ownerId]: clone(selection) }
-    return source
-  }
-  if (ownerId === "default") {
-    source.currentAgentId = selection.currentAgentId ?? null
-    source.byAgent = clone(selection.byAgent ?? {})
-    return source
-  }
-  return {
-    ...source,
-    version: 2,
-    currentOwnerId: source.currentOwnerId ?? ownerId,
-    byOwner: { [ownerId]: clone(selection) },
-  }
 }
 
 function ownerImportState(store, ownerId) {

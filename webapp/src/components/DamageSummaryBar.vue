@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDamageError } from "@/utils/luminescenceParameters"
 import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { NTag } from "naive-ui"
 import { Crosshair } from "lucide-vue-next"
@@ -18,18 +19,7 @@ const emit = defineEmits<{
   configureBlocked: []
 }>()
 
-const LUMINESCENCE_PARAM_INVALID_MESSAGE = "请先填写有效的队友初始攻击力与耀变伤害占比"
-
-function formatDisplayError(rawError?: string): string {
-  const text = String(rawError ?? "").trim()
-  if (!text) return ""
-  if (/\b(?:teammateAttack|teammateAtk|luminescenceDamageSharePct)\b/i.test(text)) {
-    return LUMINESCENCE_PARAM_INVALID_MESSAGE
-  }
-  return text
-}
-
-const displayError = computed(() => formatDisplayError(props.error))
+const displayError = computed(() => formatDamageError(props.error))
 const damage = computed(() => props.result?.damage ?? {})
 const objectiveKind = computed(() => damage.value?.objectiveKind ?? props.result?.objectiveKind)
 const isLuminescenceScore = computed(() => ["luminescenceTeamScore", "luminescenceScore"].includes(String(objectiveKind.value ?? "")) || damage.value?.normalizedObjective === true)

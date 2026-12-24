@@ -1,3 +1,4 @@
+import { submitBuffDraft } from "./buff-test-fixture"
 import { createPinia, setActivePinia } from "pinia"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fileURLToPath } from "node:url"
@@ -99,6 +100,103 @@ describe("build store", () => {
     localStorage.clear()
   })
 
+  it.each([0, 1, 2])("preserves default-owner records on first alt save, legacy version %i", async version => {
+    const key = "zzz-calculator.currentAccount.v1"
+    const legacyKey = "zzz-calculator.homeSelection.v1"
+    const initial = { currentAgentId: "agent_a", byAgent: { agent_a: { agentLevel: 43 }, agent_b: { agentLevel: 19 } } }
+    localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({ version: 1, ...initial }))
+    if (!version) localStorage.removeItem(legacyKey)
+    else localStorage.setItem(legacyKey, JSON.stringify({
+      version, extra: { tag: 3 }, ...(version === 1 ? initial : { byOwner: { default: initial } }),
+    }))
+    const meta = buffPickerMeta()
+    const open = (ownerId: string) => {
+      setActivePinia(createPinia())
+      localStorage.setItem(key, ownerId)
+      const store = useBuildStore()
+      store.initialize({}, meta, { ownerId, preserveSavedSelection: true })
+      return store
+    }
+    expect(open("default").agentLevel).toBe(43)
+    await open("alt").persist()
+    const saved = readBuildSelectionDocument()
+    expect(saved.byOwner?.alt?.byAgent?.agent_b).toBeUndefined()
+    expect(saved.byOwner?.default?.byAgent?.agent_b.agentLevel).toBe(19)
+    if (version) expect(JSON.parse(localStorage.getItem(legacyKey)!)).toMatchObject({
+      extra: { tag: 3 }, byOwner: { default: initial },
+    })
+    expect(open("default").agentLevel).toBe(43)
+  })
+
+  it.each(["save", "undo", "rollback", "first-write"])("keeps legacy default builds across alt showcase %s", async action => {
+    const buildKey = "zzz-calculator.webapp.build.v1"
+    const homeKey = "zzz-calculator.homeSelection.v1"
+    const meta = buffPickerMeta()
+    const original = {
+      version: 1, currentAgentId: "agent_a", future: "root",
+      byAgent: {
+        agent_a: { agentLevel: 43, lastAnomalySourceSnapshot: { extra: 7 } },
+        agent_b: { agentLevel: 19, damage: { events: [{ extra: 8 }] } },
+      },
+    }
+    const raw = JSON.stringify(original, null, 2)
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    localStorage.setItem(buildKey, raw)
+    localStorage.removeItem(homeKey)
+    localStorage.setItem("zzz-calculator.userStore.v1", JSON.stringify({
+      version: 1, currentOwnerId: "default", owners: [{ id: "default", label: "A" }, { id: "alt", label: "B" }],
+      driveDiscs: [], driveDiscLoadouts: [], imports: [],
+    }))
+    const open = () => {
+      setActivePinia(createPinia())
+      const store = useBuildStore()
+      store.initialize({}, meta, { ownerId: "default", preserveSavedSelection: true })
+      return store.agentLevel
+    }
+    expect(open()).toBe(43)
+    const accounts = useAccountStore()
+    await accounts.load()
+    await accounts.switchTo("alt")
+    const { planEnkaImport, applyEnkaImportPlan } = await import("@/utils/enkaImport")
+    const { undoLastEnkaImport } = await import("@runtime/enka-import-transaction")
+    const uid = "1302309616"
+    const plan = await planEnkaImport(uid, [{
+      agentId: "agent_b", agentName: "角色 B", sourceUid: uid, agentLevel: 60, cinemaLevel: 6,
+      coreSkillLevel: "F", skillLevels: { basic: 16 }, wEngine: null, driveDiscSourceCount: null, driveDiscPreset: null,
+    }])
+    if (action === "rollback" || action === "first-write") {
+      const put = Storage.prototype.setItem
+      let failed = false
+      const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+        if (action === "first-write" ? key === buildKey : !failed && key === homeKey) {
+          failed = true
+          throw new Error("disk full")
+        }
+        put.call(this, key, value)
+      })
+      try {
+        await expect(applyEnkaImportPlan(plan)).rejects.toThrow("disk full")
+      } finally {
+        spy.mockRestore()
+      }
+      expect(localStorage.getItem(buildKey)).toBe(raw)
+      expect(localStorage.getItem(homeKey)).toBeNull()
+      const { loadUserDriveDiscStoreFresh } = await import("@runtime/local-store.js")
+      const { pendingDriveDiscImportJournal } = await import("@core/drive-disc-import/transaction-plan.js")
+      expect(pendingDriveDiscImportJournal(await loadUserDriveDiscStoreFresh(), "alt")).toBeFalsy()
+    } else {
+      await applyEnkaImportPlan(plan)
+      if (action === "undo") await undoLastEnkaImport("alt")
+      const doc = readBuildSelectionDocument()
+      expect(doc.future).toBe("root")
+      expect(doc.byOwner.default.byAgent).toEqual(original.byAgent)
+      if (action === "save") expect(doc.byOwner.alt.byAgent.agent_b.agentLevel).toBe(60)
+    }
+    await accounts.switchTo("default")
+    expect(open()).toBe(43)
+  })
+
+
   it("persists dormant anomaly CRIT choices for attribute, turbulence and release across reloads", async () => {
     const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
     const meta = buildMeta(catalog)
@@ -124,11 +222,10 @@ describe("build store", () => {
     const store = useBuildStore()
     const special = "robin.special.guardian_aria"
     store.applyAgentConfig("claret", meta, { wEngineId: "zzz_wiki_2188" })
-    store.applyBuffState({
+    await submitBuffDraft(store, {
       selectedBuffIds: [special, "robin.core_guardian_aria_beat"],
       buffPickerState: { teammateSlots: [null, { teammateId: "robin", cinemaLevel: 6 }] },
     }, meta)
-    await store.persist()
     setActivePinia(createPinia())
     const restored = useBuildStore()
     restored.initialize(catalog, meta, { preserveSavedSelection: true })
@@ -175,19 +272,16 @@ describe("build store", () => {
     const store = useBuildStore()
     store.applyAgentConfig("agent_a", meta, { wEngineId: "engine_a" })
     const firstState = { teammateSlots: [null, { teammateId: "teammate_b", cinemaLevel: 4 }], origin: "legacyUser" as const }
-    store.applyBuffState({ selectedBuffIds: store.activeBuffIds(meta), buffPickerState: firstState }, meta)
-    await store.persist()
+    await submitBuffDraft(store, { selectedBuffIds: store.activeBuffIds(meta), buffPickerState: firstState }, meta)
     store.selectAgent("agent_b", meta)
     expect(store.buffPickerState).toBeNull()
-    store.applyBuffState({ selectedBuffIds: [], buffPickerState: {
+    await submitBuffDraft(store, { selectedBuffIds: [], buffPickerState: {
       teammateSlots: [{ teammateId: "teammate_a", cinemaLevel: 1 }, null],
     } }, meta)
-    await store.persist()
     store.selectAgent("agent_a", meta)
     expect(store.buffPickerState?.teammateSlots).toEqual(firstState.teammateSlots)
-    store.applyBuffState({ selectedBuffIds: store.activeBuffIds(meta) }, meta)
+    await submitBuffDraft(store, { selectedBuffIds: store.activeBuffIds(meta) }, meta)
     expect(store.buffPickerState?.teammateSlots).toEqual(firstState.teammateSlots)
-    await store.persist()
 
     for (const key of ["zzz-calculator.webapp.build.v1", "zzz-calculator.homeSelection.v1"]) {
       const config = JSON.parse(localStorage.getItem(key)!).byOwner.alice.byAgent.agent_a
@@ -468,7 +562,7 @@ describe("build store", () => {
     })
     const before = store.buildInput(catalog, meta, sample.driveDiscs ?? [])
     const resultBefore = calculateInCombatPanel(catalog, before)
-    store.applyBuffState({
+    await submitBuffDraft(store, {
       selectedBuffIds: store.activeBuffIds(meta),
       buffPickerState: { teammateSlots: [{ teammateId: "rina", cinemaLevel: 6 }, null] },
     }, meta)
@@ -1146,7 +1240,7 @@ describe("build store", () => {
   it("keeps field buffs independent while allowing exactly one selected Boss Buff", () => {
     const store = useBuildStore()
     const meta = {
-      agents: [],
+      agents: [{ id: "agent_a", name: { zhCN: "角色 A" } }],
       wEngines: [],
       combatBuffs: [
         { id: "field.v3.p1", sourceType: "field", effects: [] },
@@ -1154,13 +1248,13 @@ describe("build store", () => {
         { id: "boss.encounter.b", sourceType: "boss", effects: [] },
       ],
     }
-    store.applyBuffState({
+    store.applyAgentConfig("agent_a", meta, {
       selectedBuffIds: ["field.v3.p1", "boss.encounter.a", "boss.encounter.b"],
       runtimeInputs: {
         "boss.encounter.a": { effects: { a: { stacks: 1 } } },
         "boss.encounter.b": { effects: { b: { stacks: 2 } } },
       },
-    }, meta)
+    })
 
     expect(store.activeBuffIds(meta)).toEqual(["field.v3.p1", "boss.encounter.a"])
     expect(store.runtimeInputs).toHaveProperty("boss.encounter.a")
@@ -1170,7 +1264,7 @@ describe("build store", () => {
   it("clears all field buffs when a legacy configuration contains multiple field selections", () => {
     const store = useBuildStore()
     const meta = {
-      agents: [],
+      agents: [{ id: "agent_a", name: { zhCN: "角色 A" } }],
       wEngines: [],
       combatBuffs: [
         { id: "field.v3.p1", sourceType: "field", effects: [] },
@@ -1178,13 +1272,13 @@ describe("build store", () => {
         { id: "boss.encounter.a", sourceType: "boss", effects: [] },
       ],
     }
-    store.applyBuffState({
+    store.applyAgentConfig("agent_a", meta, {
       selectedBuffIds: ["field.v3.p1", "field.v3.p2", "boss.encounter.a"],
       runtimeInputs: {
         "field.v3.p1": { effects: { p1: { coverage: 0.4 } } },
         "field.v3.p2": { effects: { p2: { coverage: 0.6 } } },
       },
-    }, meta)
+    })
 
     expect(store.activeBuffIds(meta)).toEqual(["boss.encounter.a"])
     expect(store.runtimeInputs).not.toHaveProperty("field.v3.p1")
@@ -1920,14 +2014,14 @@ describe("build store", () => {
     expect(store.activeBuffIds(meta)).toContain(`wEngine:${canonicalId}.team`)
   })
 
-  it("normalizes missing and non-numeric teammate w-engine ranks to refinement 1", () => {
+  it("normalizes missing and non-numeric teammate w-engine ranks to refinement 1", async () => {
     const meta = teammateWEngineMeta()
     const store = useBuildStore()
     store.applyAgentConfig("agent_a", meta, { wEngineId: "engine_a" })
     const defaultId = "wEngine:engine_team_default.team"
     const invalidId = "wEngine:engine_team_invalid.team"
 
-    store.applyBuffState({
+    await submitBuffDraft(store, {
       selectedBuffIds: [defaultId, invalidId],
       addedBuffs: [
         {
@@ -1952,7 +2046,7 @@ describe("build store", () => {
     })
   })
 
-  it("migrates known legacy skill prefixes when loading and applying added buffs", () => {
+  it("migrates known legacy skill prefixes when loading and applying added buffs", async () => {
     const store = useBuildStore()
     const meta = {
       agents: [{ id: "agent_a", name: { zhCN: "角色 A" }, combatBuffs: {} }],
@@ -1977,7 +2071,7 @@ describe("build store", () => {
       { kind: "skillType", skillType: "ultimate" },
     ])
 
-    store.applyBuffState({ selectedBuffIds: [], addedBuffs: [{
+    await submitBuffDraft(store, { selectedBuffIds: [], addedBuffs: [{
       ...legacyBuff,
       id: "legacy-chain",
       effects: [{
@@ -1990,7 +2084,7 @@ describe("build store", () => {
     ])
   })
 
-  it("persists advanced damage, buff runtime, and default-buff exclusions", () => {
+  it("persists advanced damage, buff runtime, and default-buff exclusions", async () => {
     const store = useBuildStore()
     const meta = {
       agents: [{
@@ -2005,8 +2099,7 @@ describe("build store", () => {
         effects: [{ id: "stacked", type: "stacked", stat: "atkFlat", value: 10, maxStacks: 3 }],
       }],
     }
-    store.agentId = "agent_a"
-    store.wEngineId = "engine_a"
+    store.applyAgentConfig("agent_a", meta, { wEngineId: "engine_a" })
     store.setDamageConfig({
       mode: "custom",
       selectedEventId: "anomaly-1",
@@ -2019,7 +2112,7 @@ describe("build store", () => {
         resistanceByElement: { physical: 20 },
       },
     })
-    store.applyBuffState({
+    await submitBuffDraft(store, {
       selectedBuffIds: ["wEngine:engine_a.self", "teammate_buff"],
       runtimeInputs: { teammate_buff: { effects: { stacked: { stacks: 2 } } } },
     }, meta)
@@ -3365,7 +3458,7 @@ describe("build store", () => {
     expect(reloadedRes.inCombat.panel.fireDmg).toBeCloseTo(0.36 + 0.15 + 0.13, 8)
 
     // Turn OFF Core Passive while keeping C2 + Additional + C6: C2's +15% Fire/+15% Crit must vanish
-    reloaded.applyBuffState({
+    await submitBuffDraft(reloaded, {
       selectedBuffIds: [
         "agent:banyue.additionalAbility",
         "agent:banyue.cinema.1",

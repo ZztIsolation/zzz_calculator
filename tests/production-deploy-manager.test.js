@@ -1,3 +1,5 @@
+import { serializeDataFile } from "../backend/data-file-serializer.js"
+import { spawnSync } from "node:child_process"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { access, readFile } from "node:fs/promises"
@@ -790,12 +792,30 @@ for (const catalog of expectedValidationCatalogs) {
     includes(manager, catalog)
     includes(validationWorker, catalog)
 }
+const seedLimit = 1024 * 1024
 // copy_release_for_validation enforces this bound before starting the sandbox.
 for (const file of [...expectedValidationCatalogs, "user_drive_discs.example.json"]) {
-    const bytes = (await readFile(path.join(root, "data", file))).length
-    assert.ok(bytes > 0 && bytes <= 1024 * 1024,
+    const source = await readFile(path.join(root, "data", file))
+    checkSeedSize(source, file)
+    const payload = JSON.parse(source)
+    const saved = serializeDataFile(file, payload)
+    assert.deepEqual(JSON.parse(saved), payload)
+    assert.equal(serializeDataFile(file, JSON.parse(saved)), saved)
+    // The release copies each tracked seed byte-for-byte. A source archive may lack Git history.
+    const prior = spawnSync("git", ["cat-file", "-s", `HEAD:data/${file}`], { cwd: root, encoding: "utf8" })
+    const deltaFromHead = prior.status === 0 ? source.length - Number(prior.stdout) : null
+    console.log(file, { sourceBytes: source.length, remaining: seedLimit - source.length,
+        deltaFromHead, serializedBytes: Buffer.byteLength(saved) })
+}
+
+function checkSeedSize(content, file) {
+    const bytes = Buffer.byteLength(content)
+    assert.ok(bytes > 0 && bytes <= seedLimit,
         `data/${file} is ${bytes} bytes, outside the production validation range of 1 byte to 1 MiB`)
 }
+const boundary = "盘" + " ".repeat(seedLimit - 3)
+checkSeedSize(boundary, "limit")
+assert.throws(() => checkSeedSize(boundary + " ", "oversize"), /1048577 bytes/)
 includes(validationWorker, "trap cleanup EXIT")
 includes(validationWorker, "trap on_signal HUP INT TERM")
 assert.match(validationWorker, /on_signal\(\)[\s\S]*trap '' HUP INT TERM[\s\S]*exit 128/)

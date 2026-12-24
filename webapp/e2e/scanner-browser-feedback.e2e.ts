@@ -76,7 +76,7 @@ async function mockScannerSession(
     const url = new URL(route.request().url())
     await fulfillHelperRoute(route, 200, url.pathname === "/token"
       ? { token: "scanner-preferences-token" }
-      : { service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true } })
+      : { service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true } })
   })
   await page.routeWebSocket("ws://127.0.0.1:22355/**", socket => {
     const send: MockScannerResponse = (cmd, data) => socket.send(JSON.stringify({ cmd, data }))
@@ -91,13 +91,13 @@ async function mockScannerSession(
       } else if (command.cmd === "get_diagnostics") {
         send("helper_diagnostics", {
           requestId: command.data.requestId,
-          helperVersion: "1.3.1", protocolVersion: 4,
+          helperVersion: "1.4.0", protocolVersion: 5,
           scanner: { version: "1.0.49", installed: true },
         })
       }
     })
     setTimeout(() => send("hello", {
-      service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true },
+      service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true },
     }), 0)
   })
   return commands
@@ -281,9 +281,9 @@ async function copyRecoveryFailure(page: Page, failure: ReturnType<typeof native
     message: failure.message, remedy: failure.remedy,
     actions: failure.actions, diagnosticId: failure.diagnosticId,
   })
-  expect(diagnostic.helperVersion).toBe("1.3.1")
+  expect(diagnostic.helperVersion).toBe("1.4.0")
   expect(diagnostic.scannerVersion ?? diagnostic.helper?.scanner?.version).toBe("1.0.49")
-  expect(diagnostic.helperProtocolVersion ?? diagnostic.helper?.protocolVersion).toBe(4)
+  expect(diagnostic.helperProtocolVersion ?? diagnostic.helper?.protocolVersion).toBe(5)
   return diagnostic
 }
 
@@ -345,7 +345,7 @@ for (const scenario of startupFailureScenarios) {
     await expect(details).toHaveJSProperty("open", false)
     const recoveryCard = page.getByRole(scenario.role).filter({ has: page.locator("details summary").filter({ hasText: "查看详情" }) })
     await expect(recoveryCard).toBeVisible()
-    await expect(page.getByTestId("ocr-runtime-pill")).toHaveAttribute("title", "扫描助手 v1.3.1 · 扫描器 v1.0.49")
+    await expect(page.getByTestId("ocr-runtime-pill")).toHaveAttribute("title", "扫描助手 v1.4.0 · 扫描器 v1.0.49")
     if (scenario.code === "uac_cancelled") {
       await expect(recoveryCard).toContainText("你取消了 Windows 授权，扫描尚未开始，设置已保留。")
     } else {
@@ -535,7 +535,7 @@ test("Helper token 403 is shown as an origin rejection instead of Helper missing
       url.pathname === "/token" ? 403 : 200,
       url.pathname === "/token"
         ? { error: "Bad Origin" }
-        : { service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true } },
+        : { service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true } },
     )
   })
 
@@ -556,7 +556,7 @@ test("a failed WebSocket after successful HTTP probe has its own recovery state"
       200,
       url.pathname === "/token"
         ? { token: "blocked-websocket" }
-        : { service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true } },
+        : { service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true } },
     )
   })
   await page.routeWebSocket("ws://127.0.0.1:22355/**", socket => {
@@ -612,7 +612,7 @@ test("partial OCR completion automatically imports without destructive synchroni
       200,
       url.pathname === "/token"
         ? { token: "partial-token" }
-        : { service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true } },
+        : { service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true } },
     )
   })
   await page.routeWebSocket("ws://127.0.0.1:22355/**", socket => {
@@ -637,7 +637,7 @@ test("partial OCR completion automatically imports without destructive synchroni
             "等级": 15,
             "最大等级": 15,
             "主属性": { "生命值": 2200 },
-            "副属性": [{ "攻击力": "6%" }],
+            "副属性": [{ "攻击力": "6%" }, { "暴击率": "2.4%" }, { "暴击伤害": "4.8%" }, { "异常精通": 9 }],
           }],
           visited: 2,
           queued: 2,
@@ -648,7 +648,7 @@ test("partial OCR completion automatically imports without destructive synchroni
     })
     setTimeout(() => socket.send(JSON.stringify({
       cmd: "hello",
-      data: { service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true } },
+      data: { service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true } },
     })), 0)
   })
 
@@ -667,6 +667,43 @@ test("partial OCR completion automatically imports without destructive synchroni
   await expect(page.locator(".inventory-table tbody tr").filter({ hasText: "流光咏叹" })).toBeVisible()
 })
 
+test("a successful scan at the configured limit keeps unseen discs after reload", async ({ page }) => {
+  const first = {
+    序号: 1, 名称: "流光咏叹", 槽位: 1, 品质: "S", 等级: 15, 最大等级: 15,
+    主属性: { 生命值: 2200 }, 副属性: [{ 攻击力: "6%" }, { 暴击率: "2.4%" }, { 暴击伤害: "4.8%" }, { 异常精通: 9 }],
+  }
+  const second = { ...first, 序号: 2, 槽位: 2, 主属性: { 攻击力: 316 } }
+  const commands = await mockScannerSession(page, (command, send) => {
+    if (command.cmd !== "scan_req") return false
+    const items = command.data.maxItems === 1 ? [first] : [first, second]
+    send("scan_complete", {
+      items, queued: items.length, completed: items.length, itemCount: items.length, failed: 0, partial: false,
+    })
+    return true
+  })
+  const rows = page.locator(".inventory-table tbody tr").filter({ hasText: "流光咏叹" })
+  const open = page.getByRole("button", { name: "扫描", exact: true })
+  const start = page.getByRole("button", { name: "开始扫描", exact: true })
+  await page.goto("/discs")
+  await open.click()
+  await start.click()
+  await expect(rows).toHaveCount(2)
+  await page.reload()
+  await open.click()
+  await page.getByTestId("ocr-advanced-settings").locator("summary").click()
+  const limit = page.getByLabel("扫描数量上限", { exact: true }).locator("input")
+  await limit.fill("1")
+  await limit.blur()
+  await page.getByLabel("删除本次未扫到的旧盘", { exact: true }).check()
+  await start.click()
+  await page.getByRole("button", { name: "继续扫描", exact: true }).click()
+  await expect.poll(() => scanCommands(commands)[1]?.data.maxItems).toBe(1)
+  await expect(page.getByText("已导入已识别盘（未删旧盘）", { exact: true })).toBeVisible()
+  await expect(page.getByText("错误代码：scan_partial_failure")).toHaveCount(0)
+  await page.reload()
+  await expect(rows).toHaveCount(2)
+})
+
 test("configured non-level-15 stop completes without a partial-failure card", async ({ page }) => {
   await mockLoopbackPermission(page, ["granted"])
   await page.route("http://127.0.0.1:22355/**", async route => {
@@ -676,7 +713,7 @@ test("configured non-level-15 stop completes without a partial-failure card", as
       200,
       url.pathname === "/token"
         ? { token: "level-stop-token" }
-        : { service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true } },
+        : { service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true } },
     )
   })
   await page.routeWebSocket("ws://127.0.0.1:22355/**", socket => {
@@ -701,7 +738,7 @@ test("configured non-level-15 stop completes without a partial-failure card", as
             "等级": 15,
             "最大等级": 15,
             "主属性": { "生命值": 2200 },
-            "副属性": [{ "攻击力": "6%" }],
+            "副属性": [{ "攻击力": "6%" }, { "暴击率": "2.4%" }, { "暴击伤害": "4.8%" }, { "异常精通": 9 }],
           }],
           visited: 2,
           queued: 1,
@@ -714,7 +751,7 @@ test("configured non-level-15 stop completes without a partial-failure card", as
     })
     setTimeout(() => socket.send(JSON.stringify({
       cmd: "hello",
-      data: { service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true } },
+      data: { service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true } },
     })), 0)
   })
 
@@ -728,4 +765,37 @@ test("configured non-level-15 stop completes without a partial-failure card", as
   await expect(page.getByText("已导入已识别盘（未删旧盘）", { exact: true })).toBeVisible()
   await expect(page.getByText("错误代码：scan_partial_failure")).toHaveCount(0)
   await expect(page.locator(".inventory-table tbody tr").filter({ hasText: "流光咏叹" })).toBeVisible()
+})
+
+test("OCR refuses a target switched in another tab before starting or confirming", async ({ page }) => {
+  const commands = await mockScannerSession(page)
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  await page.goto("/discs")
+  const other = await page.context().newPage()
+  await other.goto("/accounts")
+  await button("扫描").click()
+  await expect(page.locator(".ocr-target-row")).toContainText("默认用户")
+  await other.getByTestId("topbar-account-trigger").click()
+  await other.getByTestId("topbar-account-create").click()
+  const dialog = other.getByRole("dialog").filter({ hasText: "新建账号" })
+  await dialog.getByPlaceholder("账号名称").fill("Case B")
+  await dialog.getByRole("button", { name: "保存并切换" }).click()
+  await expect(other.getByTestId("topbar-account-trigger")).toContainText("Case B")
+  await page.bringToFront()
+  await expect(page.locator(".ocr-target-row")).toContainText("默认用户")
+  await button("开始扫描").click()
+  await expect(page.getByText("账号已变化，请重新加载后再扫描。")).toBeVisible()
+  await page.reload()
+  await button("扫描").click()
+  await expect(page.locator(".ocr-target-row")).toContainText("Case B")
+  await page.getByTestId("ocr-advanced-settings").locator("summary").click()
+  await page.getByLabel("删除本次未扫到的旧盘", { exact: true }).check()
+  await button("开始扫描").click()
+  await expect(page.getByText(/将从「Case B」删除/)).toBeVisible()
+  await other.getByRole("button", { name: "切换", exact: true }).first().click()
+  await expect(other.getByTestId("topbar-account-trigger")).toContainText("默认用户")
+  await page.bringToFront()
+  await button("继续扫描").click()
+  await expect(page.getByText("账号已变化，请重新加载后再扫描。")).toBeVisible()
+  expect(commands.filter(c => c.cmd === "scan_req")).toHaveLength(0)
 })

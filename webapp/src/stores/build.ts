@@ -1,3 +1,5 @@
+import { buildPersistenceDocuments, damageConfigFields, selectionForOwner } from "@runtime/buildPersistence"
+import { configFingerprint, stableAnomalySnapshot } from "@/utils/anomalySnapshot"
 import { cleanStoredReactiveEvent } from "@core/anomalySettlement.js"
 import { defineStore, getActivePinia } from "pinia"
 import { ref, watch, type Ref } from "vue"
@@ -68,6 +70,7 @@ import {
 import {
   currentAccountId,
   isAccountSwitchInFlight,
+  accountSelectionNeedsRepair,
   loadCurrentOwnerSelection,
   readExplicitCurrentAccountId,
 } from "@runtime/selection-storage.js"
@@ -154,16 +157,6 @@ function readJson(key: string) {
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value ?? null))
-}
-
-function configFingerprint(value: any) {
-  const text = JSON.stringify(value ?? {})
-  let hash = 2166136261
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index)
-    hash = Math.imul(hash, 16777619)
-  }
-  return `fnv1a-${(hash >>> 0).toString(16).padStart(8, "0")}`
 }
 
 function teammateDefaultFingerprint(agent: any, state: BuffPickerState | null, buffIds: string[]) {
@@ -881,15 +874,6 @@ function legacyTargetStunned(value: any = {}) {
     : undefined
 }
 
-function damageConfigFields(value: any = {}) {
-  const cloned = clone(value ?? {})
-  if (!cloned || typeof cloned !== "object" || Array.isArray(cloned)) {
-    return {}
-  }
-  const { target: _target, targetConfig: _targetConfig, ...damage } = cloned
-  return damage
-}
-
 function isSingleSkillDamageMode(mode: unknown) {
   return mode === "single" || mode === "sheer" || mode === "sharp"
 }
@@ -1117,16 +1101,6 @@ function legacyOwnerSelection(ownerId = activeOwnerId()) {
   }
 }
 
-function selectionForOwner(document: any, ownerId: string) {
-  if (document?.byOwner && typeof document.byOwner === "object") {
-    return document.byOwner[ownerId] ?? { currentAgentId: null, byAgent: {} }
-  }
-  if (ownerId === "default" && document?.byAgent && typeof document.byAgent === "object") {
-    return { currentAgentId: document.currentAgentId ?? null, byAgent: document.byAgent }
-  }
-  return { currentAgentId: null, byAgent: {} }
-}
-
 function selectionDocumentFingerprint(document: any) {
   return JSON.stringify(document ?? null)
 }
@@ -1194,87 +1168,17 @@ function writeBuildPersistSnapshot(
 ) {
   const { ownerId, agentId } = snapshot
   const buildSelection = readBuildSelectionDocument()
-  const buildOwner = selectionForOwner(buildSelection, ownerId)
-  const buildByAgent = { ...(buildOwner.byAgent ?? {}) }
-  const previousConfig = buildByAgent[agentId] ?? {}
-  const previousSnapshot = previousConfig.lastAnomalySourceSnapshot
-  const persistedConfig = {
-    ...previousConfig,
-    agentLevel: snapshot.agentLevel,
-    coreSkillLevel: snapshot.coreSkillLevel,
-    cinemaLevel: snapshot.cinemaLevel,
-    potentialLevel: snapshot.potentialLevel,
-    skillLevels: snapshot.skillLevels,
-    wEngineId: snapshot.wEngineId,
-    wEngineLevel: snapshot.wEngineLevel,
-    wEngineModificationLevel: snapshot.wEngineModificationLevel,
-    selectedLoadoutId: snapshot.selectedLoadoutId,
-    selectedOptimizedRank: snapshot.selectedOptimizedRank,
-    lastAnomalySourceSnapshot: snapshot.lastAnomalySourceSnapshot
-      ?? (previousSnapshot && typeof previousSnapshot === "object" && !Array.isArray(previousSnapshot)
-        ? clone(previousSnapshot)
-        : null),
-    discMode: snapshot.discMode,
-    manualDriveDiscIdsBySlot: snapshot.manualDriveDiscIdsBySlot,
-    targetConfig: snapshot.targetConfig,
-    buffPickerState: snapshot.buffPickerState,
-    damage: {
-      ...damageConfigFields(snapshot.damageConfig),
-      skillLevelsByCategory: {
-        ...(snapshot.damageConfig.skillLevelsByCategory ?? {}),
-        ...snapshot.skillLevels,
-      },
-    },
-    combat: {
-      activeBuffIds: snapshot.selectedBuffIds,
-      addedBuffs: snapshot.addedBuffs,
-      runtimeInputs: snapshot.runtimeInputs,
-      manuallyUncheckedDefaultBuffIds: snapshot.manuallyUncheckedDefaultBuffIds,
-      ...(agentId === "jane_doe" && snapshot.janeFrenzySplitVersion >= 1
-        ? { janeFrenzySplitVersion: snapshot.janeFrenzySplitVersion } : {}),
-      ...(snapshot.zhaoAdditionalSplitVersion >= 1
-        ? { zhaoAdditionalSplitVersion: snapshot.zhaoAdditionalSplitVersion } : {}),
-    },
-  }
-  buildByAgent[agentId] = persistedConfig
+  const legacySelection = readLegacySelectionDocument()
   const explicitOwner = readExplicitCurrentAccountId()
   const activeAgentForOwner = activeStore && activeCtx?.loadedOwnerId.value === ownerId && activeStore.agentId
     ? String(activeStore.agentId)
     : agentId
-  const nextBuildSelection = {
-    version: 2,
-    currentOwnerId: explicitOwner || buildSelection?.currentOwnerId || ownerId,
-    byOwner: {
-      ...(buildSelection?.byOwner ?? {}),
-      [ownerId]: { currentAgentId: activeAgentForOwner, byAgent: buildByAgent },
-    },
-  }
-
-  const legacySelection = readLegacySelectionDocument()
-  const legacyOwner = selectionForOwner(legacySelection, ownerId)
-  const legacyByAgent = { ...(legacyOwner.byAgent ?? {}) }
-  legacyByAgent[agentId] = {
-    ...(legacyByAgent[agentId] ?? {}),
-    ...persistedConfig,
-    damage: {
-      ...(persistedConfig.damage ?? {}),
-      target: clone(snapshot.targetConfig),
-    },
-  }
-  const nextLegacySelection = {
-    version: 2,
-    currentOwnerId: explicitOwner || legacySelection?.currentOwnerId || ownerId,
-    byOwner: {
-      ...(legacySelection?.byOwner ?? {}),
-      [ownerId]: { currentAgentId: activeAgentForOwner, byAgent: legacyByAgent },
-    },
-  }
+  const { nextBuildSelection, nextLegacySelection, baseline } = buildPersistenceDocuments(
+    snapshot, buildSelection, legacySelection, explicitOwner, activeAgentForOwner,
+  )
   const advanceBaseline = () => {
     if (!activeCtx) return
-    activeCtx.baselines.set(`${ownerId}::${agentId}`, {
-      build: JSON.stringify(persistedConfig),
-      legacy: JSON.stringify(legacyByAgent[agentId]),
-    })
+    activeCtx.baselines.set(`${ownerId}::${agentId}`, baseline)
   }
   const previousDocuments = [STORAGE_KEY, OLD_HOME_SELECTION_KEY]
     .map(key => [key, localStorage.getItem(key)] as const)
@@ -1300,7 +1204,7 @@ function assertSnapshotFence(snapshot: any, options: BuildPersistOptions, ctx?: 
     throw new Error(ctx.externalSyncConflict.value || "配置已被其他页面更新，请刷新后再保存。")
   }
   const explicitOwner = readExplicitCurrentAccountId()
-  const externalAccountSwitched = isAccountSwitchInFlight()
+  const externalAccountSwitched = accountSelectionNeedsRepair() || isAccountSwitchInFlight()
     || (explicitOwner !== null && explicitOwner !== snapshot.ownerId)
     || (explicitOwner === null && snapshot.ownerId !== "default")
   if (externalAccountSwitched) {
@@ -2086,37 +1990,6 @@ export const useBuildStore = defineStore("build", {
         events: events.length ? events : [defaultEvent(fallbackKind, `${fallbackKind}-1`)],
       })
     },
-    applyBuffState(payload: any, meta: any) {
-      const selectedIds = stringArray(payload?.selectedBuffIds ?? payload?.activeBuffIds)
-      const normalizedTeammateState = normalizeTeammateBuffState(
-        selectedIds,
-        payload?.runtimeInputs && typeof payload.runtimeInputs === "object"
-          ? payload.runtimeInputs
-          : this.runtimeInputs,
-      )
-      const normalizedFieldSelection = normalizeFieldBuffSelection(
-        normalizedTeammateState.ids,
-        normalizedTeammateState.runtimeInputs,
-        meta,
-      )
-      const addedBuffs = Array.isArray(payload?.addedBuffs) ? normalizeAddedBuffs(payload.addedBuffs, meta) : this.addedBuffs
-      const defaultIds = this.defaultBuffIds(meta)
-      const agent = meta?.agents?.find((item: any) => item.id === this.agentId)
-      const normalizedPyroisSelection = normalizePyroisBuffSelection(agent, normalizedFieldSelection.selectedIds, normalizedFieldSelection.runtimeInputs)
-      const normalizedBossSelection = normalizeBossBuffSelection(
-        normalizedPyroisSelection.selectedIds,
-        normalizedPyroisSelection.runtimeInputs,
-        meta,
-      )
-      this.selectedBuffIds = normalizedBossSelection.selectedIds.filter(id => !defaultIds.includes(id))
-      this.addedBuffs = addedBuffs
-      this.manuallyUncheckedDefaultBuffIds = defaultIds.filter(id => !normalizedPyroisSelection.selectedIds.includes(id))
-      if (Object.prototype.hasOwnProperty.call(payload ?? {}, "buffPickerState")) {
-        this.buffPickerState = normalizeBuffPickerState(payload.buffPickerState)
-      }
-      this.runtimeInputs = normalizeSkillBuffRuntimeInputs(agent, normalizedBossSelection.runtimeInputs, meta, this.buffPickerState)
-      this.persist()
-    },
     buffSaveFingerprint(): string {
       return JSON.stringify(buildPersistSnapshotFor(this))
     },
@@ -2240,6 +2113,9 @@ export const useBuildStore = defineStore("build", {
       const driveDiscBuffIds = catalog ? activeDriveDisc4pcBuffIds(catalog, driveDiscs) : []
       return [...new Set([...defaults, ...this.selectedBuffIds, ...legacyWEngineTeamIds, ...driveDiscBuffIds])]
     },
+    teammateCinemaLevels(meta: any, activeIds?: string[]) {
+      return activeTeammateCinemaLevels(teammateBuffCandidates(meta), activeIds ?? this.activeBuffIds(meta), this.buffPickerState)
+    },
     setDiscMode(mode: DiscMode) {
       this.discMode = normalizeDiscMode(mode)
       this.persist()
@@ -2313,7 +2189,7 @@ export const useBuildStore = defineStore("build", {
         potentialLevel: this.potentialLevel,
       })
       const activeBuffIds = this.activeBuffIds(meta, catalog, driveDiscs)
-      const teammateCinemaLevels = activeTeammateCinemaLevels(teammateBuffCandidates(meta), activeBuffIds, this.buffPickerState)
+      const teammateCinemaLevels = this.teammateCinemaLevels(meta, activeBuffIds)
       const synchronizedRuntimeInputs = synchronizeAgentSharedStackRuntimeInputs(
         damageAgent ?? agent,
         normalizedRuntimeInputs,
@@ -2363,16 +2239,9 @@ export const useBuildStore = defineStore("build", {
           buffTotals: result?.inCombat?.buffTotals,
           sourceConfigHash: configFingerprint(input),
         })
-        if (previousSnapshot && anomalySourceSnapshot) {
-          const { capturedAt: previousCapturedAt, ...previousBody } = previousSnapshot
-          const { capturedAt: _nextCapturedAt, ...nextBody } = anomalySourceSnapshot
-          if (previousCapturedAt && JSON.stringify(previousBody) === JSON.stringify(nextBody)) {
-            anomalySourceSnapshot.capturedAt = previousCapturedAt
-          }
-        }
         this.outOfCombat = outOfCombat
         this.result = result
-        this.lastAnomalySourceSnapshot = anomalySourceSnapshot
+        this.lastAnomalySourceSnapshot = stableAnomalySnapshot(previousSnapshot, anomalySourceSnapshot).snapshot
         this.error = ""
         this.persist()
       } catch (error) {

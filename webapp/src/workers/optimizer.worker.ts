@@ -1,3 +1,4 @@
+import { isWorkerRequest, type CalculationRequest, type WorkerJob, type WorkerReply } from "./optimizerProtocol"
 import { createDriveDiscOptimizerRuntime } from "@core/driveDiscOptimizer-core.js"
 
 const browserOptimizerRuntime = createDriveDiscOptimizerRuntime({
@@ -6,17 +7,20 @@ const browserOptimizerRuntime = createDriveDiscOptimizerRuntime({
 
 let activeRunId = ""
 let cancelRequested = false
-let cachedCatalog: any = null
+let cachedCatalog: object | null = null
 let cachedCatalogKey = ""
 
-function post(type: string, payload: Record<string, any> = {}) {
+type ReplyPayload<K extends WorkerReply["type"]> = Omit<Extract<WorkerReply, { type: K }>, "type">
+function post<K extends WorkerReply["type"]>(type: K, payload: ReplyPayload<K>): void
+function post(type: "catalog-ready", payload: { catalogKey: string }): void
+function post(type: string, payload: object) {
   self.postMessage({
     type,
     ...payload,
   })
 }
 
-function normalizeWorkerInput(input: any = {}) {
+function normalizeWorkerInput(input: CalculationRequest = {}) {
   return {
     ...input,
     settings: {
@@ -28,14 +32,23 @@ function normalizeWorkerInput(input: any = {}) {
 }
 
 self.onmessage = async event => {
-  const message = event.data ?? {}
+  const message: unknown = event.data
+  if (!isWorkerRequest(message)) {
+    if (message && typeof message === "object" && !Array.isArray(message)) {
+      const raw = message as Record<string, unknown>
+      if ((raw.type === "start" || raw.type === "preview") && typeof raw.runId === "string" && raw.runId) {
+        post("error", { runId: raw.runId, error: "优化请求参数格式无效，请重试。" })
+      }
+    }
+    return
+  }
   if (message.type === "init-catalog") {
     cachedCatalog = message.catalog
     cachedCatalogKey = String(message.catalogKey ?? "")
     post("catalog-ready", { catalogKey: cachedCatalogKey })
     return
   }
-  if (message.catalog) {
+  if (message.type !== "cancel" && message.catalog) {
     cachedCatalog = message.catalog
     cachedCatalogKey = String(message.catalogKey ?? cachedCatalogKey)
   }
@@ -81,7 +94,7 @@ self.onmessage = async event => {
     })
 
     const job = browserOptimizerRuntime.createJob(catalog, message.store, input, {
-      onProgress: (progress: any) => {
+      onProgress: (progress: WorkerJob) => {
         post("progress", {
           runId: message.runId,
           job: {
@@ -110,7 +123,7 @@ self.onmessage = async event => {
       progressIntervalMs: message.settings?.progressIntervalMs ?? 200,
       yieldIntervalMs: message.settings?.yieldIntervalMs ?? 50,
       shouldCancel: () => cancelRequested,
-      onProgress: (progress: any) => {
+      onProgress: (progress: WorkerJob) => {
         post("progress", {
           runId: message.runId,
           job: {

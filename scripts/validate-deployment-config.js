@@ -1,3 +1,4 @@
+import { assertManifest, CI_TEST_GROUPS } from "./ci-test-manifest.js"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
@@ -134,7 +135,8 @@ for (const token of [
     requireText(files.ci, token, `CI acceleration contract is missing: ${token}`)
 }
 requireText(files.packageJson, '"test:deployment-workflows": "node tests/deploy-promotion-workflows.test.js"', "npm test must expose executable promotion behavior checks.")
-requireText(files.packageJson, "npm run test:deployment-workflows", "The full npm test chain must run promotion behavior checks.")
+await assertManifest()
+assert.ok(CI_TEST_GROUPS.foundation.includes("test:deployment-workflows"), "The full npm test chain must run promotion behavior checks.")
 for (const group of ["foundation", "calculation", "optimizer", "integration"]) {
     requireText(files.packageJson, `"test:ci-group-${group}": "node scripts/ci-test-groups.js --run ${group}"`, `CI test group is missing: ${group}.`)
 }
@@ -183,7 +185,8 @@ for (const token of [
     'desktop-1920',
     'desktop-1440',
     'mobile-390',
-    "optimized desktop-1920 must retain the complete baseline test set",
+    "checkCases(optimized)",
+    "assert.deepEqual(keys.sort(), expected.map(key).sort())",
 ]) {
     requireText(files.playwrightMatrixValidator, token, `Playwright matrix contract is missing: ${token}`)
 }

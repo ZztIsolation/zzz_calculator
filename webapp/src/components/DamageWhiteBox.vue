@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formulaLines, resolvedSourceGroups, sourceCountFor, sourceMeta, sourceRowKey } from "@/utils/whiteBoxDisplay"
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { NSelect, NTooltip } from "naive-ui"
 import { ArrowUpRight, ChevronLeft, ChevronRight, Info, Layers, X } from "lucide-vue-next"
@@ -527,14 +528,6 @@ function isNeutralMultiplierRow(row: any): boolean {
   return true
 }
 
-function formulaLines(row: any): string[] {
-  if (Array.isArray(row?.formulaLines)) {
-    return row.formulaLines.map((line: unknown) => String(line))
-  }
-  const formula = String(row?.formula ?? "").trim()
-  return formula ? formula.split(/\r?\n/u) : []
-}
-
 function detailLines(row: any): string[] {
   return Array.isArray(row?.details) && row.details.length
     ? row.details.map((line: unknown) => String(line))
@@ -549,10 +542,6 @@ function rowHasExpandableContent(row: any): boolean {
 
 function entryHasExpandableContent(entry: WhiteboxDisplayEntry): boolean {
   return entry.mergedChildren.length > 0 || rowHasExpandableContent(entry.row)
-}
-
-function sourceRowKey(row: any, index: number): string {
-  return String(row?.key ?? `${row?.label ?? "row"}-${index}`)
 }
 
 function isResultRow(row: any): boolean {
@@ -910,20 +899,6 @@ function visiblePopoverSourceGroups(entry: WhiteboxDisplayEntry, pinned: boolean
   return { groups: sliced, hiddenCount }
 }
 
-function resolvedSourceGroups(row: any): any[] {
-  if (Array.isArray(row?.sourceGroups) && row.sourceGroups.length) {
-    return row.sourceGroups
-  }
-  if (!Array.isArray(row?.sources) || !row.sources.length) return []
-  return [{
-    key: "default",
-    label: "",
-    totalDisplayValue: "",
-    note: "",
-    items: row.sources,
-  }]
-}
-
 /** 聚合主行及被语义折叠进来的子推导行来源（如贯穿力换算承载 HP/ATK 来源），保证折叠不丢任何来源追溯 */
 function resolvedEntrySourceGroups(entry: WhiteboxDisplayEntry): any[] {
   const groups: any[] = [...resolvedSourceGroups(entry.row)]
@@ -940,37 +915,8 @@ function resolvedEntrySourceGroups(entry: WhiteboxDisplayEntry): any[] {
   return groups
 }
 
-function sourceCountFor(row: any): number {
-  if (Array.isArray(row?.sources) && row.sources.length) return row.sources.length
-  return resolvedSourceGroups(row).reduce((sum, group) => sum + (group.items?.length ?? 0), 0)
-}
-
 function entrySourceCount(entry: WhiteboxDisplayEntry): number {
   return resolvedEntrySourceGroups(entry).reduce((sum, group) => sum + (group.items?.length ?? 0), 0)
-}
-
-function formatSourcePercent(value: number): string {
-  const number = Number(value) * 100
-  return `${Number.isInteger(number) ? number : Number(number.toFixed(2))}%`
-}
-
-function sourceMeta(source: any): string {
-  const parts: string[] = []
-  const coverage = Number(source?.coverage ?? 1)
-  if (Number.isFinite(coverage) && coverage !== 1) parts.push(`覆盖率 ${formatSourcePercent(coverage)}`)
-  const stacks = Number(source?.stacks ?? 1)
-  if (Number.isFinite(stacks) && stacks !== 1) parts.push(`层数 ×${formatNumber(stacks, 2)}`)
-  const modifierAddition = Number(source?.buffModifierAddition ?? 0)
-  if (Number.isFinite(modifierAddition) && modifierAddition !== 0) {
-    const sign = modifierAddition > 0 ? "+" : ""
-    const isPercentStat = String(source?.displayValue ?? "").includes("%")
-    parts.push(`修正 ${sign}${formatNumber(modifierAddition, 2)}${isPercentStat ? "%" : ""}`)
-  }
-  const modifierFactor = Number(source?.buffModifierFactor ?? 1)
-  if (Number.isFinite(modifierFactor) && modifierFactor !== 1) parts.push(`修正 ×${formatNumber(modifierFactor, 4)}`)
-  const condition = String(source?.condition ?? "").trim()
-  if (condition) parts.push(condition)
-  return parts.join(" · ")
 }
 
 function categoryBadgeClass(source: any): string {

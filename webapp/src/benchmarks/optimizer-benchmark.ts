@@ -1,3 +1,5 @@
+import { additionalScenarios, benchmarkCatalog } from "../../../tests/fixtures/optimizer-scenarios.js"
+import { normalizeCatalog, buildMeta } from "@core/calculator-core.js"
 import { loadCatalog } from "@runtime/catalog-loader.js"
 
 declare global {
@@ -13,7 +15,7 @@ const enableObjectiveScalarKernel = params.get("kernel") !== "0"
 const output = document.querySelector<HTMLPreElement>("#output")!
 
 async function main() {
-const catalog = await loadCatalog()
+const catalog = benchmarkCatalog(await loadCatalog())
 const exampleInput = catalog.examples.yeShunguang.input
 const fourSet = "woodpecker_electro"
 const twoSet = "hormone_punk"
@@ -104,6 +106,7 @@ function input(damage: any, freeTwoPiece = false, agent: any = {}) {
 }
 
 const scenarios = [
+  ...additionalScenarios(catalog, enableObjectiveScalarKernel),
   {
     id: "direct-fixed-4+2",
     store: store([fourSet, twoSet]),
@@ -189,12 +192,18 @@ function median(values: any[]) {
 try {
   const results = []
   for (const scenario of scenarios) {
-    await runScenario(scenario)
+    const initial = await runScenario(scenario)
     const samples = []
     for (let run = 0; run < measuredRuns; run += 1) samples.push(await runScenario(scenario))
+    if (!initial.top.length || samples.some(sample => JSON.stringify(sample.top) !== JSON.stringify(initial.top))) {
+      throw new Error("Empty or unstable ranking: " + scenario.id)
+    }
     const selected = median(samples)
     results.push({
       id: scenario.id,
+      coldWorker: results.length === 0,
+      initial,
+      samples,
       elapsedMs: selected.elapsedMs,
       workerStartedMs: selected.workerStartedMs,
       preparationMs: selected.metrics.preparationMs,
@@ -210,7 +219,21 @@ try {
     })
     output.textContent = JSON.stringify({ status: "running", enableObjectiveScalarKernel, results }, null, 2)
   }
-  const report = { status: "complete", measuredRuns, variants, enableObjectiveScalarKernel, results }
+  let response = await fetch("/api/catalog", { cache: "no-store" })
+  if (!response.ok) response = await fetch("/static/catalog.json", { cache: "no-store" })
+  if (!response.ok) throw new Error(`Catalog measurement failed: ${response.status}`)
+  const text = await response.text()
+  const parseSamples = Array.from({ length: measuredRuns }, () => {
+    const start = performance.now()
+    const parsed = JSON.parse(text)
+    const parsedAt = performance.now()
+    buildMeta(normalizeCatalog(parsed))
+    return { parseMs: parsedAt - start, indexAndMetaMs: performance.now() - parsedAt }
+  })
+  const resource = performance.getEntriesByName(response.url).at(-1) as PerformanceResourceTiming
+  const catalogReport = { path: new URL(response.url).pathname, bytes: new TextEncoder().encode(text).length, transferBytes: resource?.transferSize,
+    encodedBodyBytes: resource?.encodedBodySize, parseSamples }
+  const report = { status: "complete", browser: navigator.userAgent, parallelism: 1, catalogReport, measuredRuns, variants, enableObjectiveScalarKernel, results }
   window.__optimizerBenchmarkResult = report
   output.textContent = JSON.stringify(report, null, 2)
 } catch (error) {

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { createServer as createNetServer } from "node:net"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { SKILL_TARGET_STAT_KEYS } from "../core/effectRuleTargets.js"
 import { serializeDataFile } from "../backend/data-file-serializer.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
@@ -39,6 +40,29 @@ async function request(pathname, options = {}) {
 
 async function catalog() {
     return (await request("/api/maintenance/catalog")).data
+}
+
+// Break an unrelated input only in this temporary catalog. Recovery must publish without rewriting the saved file.
+async function withPublicationFailure(fileName, write) {
+    const rulesPath = path.join(tempDataDir, "stat_rules.json")
+    const rules = await readFile(rulesPath)
+    const file = path.join(tempDataDir, fileName)
+    const before = await readFile(file)
+    let receipt
+    try {
+        await writeFile(rulesPath, "{broken")
+        receipt = await write()
+        assert.equal(receipt.catalogRefreshRequired, true, fileName)
+        assert.equal((await request("/api/maintenance/catalog")).catalogRefreshRequired, true)
+    } finally {
+        await writeFile(rulesPath, rules)
+    }
+    const saved = await readFile(file)
+    assert.ok(!before.equals(saved), `${fileName} must have been replaced`)
+    await request("/api/maintenance/refresh-catalog", { method: "POST", headers: { Origin: baseUrl } })
+    assert.deepEqual(await readFile(file), saved)
+    assert.equal((await request("/api/maintenance/catalog")).catalogRefreshRequired, false)
+    return receipt
 }
 
 async function save(resource, item, origin = baseUrl) {
@@ -182,15 +206,32 @@ try {
         assert.match((await response.json()).error, /cross-origin/i)
     }
 
+    const field = cloneWithId((await catalog()).combatBuffs.fieldBuffs[0], "ultimate_skill_test")
+    const skillStats = ["critDmg", ...SKILL_TARGET_STAT_KEYS.filter(stat => stat !== "critDmg")]
+    field.effects = skillStats.map((stat, index) => ({
+        id: `test_effect_${index}`, type: "fixed", mode: "flat", value: 10,
+        target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "ultimate" }] },
+        stat, coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+    }))
+    await save("field-buffs", field)
+    const reopened = (await catalog()).combatBuffs.fieldBuffs.find(item => item.id === field.id)
+    assert.deepEqual(reopened.effects.map(effect => effect.stat), skillStats)
+    assert.ok(reopened.effects.every(effect => effect.target.skillTargets[0].skillType === "ultimate"))
+    for (const key of ["turbulenceDamageBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus",
+        "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg"]) {
+        await saveRejected("field-buffs", { ...field, effects: [{ ...field.effects[0], stat: key }] }, "技能增幅")
+    }
+    await remove(`/api/maintenance/field-buffs/${field.id}`)
+
     const genericResources = [
         ["agents", data => data.agents.agents],
-        ["agent-skills", data => data.agentSkills.agentSkills],
+        ["agent-skills", data => data.agentSkills.agentSkills, "agent_skills.json"],
         ["w-engines", data => data.wEngines.wEngines],
-        ["drive-disc-sets", data => data.driveDiscSets.sets],
-        ["field-buffs", data => data.combatBuffs.fieldBuffs],
+        ["drive-disc-sets", data => data.driveDiscSets.sets, "drive_disc_sets.json"],
+        ["field-buffs", data => data.combatBuffs.fieldBuffs, "combat_buffs.json"],
     ]
 
-    for (const [resource, itemsFor] of genericResources) {
+    for (const [resource, itemsFor, faultFile] of genericResources) {
         const before = await catalog()
         const source = itemsFor(before)[0]
         assert.ok(source, `${resource} fixture must exist`)
@@ -212,7 +253,9 @@ try {
         if (resource === "field-buffs") {
             idless.name = { zhCN: "自动标识场地 Buff" }
         }
-        const generatedResult = await save(resource, idless)
+        const generatedResult = faultFile
+            ? await withPublicationFailure(faultFile, () => save(resource, idless))
+            : await save(resource, idless)
         const generatedId = generatedResult.savedItem.id
         assert.ok(generatedId, `${resource} must generate an internal id`)
         assert.notEqual(generatedId, source.id)
@@ -580,7 +623,8 @@ try {
 
     const idlessAnomaly = structuredClone(anomalySource)
     delete idlessAnomaly.id
-    const generatedAnomaly = (await save("anomaly-effects", idlessAnomaly)).savedItem
+    const generatedAnomaly = (await withPublicationFailure("anomaly_effects.json",
+        () => save("anomaly-effects", idlessAnomaly))).savedItem
     assert.match(generatedAnomaly.id, /^anomaly_[0-9a-f]{10}$/)
     await remove(`/api/maintenance/anomaly-effects/${encodeURIComponent(generatedAnomaly.maintenanceType)}/${encodeURIComponent(generatedAnomaly.id)}`)
 
@@ -659,7 +703,8 @@ try {
     const groupedAfterConcurrentSave = (await catalog()).bosses.bosses.find(item => item.id === groupedBoss.id)
     assert.deepEqual(groupedAfterConcurrentSave.encounters.map(item => item.id).sort(), [groupedEncounter, ...concurrentEncounters].map(item => item.id).sort())
 
-    await remove(`/api/maintenance/boss-buffs/${encodeURIComponent(groupedBoss.id)}/${encodeURIComponent(concurrentEncounters[0].id)}`)
+    await withPublicationFailure("bosses.json", () =>
+        remove(`/api/maintenance/boss-buffs/${encodeURIComponent(groupedBoss.id)}/${encodeURIComponent(concurrentEncounters[0].id)}`))
     const groupedAfterEncounterDelete = (await catalog()).bosses.bosses.find(item => item.id === groupedBoss.id)
     assert.equal(groupedAfterEncounterDelete.encounters.some(item => item.id === concurrentEncounters[0].id), false)
     await remove(`/api/maintenance/boss-buffs/${encodeURIComponent(groupedBoss.id)}`)
@@ -727,6 +772,23 @@ try {
             },
         },
     ]
+    // Three independent HTTP writers share combat_buffs.json. Read back all
+    // records before deleting any to catch stale read-modify-write cycles.
+    const parallelIds = [1, 2].map(index => `${teammateId}_concurrent_${index}`)
+    const fieldCopy = cloneWithId(fieldTemplate, "concurrent_field")
+    const [fieldSaved] = await Promise.all([
+        save("field-buffs", fieldCopy),
+        ...parallelIds.map(id => save("teammate-buffs", {
+            teammate: { ...teammateBase, id },
+            buff: cloneWithId(buff, id),
+        })),
+    ])
+    const combined = (await catalog()).combatBuffs
+    assert.ok(combined.fieldBuffs.some(item => item.id === fieldSaved.savedItem.id))
+    for (const id of parallelIds) assert.ok(combined.teammates.some(item => item.id === id))
+    for (const id of parallelIds) await remove(`/api/maintenance/teammate-buffs/${id}`)
+    await remove(`/api/maintenance/field-buffs/${fieldSaved.savedItem.id}`)
+
     const teammateResult = await save("teammate-buffs", {
         teammate: { ...teammateBase, id: teammateId },
         buff,
@@ -830,11 +892,11 @@ try {
     )
 
     const requestedBuffOrder = [orderThirdBuff.id, buff.id, orderSecondBuff.id]
-    await save("teammate-buffs", {
+    await withPublicationFailure("combat_buffs.json", () => save("teammate-buffs", {
         teammate: { ...teammateBase, id: teammateId },
         buff: orderThirdBuff,
         buffOrder: requestedBuffOrder,
-    })
+    }))
     assert.deepEqual(
         (await catalog()).combatBuffs.teammates.find(item => item.id === teammateId)?.buffs.map(item => item.id),
         requestedBuffOrder,

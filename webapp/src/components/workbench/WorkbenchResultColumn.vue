@@ -1,29 +1,18 @@
 <script setup lang="ts">
+import { formatDamageError, LUMINESCENCE_PARAM_INVALID_MESSAGE } from "@/utils/luminescenceParameters"
 import { computed, ref } from "vue"
 import { Layers, ListFilter } from "lucide-vue-next"
 import { damageElementForAgent } from "@core/shared-combat.js"
 import DamageSummaryBar from "@/components/DamageSummaryBar.vue"
 import DamageWhiteBox from "@/components/DamageWhiteBox.vue"
 import PanelStatTable from "@/components/PanelStatTable.vue"
-import { useBuildStore } from "@/stores/build"
 import { useCatalogStore } from "@/stores/catalog"
-
-const LUMINESCENCE_PARAM_INVALID_MESSAGE = "请先填写有效的队友初始攻击力与耀变伤害占比"
-
-function formatDisplayError(rawError?: string): string {
-  const text = String(rawError ?? "").trim()
-  if (!text) return ""
-  if (/\b(?:teammateAttack|teammateAtk|luminescenceDamageSharePct)\b/i.test(text)) {
-    return LUMINESCENCE_PARAM_INVALID_MESSAGE
-  }
-  return text
-}
 
 export interface WorkbenchResultCalculationContext {
   result: any
   outOfCombat: any
   error?: string
-  whiteBoxContextKey?: string
+  whiteBoxContextKey: string
 }
 
 /** 计算页右栏：独立分卡「总伤害 + 紧致面板」→ 独立分卡「伤害白盒」 */
@@ -33,45 +22,32 @@ const props = withDefaults(defineProps<{
   luminescenceParametersValid?: boolean
   selectedAgent: any
   selectedSkillCatalog: any
-  /** 可选计算上下文；传入时严格以此为准（绝不回退到 buildStore，防止自定义模式串出普通旧结果） */
-  calculationContext?: WorkbenchResultCalculationContext | null
+  calculationContext: WorkbenchResultCalculationContext
 }>(), {
   luminescenceParametersValid: true,
-  calculationContext: undefined,
 })
 
 const emit = defineEmits<{
   openLuminescence: []
 }>()
 
-const buildStore = useBuildStore()
 const catalogStore = useCatalogStore()
 const focusImportantStats = ref(false)
-const hasExplicitContext = computed(() => props.calculationContext !== undefined && props.calculationContext !== null)
-const activeResult = computed(() => (hasExplicitContext.value ? props.calculationContext!.result : buildStore.result))
-const activeOutOfCombatPanel = computed(() => (
-  hasExplicitContext.value ? props.calculationContext!.outOfCombat?.panel : buildStore.outOfCombat?.panel
-))
+const activeResult = computed(() => props.calculationContext.result)
+const activeOutOfCombatPanel = computed(() => props.calculationContext.outOfCombat?.panel)
 const activeInCombatPanel = computed(() => activeResult.value?.inCombat?.panel)
 const activeDamage = computed(() => activeResult.value?.damage)
-const activeWhiteBoxContextKey = computed(() => (
-  hasExplicitContext.value
-    ? String(props.calculationContext!.whiteBoxContextKey ?? buildStore.agentId ?? "")
-    : String(buildStore.agentId ?? "")
-))
+const activeWhiteBoxContextKey = computed(() => props.calculationContext.whiteBoxContextKey)
 const hasImportantStats = computed(() =>
   Array.isArray(props.selectedAgent?.importantPanelStats) && props.selectedAgent.importantPanelStats.length > 0,
 )
 const activeDamageElement = computed(() => (
   props.selectedAgent ? damageElementForAgent(props.selectedAgent) : null
 ))
-const displayError = computed(() => {
-  if (!props.luminescenceParametersValid) {
-    return LUMINESCENCE_PARAM_INVALID_MESSAGE
-  }
-  const sourceError = hasExplicitContext.value ? props.calculationContext!.error : buildStore.error
-  return formatDisplayError(sourceError)
-})
+const calculationError = computed(() => props.luminescenceParametersValid
+  ? props.calculationContext.error
+  : LUMINESCENCE_PARAM_INVALID_MESSAGE)
+const displayError = computed(() => formatDamageError(calculationError.value))
 </script>
 
 <template>
@@ -87,7 +63,7 @@ const displayError = computed(() => {
         <DamageSummaryBar
           class="workbench-summary-section"
           :result="activeResult"
-          :error="displayError"
+          :error="calculationError"
           :loading="catalogStore.loading"
           :context-key="summaryContextKey"
           :can-configure-blocked="isLuminescenceScore"

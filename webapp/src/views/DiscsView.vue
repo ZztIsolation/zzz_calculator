@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from "vue"
 import { routeLocationKey, routerKey } from "vue-router"
-import { NButton, NDrawer, NDrawerContent, useMessage } from "naive-ui"
+import { NAlert, NButton, NDrawer, NDrawerContent, useMessage } from "naive-ui"
 import { Download, Plus, Radar, Upload } from "lucide-vue-next"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import DriveDiscImportUndo from "@/components/DriveDiscImportUndo.vue"
@@ -98,6 +98,10 @@ function consumeOpenImportQuery() {
   }
 }
 
+watch(() => accountStore.currentOwnerId, () => {
+  if (inv.showImport.value) inv.showImport.value = false
+}, { flush: "sync" })
+
 async function loadWarehouse() {
   await Promise.all([catalogStore.load(), inventoryStore.ensureLoaded(accountStore.currentOwnerId)])
   if (packetCaptureUiEnabled.value) {
@@ -188,8 +192,20 @@ onDeactivated(() => {
   showScan.value = false
 })
 onBeforeUnmount(() => {
+  inv.showImport.value = false
   unbindVisibilityListener()
 })
+
+
+
+async function retryDiscsImportRefresh() {
+  const result = await inventoryStore.retryCommittedImportRefresh()
+  if (result === "loaded") {
+    message.success("页面已重新加载。")
+  } else if (result === "failed") {
+    message.warning("驱动盘已导入，但页面刷新仍失败，请稍后重试。")
+  }
+}
 
 watch(showScan, visible => {
   if (visible) {
@@ -206,6 +222,20 @@ watch(showScan, visible => {
 
 <template>
   <section class="section-band ui-layout-scope" data-layout-surface="drive-discs-page">
+    <NAlert
+      v-if="inventoryStore.hasPendingImportRefresh && !showScan && !packetCaptureStore.modalOpen"
+      type="warning"
+      title="驱动盘已导入，页面刷新失败。"
+      data-testid="discs-import-refresh-alert"
+    >
+      <NButton
+        size="small"
+        secondary
+        data-testid="discs-retry-import-refresh"
+        :loading="inventoryStore.importRefreshBusy || inventoryStore.loading"
+        @click="retryDiscsImportRefresh"
+      >重新加载</NButton>
+    </NAlert>
     <div class="panel">
       <div class="panel-header inventory-toolbar-header">
         <div class="discs-header-left">
@@ -419,10 +449,12 @@ watch(showScan, visible => {
 
     <DiscBatchImportModal
       v-model:show="inv.showImport.value"
+      :reading-file="inv.readingFile.value"
+      :loaded-file-name="inv.importFileName.value"
       v-model:import-text="inv.importText.value"
       v-model:remove-missing="inv.removeMissing.value"
       :import-error="inv.importError.value"
-      :import-preview="inventoryStore.importPreview"
+      :import-preview="inventoryStore.importPlan?.preview ?? null"
       :import-plan="inventoryStore.importPlan"
       :import-resolutions="inventoryStore.importResolutions"
       :import-applying="inventoryStore.importApplying"

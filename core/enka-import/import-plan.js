@@ -1,3 +1,4 @@
+import { ownerSelection, withOwnerSelection as writeOwnerSelection } from "../ownerSelection.js"
 import { buildDriveDiscSyncPlan, enkaLoadoutId } from "./drive-disc-plan.js"
 import { normalizeInventoryStore } from "../inventory-model.js"
 import {
@@ -173,27 +174,8 @@ function validateImportIdentity(uid, mappedAgents) {
   return errors
 }
 
-function ownerSelection(document, ownerId) {
-  if (document?.byOwner && typeof document.byOwner === "object") {
-    return document.byOwner[ownerId] ?? { currentAgentId: null, byAgent: {} }
-  }
-  if (ownerId === "default" && document && typeof document === "object") {
-    return { currentAgentId: document.currentAgentId ?? null, byAgent: document.byAgent ?? {} }
-  }
-  return { currentAgentId: null, byAgent: {} }
-}
-
 function withOwnerSelection(document, ownerId, selection) {
-  const source = document?.byOwner && typeof document.byOwner === "object" ? document : {}
-  return {
-    ...clone(source),
-    version: 2,
-    currentOwnerId: source.currentOwnerId ?? ownerId,
-    byOwner: {
-      ...(clone(source.byOwner ?? {})),
-      [ownerId]: clone(selection),
-    },
-  }
+  return writeOwnerSelection(document, ownerId, selection, true)
 }
 
 export function normalizeEnkaImportState(store) {
