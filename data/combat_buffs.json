@@ -233,35 +233,15 @@
             "zhCN": "处于「天使协律」状态下的角色的攻击力提升，提升数值等同于千夏30%初始攻击力，最高不超过1050点。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "effect_d4n8q2lm",
-              "type": "derived",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "atkFlat",
-              "mode": "flat",
-              "sourceLabel": {
-                "zhCN": "千夏初始攻击力"
-              },
-              "defaultSourceValue": 3500,
-              "ratio": 30,
-              "cap": 1050,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "qianxia"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "qianxia",
+            "mechanismId": "angelic_harmony_atk"
+          },
+          "effectIds": {
+            "angelic_harmony_atk": "effect_d4n8q2lm"
+          }
         },
         {
           "id": "buff_23620b7000",
@@ -272,31 +252,16 @@
             "zhCN": "处于「以太帷幕·妄想重奏」内的角色攻击命中敌人时，目标的失衡易伤倍率提升30%，持续40秒"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "effect_3e2511fe0a",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "stunDmgMultiplierBonus",
-              "mode": "flat",
-              "value": 30,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "qianxia"
-                ]
-              }
-            }
-          ],
+          "effects": [],
           "buffModifiers": [],
-          "hidden": false
+          "hidden": false,
+          "mechanismRef": {
+            "agentId": "qianxia",
+            "mechanismId": "daydream_stun_dmg"
+          },
+          "effectIds": {
+            "stun_dmg_bonus": "effect_3e2511fe0a"
+          }
         },
         {
           "id": "buff_v6p3n8x2la",
@@ -307,30 +272,15 @@
             "zhCN": "「以太帷幕·妄想重奏」生效期间，全队角色攻击力额外提升50点，持续40秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "effect_p7vx3k9a",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "atkFlat",
-              "mode": "flat",
-              "value": 50,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "qianxia"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "qianxia",
+            "mechanismId": "ether_veil_atk"
+          },
+          "effectIds": {
+            "ether_veil_atk": "effect_p7vx3k9a"
+          }
         },
         {
           "id": "qianxia.cinema_1.cat_gaze_def_reduction",
@@ -341,32 +291,15 @@
             "zhCN": "「猫的凝视」触发并命中敌人时，使目标的防御力降低7%，持续40秒，最多叠加3层，每层效果单独结算持续时间。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "qianxia_cinema_1_enemy_def_reduction",
-              "type": "stacked",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "enemyDefReduction",
-              "mode": "flat",
-              "valuePerStack": 7,
-              "maxStacks": 3,
-              "defaultStacks": 3,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "qianxia"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "qianxia",
+            "mechanismId": "cat_gaze_def_reduction"
+          },
+          "effectIds": {
+            "cat_gaze_def_reduction": "qianxia_cinema_1_enemy_def_reduction"
+          }
         },
         {
           "id": "qianxia.cinema_2.aether_curtain_atk_pct",
@@ -377,31 +310,15 @@
             "zhCN": "千夏处于任意「以太帷幕」内时，使全队角色攻击力提升10%。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "qianxia_cinema_2_team_atk_pct",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "atkPct",
-              "mode": "pct",
-              "basis": "outOfCombatAtk",
-              "value": 10,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "qianxia"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "qianxia",
+            "mechanismId": "aether_curtain_atk_pct"
+          },
+          "effectIds": {
+            "aether_curtain_atk_pct": "qianxia_cinema_2_team_atk_pct"
+          }
         },
         {
           "id": "qianxia.cinema_4.ultimate_team_dmg_bonus",
@@ -412,30 +329,15 @@
             "zhCN": "千夏发动「终结技」时，使全队角色造成的伤害提升18%，持续60秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "qianxia_cinema_4_team_dmg_bonus",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "dmgBonus",
-              "mode": "flat",
-              "value": 18,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "qianxia"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "qianxia",
+            "mechanismId": "ultimate_team_dmg"
+          },
+          "effectIds": {
+            "ultimate_team_dmg": "qianxia_cinema_4_team_dmg_bonus"
+          }
         }
       ],
       "images": {
@@ -685,30 +587,15 @@
             "zhCN": "照被切换为非当前操作角色时，使全队角色造成的伤害无视目标15%属性伤害抗性，持续50秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "zhao_cinema_1_res_ignore_as_res_reduction",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "allResIgnore",
-              "mode": "flat",
-              "value": 15,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "zhao"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "zhao",
+            "mechanismId": "off_field_all_res_ignore"
+          },
+          "effectIds": {
+            "c1_all_res_ignore": "zhao_cinema_1_res_ignore_as_res_reduction"
+          }
         },
         {
           "id": "zhao.cinema_2.heal_team_atk_pct",
@@ -908,59 +795,19 @@
             "zhCN": "核心被动"
           },
           "description": {
-            "zhCN": "柚叶的「强化特殊技」和「终结技」攻击命中敌人时，为全队角色施加「狸之愿」效果；\n「狸之愿」效果会提供等同于柚叶的40%初始攻击力的攻击力加成，最多提升1200点，并使拥有者造成的伤害提升15%，持续40秒。\n当柚叶的初始攻击力达到3000点时，为全队角色提供的攻击力增益效果达到最大值。"
+            "zhCN": "柚叶的「强化特殊技」和「终结技」攻击命中敌人时，为全队角色施加「狸之愿」效果；\n「狸之愿」效果会提供等同于柚叶的40%初始攻击力的攻击力加成，最多提升1200点，并使拥有者造成的伤害提升15%，持续40秒。\n当柚叶的初始攻击力达到3000点时，为全队角色提供的攻击力增益效果达到最大值。\n（来源输入默认按满核心初始攻击力3000点，可手动修改为实际初始攻击力；基础攻击加成与15%增伤共用核心开关和覆盖率。）"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "effect_105516c8a1",
-              "type": "derived",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "atkFlat",
-              "mode": "flat",
-              "sourceLabel": {
-                "zhCN": "柚叶初始攻击力"
-              },
-              "defaultSourceValue": 3000,
-              "ratio": 40,
-              "cap": 1200,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "youye"
-                ]
-              }
-            },
-            {
-              "id": "effect_68de5894c8",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "dmgBonus",
-              "mode": "flat",
-              "value": 15,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "youye"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "youye",
+            "mechanismId": "tanuki_wish"
+          },
+          "effectIds": {
+            "tanuki_wish_atk": "effect_105516c8a1",
+            "tanuki_wish_dmg": "effect_68de5894c8"
+          }
         },
         {
           "id": "youye.additional_ability.anomaly_damage_bonus",
@@ -968,78 +815,19 @@
             "zhCN": "额外能力"
           },
           "description": {
-            "zhCN": "队伍中存在[异常]角色或与自身阵营相同的角色时触发：若柚叶的异常掌控大于100点，每超过1点异常掌控会使拥有[狸之愿]效果的角色的属性异常积蓄效率提升0.2%，最多提升20%，还会使其所有属性异常伤害和[紊乱]伤害提升0.2%，最多提升20%，当柚叶的异常掌控达到200点时，上述增益效果达到最大值。"
+            "zhCN": "队伍中存在[异常]角色或与自身阵营相同的角色时触发：若柚叶的异常掌控大于100点，每超过1点异常掌控会使拥有[狸之愿]效果的角色的属性异常积蓄效率提升0.2%，最多提升20%，还会使其所有属性异常伤害和[紊乱]伤害提升0.2%，最多提升20%，当柚叶的异常掌控达到200点时，上述增益效果达到最大值。\n（来源输入默认200异常掌控，可手动下调；异常掌控低于100时增伤为0，不设置200硬下限。异常积蓄效率未建模。）"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "youye_additional_anomaly_damage_bonus",
-              "type": "formula",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "anomalyDamageBonus",
-              "mode": "flat",
-              "source": {
-                "variable": "x",
-                "label": {
-                  "zhCN": "柚叶异常掌控"
-                },
-                "defaultValue": 200,
-                "min": 100,
-                "max": 200
-              },
-              "formula": {
-                "expression": "clamp((x - 100) * 0.2, 0, 20)",
-                "valueUnit": "storedPercent"
-              },
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "youye"
-                ]
-              }
-            },
-            {
-              "id": "youye_additional_disorder_damage_bonus",
-              "type": "formula",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "disorderDamageBonus",
-              "mode": "flat",
-              "source": {
-                "variable": "x",
-                "label": {
-                  "zhCN": "柚叶异常掌控"
-                },
-                "defaultValue": 200,
-                "min": 100,
-                "max": 200
-              },
-              "formula": {
-                "expression": "clamp((x - 100) * 0.2, 0, 20)",
-                "valueUnit": "storedPercent"
-              },
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "youye"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "youye",
+            "mechanismId": "tanuki_wish_anomaly_bonus"
+          },
+          "effectIds": {
+            "additional_anomaly_dmg": "youye_additional_anomaly_damage_bonus",
+            "additional_disorder_dmg": "youye_additional_disorder_damage_bonus"
+          }
         },
         {
           "id": "youye.cinema_1.amplify_additional_ability",
@@ -1050,59 +838,19 @@
             "zhCN": "处于[甜蜜惊吓]状态下的敌人全属性伤害抗性降低10%；[额外能力]中属性异常伤害和[紊乱]伤害增益效果提升至原本的130%。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "effect_4debdc78eb",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "enemyResReduction",
-              "mode": "flat",
-              "value": 10,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "youye"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": [
-            {
-              "id": "youye_cinema1_amplify_additional",
-              "operation": "multiplyResolvedValue",
-              "factor": 1.3,
-              "targetBuffIds": [
-                "youye.additional_ability.anomaly_damage_bonus"
-              ],
-              "targetEffectIds": [
-                "youye_additional_anomaly_damage_bonus"
-              ],
-              "label": {
-                "zhCN": "[额外能力]中属性异常伤害提升至原本的130%。"
-              }
-            },
-            {
-              "id": "youye_cinema_1_amplify_additional_ability.modify_youye_additional_disorder_damage_bonus",
-              "operation": "multiplyResolvedValue",
-              "factor": 1.3,
-              "targetBuffIds": [
-                "youye.additional_ability.anomaly_damage_bonus"
-              ],
-              "targetEffectIds": [
-                "youye_additional_disorder_damage_bonus"
-              ],
-              "label": {
-                "zhCN": "[额外能力]中[紊乱]伤害增益效果提升至原本的130%。"
-              }
-            }
-          ]
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "youye",
+            "mechanismId": "sweet_scare_c1"
+          },
+          "effectIds": {
+            "c1_res_reduction": "effect_4debdc78eb"
+          },
+          "modifierIds": {
+            "c1_amp_anomaly": "youye_cinema1_amplify_additional",
+            "c1_amp_disorder": "youye_cinema_1_amplify_additional_ability.modify_youye_additional_disorder_damage_bonus"
+          }
         },
         {
           "id": "buff_8857e98214",
@@ -1113,30 +861,15 @@
             "zhCN": "柚叶的「强化特殊技」和「终结技」攻击命中敌人时，会使全队角色造成的伤害提升15%，属性异常积蓄效率提升15%，持续40秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "youye_cinema_2_dmg_bonus",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "dmgBonus",
-              "mode": "flat",
-              "value": 15,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "youye"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "youye",
+            "mechanismId": "cinema_2_team_dmg"
+          },
+          "effectIds": {
+            "c2_dmg_bonus": "youye_cinema_2_dmg_bonus"
+          }
         },
         {
           "id": "youye.cinema_6.disorder_multiplier_bonus",
@@ -1147,32 +880,15 @@
             "zhCN": "「支援突击：夹心硬糖射击」的任意强力炮弹命中敌人时，会使全队角色「紊乱」效果的伤害倍率提升105%，持续40秒，最多叠加3层。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "youye_cinema_6_disorder_damage_bonus",
-              "type": "stacked",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "disorderBaseMultiplierBonus",
-              "mode": "flat",
-              "valuePerStack": 105,
-              "maxStacks": 3,
-              "defaultStacks": 3,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "youye"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "youye",
+            "mechanismId": "cinema_6_disorder_multiplier"
+          },
+          "effectIds": {
+            "c6_disorder_mult": "youye_cinema_6_disorder_damage_bonus"
+          }
         }
       ],
       "images": {
@@ -1236,32 +952,15 @@
             "zhCN": "耀嘉音攻击命中敌人时，目标的全属性伤害抗性降低6%，最多叠加3层，持续30秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "yaojiayin_cinema_1_enemy_res_reduction",
-              "type": "stacked",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "enemyResReduction",
-              "mode": "flat",
-              "valuePerStack": 6,
-              "maxStacks": 3,
-              "defaultStacks": 3,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "yaojiayin"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "yaojiayin",
+            "mechanismId": "cinema1_res_reduction"
+          },
+          "effectIds": {
+            "c1_res_reduction": "yaojiayin_cinema_1_enemy_res_reduction"
+          }
         },
         {
           "id": "yaojiayin.cinema_2.core_andante_atk_bonus",
@@ -1306,41 +1005,15 @@
             "zhCN": "指派杜苏拉或安娜塔莎进行攻击时，队伍中其他角色的穿透率随丽娜自身的穿透率提升，提升效果等同于丽娜自身穿透率的25%+12%，最高不超过30%，杜苏拉和安娜塔莎均返回丽娜身边后，对应增益效果结束。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "rina_core_pen_ratio",
-              "type": "formula",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "penRatio",
-              "mode": "flat",
-              "source": {
-                "variable": "x",
-                "label": {
-                  "zhCN": "丽娜穿透率"
-                },
-                "defaultValue": 72,
-                "min": 0,
-                "max": 72
-              },
-              "formula": {
-                "expression": "clamp(x * 0.25 + 12, 0, 30)",
-                "valueUnit": "storedPercent"
-              },
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "rina"
-                ]
-              }
-            }
-          ]
+          "effects": [],
+          "mechanismRef": {
+            "agentId": "rina",
+            "mechanismId": "core_pen_ratio_to_others"
+          },
+          "effectIds": {
+            "core_pen_ratio": "rina_core_pen_ratio"
+          },
+          "buffModifiers": []
         },
         {
           "id": "rina.additional_electric_damage",
@@ -1351,107 +1024,18 @@
             "zhCN": "队伍中存在与自身属性或阵营相同的角色时触发：队伍中任意角色对敌人施加[感电]效果时，持续时间提升3秒；场上存在处于[感电]状态下的敌人时，全队角色造成的电属性伤害提升10%。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "rina_additional_electric_damage",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "electricDmg",
-              "mode": "flat",
-              "value": 10,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "rina"
-                ]
-              }
-            },
-            {
-              "id": "rina_additional_shock_duration_attribute",
-              "type": "fixed",
-              "target": {
-                "kind": "anomaly",
-                "settlementType": "attribute",
-                "anomalyEffects": [
-                  "shock"
-                ]
-              },
-              "stat": "anomalyDurationBonusSeconds",
-              "mode": "flat",
-              "value": 3,
-              "condition": "队伍中任意角色对敌人施加[感电]效果时",
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "rina"
-                ]
-              }
-            },
-            {
-              "id": "rina_additional_shock_duration_disorder",
-              "type": "fixed",
-              "target": {
-                "kind": "anomaly",
-                "settlementType": "disorder",
-                "anomalyEffects": [
-                  "shock"
-                ]
-              },
-              "stat": "anomalyDurationBonusSeconds",
-              "mode": "flat",
-              "value": 3,
-              "condition": "队伍中任意角色对敌人施加[感电]效果时",
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "rina"
-                ]
-              }
-            },
-            {
-              "id": "rina_additional_shock_duration_turbulence",
-              "type": "fixed",
-              "target": {
-                "kind": "anomaly",
-                "settlementType": "turbulence",
-                "anomalyEffects": [
-                  "shock"
-                ]
-              },
-              "stat": "anomalyDurationBonusSeconds",
-              "mode": "flat",
-              "value": 3,
-              "condition": "队伍中任意角色对敌人施加[感电]效果时",
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "rina"
-                ]
-              }
-            }
-          ]
+          "effects": [],
+          "mechanismRef": {
+            "agentId": "rina",
+            "mechanismId": "perfect_waltz"
+          },
+          "effectIds": {
+            "electric_dmg_bonus": "rina_additional_electric_damage",
+            "shock_duration_attribute": "rina_additional_shock_duration_attribute",
+            "shock_duration_disorder": "rina_additional_shock_duration_disorder",
+            "shock_duration_turbulence": "rina_additional_shock_duration_turbulence"
+          },
+          "buffModifiers": []
         },
         {
           "id": "rina.cinema_1.core_pen_ratio_amplify",
@@ -1463,22 +1047,15 @@
           },
           "scope": "inCombat",
           "effects": [],
-          "buffModifiers": [
-            {
-              "id": "rina_cinema_1_amplify_core_pen_ratio",
-              "operation": "multiplyResolvedValue",
-              "factor": 1.3,
-              "targetBuffIds": [
-                "rina.core_pen_ratio"
-              ],
-              "targetEffectIds": [
-                "rina_core_pen_ratio"
-              ],
-              "label": {
-                "zhCN": "[核心被动]中穿透率增益效果提升至原本的130%。"
-              }
-            }
-          ]
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "rina",
+            "mechanismId": "cinema_1_core_pen_amplify"
+          },
+          "effectIds": {},
+          "modifierIds": {
+            "c1_pen_amplify_modifier": "rina_cinema_1_amplify_core_pen_ratio"
+          }
         },
         {
           "id": "rina.cinema_6.electric_damage_bonus",
@@ -1489,29 +1066,15 @@
             "zhCN": "[强化特殊技]、[连携技]或[终结技]命中敌人时，全队造成的电属性伤害提升15%，持续8秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "rina_cinema_6_electric_damage_bonus",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "electricDmg",
-              "mode": "flat",
-              "value": 15,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "rina"
-                ]
-              }
-            }
-          ]
+          "effects": [],
+          "mechanismRef": {
+            "agentId": "rina",
+            "mechanismId": "cinema_6_electric_dmg"
+          },
+          "effectIds": {
+            "electric_dmg_c6": "rina_cinema_6_electric_damage_bonus"
+          },
+          "buffModifiers": []
         },
         {
           "id": "rina.potential.perfect_service",
@@ -2316,30 +1879,15 @@
             "zhCN": "妮可的强化子弹或能量场命中敌人时，目标的防御力降低40%，持续3.5秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "nicole_core_def_reduction",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "enemyDefReduction",
-              "mode": "flat",
-              "value": 40,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "nicole"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "nicole",
+            "mechanismId": "def_reduction_core"
+          },
+          "effectIds": {
+            "core_def_reduction": "nicole_core_def_reduction"
+          }
         },
         {
           "id": "nicole.additional_ether_damage",
@@ -2350,29 +1898,15 @@
             "zhCN": "队伍中存在与自身属性或阵营相同的角色时触发：妮可通过[核心被动：机关箱]对敌人施加减益效果时，所有单位对目标造成的以太伤害额外提升25%，持续3.5秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "nicole_additional_ether_damage",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "etherDmg",
-              "mode": "flat",
-              "value": 25,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "nicole"
-                ]
-              }
-            }
-          ]
+          "effects": [],
+          "mechanismRef": {
+            "agentId": "nicole",
+            "mechanismId": "ether_dmg_additional"
+          },
+          "effectIds": {
+            "ether_dmg_bonus": "nicole_additional_ether_damage"
+          },
+          "buffModifiers": []
         },
         {
           "id": "nicole.cinema_6.energy_field_crit_rate",
@@ -2383,32 +1917,15 @@
             "zhCN": "能量场对敌人造成伤害时，全队对该目标的暴击率提升1.5%，最多叠加10层，持续12秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "nicole_cinema_6_crit_rate",
-              "type": "stacked",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "critRate",
-              "mode": "flat",
-              "valuePerStack": 1.5,
-              "maxStacks": 10,
-              "defaultStacks": 10,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "nicole"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "nicole",
+            "mechanismId": "cinema_6_energy_crit"
+          },
+          "effectIds": {
+            "energy_field_crit_rate": "nicole_cinema_6_crit_rate"
+          }
         }
       ],
       "images": {
@@ -5853,31 +5370,15 @@
             "zhCN": "知更鸟为全队提供[和鸣护盾]时，全队角色进入[激昂咏叹]状态，造成的伤害提升20%，持续20秒，重复触发刷新持续时间。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "robin_core_resonant_aria_damage",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "dmgBonus",
-              "mode": "flat",
-              "value": 20,
-              "durationSeconds": 20,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "robin"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "robin",
+            "mechanismId": "resonant_aria_dmg"
+          },
+          "effectIds": {
+            "resonant_aria_dmg": "robin_core_resonant_aria_damage"
+          }
         },
         {
           "id": "robin.special.guardian_aria",
@@ -5927,31 +5428,15 @@
             "zhCN": "队伍中存在[锋御]或[击破]角色时触发：全队[击破]角色攻击力提升800点（60级满额）。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "robin_additional_break_atk",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "atkFlat",
-              "mode": "flat",
-              "value": 800,
-              "requirement": {
-                "specialty": "stun",
-                "excludedAgentIds": [
-                  "robin"
-                ]
-              },
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "robin",
+            "mechanismId": "accent_break_atk"
+          },
+          "effectIds": {
+            "accent_break_atk": "robin_additional_break_atk"
+          }
         },
         {
           "id": "robin.cinema_1.symphonic_blessing",
@@ -5962,31 +5447,15 @@
             "zhCN": "每次消耗[重音节拍]时，全队角色造成的伤害无视目标20%防御力，持续80秒，重复触发刷新持续时间。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "robin_cinema_1_def_ignore",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "enemyDefIgnore",
-              "mode": "flat",
-              "value": 20,
-              "durationSeconds": 80,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "robin"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "robin",
+            "mechanismId": "symphonic_def_ignore"
+          },
+          "effectIds": {
+            "symphonic_def_ignore": "robin_cinema_1_def_ignore"
+          }
         },
         {
           "id": "robin.cinema_2.diligent_effort",
@@ -5997,31 +5466,15 @@
             "zhCN": "知更鸟发动[追加攻击]时，全队角色造成的伤害无视敌人15%全属性伤害抗性，持续20秒，重复触发刷新持续时间。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "robin_cinema_2_res_ignore",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "allResIgnore",
-              "mode": "flat",
-              "value": 15,
-              "durationSeconds": 20,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "robin"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "robin",
+            "mechanismId": "diligent_all_res_ignore"
+          },
+          "effectIds": {
+            "all_res_ignore_c2": "robin_cinema_2_res_ignore"
+          }
         },
         {
           "id": "robin.cinema_6.sky_bird_destination",
@@ -6387,7 +5840,7 @@
             "zhCN": "额外能力：宽恕无关慈悲"
           },
           "description": {
-            "zhCN": "队伍中存在[支援]角色或其他[异常]角色时触发：卡芙卡对敌人施加[感电]效果时，该效果的持续时间提升3秒。"
+            "zhCN": "队伍中存在[支援]角色或其他[异常]角色时触发：卡芙卡对敌人施加[感电]效果时，该效果的持续时间提升3秒。\n（来源边界：原文仅对卡芙卡施加的[感电]生效；模型无法自动识别感电施加者，故新选队友默认不勾选本项。手动勾选默认即声明“卡芙卡施加”；若确认由格莉丝或未知角色施加，请保持关闭或将“感电来源声明”设为“格莉丝或未知来源”（设为该项时加成不生效）。旧存档已保存的勾选状态不自动清除。）"
           },
           "scope": "inCombat",
           "effects": [
@@ -6414,7 +5867,13 @@
               "requirement": {
                 "excludedAgentIds": [
                   "kafka"
-                ]
+                ],
+                "runtimeParameter": {
+                  "id": "shockSource",
+                  "oneOf": [
+                    "卡芙卡施加"
+                  ]
+                }
               }
             },
             {
@@ -6440,11 +5899,32 @@
               "requirement": {
                 "excludedAgentIds": [
                   "kafka"
-                ]
+                ],
+                "runtimeParameter": {
+                  "id": "shockSource",
+                  "oneOf": [
+                    "卡芙卡施加"
+                  ]
+                }
               }
             }
           ],
-          "buffModifiers": []
+          "buffModifiers": [],
+          "defaultChecked": false,
+          "runtimeParameters": [
+            {
+              "id": "shockSource",
+              "label": {
+                "zhCN": "感电来源声明"
+              },
+              "kind": "enum",
+              "values": [
+                "卡芙卡施加",
+                "格莉丝或未知来源"
+              ],
+              "defaultValue": "卡芙卡施加"
+            }
+          ]
         },
         {
           "id": "kafka.cinema_1.disorder_damage",
@@ -6455,31 +5935,15 @@
             "zhCN": "全队角色造成的[紊乱]伤害提升25%。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "kafka_cinema_1_disorder_damage",
-              "type": "fixed",
-              "target": {
-                "kind": "anomaly",
-                "settlementType": "disorder"
-              },
-              "stat": "disorderDamageBonus",
-              "mode": "flat",
-              "value": 25,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "kafka"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "kafka",
+            "mechanismId": "cinema_1_disorder_damage"
+          },
+          "effectIds": {
+            "cinema_1_disorder_dmg": "kafka_cinema_1_disorder_damage"
+          }
         }
       ],
       "verification": {
@@ -6489,7 +5953,7 @@
         "sourceId": 1651,
         "sourceUrl": "https://static.nanoka.cc/zzz/3.4/zh/character/1651.json",
         "acquiredAt": "2026-12-19",
-        "modelingAssumptions": "核心按 F 级 35%/135% 建模（官方百科把这段标为“E级数据”，与 Nanoka 第 7 档=F 不一致，数值两源相同）；使用 stunDmgMultiplierBonusFloorAlways，未失衡加算、失衡保底 135%、与其他 Always 加成相加。额外能力触发条件由选中 Buff 表示已满足，[感电]+3 秒只作用于以[感电]为前置异常的紊乱和乱流，并假设被结算的[感电]由卡芙卡施加（若主控自己施加[感电]会高估，可手动取消勾选）。卡芙卡自身的[掣电]、[极性紊乱]、异常精通/掌控提升、影画一的抗性无视与回能、影画二/四/六、专武「蛛蜕遗歌」（仅装备者生效）均不进入队友条目。"
+        "modelingAssumptions": "核心按 F 级 35%/135% 建模（官方百科把这段标为“E级数据”，与 Nanoka 第 7 档=F 不一致，数值两源相同）；使用 stunDmgMultiplierBonusFloorAlways，未失衡加算、失衡保底 135%、与其他 Always 加成相加。额外能力触发条件由选中 Buff 表示已满足，[感电]+3 秒只作用于以[感电]为前置异常的紊乱和乱流，新选队友默认关闭+3秒感电延长；手动勾选且“感电来源声明”为“卡芙卡施加”时生效，声明为“格莉丝或未知来源”时不生效，已保存手动勾选保留。卡芙卡自身的[掣电]、[极性紊乱]、异常精通/掌控提升、影画一的抗性无视与回能、影画二/四/六、专武「蛛蜕遗歌」（仅装备者生效）均不进入队友条目。"
       }
     },
     {

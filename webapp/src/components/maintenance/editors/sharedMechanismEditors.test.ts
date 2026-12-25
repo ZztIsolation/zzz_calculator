@@ -18,6 +18,14 @@ const catalog = {
   meta: {},
 }
 
+function inlineCinemaBuffFromReal(buff: any, realAgent: any) {
+  const { mechanismRef, effectIds, modifierIds, ...rest } = buff
+  void mechanismRef; void effectIds; void modifierIds
+  const projected = projectAgentSelfMechanismBuffs(structuredClone(realAgent)).combatBuffs.cinemaBuffs
+    .find((item: any) => Number(item.cinemaLevel) === Number(buff.cinemaLevel))
+  return { ...rest, effects: projected.effects, buffModifiers: projected.buffModifiers }
+}
+
 function makePhase3bAstraFixture() {
   const baseAstra = structuredClone(agentsJson.agents.find(item => item.id === "yaojiayin")!)
   const damageLevels = Array.from({ length: 16 }, (_, idx) => 9 + idx)
@@ -139,7 +147,9 @@ function makePhase3bAstraFixture() {
           effects: [],
           buffModifiers: [],
         }
-      : buff,
+      : buff.mechanismRef
+        ? inlineCinemaBuffFromReal(buff, agentsJson.agents.find((item: any) => item.id === "yaojiayin")!)
+        : buff,
   )
 
   const teammateGroup = {
@@ -255,7 +265,9 @@ function makePhase3bZhaoFixture() {
           effects: [],
           buffModifiers: [],
         }
-      : buff,
+      : buff.mechanismRef
+        ? inlineCinemaBuffFromReal(buff, agentsJson.agents.find((item: any) => item.id === "zhao")!)
+        : buff,
   )
 
   const teammateGroup = {
@@ -303,7 +315,7 @@ describe("shared mechanism maintenance editors", () => {
     const robin = structuredClone(agentsJson.agents.find(item => item.id === "robin")!)
     const wrapper = mount(SharedMechanismEditor, { props: { model: robin, catalog } })
     const cards = wrapper.findAll(".shared-mechanism-card")
-    expect(cards.length).toBe(2)
+    expect(cards.length).toBe(6)
     expect(wrapper.text()).toContain("守护咏叹")
     expect(wrapper.text()).toContain("重音节拍")
     expect(wrapper.findAllComponents(EffectRulesEditor).length).toBeGreaterThanOrEqual(1)
@@ -324,7 +336,7 @@ describe("shared mechanism maintenance editors", () => {
     expect(linkedWrapper.text()).not.toContain("公式无效")
     linkedWrapper.unmount()
 
-    const standalone = group.buffs.find(item => item.id === "robin.core_polyphonic_resonance")!
+    const standalone = group.buffs.find(item => item.id === "robin.cinema_6.sky_bird_destination")!
     const standaloneWrapper = mount(BuffBodyEditor, {
       props: { model: standalone, group, catalog },
     })
@@ -629,6 +641,94 @@ describe("shared mechanism maintenance editors", () => {
       expect(w2.findComponent(EffectRulesEditor).exists()).toBe(false)
       expect(w2.find(".linked-mechanism-preview").text()).toContain("150%")
       w2.unmount()
+    }
+  })
+})
+
+
+describe("Phase 4C Qianxia & Youye shared mechanism editors", () => {
+  it("renders single-source shared editors, Chinese scaling labels, raw/expanded linked previews and legacy IDs", async () => {
+    const qRaw = structuredClone(agentsJson.agents.find((item: any) => item.id === "qianxia")!)
+    const yRaw = structuredClone(agentsJson.agents.find((item: any) => item.id === "youye")!)
+    const qGroupRaw = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "qianxia")!)
+    const yGroupRaw = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "youye")!)
+
+    const qMech = mount(SharedMechanismEditor, { props: { model: qRaw, catalog } })
+    expect(qMech.findAll(".shared-mechanism-card")).toHaveLength(6)
+    expect(qMech.findAll(".shared-mechanism-card")[0]!.text()).toContain("天使协律加攻上限")
+    expect(qMech.findAll(".shared-mechanism-card")[0]!.text()).not.toContain("angelicAtkCap")
+    qMech.unmount()
+
+    const yMech = mount(SharedMechanismEditor, { props: { model: yRaw, catalog } })
+    expect(yMech.findAll(".shared-mechanism-card")).toHaveLength(5)
+    expect(yMech.findAll(".shared-mechanism-card")[0]!.text()).toContain("狸之愿加攻上限")
+    expect(yMech.findAll(".shared-mechanism-card")[0]!.text()).not.toContain("tanukiWishAtkCap")
+    yMech.unmount()
+
+    for (const draft of [structuredClone(qRaw), projectAgentSelfMechanismBuffs(structuredClone(qRaw))]) {
+      const w = mount(AgentEditor, { props: { model: draft, catalog } })
+      expect(w.get('[data-testid="linked-self-preview-corePassive"]').text()).toContain("上限=1050")
+      expect(w.get('[data-testid="linked-self-preview-additionalAbility"]').text()).toContain("30%")
+      expect(w.get('[data-testid="linked-self-preview-skill-0"]').text()).toContain("50")
+      expect(w.get('[data-testid="linked-self-preview-cinema-1"]').text()).toContain("21%")
+      expect(w.get('[data-testid="linked-self-preview-cinema-2"]').text()).toContain("10%")
+      expect(w.get('[data-testid="linked-self-preview-cinema-4"]').text()).toContain("18%")
+      // C6 stays inline: no linked preview, editable rules remain present.
+      expect(w.find('[data-testid="linked-self-preview-cinema-6"]').exists()).toBe(false)
+      w.unmount()
+    }
+
+    for (const draft of [structuredClone(yRaw), projectAgentSelfMechanismBuffs(structuredClone(yRaw))]) {
+      const w = mount(AgentEditor, { props: { model: draft, catalog } })
+      expect(w.get('[data-testid="linked-self-preview-corePassive"]').text()).toContain("上限=1200")
+      expect(w.get('[data-testid="linked-self-preview-corePassive"]').text()).toContain("15%")
+      expect(w.get('[data-testid="linked-self-preview-additionalAbility"]').text()).toContain("clamp((x - 100) * 0.2, 0, 20)")
+      expect(w.get('[data-testid="linked-self-preview-cinema-1"]').text()).toContain("10%")
+      expect(w.get('[data-testid="linked-self-preview-cinema-1"]').text()).toContain("130%")
+      expect(w.get('[data-testid="linked-self-preview-cinema-2"]').text()).toContain("15%")
+      expect(w.find('[data-testid="linked-self-preview-cinema-4"]').exists()).toBe(false)
+      expect(w.get('[data-testid="linked-self-preview-cinema-6"]').text()).toContain("315%")
+      w.unmount()
+    }
+
+    const qTeamChecks: Record<string, string[]> = {
+      buff_j8kf2r9m4q: ["攻击力 +1050"],
+      buff_23620b7000: ["30%"],
+      buff_v6p3n8x2la: ["+50"],
+      "qianxia.cinema_1.cat_gaze_def_reduction": ["21%"],
+      "qianxia.cinema_2.aether_curtain_atk_pct": ["10%"],
+      "qianxia.cinema_4.ultimate_team_dmg_bonus": ["18%"],
+    }
+    for (const group of [structuredClone(qGroupRaw), projectTeammateGroupMechanismBuffs(structuredClone(qGroupRaw), [qRaw])]) {
+      for (const [buffId, snippets] of Object.entries(qTeamChecks)) {
+        const buff = group.buffs.find((b: any) => b.id === buffId)!
+        const w = mount(BuffBodyEditor, { props: { model: buff, group, catalog } })
+        const preview = w.get(".linked-mechanism-preview").text()
+        for (const s of snippets) expect(preview).toContain(s)
+        expect(w.findComponent(EffectRulesEditor).exists()).toBe(false)
+        w.unmount()
+      }
+    }
+
+    const yTeamChecks: Record<string, string[]> = {
+      buff_883a921c63: ["+1200", "+15%"],
+      "youye.additional_ability.anomaly_damage_bonus": ["+20%"],
+      "youye.cinema_1.amplify_additional_ability": ["10%", "130%"],
+      buff_8857e98214: ["15%"],
+      "youye.cinema_6.disorder_multiplier_bonus": ["315%"],
+    }
+    for (const group of [structuredClone(yGroupRaw), projectTeammateGroupMechanismBuffs(structuredClone(yGroupRaw), [yRaw])]) {
+      for (const [buffId, snippets] of Object.entries(yTeamChecks)) {
+        const buff = group.buffs.find((b: any) => b.id === buffId)!
+        const w = mount(BuffBodyEditor, { props: { model: buff, group, catalog } })
+        const preview = w.get(".linked-mechanism-preview").text()
+        for (const s of snippets) expect(preview).toContain(s)
+        if (buffId === "youye.cinema_1.amplify_additional_ability") {
+          expect(buff.buffModifiers.length === 2 || (buff.modifierIds && Object.keys(buff.modifierIds).length === 2)).toBeTruthy()
+        }
+        expect(w.findComponent(EffectRulesEditor).exists()).toBe(false)
+        w.unmount()
+      }
     }
   })
 })

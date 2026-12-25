@@ -705,3 +705,75 @@ for (const entry of cappedResult.results) {
 }
 
 console.log("Qianxia: 12 moves/35 rows source check, teammate icon & exclusions, Core none-F ATK%/ATK base & ER 1.0/s, Angelic Harmony/C6 3500 ATK caps, C0 unstunned/C1/C2/C4/C6 & Threading Song R1/R5 matrix, anti-double-dip & Zhu Yuan teammate check, PR #159 rounding, scoring paths (dense null with Core / compiled without), and exhaustive/Node Worker/minimums.atk=3500 passed")
+
+// 10. 4C shared mechanism links, targeted C6 critRate non-pollution & pinned partial-coverage kernel limit fixture
+{
+    assert.equal(agent.combatBuffs.sharedMechanisms.length, 6)
+    for (const id of qianxiaTeammateBuffIds) {
+        const rawGroup = JSON.parse(readFileSync(new URL("../data/combat_buffs.json", import.meta.url), "utf8")).teammates.find(g => g.id === "qianxia")
+        const rawBuff = rawGroup.buffs.find(b => b.id === id)
+        assert.equal(rawBuff.mechanismRef.agentId, "qianxia", `${id} mechanismRef owner`)
+        assert.deepEqual(rawBuff.effects, [], `${id} raw effects empty (linked)`)
+        for (const effect of qianxiaTeammateGroup.buffs.find(b => b.id === id).effects) {
+            assert.deepEqual(effect.requirement?.excludedAgentIds, ["qianxia"], `${id}/${effect.id} projected exclusion kept`)
+        }
+    }
+
+    // Linked teammate core default 3500 -> 1050 and manual sourceValue preserved; C1 default stacks 3 preserved.
+    const zyEvent = {
+        id: "zy_4c", kind: "direct", count: 1, stunned: true, critMode: "expected",
+        skillRef: { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" },
+    }
+    const zyBase = calcForZy([])
+    const zyDefaultCore = calcForZy(["buff_j8kf2r9m4q"])
+    approx(zyDefaultCore.inCombat.panel.atk - zyBase.inCombat.panel.atk, 1050, "Linked Qianxia team core default 3500 -> +1050")
+    const zyManual = calculateInCombatPanel(catalog, {
+        agentId: "zhu_yuan", coreSkillLevel: "F", wEngineId: "zzz_wiki_211", driveDiscs: [],
+        combatBuffs: {
+            activeBuffIds: ["buff_j8kf2r9m4q"],
+            runtimeInputs: { buff_j8kf2r9m4q: { effects: { effect_d4n8q2lm: { sourceValue: 3499, sourceManual: true, coverage: 0.5 } } } },
+        },
+        damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, events: [zyEvent] },
+    })
+    approx(zyManual.inCombat.panel.atk - zyManual.outOfCombat.panel.atk, 1049.7 * 0.5, "Linked Qianxia team core manual 3499 & 50% coverage preserved")
+
+    function calcForZy(activeBuffIds) {
+        return calculateInCombatPanel(catalog, {
+            agentId: "zhu_yuan", coreSkillLevel: "F", wEngineId: "zzz_wiki_211", driveDiscs: [],
+            combatBuffs: { activeBuffIds, runtimeInputs: {} },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, events: [zyEvent] },
+        })
+    }
+
+    // C6 targeted critRate: global panel critRate stays at base 60%, fixture pins half-coverage limitation.
+    const critLimit = JSON.parse(readFileSync(new URL("./fixtures/qianxia-c6-crit-coverage-limit.json", import.meta.url), "utf8"))
+    const discs60 = [{ setId: "none", partition: 4, mainStat: { stat: "critRate", value: 55 } }]
+    for (const c of critLimit.cases) {
+        const res = calc({
+            cinemaLevel: 6,
+            driveDiscs: discs60,
+            combatBuffs: {
+                activeBuffIds: ["agent:qianxia.cinema.6"],
+                runtimeInputs: { "agent:qianxia.cinema.6": { effects: { [critLimit.critRateEffectId]: { coverage: c.coverage }, [critLimit.critDmgEffectId]: { coverage: 1 } } } },
+            },
+            damage: { events: [skillEvent("chain", "ultimate_smash_everything", "damage", { critMode: "expected" })] },
+        })
+        approx(res.outOfCombat.panel.critRate, 0.6, `Q C6 out crit cov=${c.coverage}`)
+        approx(res.inCombat.panel.critRate, 0.6, `Q C6 inCombat.panel.critRate unpolluted cov=${c.coverage}`)
+        approx(res.damage.events[0].multipliers.critRate * 100, c.kernelCritRatePercent, `Q C6 effective crit rate pinned at cov=${c.coverage}`)
+
+        // Prepared compiled scoring parity for C6 active at partial & full coverage.
+        const payload = buildInput({
+            cinemaLevel: 6,
+            combatBuffs: {
+                activeBuffIds: ["agent:qianxia.cinema.6"],
+                runtimeInputs: { "agent:qianxia.cinema.6": { effects: { [critLimit.critRateEffectId]: { coverage: c.coverage }, [critLimit.critDmgEffectId]: { coverage: 1 } } } },
+            },
+            damage: { events: [skillEvent("chain", "ultimate_smash_everything", "damage", { critMode: "expected" })] },
+        })
+        const prepared = createInCombatPanelCalculator(catalog, payload)
+        const normalWithDiscs = calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs60 })
+        approx(prepared.scoreOnlyFromSummary(new Map([["critRate", 55]]), new Map()).finalDamage, normalWithDiscs.damage.totalFinalDamage, `Q C6 compiled score parity cov=${c.coverage}`)
+    }
+    assert.equal(critLimit.cases[1].theoreticalExpectedCritRatePercent, 80, "theoretical two-state half-coverage crit rate is 80%")
+}

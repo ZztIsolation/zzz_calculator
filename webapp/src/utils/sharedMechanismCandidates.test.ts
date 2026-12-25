@@ -279,6 +279,16 @@ function buildPhase3bMemoryCatalog() {
     return buff
   })
 
+  // Keep real 4E mechanisms referenced by C1 links that the Phase 3b fixture leaves untouched.
+  for (const agentId of ["yaojiayin", "zhao"]) {
+    const realAgent = agentsJson.agents.find((item: any) => item.id === agentId)!
+    const patchedAgent = agentsRaw.agents.find((item: any) => item.id === agentId)!
+    const existingIds = new Set(patchedAgent.combatBuffs.sharedMechanisms.map((item: any) => item.id))
+    for (const mech of realAgent.combatBuffs.sharedMechanisms) {
+      if (!existingIds.has(mech.id)) patchedAgent.combatBuffs.sharedMechanisms.push(structuredClone(mech))
+    }
+  }
+
   const normalized = normalizeCatalogPayload({
     agentsRaw,
     combatBuffsRaw,
@@ -1409,5 +1419,165 @@ describe("shared mechanism workbench candidates", () => {
     const builtRt = reopenedLegacy.buildInput(browserCatalog, meta, []).combatBuffs.runtimeInputs
     expect(builtRt[soukakuCoreId].effects.soukaku_core_fly_the_flag_atk).toMatchObject({ sourceValue: 2499, sourceManual: true, coverage: 0.5 })
     expect(builtRt[caesarCoreId].effects.caesar_core_radiant_aegis_atk.coverage).toBe(0)
+  })
+})
+
+
+describe("Phase 4C Qianxia & Youye real catalog shared mechanisms on workbench/custom panel/stores", () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+  })
+
+  it("links all 11 buffs on real catalog with legacy IDs, independent switches and no double dip", async () => {
+    const { default: anomalyEffectsJson } = await import("../../../data/anomaly_effects.json")
+    const browserCatalog = normalizeCatalog(toWireCatalog(normalizeCatalogPayload({
+      agentsRaw: agentsJson,
+      combatBuffsRaw: combatBuffsJson,
+      agentSkillsRaw: agentSkillsJson,
+      wEnginesRaw: wEnginesJson,
+      driveDiscSetsRaw: driveDiscSetsJson,
+      anomalyEffectsRaw: anomalyEffectsJson,
+    })))
+    const qSelf = [
+      "agent:qianxia.corePassive", "agent:qianxia.additionalAbility", "agent:qianxia.skill.ether_veil_delusion_ensemble",
+      "agent:qianxia.cinema.1", "agent:qianxia.cinema.2", "agent:qianxia.cinema.4", "agent:qianxia.cinema.6",
+    ]
+    const qTeam = ["buff_j8kf2r9m4q", "buff_23620b7000", "buff_v6p3n8x2la", "qianxia.cinema_1.cat_gaze_def_reduction", "qianxia.cinema_2.aether_curtain_atk_pct", "qianxia.cinema_4.ultimate_team_dmg_bonus"]
+    const ySelf = ["agent:youye.corePassive", "agent:youye.additionalAbility", "agent:youye.cinema.1", "agent:youye.cinema.2", "agent:youye.cinema.6"]
+    const yTeam = ["buff_883a921c63", "youye.additional_ability.anomaly_damage_bonus", "youye.cinema_1.amplify_additional_ability", "buff_8857e98214", "youye.cinema_6.disorder_multiplier_bonus"]
+
+    const basePayload = (agentId: string, cinemaLevel: number, activeBuffIds: string[], runtimeInputs: any = {}, events?: any[]) => ({
+      agentId: agentId,
+      coreSkillLevel: "F",
+      cinemaLevel,
+      wEngineId: agentId === "qianxia" ? "zzz_wiki_1826" : agentId === "youye" ? "zzz_wiki_1463" : "zzz_wiki_211",
+      driveDiscs: [],
+      combatBuffs: { activeBuffIds, runtimeInputs },
+      damage: {
+        agentLevel: 60,
+        skillLevelsByCategory: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 },
+        events: events ?? [{ id: "u4c", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: agentId, categoryId: "chain", moveId: agentId === "qianxia" ? "ultimate_smash_everything" : agentId === "youye" ? "ultimate_surrender_or_prank" : "ultimate_eradication_mode_max", rowId: "damage" } }],
+      },
+    })
+
+    const qOnly = calculateInCombatPanel(browserCatalog, basePayload("qianxia", 6, qSelf))
+    const qBoth = calculateInCombatPanel(browserCatalog, basePayload("qianxia", 6, [...qSelf, ...qTeam]))
+    expect(qBoth.inCombat.panel.atk).toBeCloseTo(qOnly.inCombat.panel.atk, 6)
+    expect(qBoth.inCombat.panel.critRate).toBeCloseTo(qOnly.inCombat.panel.critRate, 6)
+    expect(qBoth.damage.totalFinalDamage).toBeCloseTo(qOnly.damage.totalFinalDamage, 4)
+
+    // Qianxia C6 keeps in-combat global panel critRate at base level (targeted crit bonus only).
+    const qC6CritPanel = calculateInCombatPanel(browserCatalog, basePayload("qianxia", 6, ["agent:qianxia.cinema.6"], {
+      "agent:qianxia.cinema.6": { effects: { "qianxia-c6-guaranteed-crit": { coverage: 0.5 } } },
+    }, [{ id: "u6", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "qianxia", categoryId: "chain", moveId: "ultimate_smash_everything", rowId: "damage" } }]))
+    expect(qC6CritPanel.inCombat.panel.critRate).toBeCloseTo(qC6CritPanel.outOfCombat.panel.critRate, 6)
+
+    // Zhu Yuan beneficiary gets Qianxia core default 1050 and veil 50 independently; veil still applies when core off.
+    const zyBase = calculateInCombatPanel(browserCatalog, basePayload("zhu_yuan", 0, []))
+    const zyCoreOnly = calculateInCombatPanel(browserCatalog, basePayload("zhu_yuan", 0, ["buff_j8kf2r9m4q"]))
+    const zyVeilOnly = calculateInCombatPanel(browserCatalog, basePayload("zhu_yuan", 0, ["buff_v6p3n8x2la"]))
+    expect(zyCoreOnly.inCombat.panel.atk - zyCoreOnly.outOfCombat.panel.atk).toBeCloseTo(1050, 6)
+    expect(zyVeilOnly.inCombat.panel.atk - zyBase.inCombat.panel.atk).toBeCloseTo(50, 6)
+
+    // Youye self AM 171.12 out / 201.12 in with R1 sig -> +14.224% (not 20%), C1 x1.3 -> +18.4912%, C6 stacks & domain separation.
+    const amDiscs = [
+      { setId: "none", partition: 6, mainStat: { stat: "anomalyMastery", value: 30 } },
+      { setId: "phaethons_melody", partition: 1, mainStat: { stat: "hpFlat", value: 2200 } },
+      { setId: "phaethons_melody", partition: 2, mainStat: { stat: "atkFlat", value: 316 } },
+    ]
+    const yEvents = [
+      { id: "y_dir", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "youye", categoryId: "chain", moveId: "ultimate_surrender_or_prank", rowId: "damage" } },
+      { id: "y_as", kind: "anomaly", settlementType: "attribute", anomalyEffect: "assault", damageElement: "physical", count: 1 },
+      { id: "y_dis", kind: "anomaly", settlementType: "disorder", anomalyEffect: "burn", disorderType: "normal", damageElement: "fire", elapsedSeconds: 4, count: 1 },
+    ]
+    const yBasePayload = (activeBuffIds: string[]) => ({
+      ...basePayload("youye", 6, activeBuffIds),
+      wEngineId: "zzz_wiki_1463",
+      driveDiscs: amDiscs,
+      damage: { ...basePayload("youye", 6, []).damage, events: yEvents },
+    })
+    const yAm = calculateInCombatPanel(browserCatalog, yBasePayload(["agent:youye.additionalAbility", "wEngine:zzz_wiki_1463.self"]))
+    expect(yAm.outOfCombat.panel.anomalyMastery).toBeCloseTo(171.12, 5)
+    expect(yAm.inCombat.panel.anomalyMastery).toBeCloseTo(201.12, 5)
+    expect(yAm.damage.events[1].multipliers.anomalyDamage).toBeCloseTo(1.14224, 6)
+    expect(yAm.damage.events[2].multipliers.disorderDamage).toBeCloseTo(1.14224, 6)
+    const yAmNoAdd = calculateInCombatPanel(browserCatalog, yBasePayload(["wEngine:zzz_wiki_1463.self"]))
+    expect(yAm.damage.events[0].finalDamage).toBeCloseTo(yAmNoAdd.damage.events[0].finalDamage, 4)
+
+    const yWithC1 = calculateInCombatPanel(browserCatalog, yBasePayload(["agent:youye.additionalAbility", "agent:youye.cinema.1", "wEngine:zzz_wiki_1463.self"]))
+    expect(yWithC1.damage.events[1].multipliers.anomalyDamage).toBeCloseTo(1 + 0.14224 * 1.3, 6)
+    const yC1OffAdd = calculateInCombatPanel(browserCatalog, yBasePayload(["agent:youye.cinema.1", "wEngine:zzz_wiki_1463.self"]))
+    expect(yC1OffAdd.damage.events[1].multipliers.anomalyDamage).toBeCloseTo(1, 6)
+
+    const yOnlyAll = calculateInCombatPanel(browserCatalog, yBasePayload(ySelf))
+    const yWithTeam = calculateInCombatPanel(browserCatalog, yBasePayload([...ySelf, ...yTeam]))
+    expect(yWithTeam.inCombat.panel.atk).toBeCloseTo(yOnlyAll.inCombat.panel.atk, 6)
+    expect(yWithTeam.damage.totalFinalDamage).toBeCloseTo(yOnlyAll.damage.totalFinalDamage, 4)
+
+    // Custom panel for Qianxia C6 base crit 60% (storedPercent 60) and Youye 3000 ATK threshold.
+    const qCustom = createCustomPanelCalculator(browserCatalog, {
+      ...basePayload("qianxia", 6, ["agent:qianxia.cinema.6"], {
+        "agent:qianxia.cinema.6": { effects: { "qianxia-c6-guaranteed-crit": { coverage: 1 } } },
+      }),
+      customPanelConfig: {
+        panel: { hp: 8500, atk: 3500, def: 600, critRate: 60, critDmg: 50, impact: 98, anomalyMastery: 96, anomalyProficiency: 95, penRatio: 0, penFlat: 0, energyRegen: 1 },
+        fourPieceSetId: "", twoPieceSetId: "", mainStats: { "4": "", "5": "", "6": "" }, fourPieceRuntimeInputs: {},
+      },
+    }).calculate({ round: false })
+    expect(qCustom.inCombat.panel.critRate).toBeCloseTo(0.6, 6)
+    expect(qCustom.damage.events[0].multipliers.critRate).toBeCloseTo(1, 6)
+
+    const yCustom = (atk: number) => createCustomPanelCalculator(browserCatalog, {
+      ...basePayload("youye", 0, ["agent:youye.corePassive"]),
+      customPanelConfig: {
+        panel: { hp: 8800, atk, def: 612, critRate: 5, critDmg: 50, impact: 86, anomalyMastery: 124, anomalyProficiency: 93, penRatio: 0, penFlat: 0, energyRegen: 1.2 },
+        fourPieceSetId: "", twoPieceSetId: "", mainStats: { "4": "", "5": "", "6": "" }, fourPieceRuntimeInputs: {},
+      },
+    }).calculate({ round: false })
+    expect(yCustom(2999).inCombat.panel.atk - yCustom(2999).outOfCombat.panel.atk).toBeCloseTo(1199.6, 4)
+    expect(yCustom(3000).inCombat.panel.atk - yCustom(3000).outOfCombat.panel.atk).toBeCloseTo(1200, 4)
+  })
+
+  it("persists and reopens manual sourceValue, explicit 0/0.5 coverage and C1 stack count without overwriting", async () => {
+    const buildStore = useBuildStore()
+    const qtCore = "buff_j8kf2r9m4q", qtC1 = "qianxia.cinema_1.cat_gaze_def_reduction"
+    const ytCore = "buff_883a921c63", ytAdd = "youye.additional_ability.anomaly_damage_bonus"
+    const selected = [qtCore, qtC1, ytCore, ytAdd]
+    const userRuntime = {
+      [qtCore]: { effects: { effect_d4n8q2lm: { sourceValue: 3499, sourceManual: true, coverage: 0 } } },
+      [qtC1]: { effects: { qianxia_cinema_1_enemy_def_reduction: { stacks: 1, coverage: 1 } } },
+      [ytCore]: { effects: { effect_105516c8a1: { sourceValue: 2999, sourceManual: true, coverage: 0.5 }, effect_68de5894c8: { coverage: 0.5 } } },
+      [ytAdd]: { effects: { youye_additional_anomaly_damage_bonus: { sourceValue: 150, sourceManual: true, coverage: 0.5 }, youye_additional_disorder_damage_bonus: { sourceValue: 150, sourceManual: true, coverage: 0.5 } } },
+    }
+    buildStore.applyAgentConfig("zhu_yuan", meta, {
+      selectedBuffIds: selected,
+      runtimeInputs: structuredClone(userRuntime),
+      buffPickerState: {
+        origin: "legacyUser",
+        teammateSlots: [{ teammateId: "qianxia", cinemaLevel: 1 }, { teammateId: "youye", cinemaLevel: 0 }],
+      },
+      combat: { manuallyUncheckedDefaultBuffIds: buildStore.defaultBuffIds(meta) },
+    })
+    buildStore.manuallyUncheckedDefaultBuffIds = buildStore.defaultBuffIds(meta)
+    await buildStore.persist()
+
+    const savedEntry = readBuildSelectionDocument().byOwner.default.byAgent.zhu_yuan as any
+    const savedRuntime = savedEntry.combat?.runtimeInputs ?? savedEntry.runtimeInputs
+    expect(savedRuntime[qtCore].effects.effect_d4n8q2lm).toMatchObject({ sourceValue: 3499, coverage: 0 })
+    expect(savedRuntime[qtC1].effects.qianxia_cinema_1_enemy_def_reduction.stacks).toBe(1)
+    expect(savedRuntime[ytCore].effects.effect_105516c8a1).toMatchObject({ sourceValue: 2999, coverage: 0.5 })
+    expect(savedRuntime[ytAdd].effects.youye_additional_anomaly_damage_bonus).toMatchObject({ sourceValue: 150, coverage: 0.5 })
+
+    setActivePinia(createPinia())
+    const reopened = useBuildStore()
+    reopened.applyAgentConfig("zhu_yuan", meta, structuredClone(savedEntry))
+    const input = reopened.buildInput(browserCatalog, meta, [])
+    const r = calculateInCombatPanel(browserCatalog, input)
+    // Core ATK contribution from qianxia team = 0 (cov 0); Youye team = 1199.6 * 0.5 = 599.8 -> floor/decimal delta includes only Youye + atk% etc.
+    expect(r.inCombat.panel.atk - r.outOfCombat.panel.atk).toBeGreaterThan(0)
+    expect(r.inCombat.panel.atk - r.outOfCombat.panel.atk).toBeLessThan(1000)
+    expect(input.combatBuffs.runtimeInputs[qtCore].effects.effect_d4n8q2lm.coverage).toBe(0)
+    expect(input.combatBuffs.runtimeInputs[ytCore].effects.effect_105516c8a1.sourceValue).toBe(2999)
   })
 })

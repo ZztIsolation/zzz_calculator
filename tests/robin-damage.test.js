@@ -609,3 +609,273 @@ for (const entry of cappedResult.results) {
 }
 
 console.log("Robin: 14 moves/33 rows source check, teammate icon & exclusions, Core none-F HP%/ATK & Guardian Aria 1.25x, C1/C2/C4/C6 guaranteed crit isolation & sharpDmgBonus & followUp tags, whiteBox rows, Starry Melody R1/R5, anti-double-dip (incl. sharpDmgBonus & enemyDefIgnore) & Stun +800 ATK, scoring paths (incl. C6 directed crit, dense null with Guardian Aria / compiled without), and exhaustive/Node Worker/minimums.hp=26000 passed")
+
+
+// 4E Robin: 4 shared links (incl. team-only accent +800 ATK), C6 independent (no crit to team), scope split, parity & Top 10.
+{
+    const { usesSharedMechanism, sharedMechanismCatalogReferenceIssues } = await import("../core/sharedMechanism.js")
+    const { normalizeRuntimeForBuff } = await import("../core/shared-combat.js")
+
+    const rawAgentsDoc = JSON.parse(readFileSync(new URL("../data/agents.json", import.meta.url), "utf8"))
+    const rawBuffsDoc = JSON.parse(readFileSync(new URL("../data/combat_buffs.json", import.meta.url), "utf8"))
+    const rawRobin = rawAgentsDoc.agents.find(a => a.id === "robin")
+    const rawGroup = rawBuffsDoc.teammates.find(g => g.id === "robin")
+
+    assert.equal(rawRobin.combatBuffs.sharedMechanisms.length, 6)
+    assert.deepEqual(rawRobin.combatBuffs.sharedMechanisms.slice(0, 2).map(m => m.id), ["guardian_aria", "guardian_aria_beat"], "3B pilot mechanisms kept at original positions")
+    // Core, C1, C2 self linked; self additionalAbility & self cinema.6 stay inline untouched.
+    assert.equal(rawRobin.combatBuffs.corePassive.mechanismRef.mechanismId, "resonant_aria_dmg")
+    assert.deepEqual(rawRobin.combatBuffs.corePassive.effectIds, { resonant_aria_dmg: "robin-core-resonant-aria-dmg" })
+    assert.deepEqual(rawRobin.combatBuffs.corePassive.effects, [])
+    assert.equal(rawRobin.combatBuffs.additionalAbility.mechanismRef, undefined)
+    assert.deepEqual(rawRobin.combatBuffs.additionalAbility.effects, [])
+    assert.equal(rawRobin.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 1).mechanismRef.mechanismId, "symphonic_def_ignore")
+    assert.equal(rawRobin.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2).mechanismRef.mechanismId, "diligent_all_res_ignore")
+    const selfC6 = rawRobin.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6)
+    assert.equal(selfC6.mechanismRef, undefined, "Robin self C6 never linked to shared mechanisms")
+    assert.deepEqual(selfC6.effects.map(e => e.id), ["robin-c6-ex-special-guaranteed-crit", "robin-c6-sharp-dmg"])
+
+    const expectedTeamLinks = {
+        "robin.core_polyphonic_resonance": { mechanismId: "resonant_aria_dmg", effectIds: { resonant_aria_dmg: "robin_core_resonant_aria_damage" } },
+        "robin.additional_accent_resonance": { mechanismId: "accent_break_atk", effectIds: { accent_break_atk: "robin_additional_break_atk" } },
+        "robin.cinema_1.symphonic_blessing": { mechanismId: "symphonic_def_ignore", effectIds: { symphonic_def_ignore: "robin_cinema_1_def_ignore" } },
+        "robin.cinema_2.diligent_effort": { mechanismId: "diligent_all_res_ignore", effectIds: { all_res_ignore_c2: "robin_cinema_2_res_ignore" } },
+    }
+    for (const [buffId, exp] of Object.entries(expectedTeamLinks)) {
+        const rawB = rawGroup.buffs.find(b => b.id === buffId)
+        assert.equal(usesSharedMechanism(rawB), true, `${buffId} linked`)
+        assert.deepEqual(rawB.mechanismRef, { agentId: "robin", mechanismId: exp.mechanismId })
+        assert.deepEqual(rawB.effectIds, exp.effectIds)
+        assert.deepEqual(rawB.effects, [])
+        assert.deepEqual(rawBuffsDoc && rawB.buffModifiers, [])
+        assert.deepEqual(validateMaintenanceItem("teammate-buffs", { teammate: rawGroup, buff: rawB }, {
+            combatBuffs: rawBuffsDoc, teammates: rawBuffsDoc.teammates, agents: rawAgentsDoc.agents,
+            agentSkills: JSON.parse(readFileSync(new URL("../data/agent_skills.json", import.meta.url), "utf8")).agentSkills,
+            currentBuffId: buffId,
+        }), { ok: true, errors: [] })
+    }
+    const rawTeamC6 = rawGroup.buffs.find(b => b.id === "robin.cinema_6.sky_bird_destination")
+    assert.equal(rawTeamC6.mechanismRef, undefined, "Robin team C6 stays independent inline")
+    assert.equal(rawTeamC6.effects.length, 1)
+    assert.equal(rawTeamC6.effects[0].id, "robin_cinema_6_sharp_dmg")
+    assert.equal(rawTeamC6.effects[0].stat, "sharpDmgBonus")
+    assert.deepEqual(sharedMechanismCatalogReferenceIssues(rawAgentsDoc.agents, rawBuffsDoc.teammates), [])
+
+    const ctxR = { combatBuffs: rawBuffsDoc, agentSkills: JSON.parse(readFileSync(new URL("../data/agent_skills.json", import.meta.url), "utf8")).agentSkills }
+    assert.equal(validateMaintenanceItem("agents", structuredClone(rawRobin), ctxR).ok, true)
+    const cleanedR = cleanMaintenanceItem("agents", structuredClone(rawRobin), {})
+    assert.deepEqual(cleanedR.combatBuffs.sharedMechanisms, rawRobin.combatBuffs.sharedMechanisms)
+    assert.equal(validateMaintenanceItem("agents", cleanedR, ctxR).ok, true)
+
+    // Projected self keeps valueSource (core level scaling); team core rule fixed F 20 with no valueSource and excludes robin.
+    const selfCoreRule = agent.combatBuffs.corePassive.effects[0]
+    assert.equal(selfCoreRule.id, "robin-core-resonant-aria-dmg")
+    assert.deepEqual(selfCoreRule.valueSource, { kind: "corePassiveScaling", field: "resonantAriaDmgBonusPct" })
+    const teamCoreRule = robinTeammateGroup.buffs.find(b => b.id === "robin.core_polyphonic_resonance").effects[0]
+    assert.equal(teamCoreRule.id, "robin_core_resonant_aria_damage")
+    assert.equal(teamCoreRule.value, 20)
+    assert.equal(teamCoreRule.valueSource, undefined)
+    for (const [coreSkillLevel, expectedPct] of [["none", 10], ["A", 11.7], ["B", 13.3], ["C", 15], ["D", 16.7], ["E", 18.3], ["F", 20]]) {
+        const r = calc({ coreSkillLevel, combatBuffs: { activeBuffIds: ["agent:robin.corePassive"], runtimeInputs: {} }, damage: { events: [] } })
+        approx(r.inCombat.panel.dmgBonus - r.outOfCombat.panel.dmgBonus, expectedPct / 100, `Robin self core ${coreSkillLevel} aria dmg bonus ${expectedPct}%`)
+    }
+
+    const target4E = { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { physical: 20, ether: 20, electric: 20, ice: 20, fire: 20, wind: 20 } }
+    const moveOf = (agentId, preferUltimate = true) => {
+        const s = catalog.agentSkillsMap.get(agentId)
+        for (const cat of s.categories) {
+            const m = (preferUltimate ? cat.moves.find(m => m.skillType === "ultimate") : null) ?? cat.moves[0]
+            const row = m.rows.find(r => r.kind === "damageMultiplier")
+            if (row) return { agentSkillId: agentId, categoryId: cat.id, moveId: m.id, rowId: row.id }
+        }
+        throw new Error(`No damage move for ${agentId}`)
+    }
+    const runBeneficiary = (agentId, activeBuffIds, rt = {}, extra = {}) => calculateInCombatPanel(catalog, {
+        agentId, coreSkillLevel: extra.core ?? "F", cinemaLevel: extra.cin ?? 0, wEngineId: extra.wId ?? (catalog.wEngines.find(w => w.relatedAgentId === agentId)?.id),
+        driveDiscs: [], combatBuffs: { activeBuffIds, runtimeInputs: rt, teammateCinemaLevels: {} },
+        damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, target: target4E, events: extra.events ?? [{ id: "ev", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: moveOf(agentId) }] },
+    })
+
+    // Robin +800 ATK: only Stun beneficiaries, never Robin herself; coverage 0/0.5/1 respected.
+    const TB_ADD = "robin.additional_accent_resonance"
+    {
+        const stunId = "nangongyu"
+        assert.equal(catalog.agentsMap.get(stunId).specialty, "stun")
+        const stunBase = runBeneficiary(stunId, [])
+        for (const [cov, expected] of [[0, 0], [0.5, 400], [1, 800]]) {
+            const rt = { [TB_ADD]: { effects: { robin_additional_break_atk: { coverage: cov } } } }
+            const r = runBeneficiary(stunId, [TB_ADD], rt)
+            approx(r.inCombat.panel.atk - stunBase.inCombat.panel.atk, expected, `Robin team +800 ATK on Stun at coverage ${cov}`)
+        }
+        const nonStunBase = runBeneficiary("zhu_yuan", [])
+        const nonStunWith = runBeneficiary("zhu_yuan", [TB_ADD])
+        approx(nonStunWith.inCombat.panel.atk - nonStunBase.inCombat.panel.atk, 0, "Non-stun beneficiary gets 0 ATK from Robin additional")
+        const robinSelfBase = calc({ combatBuffs: { activeBuffIds: [], runtimeInputs: {} }, damage: { events: [] } })
+        const robinSelfWithBoth = calc({ combatBuffs: { activeBuffIds: ["agent:robin.additionalAbility", TB_ADD], runtimeInputs: {} }, damage: { events: [] } })
+        approx(robinSelfWithBoth.inCombat.panel.atk, robinSelfBase.inCombat.panel.atk, "Robin main never gets the teammate 800 ATK (self additional empty & team excluded)")
+        approx(robinSelfWithBoth.inCombat.panel.atk - robinSelfWithBoth.outOfCombat.panel.atk, 0, "Robin in-combat ATK has no additional flat bonus from own teammate entry")
+        const teamProjectedAdd = robinTeammateGroup.buffs.find(b => b.id === TB_ADD).effects[0]
+        assert.equal(teamProjectedAdd.requirement?.specialty, "stun")
+        assert.deepEqual(teamProjectedAdd.requirement?.excludedAgentIds, ["robin"])
+    }
+
+    // C1 ignore DEF & C2 allResIgnore scope split, coverage 0/0.5/1 on self and team, independent of core switch.
+    {
+        const tbC1 = "robin.cinema_1.symphonic_blessing", tbC2 = "robin.cinema_2.diligent_effort"
+        for (const [side, c1Id, c1Eff, c2Id, c2Eff] of [
+            ["self", "agent:robin.cinema.1", "robin-c1-def-ignore", "agent:robin.cinema.2", "robin-c2-all-res-ignore"],
+            ["team", tbC1, "robin_cinema_1_def_ignore", tbC2, "robin_cinema_2_res_ignore"],
+        ]) {
+            for (const cov of [0, 0.5, 1]) {
+                const runOne = (active, effOwner, effId) => side === "self"
+                    ? calc({ cinemaLevel: 2, combatBuffs: { activeBuffIds: active, runtimeInputs: { [effOwner]: { effects: { [effId]: { coverage: cov } } } } }, damage: { target: target4E, events: [skillEvent("chain", "ultimate_starlight_concerto")] } })
+                    : runBeneficiary("zhu_yuan", active, { [effOwner]: { effects: { [effId]: { coverage: cov } } } }, { events: [{ id: "zy_ev", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: moveOf("zhu_yuan") }] })
+                const c1R = runOne([c1Id], c1Id, c1Eff)
+                approx(c1R.damage.events[0].multipliers.defense, 794 / (794 + 952.8 * (1 - 0.2 * cov)), `${side} C1 defIgnore at cov=${cov}`)
+                const c2R = runOne([c2Id], c2Id, c2Eff)
+                approx(c2R.damage.events[0].multipliers.resistance, 0.8 + 0.15 * cov, `${side} C2 allResIgnore at cov=${cov}`)
+                // Core switch off does NOT turn off C1/C2; turning C1 off leaves C2 intact.
+                if (side === "team") {
+                    const bothNoCore = runBeneficiary("zhu_yuan", [tbC1, tbC2], {
+                        [tbC1]: { effects: { [c1Eff]: { coverage: 1 } } },
+                        [tbC2]: { effects: { [c2Eff]: { coverage: 1 } } },
+                    }, { events: [{ id: "zy_ev2", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: moveOf("zhu_yuan") }] })
+                    approx(bothNoCore.damage.events[0].multipliers.defense, 794 / (794 + 952.8 * 0.8), "team C1 works without core switch")
+                    approx(bothNoCore.damage.events[0].multipliers.resistance, 0.95, "team C2 works without core switch")
+                    approx(bothNoCore.inCombat.panel.dmgBonus, bothNoCore.outOfCombat.panel.dmgBonus, "no core dmgBonus leak from team core when core buff not selected")
+                }
+            }
+            const norm = normalizeRuntimeForBuff(side === "self" ? agent.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 1) : robinTeammateGroup.buffs.find(b => b.id === tbC1), { effects: { [c1Eff]: { coverage: 0 } } })
+            assert.equal(norm.effects[c1Eff].coverage, 0, `${side} explicit 0 coverage normalized and kept`)
+        }
+        // Team core still gives fixed +20% dmgBonus to Zhu Yuan at beneficiary core none; excluded on Robin.
+        const zyNone = runBeneficiary("zhu_yuan", ["robin.core_polyphonic_resonance"], {}, { core: "none" })
+        approx(zyNone.inCombat.panel.dmgBonus - zyNone.outOfCombat.panel.dmgBonus, 0.2, "Team core fixed F 20% dmgBonus independent of beneficiary core level")
+        const rSelfAndTeamCore = calc({ combatBuffs: { activeBuffIds: ["agent:robin.corePassive", "robin.core_polyphonic_resonance"], runtimeInputs: {} }, damage: { events: [] } })
+        approx(rSelfAndTeamCore.inCombat.panel.dmgBonus - rSelfAndTeamCore.outOfCombat.panel.dmgBonus, 0.2, "Robin self + team core no double dip on 20% dmgBonus")
+    }
+
+    // C6: self guaranteed crit only on EX special & never on panel critRate; team C6 gives sharpDmg +15% to sharp events and ZERO critRate/crit multiplier change.
+    {
+        const selfC6Ids = ["agent:robin.cinema.6"]
+        const c6Self = calc({
+            cinemaLevel: 6, combatBuffs: { activeBuffIds: selfC6Ids, runtimeInputs: {} },
+            damage: { events: [skillEvent("chain", "ultimate_starlight_concerto"), skillEvent("special", "ex_special_resonant_chime")] },
+        })
+        approx(c6Self.inCombat.panel.critRate, 0.05, "Robin self C6 targeted critRate does not inflate panel critRate")
+        approx(c6Self.damage.events[0].multipliers.critRate, 0.05, "Ultimate does NOT get C6 guaranteed crit")
+        approx(c6Self.damage.events[0].multipliers.crit, 1.025, "Ultimate crit multiplier stays base expected")
+        approx(c6Self.damage.events[1].multipliers.critRate, 1, "EX special gets C6 guaranteed crit")
+        approx(c6Self.damage.events[1].multipliers.crit, 1.5, "EX special guaranteed crit multiplier 1+critDmg")
+
+        const sharpEv = { id: "sharp_ev", kind: "sharp", skillMultiplier: 100, damageElement: "electric", critMode: "expected", stunned: false, count: 1, sharpScenario: { crimsonInscription: false, gashStacks: 0 } }
+        const cW = catalog.wEngines.find(w => w.relatedAgentId === "claret")?.id
+        const sharpRun = active => calculateInCombatPanel(catalog, {
+            agentId: "claret", coreSkillLevel: "F", wEngineId: cW, driveDiscs: [],
+            combatBuffs: { activeBuffIds: active, runtimeInputs: {} },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, target: target4E, events: [sharpEv] },
+        })
+        const sBase = sharpRun([])
+        const sTeamC6 = sharpRun(["robin.cinema_6.sky_bird_destination"])
+        approx(sTeamC6.inCombat.panel.critRate, sBase.inCombat.panel.critRate, "Team C6 does NOT change beneficiary panel critRate")
+        approx(sTeamC6.damage.events[0].multipliers.crit, sBase.damage.events[0].multipliers.crit, "Team C6 does NOT grant guaranteed crit to beneficiary sharp hit")
+        approx(sTeamC6.damage.events[0].multipliers.sharpDmgBonus - sBase.damage.events[0].multipliers.sharpDmgBonus, 0.15, "Team C6 grants +15% sharpDmgBonus to sharp events")
+        // Team C6 on Robin self never gives her crit or double sharp bonus.
+        const rSelfOnlyC6 = calc({ cinemaLevel: 6, combatBuffs: { activeBuffIds: ["agent:robin.cinema.6"], runtimeInputs: {} } })
+        const rSelfBothC6 = calc({ cinemaLevel: 6, combatBuffs: { activeBuffIds: ["agent:robin.cinema.6", "robin.cinema_6.sky_bird_destination"], runtimeInputs: {} } })
+        approx(rSelfBothC6.inCombat.panel.critRate, rSelfOnlyC6.inCombat.panel.critRate, "Team C6 no extra critRate on Robin main")
+        approx(rSelfBothC6.damage.totalFinalDamage, rSelfOnlyC6.damage.totalFinalDamage, "Team C6 excluded on Robin main so total damage unchanged")
+        assert.equal(agent.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6).effects[0].stat, "critRate", "self projected C6 still keeps guaranteed crit rule")
+        const projTeamC6Ids = robinTeammateGroup.buffs.find(b => b.id === "robin.cinema_6.sky_bird_destination").effects.map(e => e.stat)
+        assert.deepEqual(projTeamC6Ids, ["sharpDmgBonus"], "team C6 projected stats contain ONLY sharpDmgBonus, never critRate")
+    }
+
+    // Scoring parity with linked self + linked team buffs (summary & set counts derived from actual discs).
+    {
+        const fourSet = "zzz_wiki_1907", twoSet = "yunkui_tales"
+        const discs = [
+            { partition: 1, setId: fourSet, mainStat: { stat: "hpFlat", value: 0 }, subStats: [{ stat: "critRate", value: 12.4 }] },
+            { partition: 2, setId: fourSet, mainStat: { stat: "hpFlat", value: 3160 }, subStats: [{ stat: "critDmg", value: 19.2 }] },
+            { partition: 3, setId: fourSet, mainStat: { stat: "defFlat", value: 0 }, subStats: [{ stat: "atkPct", value: 8 }] },
+            { partition: 4, setId: fourSet, mainStat: { stat: "hpPct", value: 30 }, subStats: [] },
+            { partition: 5, setId: twoSet, mainStat: { stat: "etherDmg", value: 30 }, subStats: [] },
+            { partition: 6, setId: twoSet, mainStat: { stat: "energyRegen", value: 60 }, subStats: [] },
+        ]
+        const statIdsLocal = ["hpFlat", "hpPct", "atkPct", "etherDmg", "critRate", "critDmg", "energyRegen"]
+        const vals = statIdsLocal.map(s => discs.reduce((sum, d) => sum + (d.mainStat.stat === s ? d.mainStat.value : 0) + (d.subStats ?? []).filter(x => x.stat === s).reduce((a, b) => a + b.value, 0), 0))
+        const setCounts = [4, 2], setIds = [fourSet, twoSet], setIndexById = new Map(setIds.map((s, i) => [s, i]))
+        const sets = new Map([[fourSet, 4], [twoSet, 2]])
+        const summary = new Map(statIdsLocal.map((s, i) => [s, vals[i]]))
+        const payload = buildInput({
+            combatBuffs: {
+                activeBuffIds: ["agent:robin.corePassive", "agent:robin.additionalAbility", "agent:robin.cinema.1", "agent:robin.cinema.2", `driveDisc4pc:${fourSet}.team`],
+                runtimeInputs: { "agent:robin.corePassive": { effects: { "robin-core-resonant-aria-dmg": { coverage: 0.5 } } } },
+            },
+        })
+        for (const extraActive of [[], ["robin.core_polyphonic_resonance", "robin.cinema_1.symphonic_blessing"]]) {
+            const p = { ...payload, combatBuffs: { ...payload.combatBuffs, activeBuffIds: [...payload.combatBuffs.activeBuffIds, ...extraActive] } }
+            const normal = calculateInCombatPanel(catalog, { ...p, driveDiscs: discs })
+            const truth = normal.damage.totalFinalDamage
+            approx(calculateInCombatPanel(catalog, { ...p, driveDiscs: discs, includeWhiteBox: true }).damage.totalFinalDamage, truth, "Robin 4E whitebox parity")
+            const prep = createInCombatPanelCalculator(catalog, p)
+            approx(prep.calculate(discs).damage.totalFinalDamage, truth, "Robin 4E prepared parity")
+            approx(prep.scoreOnlyFromSummaryLegacy(summary, sets).finalDamage, truth, "Robin 4E legacy parity")
+            approx(prep.scoreOnlyFromSummary(summary, sets).finalDamage, truth, "Robin 4E compiled parity")
+            approx(prep.scoreOnlyFromIndexedSummary(vals, statIdsLocal, setCounts, setIds, setIndexById).finalDamage, truth, "Robin 4E indexed parity")
+            const dense = prep.compileDensePanelScoreTarget({ statIds: statIdsLocal, setIds, setIndexById })
+            if (dense) approx(dense.scoreDense(vals, setCounts).finalDamage, truth, "Robin 4E dense parity")
+        }
+    }
+
+    // Exhaustive Top 10 (sync + browser runtime + Node Worker) with linked core half-coverage & linked team C1/C2 on Robin/Zhu Yuan.
+    {
+        const makeReq = (agentId, activeBuffIds, runtimeInputs, events) => ({
+            ...smallReq,
+            agentId,
+            wEngineId: catalog.wEngines.find(w => w.relatedAgentId === agentId)?.id,
+            combatBuffs: {
+                activeBuffIds: [...new Set([...smallReq.combatBuffs.activeBuffIds.filter(id => String(id).startsWith("driveDisc4pc:")), ...activeBuffIds])],
+                runtimeInputs,
+            },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, target: target4E, events },
+        })
+        const topCases = [
+            makeReq("robin", ["agent:robin.corePassive", "agent:robin.additionalAbility", "agent:robin.cinema.1", "agent:robin.cinema.2"], { "agent:robin.corePassive": { effects: { "robin-core-resonant-aria-dmg": { coverage: 0.5 } } } }, [skillEvent("chain", "ultimate_starlight_concerto")]),
+            makeReq("zhu_yuan", ["robin.core_polyphonic_resonance", "robin.additional_accent_resonance", "robin.cinema_1.symphonic_blessing", "robin.cinema_2.diligent_effort"], { [TB_ADD]: { effects: { robin_additional_break_atk: { coverage: 0.5 } } }, "robin.cinema_1.symphonic_blessing": { effects: { robin_cinema_1_def_ignore: { coverage: 0.5 } } } }, [{ id: "zy_top", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: moveOf("zhu_yuan") }]),
+        ]
+        const localBuckets = Array.from({ length: 6 }, (_, i) => smallStore.driveDiscs.filter(d => d.partition === i + 1))
+        for (const req of topCases) {
+            const all = []
+            const walk = (chosen, depth) => {
+                if (depth === 6) {
+                    all.push({ ids: chosen.map(d => d.id), score: calculateInCombatPanel(catalog, { ...req, driveDiscs: chosen }).damage.totalFinalDamage })
+                    return
+                }
+                for (const d of localBuckets[depth]) walk([...chosen, d], depth + 1)
+            }
+            walk([], 0)
+            all.sort((a, b) => b.score - a.score || a.ids.join("|").localeCompare(b.ids.join("|")))
+            const check = (res, tag) => {
+                assert.equal(res.results.length, 10, `Robin 4E Top10 ${tag} len`)
+                res.results.forEach((entry, i) => {
+                    assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), all[i].ids, `Robin 4E Top10 ${tag} rank ${i + 1} ids`)
+                    approx(entry.score, all[i].score, `Robin 4E Top10 ${tag} rank ${i + 1} score`)
+                })
+            }
+            check(optimizeDriveDiscs(catalog, smallStore, req), "sync")
+            check(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog, smallStore, req), "browser-runtime")
+            check(await optimizeDriveDiscsAsync(catalog, smallStore, { ...req, settings: { ...req.settings, algorithm: "exact-super-bound-parallel", workerCount: 2 } }), "node-worker")
+        }
+    }
+
+    // Reverse-reference checks on linked mechanisms/templates (e.g. core mechanism referenced by self & team consumers).
+    {
+        const brokenRobin = structuredClone(rawRobin)
+        brokenRobin.combatBuffs.sharedMechanisms = brokenRobin.combatBuffs.sharedMechanisms.filter(m => m.id !== "resonant_aria_dmg")
+        assert.ok(sharedMechanismCatalogReferenceIssues(rawAgentsDoc.agents.map(a => a.id === "robin" ? brokenRobin : a), rawBuffsDoc.teammates).length > 0, "deleting linked resonant_aria_dmg mechanism rejected")
+        const badLink = structuredClone(rawRobin)
+        badLink.combatBuffs.corePassive.effectIds.unknownTpl = "x"
+        assert.equal(validateMaintenanceItem("agents", badLink, ctxR).ok, false, "unknown effectIds template key on Robin linked core rejected")
+        // Zhao core inline & independent contract stays intact (verified also in shared-mechanism test).
+    }
+}

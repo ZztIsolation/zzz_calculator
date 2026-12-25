@@ -9639,6 +9639,7 @@ export function buildMeta(catalog) {
                     effects: normalizedBuff.effects ?? null,
                     buffModifiers: normalizedBuff.buffModifiers ?? null,
                     coverage: normalizedBuff.coverage ?? null,
+                    ...(buff.defaultChecked !== undefined ? { defaultChecked: buff.defaultChecked } : {}),
                 }
             }),
         })),

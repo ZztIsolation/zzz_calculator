@@ -52,7 +52,7 @@
 
 | 原文效果 | 来源归属 | 触发条件 | 作用目标 | 乘区/字段 | 成长/上限 | 默认状态 | 建模边界 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 每 1000 点初始最大生命值提高 `0.8%/0.9%/1%/1.1%/1.2%/1.3%/1.4%` 暴击率 | 核心被动：最佳同事 | 常驻 | 自身全局面板 | `formula`：`source: { kind: "outOfCombatStat", stat: "hp", unit: "storedValue" }`，`stat: "critRate"`，`expression: "x * rate / 1000"`，`rate` 绑 `corePassiveScaling.critRatePer1000HpPct` | 核心 1–7 级 `0.8..1.4%`/1000 HP | 默认启用 | 已支持（只读局外取整后生命值，不被局内生命%反哺） |
+| 每 1000 点初始最大生命值提高 `0.8%/0.9%/1%/1.1%/1.2%/1.3%/1.4%` 暴击率 | 核心被动：最佳同事 | 常驻 | 仅照本人 | `formula`：`source: { kind: "outOfCombatStat", stat: "hp", unit: "storedValue" }`，`stat: "critRate"`，`expression: "x * rate / 1000"`，`rate` 绑 `corePassiveScaling.critRatePer1000HpPct` | 核心 1–7 级 `0.8..1.4%`/1000 HP | 默认启用 | 主控与队友共用定义时保留 `agentIds: ["zhao"]` 限制，照的生命转暴不会外溢 |
 | `[以太帷幕·涌泉]` 生效期间全队最大生命值 `+5%`（40 秒），开启时全队攻击力 `+100..1000` 点（50 秒） | 核心被动：最佳同事 | 发动登场技/满霜寒值开启帷幕 | 自身全局面板 | `hpPct`（`basis: "outOfCombatHp"`, `5%`）+ `atkFlat`（`valueSource: corePassiveScaling`, `etherVeilAtkFlat`） | 攻击力 1–7 级 `100..1000`；均支持覆盖率 | 默认启用，覆盖率 `100%` | 已支持；霜寒值与帷幕时间轴未建模；队友部分由既有 `buff_7a09645b2f` 承接 |
 | 队内含强攻/异常/支援且照处于任意 `[以太帷幕]` 时，全队伤害 `+10%`，初始生命超过 `15000` 每 `400` 点额外 `+1%`，上限 `40%`（`27000` 吃满） | 额外能力：凝聚力 | 强攻/异常/支援队友 + 任意以太帷幕 | 自身全局面板 | `formula`：`source: { kind: "outOfCombatStat", stat: "hp", unit: "storedValue" }`，`stat: "dmgBonus"`，`expression: "clamp(floor((x - 15000) / 400) + 10, 10, 40)"` | `10%–40%` 阶梯，支持覆盖率 | 默认启用，覆盖率 `100%` | 主控与队友共用生命换算。主控保留默认快照，队友按阵容推荐并尊重手动选择，独立于涌泉 |
 | 切换为非当前操作角色时，全队无视目标 `15%` 全属性伤害抗性（50 秒） | 影画一：凛然裁决 | 影画 ≥ 1 且切后台刷新 | 自身全局面板 | `fixed` `allResIgnore = 15` | 固定 `15%`，支持覆盖率 | 随影画启用，覆盖率 `100%` | 已支持；队友部分由 `zhao.cinema_1.off_field_res_ignore` 承接 |
@@ -62,7 +62,7 @@
 | `[核心被动：最佳同事]` 暴击率提升至 `125%`；`[普通攻击：最终裁决]` 蓄力额外伤害提升至 `140%` 且不消耗蓄力时长 | 影画六：无价亦是价值 | 影画 ≥ 6 | `buffModifiers` 修饰 `agent:zhao.corePassive` 的 `zhao-core-hp-to-crit-rate` | `multiplyResolvedValue`（`factor: 1.25`） | 核心 F 每 1000 HP 暴击率 `1.4% → 1.75%` | 随影画启用 | 暴击率放大已支持（关闭核心被动时贡献归 `0`）；蓄力额外伤害放大与不消耗时长未建模 |
 | 能量回复 `+0.46–0.74`/秒；全队攻击力 `+10%–16%`、最大生命值 `+10%–16%`；开启/延长帷幕全队暴伤 `+30%–48%`（60 秒） | 专武「半糖雪兔」（`zzz_wiki_1753`） | 防护装备者 | 沿用 `teamBuff` | 沿用 `data/w_engines.json` 既有条目 | 精 1–5 五档 | 默认启用 | 攻击%/生命%/暴伤已支持（局内生命%不反哺局外公式）；回能 `+0.46–0.74`/秒未建模 |
 
-- **既有队友条目拆分契约与防双吃**：严格保留 `data/combat_buffs.json` 中 `zhao` 队友分组及 4 个稳定 Buff ID（核心 `buff_7a09645b2f`、独立拆分的额外能力 `zhao.additional.cohesion`、`zhao.cinema_1.off_field_res_ignore`、`zhao.cinema_2.heal_team_atk_pct`），不改变旧存档兼容性与双人「仪玄+照」不白送增伤的回归契约。全部 4 条队友效果均含 `requirement: { excludedAgentIds: ["zhao"] }`，队友头像等于主控头像 `/assets/agents/zhao-0a972729.webp`；照作主控时即使叠加自身全部队友 Buff ID 面板与总伤也不变，星见雅等其他符合条件的主控照常获得对应增益。
+- **既有队友条目拆分契约与防双吃**：严格保留 `data/combat_buffs.json` 中 `zhao` 队友分组及 4 个稳定 Buff ID。核心、凝聚力、影画一和影画二均引用主控共享机制，投影保留旧效果 ID并排除照本人。照的生命转暴规则仍限制为 `agentIds: ["zhao"]`，不会外溢给其他队友。照作主控时叠加自身全部队友 Buff 面板与总伤不变，其他主控照常获得队友共享效果。
 
 ## 验收边界
 

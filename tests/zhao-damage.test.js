@@ -624,3 +624,179 @@ for (const entry of cappedResult.results) {
 }
 
 console.log("Zhao: 13 moves/34 rows source check, teammate icon & exclusions (preserving split core/additional), Core none-F HP%/ATK & Cohesion 13494..27000 boundaries, C0-C6 matrix & off-core C6, teammate coexistence, single-Ultimate default, PR #159 rounding, prepared/map scoring paths (dense returns null), and exhaustive/Node Worker/minimums.hp=27000 passed")
+
+
+// 4E Zhao: C1 shared with legacy effect ID & allResIgnore stat; buff_7a09645b2f core inline (no HP->crit leak), C6 inline non-leak, parity & Top 10.
+{
+    const { usesSharedMechanism, sharedMechanismCatalogReferenceIssues } = await import("../core/sharedMechanism.js")
+    const { normalizeRuntimeForBuff } = await import("../core/shared-combat.js")
+
+    const rawAgentsDoc = JSON.parse(readFileSync(new URL("../data/agents.json", import.meta.url), "utf8"))
+    const rawBuffsDoc = JSON.parse(readFileSync(new URL("../data/combat_buffs.json", import.meta.url), "utf8"))
+    const rawZ = rawAgentsDoc.agents.find(a => a.id === "zhao")
+    const rawGroup = rawBuffsDoc.teammates.find(g => g.id === "zhao")
+
+    assert.deepEqual(rawZ.combatBuffs.sharedMechanisms.map(m => m.id), ["cohesion", "cinema2_heal_atk", "off_field_all_res_ignore"])
+    assert.equal(rawZ.combatBuffs.corePassive.mechanismRef, undefined, "Zhao self corePassive stays inline (HP->crit + veil 2 rules)")
+    assert.deepEqual(rawZ.combatBuffs.corePassive.effects.map(e => e.id), ["zhao-core-hp-to-crit-rate", "zhao-core-ether-veil-hp-pct", "zhao-core-ether-veil-atk-flat"])
+    const selfC6 = rawZ.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6)
+    assert.equal(selfC6.mechanismRef, undefined, "Zhao C6 stays inline")
+    assert.equal(selfC6.buffModifiers.length, 1)
+    assert.equal(selfC6.buffModifiers[0].id, "zhao-c6-core-crit-rate-amplify")
+    assert.equal(selfC6.buffModifiers[0].factor, 1.25)
+    assert.deepEqual(selfC6.buffModifiers[0].targetBuffIds, ["agent:zhao.corePassive"])
+    assert.deepEqual(selfC6.buffModifiers[0].targetEffectIds, ["zhao-core-hp-to-crit-rate"])
+
+    const rawTeamC1 = rawGroup.buffs.find(b => b.id === "zhao.cinema_1.off_field_res_ignore")
+    assert.deepEqual(rawTeamC1.mechanismRef, { agentId: "zhao", mechanismId: "off_field_all_res_ignore" })
+    assert.deepEqual(rawTeamC1.effectIds, { c1_all_res_ignore: "zhao_cinema_1_res_ignore_as_res_reduction" })
+    assert.deepEqual(rawTeamC1.effects, [])
+    assert.deepEqual(rawTeamC1.buffModifiers, [])
+
+    const rawTeamCore = rawGroup.buffs.find(b => b.id === "buff_7a09645b2f")
+    assert.equal(rawTeamCore.mechanismRef, undefined, "buff_7a09645b2f remains inline independent")
+    assert.deepEqual(rawTeamCore.effects.map(e => [e.id, e.stat, e.value]), [["effect_2b727bb5b2", "hpPct", 5], ["effect_0400b55f89", "atkFlat", 1000]])
+    assert.equal(rawZ.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 1).mechanismRef.mechanismId, "off_field_all_res_ignore")
+    assert.equal(rawZ.combatBuffs.additionalAbility.mechanismRef.mechanismId, "cohesion")
+    assert.equal(rawZ.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2).mechanismRef.mechanismId, "cinema2_heal_atk")
+    assert.deepEqual(sharedMechanismCatalogReferenceIssues(rawAgentsDoc.agents, rawBuffsDoc.teammates), [])
+
+    const targetZ = { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { ice: 20, physical: 20, ether: 20 } }
+    // Self C1 & team C1 on beneficiary: allResIgnore 15% (not enemyResReduction), coverage 0/0.5/1, independent of core switch.
+    for (const cov of [0, 0.5, 1]) {
+        const rSelf = calc({ cinemaLevel: 1, combatBuffs: { activeBuffIds: ["agent:zhao.cinema.1"], runtimeInputs: { "agent:zhao.cinema.1": { effects: { "zhao-c1-all-res-ignore": { coverage: cov } } } } }, damage: { target: targetZ, events: [skillEvent("chain", "ultimate_bunny_combo")] } })
+        approx(rSelf.damage.events[0].multipliers.resistance, 0.8 + 0.15 * cov, `Zhao self C1 allResIgnore resistance multiplier cov=${cov}`)
+        approx(rSelf.inCombat.buffTotals.enemyResReduction, 0, "Zhao self C1 not enemyResReduction")
+        const tcId = "zhao.cinema_1.off_field_res_ignore"
+        const rTeam = calculateInCombatPanel(catalog, {
+            agentId: "zhu_yuan", coreSkillLevel: "none", wEngineId: "zzz_wiki_211", driveDiscs: [],
+            combatBuffs: { activeBuffIds: [tcId], runtimeInputs: { [tcId]: { effects: { zhao_cinema_1_res_ignore_as_res_reduction: { coverage: cov } } } } },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, target: targetZ, events: [{ id: "z_tc", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" } }] },
+        })
+        approx(rTeam.damage.events[0].multipliers.resistance, 0.8 + 0.15 * cov, `Zhao team C1 allResIgnore on beneficiary (no core buff) cov=${cov}`)
+        approx(rTeam.inCombat.buffTotals.enemyResReduction, 0, "Zhao team C1 not enemyResReduction")
+        const norm = normalizeRuntimeForBuff(zhaoTeammateGroup.buffs.find(b => b.id === tcId), { effects: { zhao_cinema_1_res_ignore_as_res_reduction: { coverage: 0 } } })
+        assert.equal(norm.effects.zhao_cinema_1_res_ignore_as_res_reduction.coverage, 0, "team C1 explicit coverage 0 preserved")
+    }
+    assert.equal(zhaoTeammateGroup.buffs.find(b => b.id === "zhao.cinema_1.off_field_res_ignore").effects[0].stat, "allResIgnore")
+    assert.equal(zhaoTeammateGroup.buffs.find(b => b.id === "zhao.cinema_1.off_field_res_ignore").effects[0].id, "zhao_cinema_1_res_ignore_as_res_reduction")
+
+    // HP->crit NEVER leaks to teammates: Zhu Yuan gets veil HP & +1000 ATK from buff_7a09645b2f but 0 critRate conversion.
+    {
+        const zyBase = calculateInCombatPanel(catalog, { agentId: "zhu_yuan", coreSkillLevel: "F", wEngineId: "zzz_wiki_211", driveDiscs: [], combatBuffs: { activeBuffIds: [], runtimeInputs: {} }, damage: { target: targetZ, events: [{ id: "z0", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" } }] } })
+        const zyTeamCore = calculateInCombatPanel(catalog, { agentId: "zhu_yuan", coreSkillLevel: "F", wEngineId: "zzz_wiki_211", driveDiscs: [], combatBuffs: { activeBuffIds: ["buff_7a09645b2f"], runtimeInputs: {} }, damage: { target: targetZ, events: [{ id: "z1", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" } }] } })
+        approx(zyTeamCore.inCombat.panel.critRate, zyBase.inCombat.panel.critRate, "Zhao HP->crit never leaks to Zhu Yuan via buff_7a09645b2f")
+        approx(zyTeamCore.inCombat.panel.atk - zyTeamCore.outOfCombat.panel.atk, 1000, "Beneficiary still gets +1000 veil ATK")
+        approx(zyTeamCore.inCombat.panel.hp - zyTeamCore.outOfCombat.panel.hp, zyTeamCore.outOfCombat.panel.hp * 0.05, "Beneficiary gets +5% outOfCombatHp veil HP")
+        // All 4 Zhao team buffs on Zhao main give no extra critRate/ATK (anti-double-dip), already covered in existing tests.
+    }
+
+    // Zhao C6 only amplifies her own HP->crit by 1.25 when core passive active; never touches veil ATK or HP, and alone gives 0.
+    {
+        const coreOn = calc({ cinemaLevel: 6, combatBuffs: { activeBuffIds: ["agent:zhao.corePassive"], runtimeInputs: {} }, damage: { events: [] } })
+        const coreAndC6 = calc({ cinemaLevel: 6, combatBuffs: { activeBuffIds: ["agent:zhao.corePassive", "agent:zhao.cinema.6"], runtimeInputs: {} }, damage: { events: [] } })
+        const c6Alone = calc({ cinemaLevel: 6, combatBuffs: { activeBuffIds: ["agent:zhao.cinema.6"], runtimeInputs: {} }, damage: { events: [] } })
+        const outHp = coreOn.outOfCombat.panel.hp
+        approx(coreOn.inCombat.panel.critRate, 0.05 + outHp * 1.4 / 1000 / 100, "core F HP->crit rate without C6")
+        approx(coreAndC6.inCombat.panel.critRate, 0.05 + outHp * (1.4 * 1.25) / 1000 / 100, "core F HP->crit amplified to 1.75% per 1000 HP at C6")
+        approx(coreAndC6.inCombat.panel.atk - coreAndC6.outOfCombat.panel.atk, 1000, "C6 does NOT multiply veil +1000 ATK")
+        approx(coreAndC6.inCombat.panel.atk, coreOn.inCombat.panel.atk, "C6 leaves in-combat ATK identical to core only")
+        approx(coreAndC6.inCombat.panel.hp, coreOn.inCombat.panel.hp, "C6 leaves veil HP% identical")
+        approx(c6Alone.inCombat.panel.critRate, 0.05, "C6 alone without core switch gives ZERO extra critRate")
+        approx(c6Alone.inCombat.panel.atk, c6Alone.outOfCombat.panel.atk, "C6 alone without core switch gives ZERO veil ATK")
+        // Self C6 plus all 4 Zhao team buffs on Zhao main still doesn't double or leak C6 to teammates.
+        const zAllTeam = calc({ cinemaLevel: 6, combatBuffs: { activeBuffIds: ["agent:zhao.corePassive", "agent:zhao.cinema.6", ...zhaoTeammateBuffIds], runtimeInputs: {} }, damage: { events: [] } })
+        approx(zAllTeam.inCombat.panel.critRate, coreAndC6.inCombat.panel.critRate, "Zhao self C6 + team entries critRate unchanged")
+        // Projected Zhao team buffs carry NO modifiers touching HP->crit and NO C6 entries in group:
+        for (const tb of zhaoTeammateGroup.buffs) {
+            assert.ok((tb.buffModifiers ?? []).length === 0 || tb.id !== "buff_7a09645b2f")
+        }
+    }
+
+    // Scoring parity + exhaustive Top 10 with linked C1 partial coverage + linked cohesion/C2 + inline core/C6.
+    {
+        const fourSet = "zzz_wiki_1907", twoSet = "yunkui_tales"
+        const discs = [
+            { partition: 1, setId: fourSet, mainStat: { stat: "hpFlat", value: 0 }, subStats: [{ stat: "hpPct", value: 6 }] },
+            { partition: 2, setId: fourSet, mainStat: { stat: "hpFlat", value: 3160 }, subStats: [{ stat: "critDmg", value: 19.2 }] },
+            { partition: 3, setId: fourSet, mainStat: { stat: "defFlat", value: 0 }, subStats: [{ stat: "atkPct", value: 6 }] },
+            { partition: 4, setId: fourSet, mainStat: { stat: "hpPct", value: 30 }, subStats: [] },
+            { partition: 5, setId: twoSet, mainStat: { stat: "iceDmg", value: 30 }, subStats: [] },
+            { partition: 6, setId: twoSet, mainStat: { stat: "hpPct", value: 30 }, subStats: [] },
+        ]
+        const stats = ["hpFlat", "hpPct", "iceDmg", "atkPct", "critDmg"]
+        const vals = stats.map(s => discs.reduce((sum, d) => sum + (d.mainStat.stat === s ? d.mainStat.value : 0) + (d.subStats ?? []).filter(x => x.stat === s).reduce((a, b) => a + b.value, 0), 0))
+        const setIds = [fourSet, twoSet], setCounts = [4, 2], setIndexById = new Map([[fourSet, 0], [twoSet, 1]])
+        const sets = new Map([[fourSet, 4], [twoSet, 2]])
+        const summary = new Map(stats.map((s, i) => [s, vals[i]]))
+        for (const c1Cov of [0, 0.5, 1]) {
+            const payload = buildInput({
+                cinemaLevel: 6,
+                combatBuffs: {
+                    activeBuffIds: [...defaultActiveBuffIds, "agent:zhao.cinema.1", "agent:zhao.cinema.2", "agent:zhao.cinema.6", `driveDisc4pc:${fourSet}.team`],
+                    runtimeInputs: { "agent:zhao.cinema.1": { effects: { "zhao-c1-all-res-ignore": { coverage: c1Cov } } } },
+                },
+            })
+            const truth = calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs }).damage.totalFinalDamage
+            approx(calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs, includeWhiteBox: true }).damage.totalFinalDamage, truth, `Z 4E whitebox c1Cov=${c1Cov}`)
+            const prep = createInCombatPanelCalculator(catalog, payload)
+            approx(prep.calculate(discs).damage.totalFinalDamage, truth, "Z prepared parity")
+            approx(prep.scoreOnlyFromSummaryLegacy(summary, sets).finalDamage, truth, "Z legacy parity")
+            approx(prep.scoreOnlyFromSummary(summary, sets).finalDamage, truth, "Z compiled parity")
+            approx(prep.scoreOnlyFromIndexedSummary(vals, stats, setCounts, setIds, setIndexById).finalDamage, truth, "Z indexed parity")
+        }
+
+        const req4E = {
+            ...smallReq,
+            cinemaLevel: 1,
+            combatBuffs: {
+                activeBuffIds: [...new Set([...smallReq.combatBuffs.activeBuffIds.filter(id => String(id).startsWith("driveDisc4pc:")), "agent:zhao.cinema.1", "zhao.cinema_1.off_field_res_ignore"])].filter(id => id !== "zhao.cinema_1.off_field_res_ignore" || true),
+                runtimeInputs: { "agent:zhao.cinema.1": { effects: { "zhao-c1-all-res-ignore": { coverage: 0.5 } } } },
+            },
+        }
+        void req4E
+        // Beneficiary Zhu Yuan Top 10 with linked Zhao team C1 + inline team core veil + linked cohesion/C2 (core excluded on zhao, C1 team only once).
+        const zyEv = { id: "z_top_ev", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" } }
+        const zyReq = {
+            ...smallReq,
+            agentId: "zhu_yuan",
+            wEngineId: "zzz_wiki_211",
+            cinemaLevel: 0,
+            combatBuffs: {
+                activeBuffIds: [...new Set([...smallReq.combatBuffs.activeBuffIds.filter(id => String(id).startsWith("driveDisc4pc:")), "zhao.cinema_1.off_field_res_ignore", "buff_7a09645b2f", "zhao.additional.cohesion"])],
+                runtimeInputs: { "zhao.cinema_1.off_field_res_ignore": { effects: { zhao_cinema_1_res_ignore_as_res_reduction: { coverage: 0.5 } } } },
+            },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, target: targetZ, events: [zyEv] },
+        }
+        const localBuckets = Array.from({ length: 6 }, (_, i) => smallStore.driveDiscs.filter(d => d.partition === i + 1))
+        const all = []
+        const walk = (chosen, depth) => {
+            if (depth === 6) {
+                all.push({ ids: chosen.map(d => d.id), score: calculateInCombatPanel(catalog, { ...zyReq, driveDiscs: chosen }).damage.totalFinalDamage })
+                return
+            }
+            for (const d of localBuckets[depth]) walk([...chosen, d], depth + 1)
+        }
+        walk([], 0)
+        all.sort((a, b) => b.score - a.score || a.ids.join("|").localeCompare(b.ids.join("|")))
+        const check = (res, tag) => {
+            assert.equal(res.results.length, 10, `Z 4E Top10 ${tag} len`)
+            res.results.forEach((entry, i) => {
+                assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), all[i].ids, `Z 4E Top10 ${tag} rank ${i + 1} ids`)
+                approx(entry.score, all[i].score, `Z 4E Top10 ${tag} rank ${i + 1} score`)
+            })
+        }
+        check(optimizeDriveDiscs(catalog, smallStore, zyReq), "sync")
+        check(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog, smallStore, zyReq), "browser-runtime")
+        check(await optimizeDriveDiscsAsync(catalog, smallStore, { ...zyReq, settings: { ...zyReq.settings, algorithm: "exact-super-bound-parallel", workerCount: 2 } }), "node-worker")
+
+        const ctxZ = { combatBuffs: rawBuffsDoc, agentSkills: JSON.parse(readFileSync(new URL("../data/agent_skills.json", import.meta.url), "utf8")).agentSkills }
+        assert.equal(validateMaintenanceItem("agents", structuredClone(rawZ), ctxZ).ok, true)
+        const cleanedZ = cleanMaintenanceItem("agents", structuredClone(rawZ), {})
+        assert.deepEqual(cleanedZ.combatBuffs.sharedMechanisms, rawZ.combatBuffs.sharedMechanisms)
+        assert.equal(usesSharedMechanism(rawTeamC1), true)
+        const broken = structuredClone(rawZ)
+        broken.combatBuffs.sharedMechanisms = broken.combatBuffs.sharedMechanisms.filter(m => m.id !== "off_field_all_res_ignore")
+        assert.ok(sharedMechanismCatalogReferenceIssues(rawAgentsDoc.agents.map(a => a.id === "zhao" ? broken : a), rawBuffsDoc.teammates).length > 0, "deleting linked Zhao C1 mechanism rejected")
+    }
+}

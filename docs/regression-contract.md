@@ -64,7 +64,7 @@
 - 技能目标回归须定位到资源、所属条目和具体效果。交换两个不同效果的目标也应失败，有稳定标识的效果调整顺序仍须通过。维护清洗和队列的纯测试通过 `node tests/maintenance-pure.test.js` 单独运行，不读取目录或恢复维护历史。
 - 每个招式必须保存合法 `skillType`，可选 `skillTags` 只能来自白名单且不重复；类型和标签不得根据中文名称或 ID 推断；冲刺攻击属 `dodge`、强化特殊技属 `special`、支援攻击属 `assist`，连携技与终结技独立匹配；同一角色的一个类型不得拆到多个技能目录；已知旧 ID 前缀在工作台加载、运行时匹配和维护保存前自动迁移，未知前缀阻止保存并给出可操作错误。招式名以“终结技：”开头的招式必须保存 `skillType: ultimate`（分类仍可为 `chain`），由 `test:skill-targets` 作目录一致性检查，不作为运行时推断；写成 `chain` 会让通用终结技增伤漏算、通用连携技增伤误算。名称以“冲刺攻击：”“强化特殊技：”“快速支援：”“支援突击：”“闪避反击：”开头的招式必须分别带 `dashAttack`、`exSpecial`、`assistAttack`、`assistAttack`、`dodgeCounter` 标签，同样由 `test:skill-targets` 检查；漏标会让以标签为目标的音擎和套装增伤漏算。
 - 角色条目的头像路径保存在 `images.portrait`（维护页编辑器绑定该字段），不使用队友条目的 `images.icon`；由 `test:maintenance-validation` 检查全部角色。
-- 影画 Buff 由所选影画等级自动启用（工作台逐级加入不高于当前影画的条目），不读取 `defaultChecked`；维护校验拒绝 `defaultChecked: true`，维护页不提供该开关，`test:maintenance-validation` 同时检查现有目录。技能来源 Buff 才使用 `defaultChecked: true`；核心被动与额外能力缺省为启用。
+- 影画 Buff 由所选影画等级自动启用（工作台逐级加入不高于当前影画的条目），不读取 `defaultChecked`；维护校验拒绝 `defaultChecked: true`，维护页不提供该开关，`test:maintenance-validation` 同时检查现有目录。技能来源 Buff 才使用 `defaultChecked: true`；核心被动与额外能力缺省为启用，存在施加者等无法自动确认的条件时可显式设置 `defaultChecked: false`，新选队友时保持关闭。
 - 每个未隐藏的角色和音擎必须有 Enka 映射（`test:enka-import` 检查）；映射由 `scripts/update-enka-metadata.js` 在固定的 `ENKA_METADATA_COMMIT` 上生成，Enka 官方名与目录名不同的角色在 `core/enka-import/aliases.js` 登记覆盖，不手改生成文件。
 - 不得显示或新建旧“适用范围”、伤害类型、伤害属性或技能限定筛选；新保存的规则不含 `appliesTo`（技能范围用 `target.kind: "skill"`，异常范围用 `target.kind: "anomaly"`，属性限制用明确的属性类型，多属性效果拆成共享层数的多条规则）。运行时继续计算旧 `appliesTo` 浏览器状态；可无损转换的筛选在保存前迁移，`damageKinds`、`anomalyEffects` 等无法无损转换的筛选保留读取兼容但阻止落盘并提示重选。
 - 驱动盘 2 件套：普通面板型固定按局外面板效果校验，仅 `target.kind: "skill"` 的定向规则按局内事件增幅校验，凑齐后自动注入、不需活动 Buff ID；2 件套的非技能目标不得借伪造 `scope: "inCombat"` 写入事件规则。4 件套的 `selfBuff`/`teamBuff` 固定按局内 Buff 校验，无显式范围时必须允许技能增幅、事件增幅和 Buff 修饰器；清洗后的驱动盘数据省略 `scope` 与 `appliesToOutOfCombatPanel`。
@@ -79,7 +79,11 @@
 
 - [队友技能成长](modeling.md#效果来源与目标)在 2→3、4→5 影及降档时，即使勾选项不变，也必须同步更新卡片、面板、白盒及优化评分。普通面板和自定义面板按相同的两个队友槽位读取影画，切换档位只触发当前面板重算。切换档位必须保留生命值和覆盖率，不得串用主控或另一队友的影画。验证见[队友计算](../tests/teammate-team-effects.test.js)、[队友弹窗](../webapp/src/components/BuffPickerModal.test.ts)和[浏览器优化](../tests/browser-local-compute.test.js)。
 - 共享状态附加项`followBuffCoverage` 在目标关闭、目标覆盖 0%、50% 与 100% 时分别验证归零、归零、折算一次和完整生效；不得将预览结果写回运行时输入，且须保留显式手填 0。验证潘引壶一影与气绝、核心关闭下的六影贯穿修饰、苍角独立的加攻与冰伤、凯撒二影同侧增强。详见[4B 隔离浏览器测试](../webapp/e2e/shared-mechanism-phase4b.e2e.ts)。
+- 千夏六影必暴必须作为事件定向暴击值，不得写入局内全局暴击面板或污染异常暴击。部分覆盖的期望结果必须匹配 [已知的通用内核近似](characters/qianxia.md#六影暴击覆盖率)，不得悄悄以期望 80% 作为实测计算结果。
+- 千夏六影必暴作为事件定向暴击值，不能写入全局面板或污染异常暴击。其部分覆盖行为需锁定 [通用期望内核近似](characters/qianxia.md#六影暴击覆盖率)，不得将理论 `80%` 当作实测结果。
 - [共享辅助机制](modeling.md#效果来源与目标)的定义只录入一次，链接落盘不重复写入公式。保留旧开关和来源，验证主控实际等级、队友影画、受益人差异、来源冲突、显式零值、关闭与部分覆盖、同人排除、维护单条保存和无主控队友。修改一处定义必须影响两侧。入口见[共享机制测试](../tests/shared-mechanism.test.js)、[维护接口](../tests/maintenance-api.test.js)、[角色计算回归](../tests/pan-yinhu-damage.test.js)、[前端输入兼容](../webapp/src/utils/sharedMechanismCandidates.test.ts)和[4B隔离浏览器测试](../webapp/e2e/shared-mechanism-phase4b.e2e.ts)。
+- `scaleFormulaParameterByCoverage` 必须把来源规则覆盖率应用到计算用目标公式参数，运行时输入不被改写。维护校验拒绝不存在的来源/目标规则、非公式目标和未声明参数；共享机制模板的来源效果 ID 按来源消费者 `effectIds` 映射，显式跨 Buff 来源在模板中拒绝。丽娜的潜能穿透与攻防公式在覆盖率 `0/0.5/1` 下读到一致的穿透增量 `0/0.8/1.6` 个百分点。验证见 `test:shared-mechanism`、`test:maintenance-validation` 与 `test:rina-damage`。
+- 卡芙卡队友感电延长只在用户选择“卡芙卡施加”时对相应紊乱/乱流规则生效。新选队友默认关闭，旧配置已保存的勾选保留；“格莉丝或未知来源”不延长。延长不得改变属性感电默认 `10` 跳。工作台来源声明取消、应用和重开由隔离浏览器回归覆盖。
 - 影画决定等级的队友技能不得再显示手动等级输入。导入、刷新和显式重置均不得恢复旧等级，且必须保留独立覆盖率（含 0%）及队友面板输入。验证见[导入同步](../webapp/src/utils/enkaTeammates.test.ts)及[浏览器保存回读](../webapp/e2e/enka-teammate-sync.e2e.ts)。
 - 队友角色分组在角色层保存合法 `attribute` 与 `specialty`（新增或保存时必填，`/api/catalog` 与 `/api/meta` 完整保留）；队伍配置用两个不可重复的槽位，按特性筛选并保留中英文及拼音搜索；常规增益之后按等级直接列出全部可见影画增益并允许逐条勾选，新选队友默认勾选普通 Buff 与潜能 Buff（默认最高潜能等级，用户可手动取消或调档），切换影画档位累积切换对应影画 Buff；无有效导入资料时不显示来源标签。
 - 程序联动不新增 `enabled:*` 手动键，用户直接编辑槽位、影画、Buff 开关或参数才记录 `manualKeys`，显式批量添加/移除也属手动。旧配置 `legacyUser` 在未接入导入资料时普通刷新保持旧值，管理员默认可采用完整导入且已有手动覆盖优先；已绑定 Enka UID 或已有账号快照/抓包队友历史时均可显式点击「重置为导入配置」（仅在当前队友与导入资料存在差异时可点并带悬浮说明），只更新草稿并提示应用后生效，取消保留原配置和覆盖率等场景输入。

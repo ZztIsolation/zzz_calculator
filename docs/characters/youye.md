@@ -61,7 +61,7 @@
 | 6 影：`[支援突击：夹心硬糖射击]` 强力炮弹命中使全队 `[紊乱]` 伤害倍率 `+105%`（最多 3 层，40 秒）；招架额外 `+1` 甜度点；蓄能追加 `300%` 攻击力炮弹并触发 `[彩糖花火·极]` | 影画六：落地生根 | 影画 ≥ 6 | 全局 `disorderBaseMultiplierBonus`（仅紊乱生效） | `stacked` `disorderBaseMultiplierBonus`，每层 `105`，`maxStacks: 3`，`defaultStacks: 3` | 最多 `+315%` | 随影画启用 | 紊乱倍率叠加已支持（不影响属性异常与直伤）；额外甜度点、蓄能追加炮弹与自动闪避未建模 |
 | 专武「狸法七变化」：强化特殊技/终结技物理伤害后异常掌控 `+30..48`（局内）；追加攻击命中全队异常精通 `+60..96`（40 秒，全队唯一） | 专武 `zzz_wiki_1463` | 支援装备者 | 自身异常掌控 + 全队异常精通 | 沿用 `data/w_engines.json` 既有条目 | 精 1–5 五档 | 启用 `wEngine:zzz_wiki_1463.self` / `.team` 时生效 | 既有条目已建模（局内 `+30` AM 当前不进入额外能力公式） |
 
-- **既有队友条目与防双吃**：`data/combat_buffs.json` 保留 `youye` 分组及全部 5 个稳定 Buff ID（含旧哈希 ID：`buff_883a921c63`、`youye.additional_ability.anomaly_damage_bonus`、`youye.cinema_1.amplify_additional_ability`、`buff_8857e98214`、`youye.cinema_6.disorder_multiplier_bonus`），全部效果均带 `requirement: { excludedAgentIds: ["youye"] }`，队友头像同步为主控头像 `/assets/agents/youye-17d6b3fb.webp`。柚叶当主控时同时勾选自身与队友条目不会双吃；爱丽丝等其他异常主控照常吃满 `+1200` 攻击、`+30%` 增伤、`+26%` 异常/紊乱增伤、`10%` 减抗与 `+315%` 紊乱倍率加成。
+- **既有队友条目与防双吃**：`data/combat_buffs.json` 保留 `youye` 分组及全部 5 个稳定 Buff ID（含旧哈希 ID：`buff_883a921c63`、`youye.additional_ability.anomaly_damage_bonus`、`youye.cinema_1.amplify_additional_ability`、`buff_8857e98214`、`youye.cinema_6.disorder_multiplier_bonus`），全部效果均带 `requirement: { excludedAgentIds: ["youye"] }`，队友头像同步为主控头像 `/assets/agents/youye-17d6b3fb.webp`。柚叶当主控时同时勾选自身与队友条目不会双吃；爱丽丝等其他异常主控照常吃满 `+1200` 攻击、`+30%` 增伤、`+26%` 异常/紊乱增伤、`10%` 减抗与 `+315%` 紊乱倍率加成。 5 条队友 Buff 均引用柚叶 `sharedMechanisms` 中的五项共享定义，原 Buff 与效果 ID、C1 两个修饰器 ID 均保留。额外能力按柚叶局外异常掌控读取；专武局内 +30 是否应计入 200 上限仍待实机核实。柚叶四影支援突击增伤只作用于主控相应招式，队友侧保持独立。
 
 ## 验收边界
 

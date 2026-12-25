@@ -265,11 +265,12 @@ async function mountView(options: { initialField?: any, uncertain?: boolean, ini
       currentCatalog.combatBuffs.teammates[0].buffs = []
       return jsonResponse({ ok: true })
     }
-    if (url.startsWith("/api/maintenance/teammate-buffs/lucy/") && init?.method === "DELETE") {
-      const buffId = decodeURIComponent(url.slice("/api/maintenance/teammate-buffs/lucy/".length))
+    if (["lucy", "youye", "qianxia"].some(id => url.startsWith(`/api/maintenance/teammate-buffs/${id}/`)) && init?.method === "DELETE") {
+      const groupId = ["lucy", "youye", "qianxia"].find(id => url.startsWith(`/api/maintenance/teammate-buffs/${id}/`))!
+      const buffId = decodeURIComponent(url.slice(`/api/maintenance/teammate-buffs/${groupId}/`.length))
       const { sharedMechanismCatalogReferenceIssues } = await import("@core/sharedMechanism.js")
       const candidateTeammates = currentCatalog.combatBuffs.teammates.map((group: any) =>
-        group.id === "lucy" ? { ...group, buffs: (group.buffs ?? []).filter((b: any) => b.id !== buffId) } : group,
+        group.id === groupId ? { ...group, buffs: (group.buffs ?? []).filter((b: any) => b.id !== buffId) } : group,
       )
       const issues = sharedMechanismCatalogReferenceIssues(currentCatalog.agents.agents, candidateTeammates)
       if (issues.length) {
@@ -1957,5 +1958,100 @@ describe("MaintenanceView structured editor", () => {
     await vi.waitFor(() => expect(refreshCalls).toBe(1))
     // Discard confirmation opens after fetching latest agent cleanly
     await vi.waitFor(() => expect(wrapper.text()).toContain("放弃未保存修改"))
+  })
+})
+
+
+describe("MaintenanceView Phase 4C Qianxia & Youye shared mechanism roundtrip", () => {
+  it("round-trips expanded 4C entries keeping legacy IDs and blocks reverse-referenced teammate deletes with 400", async () => {
+    const { projectAgentSelfMechanismBuffs, projectTeammateGroupMechanismBuffs } = await import("@core/sharedMechanism.js")
+    const rawY = structuredClone(agentsJson.agents.find((item: any) => item.id === "youye")!)
+    const expandedY = projectAgentSelfMechanismBuffs(structuredClone(rawY))
+    const rawYGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "youye")!)
+    const expandedYGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawYGroup), [rawY])
+    const ySkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "youye")!)
+
+    const rawQ = structuredClone(agentsJson.agents.find((item: any) => item.id === "qianxia")!)
+    const expandedQ = projectAgentSelfMechanismBuffs(structuredClone(rawQ))
+    const rawQGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "qianxia")!)
+    const expandedQGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawQGroup), [rawQ])
+    const qSkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "qianxia")!)
+
+    const { wrapper, fetchMock } = await mountView({
+      initialAgent: expandedY,
+      extraAgents: [expandedQ],
+      initialTeammates: [expandedYGroup, expandedQGroup],
+      extraAgentSkills: [ySkills, qSkills],
+      extraDriveDiscSets: structuredClone(driveDiscSetsJson.sets),
+      expectedText: "浮波柚叶",
+    })
+
+    expect(wrapper.get('[data-testid="linked-self-preview-corePassive"]').text()).toContain("上限=1200")
+    expect(wrapper.get('[data-testid="linked-self-preview-cinema-1"]').text()).toContain("130%")
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      expect(fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST").length).toBe(1)
+    })
+    await flushPromises()
+    const yBody = JSON.parse(String(fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")![1]?.body ?? "{}"))
+    expect(yBody.combatBuffs.corePassive.effects).toEqual([])
+    expect(yBody.combatBuffs.additionalAbility.effects).toEqual([])
+    const yC1 = yBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 1)
+    expect(yC1.effects).toEqual([])
+    expect(yC1.buffModifiers).toEqual([])
+    expect(yC1.modifierIds).toEqual({
+      c1_amp_anomaly: "youye-c1-amplify-additional-anomaly",
+      c1_amp_disorder: "youye-c1-amplify-additional-disorder",
+    })
+    expect(yBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 4).mechanismRef).toBeUndefined()
+
+    // Qianxia linked core/skill/veil/cinema save back with refs; inline C6 stays inline with 2 rules.
+    await wrapper.findAll(".record-option").find((item: any) => item.text().includes("千夏"))!.trigger("click")
+    await flushPromises()
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      expect(fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST").length).toBe(2)
+    })
+    await flushPromises()
+    const qBody = JSON.parse(String(fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST").at(-1)![1]?.body ?? "{}"))
+    expect(qBody.combatBuffs.corePassive.mechanismRef).toEqual({ mechanismId: "angelic_harmony_atk" })
+    expect(qBody.combatBuffs.corePassive.effects).toEqual([])
+    expect(qBody.combatBuffs.skillBuffs[0].mechanismRef).toEqual({ mechanismId: "ether_veil_atk" })
+    expect(qBody.combatBuffs.skillBuffs[0].effects).toEqual([])
+    const qC6 = qBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 6)
+    expect(qC6.mechanismRef).toBeUndefined()
+    expect(qC6.effects).toHaveLength(2)
+
+    // Teammate Buffs -> Youye: save expanded C1 with modifierIds; attempt deleting YT_ADD blocked by real reference issues -> 400.
+    await switchResource(wrapper, "teammate-buffs")
+    await wrapper.findAll(".record-option").find((item: any) => item.text().includes("浮波柚叶"))!.trigger("click")
+    await flushPromises()
+    const yC1Item = wrapper.findAll(".teammate-buff-item").find((item: any) => item.text().includes("影画一"))!
+    await yC1Item.find("button.teammate-buff-select").trigger("click")
+    await flushPromises()
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      expect(fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST").length).toBe(1)
+    })
+    await flushPromises()
+    const yTeamBody = JSON.parse(String(fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")![1]?.body ?? "{}"))
+    expect(yTeamBody.buff.effects).toEqual([])
+    expect(yTeamBody.buff.buffModifiers).toEqual([])
+    expect(yTeamBody.buff.modifierIds).toEqual({
+      c1_amp_anomaly: "youye_cinema1_amplify_additional",
+      c1_amp_disorder: "youye_cinema_1_amplify_additional_ability.modify_youye_additional_disorder_damage_bonus",
+    })
+
+    const yAddItem = wrapper.findAll(".teammate-buff-item").find((item: any) => item.text().includes("额外能力"))!
+    await yAddItem.find("button.teammate-buff-select").trigger("click")
+    await flushPromises()
+    await button(wrapper, "删除当前 Buff").trigger("click")
+    await flushPromises()
+    const confirmDel = wrapper.findAll("button").filter(b => b.text() === "删除").at(-1)!
+    await confirmDel.trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("删除失败"))
+    expect(wrapper.findAll(".teammate-buff-item").some((item: any) => item.text().includes("额外能力"))).toBe(true)
+    const deleteCalls = fetchMock.mock.calls.filter(([url, init]) => String(url).startsWith("/api/maintenance/teammate-buffs/youye/") && init?.method === "DELETE")
+    expect(deleteCalls.length).toBe(1)
   })
 })

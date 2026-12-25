@@ -63,7 +63,7 @@
 | 6 影：能量场造成伤害时，所有单位对该目标暴击率提升 `1.5%`，最多 `10` 层，持续 `12` 秒 | 影画六：侵蚀能量场 | 影画 ≥ 6 | 默认全局（`critRate`） | `stacked` `critRate`（`valuePerStack: 1.5`, `maxStacks: 10`, `defaultStacks: 10`） | `0–10` 层（满层 `+15%`），支持覆盖率 | 随影画启用，默认 `10` 层 | 已支持；与既有队友条目 `nicole.cinema_6.energy_field_crit_rate` 一致 |
 | 专武「聚宝箱」：强化特殊技/连携技/终结技造成以太伤害时，所有单位对目标伤害提升 `15%–24%`，持续 `2` 秒；能量自动回复 `+0.5–0.8` 点/秒 | 专武 `zzz_wiki_217`（`teamBuff`） | 支援装备者 | 默认全局（`dmgBonus`） | `dmgBonus`（精 1–5：`15/17.5/20/22/24`） | 五档精炼，支持覆盖率 | 启用 `wEngine:zzz_wiki_217.team` 时生效 | 增伤已支持（目录未拆 `selfBuff`，妮可自身也通过 `teamBuff` 吃到）；回能 `+0.5–0.8` 点/秒未建模 |
 
-- **与既有队友条目的共存与防双吃**：保留 `data/combat_buffs.json` 中 `teammates` 的 `nicole` 分组及其全部 3 个稳定 ID（`nicole.core_def_reduction`、`nicole.additional_ether_damage`、`nicole.cinema_6.energy_field_crit_rate`）。三条效果均已加 `requirement: { excludedAgentIds: ["nicole"] }`：妮可当主控时即使同时勾选队友条目也只计一次，其他主控（如朱鸢）照常获得。队友条目头像 `images.icon` 已改为与主控头像相同的 `/assets/agents/nicole-3c6e547b.webp`。
+- **与既有队友条目的共存与防双吃**：保留 `data/combat_buffs.json` 中 `teammates` 的 `nicole` 分组及其全部 3 个稳定 ID（`nicole.core_def_reduction`、`nicole.additional_ether_damage`、`nicole.cinema_6.energy_field_crit_rate`）。三条效果均引用主控侧共享机制，队友投影自动排除 `nicole`：妮可当主控时即使同时勾选队友条目也只计一次，其他主控（如朱鸢）照常获得。主控减防保留核心等级 `20%..40%` 成长，队友固定使用 F 档 `40%`。队友条目头像 `images.icon` 与主控头像相同。
 
 ## 验收边界
 
@@ -75,7 +75,7 @@
   - 物理段（`basic_cunning_hares_strike`、`basic_do_as_i_please`、`dodge_surprise_box`）**不吃**额外能力 `+25% etherDmg`，但仍吃核心被动减防 `40%` 与聚宝箱通用增伤 `15%`。
   - 影画一 `+16%` 增伤**仅命中** `ex_special_stuffed_sugarcoated_bullet`（`exSpecial`），**不命中** `special_sugarcoated_bullet`（普通特殊技）、`chain_ether_bomb` 与 `ultimate_ether_grenade`。
   - 影画六层数（`0 / 5 / 10` 层）分别精确给出 `+0% / +7.5% / +15%` 暴击率；覆盖率 `0.5` 时减防/以太增伤/暴击率按比例折半。
-- **队友条目**：队友头像等于主控头像；三条队友效果均排除 `nicole`；妮可主控叠加自身队友条目时暴击率与总伤不变，朱鸢获得 `+15%` 暴击率、`+25%` 以太增伤与 `40%` 减防。
+- **队友条目**：三条队友效果均链接共享定义并自动排除 `nicole`；妮可主控叠加自身队友条目时暴击率与总伤不变，朱鸢获得 `+15%` 暴击率、`+25%` 以太增伤与 `40%` 减防。影画一仍是仅妮可强化特殊技的定向增伤，不外溢给队友。
 - **全路径与优化器一致性**：默认计算目标在普通计算、白盒、`prepared`、`legacy`、`compiled`、`indexed`、`dense`、`fixed`、`objectiveScalar`、`combinedScalar` 以及小规模穷举 Top 10 / Node Worker 并行优化中完全一致。
 
 ## 交付核对

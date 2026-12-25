@@ -661,3 +661,48 @@ for (const entry of amCappedResult.results) {
 }
 
 console.log("Youye: 17 moves/42 rows source check, teammate icon & exclusions, Core none-F anomalyMasteryFlat/atkBase & Tanuki Wish cap, additionalAbility AM scaling, C1/C2/C4/C6 & followUp tags, whiteBox & PR #159 rounding, anti-double-dip & Alice teammate check, scoring paths (dense null with core/additional vs compiled without), and exhaustive/Node Worker/minimums (atk=3000, am=160) passed")
+
+// 8. 4C shared mechanism links, Core level threshold fix and no 200 anomalyMastery hard gate
+{
+    assert.equal(agent.combatBuffs.sharedMechanisms.length, 5)
+    assert.ok(agent.combatBuffs.corePassive.description.zhCN.includes("核心F需3000"), "core description distinguishes Lv1 1500 vs Core F 3000")
+    assert.ok(agent.combatBuffs.additionalAbility.description.zhCN.includes("局外") && agent.combatBuffs.additionalAbility.description.zhCN.includes("待实测"), "additional ability marks out-of-combat AM convention as unverified")
+
+    const rawCb = JSON.parse(readFileSync(new URL("../data/combat_buffs.json", import.meta.url), "utf8"))
+    const rawGroup = rawCb.teammates.find(g => g.id === "youye")
+    assert.deepEqual(rawGroup.buffs.map(b => b.id), youyeTeammateBuffIds)
+    for (const rawBuff of rawGroup.buffs) {
+        assert.deepEqual(rawBuff.effects, [], `${rawBuff.id} raw effects empty (linked)`)
+        assert.equal(rawBuff.mechanismRef.agentId, "youye")
+    }
+
+    // Core level 1 threshold 1500 vs Core F threshold 3000 (all seven levels verified in shared-mechanism.test.js).
+    for (const [coreSkillLevel, targetOutAtk, expectedCap] of [["none", 1500, 600], ["F", 1500, 600], ["F", 3000, 1200]]) {
+        const baseOut = calc({ coreSkillLevel, combatBuffs: { activeBuffIds: [] }, damage: { events: [] } }).outOfCombat.panel.atk
+        const res = calc({
+            coreSkillLevel,
+            driveDiscs: [{ setId: "none", partition: 2, mainStat: { stat: "atkFlat", value: targetOutAtk - baseOut } }],
+            combatBuffs: { activeBuffIds: ["agent:youye.corePassive"] },
+            damage: { events: [] },
+        })
+        assert.equal(res.outOfCombat.panel.atk, targetOutAtk)
+        approx(res.inCombat.panel.atk - res.outOfCombat.panel.atk, expectedCap, `Tanuki Wish at core ${coreSkillLevel} ATK ${targetOutAtk}`)
+    }
+
+    // Optimizer minimums: 160 and 171 both work (171.12 AM build passes), and default minimums never force AM >= 200.
+    for (const minAm of [0, 160, 171]) {
+        const filtered = optimizeDriveDiscs(catalog, smallStore, {
+            ...smallReq,
+            settings: { ...smallReq.settings, minimums: minAm ? { anomalyMastery: minAm } : {} },
+        })
+        assert.ok(filtered.results.length > 0, `minimums.anomalyMastery=${minAm} returns results without a 200 hard gate`)
+        for (const entry of filtered.results) {
+            const discs = Object.values(entry.driveDiscIdsBySlot).map(id => smallStore.driveDiscs.find(d => d.id === id))
+            const panel = calculateInCombatPanel(catalog, { ...smallReq, driveDiscs: discs })
+            assert.ok(panel.outOfCombat.panel.anomalyMastery >= minAm - 1e-9)
+            assert.ok(panel.outOfCombat.panel.anomalyMastery < 200, "model never requires >=200 out-of-combat AM (171.12 max from core F + discs)")
+        }
+    }
+    assert.equal(agent.defaultCalculationConfig.minimums?.anomalyMastery, undefined, "no default anomalyMastery minimum on calculation config")
+    assert.equal(agent.preferredDriveDiscs.minimums?.anomalyMastery, undefined, "no preferredDriveDiscs anomalyMastery hard minimum")
+}

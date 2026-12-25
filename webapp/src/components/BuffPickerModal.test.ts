@@ -5989,3 +5989,69 @@ describe("Scoped isolation, transactional draft, relay and precision", () => {
     legacyWrapper.unmount()
   })
 })
+
+
+describe("BuffPickerModal Phase 4C Qianxia & Youye linked teammate buffs", () => {
+  it("shows linked formula defaults and previews, preserves manual sourceValue/0% coverage on apply and keeps switches independent", async () => {
+    const qianxiaAgent = structuredClone(agentsData.agents.find((agent: any) => agent.id === "qianxia")!)
+    const youyeAgent = structuredClone(agentsData.agents.find((agent: any) => agent.id === "youye")!)
+    const meta4C = {
+      ...meta,
+      agents: [...meta.agents, qianxiaAgent, youyeAgent],
+      teammateCombatBuffGroups: combatBuffCatalog.teammates,
+    }
+    const qtCore = "buff_j8kf2r9m4q"
+    const qtAdd = "buff_23620b7000"
+    const qtVeil = "buff_v6p3n8x2la"
+    const ytCore = "buff_883a921c63"
+    const ytAdd = "youye.additional_ability.anomaly_damage_bonus"
+    const ytC1 = "youye.cinema_1.amplify_additional_ability"
+
+    const fresh = mountModal({
+      scope: "team",
+      meta: meta4C,
+      selectedIds: [qtCore, qtAdd, qtVeil, ytCore, ytAdd, ytC1],
+      buffPickerState: { teammateSlots: [{ teammateId: "qianxia", cinemaLevel: 4 }, { teammateId: "youye", cinemaLevel: 1 }] },
+    })
+    await openTeammateTab(fresh)
+    expect((fresh.get(`[data-buff-id="${qtCore}"]`).get(".runtime-grid input").element as HTMLInputElement).value).toBe("3500")
+    expect(fresh.get(`[data-buff-id="${qtCore}"]`).text()).toContain("1050")
+    expect((fresh.get(`[data-buff-id="${ytCore}"]`).get(".runtime-grid input").element as HTMLInputElement).value).toBe("3000")
+    expect(fresh.get(`[data-buff-id="${ytCore}"]`).text()).toContain("1200")
+    expect((fresh.get(`[data-buff-id="${ytAdd}"]`).get(".runtime-grid input").element as HTMLInputElement).value).toBe("200")
+    expect(fresh.get(`[data-buff-id="${ytC1}"]`).text()).toContain("130%")
+    // Independent switches: unchecking Qianxia core shows no follow notice on veil/additional or Youye C1.
+    await fresh.get(`[data-buff-id="${qtCore}"]`).get(".buff-row-toggle").trigger("click")
+    await nextTick()
+    for (const id of [qtAdd, qtVeil, ytC1, ytAdd]) {
+      expect(fresh.get(`[data-buff-id="${id}"]`).find('[data-testid="buff-follow-coverage-status"]').exists()).toBe(false)
+    }
+    expect(fresh.get(`[data-buff-id="${ytC1}"]`).classes()).toContain("is-selected")
+    fresh.unmount()
+
+    const legacy = mountModal({
+      scope: "team",
+      meta: meta4C,
+      selectedIds: [qtCore, qtAdd, qtVeil, ytCore, ytAdd, ytC1],
+      buffPickerState: { teammateSlots: [{ teammateId: "qianxia", cinemaLevel: 4 }, { teammateId: "youye", cinemaLevel: 1 }] },
+      runtimeInputs: {
+        [qtCore]: { effects: { effect_d4n8q2lm: { sourceValue: 3499, sourceManual: true, coverage: 0 } } },
+        [ytAdd]: { effects: {
+          youye_additional_anomaly_damage_bonus: { sourceValue: 150, sourceManual: true, coverage: 0.5 },
+          youye_additional_disorder_damage_bonus: { sourceValue: 150, sourceManual: true, coverage: 0.5 },
+        } },
+      },
+    })
+    await openTeammateTab(legacy)
+    const coreCard = legacy.get(`[data-buff-id="${qtCore}"]`)
+    expect((coreCard.get(".runtime-grid input").element as HTMLInputElement).value).toBe("3499")
+    expect((coreCard.get(".rule-coverage-control input").element as HTMLInputElement).value).toBe("0")
+    expect((legacy.get(`[data-buff-id="${ytAdd}"]`).get(".runtime-grid input").element as HTMLInputElement).value).toBe("150")
+
+    await buttonByText(legacy, "应用选择").trigger("click")
+    const applied = legacy.emitted("apply")?.[0]?.[0] as any
+    expect(applied.runtimeInputs[qtCore].effects.effect_d4n8q2lm).toMatchObject({ sourceValue: 3499, coverage: 0 })
+    expect(applied.runtimeInputs[ytAdd].effects.youye_additional_anomaly_damage_bonus).toMatchObject({ sourceValue: 150, coverage: 0.5 })
+    legacy.unmount()
+  })
+})

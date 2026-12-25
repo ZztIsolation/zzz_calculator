@@ -736,3 +736,187 @@ for (const entry of c2Capped.results) {
 }
 
 console.log("Yaojiayin: 13 moves/41 rows source check, teammate icon & exclusions, Core none-F flat base ER/ATK & 3429/2963 cap boundaries, C0-C6 matrix & exSpecial tag isolation, teammate coexistence, single-Ultimate default, PR #159 rounding, prepared/map scoring paths (dense returns null), and exhaustive/Node Worker/minimums.atk passed")
+
+
+// 4E Yaojiayin: C1 enemy res reduction shared via mechanism while keeping layers/stackGroup/IDs, independent from C2/core coverage.
+{
+    const { usesSharedMechanism, sharedMechanismCatalogReferenceIssues } = await import("../core/sharedMechanism.js")
+    const { normalizeRuntimeForBuff } = await import("../core/shared-combat.js")
+
+    const rawAgentsDoc = JSON.parse(readFileSync(new URL("../data/agents.json", import.meta.url), "utf8"))
+    const rawBuffsDoc = JSON.parse(readFileSync(new URL("../data/combat_buffs.json", import.meta.url), "utf8"))
+    const rawY = rawAgentsDoc.agents.find(a => a.id === "yaojiayin")
+    const rawGroup = rawBuffsDoc.teammates.find(g => g.id === "yaojiayin")
+
+    assert.deepEqual(rawY.combatBuffs.sharedMechanisms.map(m => m.id), ["core_andante_atk", "core_andante_c2", "aria_buff", "cinema1_res_reduction"])
+    const rawSelfC1 = rawY.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 1)
+    assert.equal(rawSelfC1.mechanismRef.mechanismId, "cinema1_res_reduction")
+    assert.deepEqual(rawSelfC1.effectIds, { c1_res_reduction: "yaojiayin-c1-enemy-res-reduction" })
+    assert.deepEqual(rawSelfC1.effects, [])
+    assert.deepEqual(rawSelfC1.buffModifiers, [])
+    const rawTeamC1 = rawGroup.buffs.find(b => b.id === "yaojiayin.cinema_1.enemy_res_reduction")
+    assert.deepEqual(rawTeamC1.mechanismRef, { agentId: "yaojiayin", mechanismId: "cinema1_res_reduction" })
+    assert.deepEqual(rawTeamC1.effectIds, { c1_res_reduction: "yaojiayin_cinema_1_enemy_res_reduction" })
+    assert.deepEqual(rawTeamC1.effects, [])
+    // Existing 3B links and C2/core mechanisms untouched.
+    assert.equal(rawY.combatBuffs.corePassive.mechanismRef.mechanismId, "core_andante_atk")
+    assert.equal(rawY.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2).mechanismRef.mechanismId, "core_andante_c2")
+    assert.deepEqual(sharedMechanismCatalogReferenceIssues(rawAgentsDoc.agents, rawBuffsDoc.teammates), [])
+
+    const projSelfC1 = agent.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 1)
+    const projTeamC1 = yaojiayinTeammateGroup.buffs.find(b => b.id === "yaojiayin.cinema_1.enemy_res_reduction")
+    assert.equal(projSelfC1.effects[0].id, "yaojiayin-c1-enemy-res-reduction")
+    assert.equal(projSelfC1.effects[0].type, "stacked")
+    assert.equal(projSelfC1.effects[0].stat, "enemyResReduction")
+    assert.equal(projSelfC1.effects[0].stackGroup, "yaojiayin_c1_res_reduction")
+    assert.equal(projSelfC1.effects[0].valuePerStack, 6)
+    assert.equal(projSelfC1.effects[0].maxStacks, 3)
+    assert.equal(projSelfC1.effects[0].defaultStacks, 3)
+    assert.equal(projTeamC1.effects[0].id, "yaojiayin_cinema_1_enemy_res_reduction")
+    assert.equal(projTeamC1.effects[0].valuePerStack, 6)
+    assert.equal(projTeamC1.effects[0].maxStacks, 3)
+    assert.deepEqual(projTeamC1.effects[0].requirement?.excludedAgentIds, ["yaojiayin"])
+
+    const targetY = { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { ether: 20, physical: 20 } }
+    const yMove = { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" }
+    // Self C1 layers x coverage matrix on Yaojiayin main (single active buff -> stackGroup never cross-syncs with team).
+    for (const [stacks, cov, expectedRed] of [[0, 1, 0], [1, 1, 0.06], [2, 0.5, 0.06], [3, 1, 0.18], [3, 0, 0], [2, 1, 0.12]]) {
+        const rt = { "agent:yaojiayin.cinema.1": { effects: { "yaojiayin-c1-enemy-res-reduction": { stacks, coverage: cov } } } }
+        const r = calc({ cinemaLevel: 1, combatBuffs: { activeBuffIds: ["agent:yaojiayin.cinema.1"], runtimeInputs: rt }, damage: { target: targetY, events: [skillEvent("chain", "ultimate_fantasy_sonata")] } })
+        approx(r.inCombat.buffTotals.enemyResReduction, expectedRed, `self C1 enemyResReduction stacks=${stacks} cov=${cov}`)
+        approx(r.inCombat.buffTotals.allResIgnore, 0, "self C1 is enemyResReduction, not allResIgnore")
+        const norm = normalizeRuntimeForBuff(projSelfC1, rt["agent:yaojiayin.cinema.1"])
+        assert.equal(norm.effects["yaojiayin-c1-enemy-res-reduction"].stacks, stacks, `explicit stacks ${stacks} preserved by normalizeRuntimeForBuff`)
+        assert.equal(norm.effects["yaojiayin-c1-enemy-res-reduction"].coverage, cov, `explicit coverage ${cov} preserved by normalizeRuntimeForBuff`)
+    }
+
+    // Team C1 on Zhu Yuan: beneficiary gets enemyResReduction on stacks & coverage, independent of core & C2 switches/coverage.
+    {
+        const YC1 = "yaojiayin.cinema_1.enemy_res_reduction", YCORE = "yaojiayin.core_andante_atk", YC2 = "yaojiayin.cinema_2.core_andante_atk_bonus"
+        const runZ = (active, rt = {}, cin = 2) => calculateInCombatPanel(catalog, {
+            agentId: "zhu_yuan", coreSkillLevel: "F", cinemaLevel: cin, wEngineId: "zzz_wiki_211", driveDiscs: [],
+            combatBuffs: { activeBuffIds: active, runtimeInputs: rt, teammateCinemaLevels: { yaojiayin: 2 } },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, target: targetY, events: [{ id: "zy_y", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: yMove }] },
+        })
+        for (const [stacks, cov] of [[3, 1], [3, 0.5], [3, 0], [1, 1], [0, 1]]) {
+            const rt = { [YC1]: { effects: { yaojiayin_cinema_1_enemy_res_reduction: { stacks, coverage: cov } } } }
+            const r = runZ([YC1], rt, 1)
+            approx(r.inCombat.buffTotals.enemyResReduction, 0.06 * stacks * cov, `team C1 on Zhu Yuan stacks=${stacks} cov=${cov}`)
+            approx(r.inCombat.buffTotals.allResIgnore, 0, "team C1 allResIgnore stays 0")
+        }
+        // Core coverage & C2 switch must NOT scale C1 res reduction; C1 coverage must NOT scale core/C2 ATK gain.
+        const coreCoverages = [0, 0.5, 1]
+        const resValues = []
+        for (const coreCov of coreCoverages) {
+            const rt = {
+                [YC1]: { effects: { yaojiayin_cinema_1_enemy_res_reduction: { stacks: 2, coverage: 0.5 } } },
+                [YCORE]: { effects: { yaojiayin_core_andante_atk_flat: { sourceValue: 3429, sourceManual: true, coverage: coreCov } } },
+            }
+            const withC2 = runZ([YC1, YCORE, YC2], rt, 2)
+            const noC2 = runZ([YC1, YCORE], rt, 2)
+            resValues.push(withC2.inCombat.buffTotals.enemyResReduction)
+            approx(withC2.inCombat.buffTotals.enemyResReduction, noC2.inCombat.buffTotals.enemyResReduction, "C1 reduction identical with/without C2 switch")
+            // Core coverage changes C2/CORE ATK output (monotonic non-decreasing), never C1:
+            approx(noC2.inCombat.panel.atk - noC2.outOfCombat.panel.atk, Math.min(1200, 3429 * 0.35) * coreCov, `core F ATK gain only follows core coverage ${coreCov}`)
+        }
+        assert.ok(resValues.every(v => Math.abs(v - 0.06) < 1e-9), `C1 reduction stays 6% across core coverages: ${resValues}`)
+
+        // C1 coverage 0 does NOT reduce core+C2 ATK output.
+        const atFullC1 = runZ([YC1, YCORE, YC2], { [YC1]: { effects: { yaojiayin_cinema_1_enemy_res_reduction: { stacks: 3, coverage: 1 } } } }, 2)
+        const atZeroC1 = runZ([YC1, YCORE, YC2], { [YC1]: { effects: { yaojiayin_cinema_1_enemy_res_reduction: { stacks: 3, coverage: 0 } } } }, 2)
+        approx(atFullC1.inCombat.panel.atk, atZeroC1.inCombat.panel.atk, "C1 coverage 0 does not alter core/C2 ATK gain")
+
+        // Anti-double-dip on Yaojiayin main when self C1 and team C1 both selected.
+        const ySelfOnly = calc({ cinemaLevel: 1, combatBuffs: { activeBuffIds: ["agent:yaojiayin.cinema.1"], runtimeInputs: {} }, damage: { target: targetY } })
+        const ySelfPlusTeam = calc({ cinemaLevel: 1, combatBuffs: { activeBuffIds: ["agent:yaojiayin.cinema.1", YC1], runtimeInputs: {} }, damage: { target: targetY } })
+        approx(ySelfPlusTeam.inCombat.buffTotals.enemyResReduction, ySelfOnly.inCombat.buffTotals.enemyResReduction, "Yaojiayin self C1 + team C1 not doubled")
+        assert.deepEqual(ySelfPlusTeam.inCombat.panel, ySelfOnly.inCombat.panel, "Yaojiayin self C1 + team C1 panel identical")
+    }
+
+    // Scoring paths & Top 10 with linked C1 partial layers/coverage and linked core/C2 on Zhu Yuan.
+    {
+        const YC1 = "yaojiayin.cinema_1.enemy_res_reduction", YCORE = "yaojiayin.core_andante_atk", YC2 = "yaojiayin.cinema_2.core_andante_atk_bonus"
+        const fourSet = "moonlight_lullaby", twoSet = "zzz_wiki_1001"
+        const discs = [
+            { partition: 1, setId: fourSet, mainStat: { stat: "hpFlat", value: 0 }, subStats: [{ stat: "atkPct", value: 12 }] },
+            { partition: 2, setId: fourSet, mainStat: { stat: "atkFlat", value: 316 }, subStats: [{ stat: "critRate", value: 12 }] },
+            { partition: 3, setId: fourSet, mainStat: { stat: "defFlat", value: 0 }, subStats: [{ stat: "atkFlat", value: 19 }] },
+            { partition: 4, setId: fourSet, mainStat: { stat: "atkPct", value: 30 }, subStats: [] },
+            { partition: 5, setId: twoSet, mainStat: { stat: "etherDmg", value: 30 }, subStats: [] },
+            { partition: 6, setId: twoSet, mainStat: { stat: "energyRegen", value: 60 }, subStats: [] },
+        ]
+        const setIds = [fourSet, twoSet], setCounts = [4, 2], setIndexById = new Map([[fourSet, 0], [twoSet, 1]])
+        const stats = ["atkPct", "atkFlat", "etherDmg", "energyRegen", "critRate"]
+        const vals = stats.map(s => discs.reduce((sum, d) => sum + (d.mainStat.stat === s ? d.mainStat.value : 0) + (d.subStats ?? []).filter(x => x.stat === s).reduce((a, b) => a + b.value, 0), 0))
+        const summary = new Map(stats.map((s, i) => [s, vals[i]]))
+        const sets = new Map([[fourSet, 4], [twoSet, 2]])
+        for (const coreCov of [0.5, 1]) {
+            const payload = {
+                agentId: "zhu_yuan", coreSkillLevel: "F", cinemaLevel: 0, wEngineId: "zzz_wiki_211",
+                combatBuffs: {
+                    activeBuffIds: [YC1, YCORE, YC2, `driveDisc4pc:${fourSet}.team`],
+                    runtimeInputs: {
+                        [YC1]: { effects: { yaojiayin_cinema_1_enemy_res_reduction: { stacks: 2, coverage: 0.5 } } },
+                        [YCORE]: { effects: { yaojiayin_core_andante_atk_flat: { sourceValue: 3429, coverage: coreCov } } },
+                    },
+                    teammateCinemaLevels: { yaojiayin: 2 },
+                },
+                damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, target: targetY, events: [{ id: "zy_s", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: yMove }] },
+            }
+            const truth = calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs }).damage.totalFinalDamage
+            approx(calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs, includeWhiteBox: true }).damage.totalFinalDamage, truth, `Y 4E whitebox coreCov=${coreCov}`)
+            const prep = createInCombatPanelCalculator(catalog, payload)
+            approx(prep.calculate(discs).damage.totalFinalDamage, truth, "Y prepared parity")
+            approx(prep.scoreOnlyFromSummaryLegacy(summary, sets).finalDamage, truth, "Y legacy parity")
+            approx(prep.scoreOnlyFromSummary(summary, sets).finalDamage, truth, "Y compiled parity")
+            approx(prep.scoreOnlyFromIndexedSummary(vals, stats, setCounts, setIds, setIndexById).finalDamage, truth, "Y indexed parity")
+            const dense = prep.compileDensePanelScoreTarget({ statIds: stats, setIds, setIndexById })
+            if (dense) approx(dense.scoreDense(vals, setCounts).finalDamage, truth, "Y dense parity")
+        }
+
+        const req4E = {
+            ...smallReq,
+            agentId: "zhu_yuan",
+            wEngineId: "zzz_wiki_211",
+            combatBuffs: {
+                activeBuffIds: [...new Set([...smallReq.combatBuffs.activeBuffIds.filter(id => String(id).startsWith("driveDisc4pc:")), YC1, YCORE, YC2])],
+                runtimeInputs: {
+                    [YC1]: { effects: { yaojiayin_cinema_1_enemy_res_reduction: { stacks: 2, coverage: 0.5 } } },
+                    [YCORE]: { effects: { yaojiayin_core_andante_atk_flat: { sourceValue: 3100, sourceManual: true, coverage: 0.5 } } },
+                },
+                teammateCinemaLevels: { yaojiayin: 2 },
+            },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, target: targetY, events: [{ id: "zy_t10", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: yMove }] },
+        }
+        const localBuckets = Array.from({ length: 6 }, (_, i) => smallStore.driveDiscs.filter(d => d.partition === i + 1))
+        const all = []
+        const walk = (chosen, depth) => {
+            if (depth === 6) {
+                all.push({ ids: chosen.map(d => d.id), score: calculateInCombatPanel(catalog, { ...req4E, driveDiscs: chosen }).damage.totalFinalDamage })
+                return
+            }
+            for (const d of localBuckets[depth]) walk([...chosen, d], depth + 1)
+        }
+        walk([], 0)
+        all.sort((a, b) => b.score - a.score || a.ids.join("|").localeCompare(b.ids.join("|")))
+        const check = (res, tag) => {
+            assert.equal(res.results.length, 10, `Y 4E Top10 ${tag} len`)
+            res.results.forEach((entry, i) => {
+                assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), all[i].ids, `Y 4E Top10 ${tag} rank ${i + 1} ids`)
+                approx(entry.score, all[i].score, `Y 4E Top10 ${tag} rank ${i + 1} score`)
+            })
+        }
+        check(optimizeDriveDiscs(catalog, smallStore, req4E), "sync")
+        check(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog, smallStore, req4E), "browser-runtime")
+        check(await optimizeDriveDiscsAsync(catalog, smallStore, { ...req4E, settings: { ...req4E.settings, algorithm: "exact-super-bound-parallel", workerCount: 2 } }), "node-worker")
+
+        const ctxY = { combatBuffs: rawBuffsDoc, agentSkills: JSON.parse(readFileSync(new URL("../data/agent_skills.json", import.meta.url), "utf8")).agentSkills }
+        assert.equal(validateMaintenanceItem("agents", structuredClone(rawY), ctxY).ok, true)
+        const cleanedY = cleanMaintenanceItem("agents", structuredClone(rawY), {})
+        assert.deepEqual(cleanedY.combatBuffs.sharedMechanisms, rawY.combatBuffs.sharedMechanisms)
+        assert.equal(usesSharedMechanism(rawTeamC1), true)
+        const broken = structuredClone(rawY)
+        broken.combatBuffs.sharedMechanisms = broken.combatBuffs.sharedMechanisms.filter(m => m.id !== "cinema1_res_reduction")
+        assert.ok(sharedMechanismCatalogReferenceIssues(rawAgentsDoc.agents.map(a => a.id === "yaojiayin" ? broken : a), rawBuffsDoc.teammates).length > 0, "deleting linked cinema1_res_reduction rejected")
+    }
+}

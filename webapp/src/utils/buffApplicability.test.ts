@@ -3,6 +3,7 @@ import combatBuffCatalog from "../../../data/combat_buffs.json"
 import agentsData from "../../../data/agents.json"
 import wEnginesData from "../../../data/w_engines.json"
 import { buffApplicabilityForAgent, ruleApplicabilityForAgent } from "@/utils/buffApplicability"
+import { projectTeammateMechanismBuff } from "@core/sharedMechanism.js"
 
 describe("buffApplicability", () => {
   const sunbringer = agentsData.agents.find((agent: any) => agent.id === "sunbringer")!
@@ -13,7 +14,8 @@ describe("buffApplicability", () => {
   it("flags Robin's Stun-only additional ability as inapplicable for Sunbringer (Armorer) but applicable for Stun agents", () => {
     const robin = combatBuffCatalog.teammates.find((tm: any) => tm.id === "robin")!
     const additional = robin.buffs.find((b: any) => b.id === "robin.additional_accent_resonance")!
-    const rule = additional.effects[0]
+    const projected = projectTeammateMechanismBuff(robin, additional, agentsData.agents)
+    const rule = projected.effects[0]
 
     const onSunbringer = ruleApplicabilityForAgent(rule, sunbringer, meta)
     expect(onSunbringer).toEqual({

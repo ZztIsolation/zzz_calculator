@@ -37,6 +37,7 @@ const PARAM_LABELS: Record<string, string> = {
   flyTheFlagAtkRatioPct: "展旗加攻比例%", flyTheFlagVortexAtkRatio: "涡流展旗加攻系数", flyTheFlagVortexAtkRatioPct: "涡流展旗加攻比例%",
   openMeridiansSheerForceRatioPct: "通窍贯穿力比例%",
   shieldImpactRatioPct: "护盾冲击力倍率%", shieldFlat: "护盾基础值", aegisAtkBonus: "荣光之盾加攻",
+  angelicAtkCap: "天使协律加攻上限", tanukiWishAtkCap: "狸之愿加攻上限",
   swordMeterMax: "剑意上限", ruptureDamage: "命破伤害说明",
 }
 

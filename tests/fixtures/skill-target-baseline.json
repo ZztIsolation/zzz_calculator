@@ -1068,6 +1068,14 @@
         "combatBuffs.cinemaBuffs[c4].effects[youye-c4-assist-followup-dmg].target -> agentSkillId=youye/categoryId=assist/kind=specific/moveId=assist_followup_have_a_cookie/skillType=assist",
         "combatBuffs.cinemaBuffs[c4].effects[youye-c4-assist-followup-dmg].target -> agentSkillId=youye/categoryId=assist/kind=specific/moveId=assist_followup_stuffed_candy_shot/skillType=assist"
       ],
+      "qianxia": [
+        "combatBuffs.cinemaBuffs[c6].effects[qianxia-c6-guaranteed-crit].target -> kind=skillType/skillType=assist",
+        "combatBuffs.cinemaBuffs[c6].effects[qianxia-c6-guaranteed-crit].target -> kind=skillType/skillType=basic",
+        "combatBuffs.cinemaBuffs[c6].effects[qianxia-c6-guaranteed-crit].target -> kind=skillType/skillType=chain",
+        "combatBuffs.cinemaBuffs[c6].effects[qianxia-c6-guaranteed-crit].target -> kind=skillType/skillType=dodge",
+        "combatBuffs.cinemaBuffs[c6].effects[qianxia-c6-guaranteed-crit].target -> kind=skillType/skillType=special",
+        "combatBuffs.cinemaBuffs[c6].effects[qianxia-c6-guaranteed-crit].target -> kind=skillType/skillType=ultimate"
+      ],
       "kafka": [
         "combatBuffs.cinemaBuffs[c6].effects[kafka-c6-recitative-def-ignore].target -> agentSkillId=kafka/categoryId=special/kind=specific/moveId=ex_special_nocturne_hunt_recitative/skillType=special"
       ]

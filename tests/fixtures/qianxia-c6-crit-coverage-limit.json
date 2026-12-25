@@ -1,0 +1,15 @@
+{
+  "agentId": "qianxia",
+  "buffId": "agent:qianxia.cinema.6",
+  "critRateEffectId": "qianxia-c6-guaranteed-crit",
+  "critDmgEffectId": "qianxia-c6-atk-to-crit-dmg",
+  "baseCritRatePercent": 60,
+  "limitationKind": "general-crit-coverage-linear-clamp",
+  "modelingStatus": "known-unmodeled-general-expected-kernel-limit",
+  "note": "千夏六影必暴已改为技能定向暴击率加成，不写入全局面板暴击率（inCombat.panel.critRate 保持基础值）。但通用期望暴击内核把定向 +100% 暴击率按覆盖率线性相加后再封顶 100%，未实现按覆盖率混合“必暴状态”与“基础暴击状态”两个期望；因此基础暴击 60%、覆盖 50% 时理论双状态期望暴击率为 80%，当前通用内核为 100%。按计划不擅改通用暴击内核，本夹具固定该已知限制。",
+  "cases": [
+    { "coverage": 0, "theoreticalExpectedCritRatePercent": 60, "kernelCritRatePercent": 60, "matchesTheory": true },
+    { "coverage": 0.5, "theoreticalExpectedCritRatePercent": 80, "kernelCritRatePercent": 100, "matchesTheory": false },
+    { "coverage": 1, "theoreticalExpectedCritRatePercent": 100, "kernelCritRatePercent": 100, "matchesTheory": true }
+  ]
+}

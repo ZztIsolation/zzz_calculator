@@ -25,3 +25,22 @@ describe("CoreSkillEditor 4B corePassiveScaling labels", () => {
     }
   })
 })
+
+
+describe("CoreSkillEditor 4C corePassiveScaling labels", () => {
+  it("renders Chinese labels for Qianxia and Youye corePassiveScaling fields without leaking raw keys", () => {
+    const cases = [
+      { id: "qianxia", label: "天使协律加攻上限", rawKey: "angelicAtkCap" },
+      { id: "youye", label: "狸之愿加攻上限", rawKey: "tanukiWishAtkCap" },
+    ]
+
+    for (const { id, label, rawKey } of cases) {
+      const agent = structuredClone(agentsJson.agents.find((item: any) => item.id === id)!) as any
+      const wrapper = mount(CoreSkillEditor, { props: { model: agent.coreSkill } })
+      const tableText = wrapper.get(".core-scaling-table").text()
+      expect(tableText).toContain(label)
+      expect(tableText).not.toContain(rawKey)
+      wrapper.unmount()
+    }
+  })
+})

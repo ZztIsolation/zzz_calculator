@@ -60,7 +60,7 @@
 - 核心被动 `kafka.core.finale_sonata`（`核心被动：终焉奏鸣（F级）`）按 Nanoka 第 7 级（F 级：`35% / 135%`）建模，使用新字段 `stunDmgMultiplierBonusFloorAlways: 35`（异常目标 `settlementType: "disorder"`，不设 `requirement.eventStunned`）：
   - 未失衡紊乱：额外加算 `+35%` 特殊失衡易伤倍率（与其他 `stunDmgMultiplierBonusAlways` 来源相加）。
   - 已失衡紊乱：若此时失衡易伤倍率不高于 `135%`，按 `135%` 保底（多来源取最大值；若同时存在上限则先保底再封顶；默认 `150%` 目标失衡倍率下不变）。
-- 额外能力 `kafka.additional.forgiveness_not_mercy`（`额外能力：宽恕无关慈悲`）：触发条件（队内存在 `[支援]` 或其他 `[异常]` 角色）由选中该 Buff 表示已满足；按普罗米娅 `[霜寒]` 先例，两条 `anomalyDurationBonusSeconds: 3` 规则分别作用于以 `[感电]` 为前置异常的紊乱（`disorder`）与乱流（`turbulence`），并在 `condition` 标注“被结算的[感电]由卡芙卡施加”。
+- 额外能力 `kafka.additional.forgiveness_not_mercy`（`额外能力：宽恕无关慈悲`）：队友新选时默认关闭，因为原文限定感电由卡芙卡施加而事件无法自动识别来源。用户手动启用后可在“感电来源声明”中保留默认“卡芙卡施加”，或选“格莉丝或未知来源”使延长不生效。旧存档已选状态与数值保留。两条 `anomalyDurationBonusSeconds: 3` 规则作用于以感电为前置异常的紊乱与乱流；属性异常感电仍为 10 跳。
 - 影画一 `kafka.cinema_1.disorder_damage`（`影画一：绮梦华服的狂想`）：`disorderDamageBonus: 25`（目标 `anomaly` + `disorder`），不写 `defaultChecked`，由 `source` 文本与 ID 识别影画档位。
 - 作为主控的规则见[卡芙卡](kafka.md)。不进入队友条目的自身效果：核心 `[掣电]` 与弹射、`+90` 异常精通、即兴宣奏、`[极性紊乱]`、`[普通攻击：失序回响]` 延长电异常上限至 13 秒、能量回复转异常掌控、影画一 `[掣电]` 无视 15% 全属性抗性与终结技回 10 能量、影画二/四/六（含四影连携触发的 `[掣电]`）及专武「蛛蜕遗歌」自身效果。
 - 验收入口：`npm run test:teammate-team-effects`（同时由 `test:formula`、`test:game-id-mapping`、`test:repository-integrity` 覆盖）。
@@ -69,7 +69,7 @@
 
 1. **与扳机等“未失衡也生效”失衡易伤加成是否相加**：未失衡时卡芙卡 `+35%` 与扳机 `+35%` 当前按相加处理（`1.70`），待实测确认。
 2. **“此时失衡易伤倍率”口径**：已失衡判断是否包含其他失衡易伤加成，当前按包含处理（先加算再与 `135%` 取较大值），待实测确认。
-3. **额外能力 `+3` 秒归属与叠加**：紊乱结算的 `[感电]` 不一定是卡芙卡施加（主控自己挂 `[感电]` 时可能高估，可手动取消勾选）；与丽娜 `+3` 秒是否叠加（当前按相加 `T=16`），待实测确认。
+3. **额外能力 `+3` 秒归属与叠加**：用户声明不能替代实机施加者识别，误声明为卡芙卡施加时仍可能高估；与丽娜 `+3` 秒是否叠加（当前按相加 `T=16`），待实测确认。
 4. **等级标签差异**：官方百科将该段核心被动数据标为“E级数据”，与 Nanoka 第 7 档（F 级）不一致；两边数值相同（`35% / 135%`），当前按 F 级标注，待实机核对。
 
 
@@ -78,3 +78,29 @@
 - 苍角的加攻、额外冰伤和四影减冰抗复用主控中的三个共享机制定义。队友加攻按核心 F 比例从苍角独立的攻击输入计算，默认 2500；不耗涡流时仍沿用半覆盖近似。冰伤和减抗保持独立选择，专武不并入角色定义。
 - 潘引壶的开脉贯穿力及六影增强只在队友侧消费。开脉按攻击输入和影画档位计算，3000 攻击基础为 540，六影可达 720；气绝额外易伤与一影额外伤害共用气绝启用和覆盖状态。一影手填 0 保留，模型没有其他来源的气绝独立开关。
 - 凯撒核心加攻、二影放大、额外能力增伤和一影减抗引用共享机制。二影仅放大同侧核心，减抗独立于加攻；护盾值、抗打断和护盾触发计时仍未建模。
+
+## 4C 共享机制对照
+
+千夏 6 条、柚叶 5 条，共 11 条队友增益通过 `mechanismRef` 引用主控机制。原 Buff、效果与修饰器 ID 保留，队友规则自动排除提供者。千夏六影个人必暴保持主控事件定向效果；柚叶四影仅在主控对应招式生效。
+
+| 角色 | 队友 Buff ID | 共享机制 |
+| --- | --- | --- |
+| 千夏 | `buff_j8kf2r9m4q` | `angelic_harmony_atk` |
+| 千夏 | `buff_23620b7000` | `daydream_stun_dmg` |
+| 千夏 | `buff_v6p3n8x2la` | `ether_veil_atk` |
+| 千夏 | `qianxia.cinema_1.cat_gaze_def_reduction` | `cat_gaze_def_reduction` |
+| 千夏 | `qianxia.cinema_2.aether_curtain_atk_pct` | `aether_curtain_atk_pct` |
+| 千夏 | `qianxia.cinema_4.ultimate_team_dmg_bonus` | `ultimate_team_dmg` |
+| 柚叶 | `buff_883a921c63` | `tanuki_wish` |
+| 柚叶 | `youye.additional_ability.anomaly_damage_bonus` | `tanuki_wish_anomaly_bonus` |
+| 柚叶 | `youye.cinema_1.amplify_additional_ability` | `sweet_scare_c1` |
+| 柚叶 | `buff_8857e98214` | `cinema_2_team_dmg` |
+| 柚叶 | `youye.cinema_6.disorder_multiplier_bonus` | `cinema_6_disorder_multiplier` |
+
+## 4D 共享机制对照
+
+丽娜 4 条队友 Buff、卡芙卡一影紊乱增伤和妮可 3 条队友 Buff 复用共享定义，共 8 条链接并保留原 ID。丽娜核心穿透与一影放大只在队友侧消费，丽娜本人不获得该穿透。丽娜潜能队友 Buff 因手填来源和档位结构不同而独立保留。卡芙卡核心混有本人异常精通，额外能力还需要施加者声明，故两条均内联独立。妮可核心按主控核心等级成长，队友固定使用 F 档 40%。
+
+## 4E 共享机制对照
+
+知更鸟 6 条、耀嘉音 4 条、照 3 条队友 Buff 接入共享定义，累计 13 名角色中 49 条共享、6 条独立。知更鸟的核心增伤、守护咏叹、重音节拍、额外击破攻击和一、二影范围效果保留旧 ID，六影必暴继续只作用于主控定向招式。耀嘉音核心、咏叹华彩、一影叠层和二影参数修饰共用主控定义。照的核心、凝聚力、一影和二影共用定义，生命转暴规则限制在照本人，`buff_7a09645b2f` 因效果结构差异独立保留。

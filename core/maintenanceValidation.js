@@ -31,6 +31,7 @@ import {
 import {
     ADD_FORMULA_PARAMETERS_OPERATION,
     FOLLOW_BUFF_COVERAGE_OPERATION,
+    SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION,
     SHARED_MECHANISM_SKILL_LEVEL_COUNT,
     findSharedMechanism,
     inspectMechanismConsumerBindings,
@@ -248,7 +249,7 @@ const IMPLICIT_EFFECT_SCOPE_BY_SOURCE_TYPE = new Map([
 const EFFECT_TYPE_VALUES = new Set(["fixed", "derived", "formula", "stacked", "damageModifier"])
 const EFFECT_VALUE_SOURCE_KIND_VALUES = new Set(["corePassiveScaling", "potentialVisionScaling", "teammateSkillScaling"])
 const FORMULA_SOURCE_KIND_VALUES = new Set(["runtime", "inCombatStat", "outOfCombatStat"])
-const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue", "addValue", "addSkillTag", ADD_FORMULA_PARAMETERS_OPERATION, FOLLOW_BUFF_COVERAGE_OPERATION])
+const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue", "addValue", "addSkillTag", ADD_FORMULA_PARAMETERS_OPERATION, FOLLOW_BUFF_COVERAGE_OPERATION, SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION])
 const FORMULA_VALUE_UNIT_VALUES = new Set(["storedValue", "storedPercent"])
 const OUT_OF_COMBAT_EFFECT_SOURCE_KIND_VALUES = new Set(["outOfCombatStat"])
 const SKILL_ROW_KIND_VALUES = new Set(["damageMultiplier", "releaseMultiplier", "polarizedDisorderMultiplier", "dazeMultiplier", "energyCost", "statBonus"])
@@ -1398,6 +1399,21 @@ function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat"
         if (modifier.factor !== undefined || modifier.value !== undefined || modifier.parameterDeltas !== undefined) {
             add(errors, `${path}.operation`, "followBuffCoverage 不使用 factor、value 或 parameterDeltas。")
         }
+    } else if (operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) {
+        if (modifier.factor !== undefined || modifier.value !== undefined || modifier.parameterDeltas !== undefined) {
+            add(errors, `${path}.operation`, "scaleFormulaParameterByCoverage 不使用 factor、value 或 parameterDeltas。")
+        }
+        const parameter = String(modifier.parameter ?? "").trim()
+        if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(parameter) || parameter === "x") {
+            add(errors, `${path}.parameter`, "目标公式参数名必须是有效标识符且不能使用 x。")
+        }
+        requireFinite(errors, modifier.baseValue, `${path}.baseValue`)
+        if (!String(modifier.sourceEffectId ?? "").trim()) {
+            add(errors, `${path}.sourceEffectId`, "必须指定读取覆盖率的来源效果 ID。")
+        }
+        if (modifier.sourceBuffId !== undefined && !String(modifier.sourceBuffId ?? "").trim()) {
+            add(errors, `${path}.sourceBuffId`, "来源 Buff ID 不能为空字符串。")
+        }
     } else {
         const factor = requireFinite(errors, modifier.factor, `${path}.factor`)
         if (Number.isFinite(factor) && factor <= 0) {
@@ -1406,7 +1422,7 @@ function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat"
     }
 
     validateRequiredStringList(errors, modifier.targetBuffIds, `${path}.targetBuffIds`, "目标 Buff ID")
-    if ((operation === "addValue" || operation === ADD_FORMULA_PARAMETERS_OPERATION || operation === FOLLOW_BUFF_COVERAGE_OPERATION) && Array.isArray(modifier.targetBuffIds)) {
+    if ((operation === "addValue" || operation === ADD_FORMULA_PARAMETERS_OPERATION || operation === FOLLOW_BUFF_COVERAGE_OPERATION || operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) && Array.isArray(modifier.targetBuffIds)) {
         modifier.targetBuffIds.forEach((targetId, index) => {
             if (String(targetId ?? "").trim().startsWith("skill:")) {
                 add(
@@ -1416,7 +1432,9 @@ function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat"
                         ? "加算基础数值仅支持修饰 Buff 效果，不支持技能倍率行；技能倍率加算请改用技能倍率加算规则。"
                         : operation === ADD_FORMULA_PARAMETERS_OPERATION
                             ? "公式参数增量只能修饰 Buff 公式规则，不支持技能倍率行。"
-                            : "覆盖率联动只能修饰 Buff 效果，不支持技能倍率行。",
+                            : operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION
+                                ? "按覆盖率缩放公式参数只能修饰 Buff 公式规则，不支持技能倍率行。"
+                                : "覆盖率联动只能修饰 Buff 效果，不支持技能倍率行。",
                 )
             }
         })
@@ -1617,6 +1635,113 @@ function validateEffectSet(errors, effect, path, options = {}) {
         options.context ?? {},
         options.sourceType ?? "manual",
     ))
+    if (buffModifiers.some(modifier => modifier?.operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION)) {
+        validateScaleFormulaParameterLinks(errors, buffModifiers, effect, path, options)
+    }
+}
+
+function collectModifierBuffLookup(context = {}, ownerBuff = null, ownerBuffId = "") {
+    const byId = new Map()
+    const agent = context.agent
+    const agentId = String(agent?.id ?? "").trim()
+    if (agent && agentId && agent.combatBuffs && typeof agent.combatBuffs === "object") {
+        const cb = agent.combatBuffs
+        if (cb.corePassive && typeof cb.corePassive === "object") byId.set(`agent:${agentId}.corePassive`, cb.corePassive)
+        if (cb.additionalAbility && typeof cb.additionalAbility === "object") byId.set(`agent:${agentId}.additionalAbility`, cb.additionalAbility)
+        for (const buff of Array.isArray(cb.skillBuffs) ? cb.skillBuffs : []) {
+            if (buff?.id) byId.set(`agent:${agentId}.skill.${buff.id}`, buff)
+        }
+        for (const buff of Array.isArray(cb.cinemaBuffs) ? cb.cinemaBuffs : []) {
+            if (buff && buff.cinemaLevel !== undefined && buff.cinemaLevel !== null && buff.cinemaLevel !== "") {
+                byId.set(`agent:${agentId}.cinema.${buff.cinemaLevel}`, buff)
+            }
+        }
+    }
+    const combatBuffs = context.combatBuffs
+    const catalogArrays = Array.isArray(combatBuffs)
+        ? [combatBuffs]
+        : [combatBuffs?.buffs, combatBuffs?.combatBuffs, combatBuffs?.fieldBuffs, combatBuffs?.bossBuffs].filter(Array.isArray)
+    for (const list of catalogArrays) {
+        for (const buff of list) {
+            if (buff?.id && !byId.has(buff.id)) byId.set(buff.id, buff)
+        }
+    }
+    const groups = [
+        ...(Array.isArray(context.teammates) ? context.teammates : []),
+        ...(Array.isArray(combatBuffs?.teammates) ? combatBuffs.teammates : []),
+    ]
+    for (const group of groups) {
+        for (const buff of Array.isArray(group?.buffs) ? group.buffs : []) {
+            if (buff?.id && !byId.has(buff.id)) byId.set(buff.id, buff)
+        }
+    }
+    if (ownerBuff && String(ownerBuffId ?? "").trim()) {
+        byId.set(String(ownerBuffId).trim(), ownerBuff)
+    }
+    if (ownerBuff && ownerBuff.id && typeof ownerBuff.id === "string") {
+        byId.set(ownerBuff.id, ownerBuff)
+    }
+    return byId
+}
+
+function hasValidSourceCoverageConfig(sourceRule, sourceBuff) {
+    const coverage = sourceRule?.coverage ?? sourceBuff?.coverage
+    if (coverage === undefined || coverage === null) return true
+    if (typeof coverage !== "object" || Array.isArray(coverage)) return false
+    const value = Number(coverage.default)
+    return Number.isFinite(value) && value >= 0 && value <= 1
+}
+
+function validateScaleFormulaParameterLinks(errors, buffModifiers, ownerBuff, path, options = {}) {
+    const context = options.context ?? {}
+    const ownerBuffId = String(options.ownerBuffId ?? ownerBuff?.id ?? "").trim()
+    const buffById = collectModifierBuffLookup(context, ownerBuff, ownerBuffId)
+    buffModifiers.forEach((modifier, index) => {
+        if (modifier?.operation !== SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) return
+        const modPath = `${path}.buffModifiers[${index}]`
+        const targetIds = Array.isArray(modifier.targetBuffIds) ? modifier.targetBuffIds : []
+        const targetEffectIds = Array.isArray(modifier.targetEffectIds) ? modifier.targetEffectIds : []
+        const parameter = String(modifier.parameter ?? "").trim()
+        for (const rawTargetBuffId of targetIds) {
+            const targetBuffId = String(rawTargetBuffId ?? "").trim()
+            const targetBuff = buffById.get(targetBuffId)
+            if (!targetBuff) {
+                add(errors, `${modPath}.targetBuffIds`, `scaleFormulaParameterByCoverage 的目标 Buff 无法在当前角色或校验上下文中解析：${targetBuffId}。`)
+                continue
+            }
+            const targetRules = Array.isArray(targetBuff.effects) ? targetBuff.effects : []
+            for (const rawEffectId of targetEffectIds) {
+                const effectId = String(rawEffectId ?? "").trim()
+                const targetRule = targetRules.find(rule => String(rule?.id ?? rule?.stat ?? "") === effectId)
+                if (!targetRule) {
+                    add(errors, `${modPath}.targetEffectIds`, `目标 Buff（${targetBuffId}）中不存在目标效果：${effectId}。`)
+                    continue
+                }
+                if ((targetRule.type ?? "fixed") !== "formula") {
+                    add(errors, `${modPath}.targetEffectIds`, `scaleFormulaParameterByCoverage 的目标规则必须是公式（formula）类型：${effectId}。`)
+                    continue
+                }
+                if (!Object.prototype.hasOwnProperty.call(targetRule.formula?.parameters ?? {}, parameter)) {
+                    add(errors, `${modPath}.parameter`, `目标公式（${effectId}）未声明参数：${parameter}。`)
+                }
+            }
+        }
+
+        const sourceBuffId = String(modifier.sourceBuffId ?? "").trim()
+        const sourceBuff = sourceBuffId ? buffById.get(sourceBuffId) : (ownerBuff ?? buffById.get(ownerBuffId))
+        if (!sourceBuff) {
+            add(errors, `${modPath}.sourceBuffId`, `scaleFormulaParameterByCoverage 的来源 Buff 无法解析：${sourceBuffId || ownerBuffId}。`)
+            return
+        }
+        const sourceEffectId = String(modifier.sourceEffectId ?? "").trim()
+        const sourceRule = (Array.isArray(sourceBuff.effects) ? sourceBuff.effects : [])
+            .find(rule => String(rule?.id ?? rule?.stat ?? "") === sourceEffectId)
+        if (!sourceRule) {
+            add(errors, `${modPath}.sourceEffectId`, `来源 Buff 中不存在来源规则：${sourceEffectId}。`)
+        } else if (!hasValidSourceCoverageConfig(sourceRule, sourceBuff)) {
+            add(errors, `${modPath}.sourceEffectId`, "来源规则覆盖率声明不合法，无法作为参数缩放依据。")
+        }
+    })
 }
 
 function validatePreferredDriveDiscs(errors, preferredDriveDiscs, context = {}) {
@@ -3058,6 +3183,23 @@ function validateSharedMechanisms(errors, item, context = {}) {
                 } else if (modifier?.operation === FOLLOW_BUFF_COVERAGE_OPERATION
                     && targetRule.coverage === undefined && targetMechanism.coverage === undefined) {
                     add(errors, `${modPath}.targetEffectIds`, `followBuffCoverage 的目标规则未配置覆盖率：${targetEffectId}。`)
+                } else if (modifier?.operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) {
+                    if ((targetRule.type ?? "fixed") !== "formula") {
+                        add(errors, `${modPath}.targetEffectIds`, `scaleFormulaParameterByCoverage 只能修饰公式（formula）规则：${effectId}。`)
+                    } else if (!Object.prototype.hasOwnProperty.call(targetRule.formula?.parameters ?? {}, String(modifier.parameter ?? "").trim())) {
+                        add(errors, `${modPath}.parameter`, `目标公式不存在参数：${modifier.parameter}。`)
+                    }
+                }
+            }
+            if (modifier?.operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) {
+                if (modifier.sourceBuffId !== undefined && String(modifier.sourceBuffId ?? "").trim()) {
+                    add(errors, `${modPath}.sourceBuffId`, "共享机制模板中的 scaleFormulaParameterByCoverage 暂不支持跨 Buff sourceBuffId，请省略以读取本机制模板规则。")
+                }
+                const sourceTemplateRule = rules.find(rule => rule?.id === String(modifier?.sourceEffectId ?? "").trim())
+                if (!sourceTemplateRule) {
+                    add(errors, `${modPath}.sourceEffectId`, `共享机制中不存在来源规则模板：${modifier.sourceEffectId}。`)
+                } else if (!hasValidSourceCoverageConfig(sourceTemplateRule, mechanism)) {
+                    add(errors, `${modPath}.sourceEffectId`, "来源规则模板覆盖率声明不合法，无法作为参数缩放依据。")
                 }
             }
             if (mechanismModifiers.length && modifier.targetMechanismId) {
@@ -3387,6 +3529,7 @@ function validateAgent(item, context) {
     } else {
         validateEffectSet(errors, item?.combatBuffs?.corePassive, "combatBuffs.corePassive", {
             sourceType: "self",
+            ownerBuffId: item?.id ? `agent:${item.id}.corePassive` : undefined,
             context: { ...context, agent: item, allowCorePassiveScalingSource: true, allowPotentialVisionScalingSource: true },
         })
     }
@@ -3396,6 +3539,7 @@ function validateAgent(item, context) {
     } else {
         validateEffectSet(errors, item?.combatBuffs?.additionalAbility, "combatBuffs.additionalAbility", {
             sourceType: "self",
+            ownerBuffId: item?.id ? `agent:${item.id}.additionalAbility` : undefined,
             context: { ...context, agent: item, allowPotentialVisionScalingSource: true },
         })
     }

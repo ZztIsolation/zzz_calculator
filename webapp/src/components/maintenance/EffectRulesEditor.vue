@@ -370,6 +370,8 @@ function corePassiveScalingFieldOptions() {
         shieldImpactRatioPct: "护盾冲击力倍率%",
         shieldFlat: "护盾基础值",
         aegisAtkBonus: "荣光之盾加攻",
+        angelicAtkCap: "天使协律加攻上限",
+        tanukiWishAtkCap: "狸之愿加攻上限",
       } as Record<string, string>)[field] ?? statLabel(field, props.catalog?.meta)}`)
     }),
   ]

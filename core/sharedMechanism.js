@@ -3,6 +3,7 @@ import { corePassiveScalingRow } from "./corePassiveScaling.js"
 export const SHARED_MECHANISM_SKILL_LEVEL_COUNT = 16
 export const ADD_FORMULA_PARAMETERS_OPERATION = "addFormulaParameters"
 export const FOLLOW_BUFF_COVERAGE_OPERATION = "followBuffCoverage"
+export const SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION = "scaleFormulaParameterByCoverage"
 const SKILL_SCALING_BASE_INDEX = 11
 const SKILL_SCALING_TIER_14_INDEX = 13
 const SKILL_SCALING_TIER_16_INDEX = 15
@@ -210,6 +211,14 @@ function projectMechanismModifiers(mechanism, consumer, resolveConsumer) {
         const targetEffectIds = Array.isArray(template.targetEffectIds) ? template.targetEffectIds : []
         modifier.targetBuffIds = [target.buffId]
         modifier.targetEffectIds = targetEffectIds.map(id => target.effectIds?.[id] ?? id)
+        if (modifier.operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION
+            && (modifier.sourceBuffId === undefined || modifier.sourceBuffId === null || String(modifier.sourceBuffId).trim() === "")) {
+            if (modifier.sourceBuffId !== undefined) delete modifier.sourceBuffId
+            if (modifier.sourceEffectId !== undefined) {
+                const sourceTemplateId = String(modifier.sourceEffectId)
+                modifier.sourceEffectId = consumer.effectIds?.[sourceTemplateId] ?? modifier.sourceEffectId
+            }
+        }
         return modifier
     })
 }
@@ -428,9 +437,36 @@ function applyFormulaDeltasToEffects(effects, modifiers, key) {
     return changed ? nextEffects : effects
 }
 
+function applyCoverageScaledParameters(effects, links, targetBuffId) {
+    const matchingLinks = links.filter(({ modifier }) => Array.isArray(modifier?.targetBuffIds) && modifier.targetBuffIds.includes(targetBuffId))
+    if (!matchingLinks.length) return effects
+    let changed = false
+    const nextEffects = (effects ?? []).map(rule => {
+        if (rule?.type !== "formula" || !rule.formula) return rule
+        const ruleId = String(rule.id ?? rule.stat ?? "").trim()
+        const applicable = matchingLinks.filter(({ modifier }) => Array.isArray(modifier?.targetEffectIds) && modifier.targetEffectIds.includes(ruleId))
+        if (!applicable.length) return rule
+        const parameters = { ...(rule.formula.parameters ?? {}) }
+        let ruleChanged = false
+        for (const { modifier, value } of applicable) {
+            const param = String(modifier?.parameter ?? "").trim()
+            if (!nonEmptyString(param) || !Number.isFinite(value)) continue
+            if (parameters[param] !== value) {
+                parameters[param] = value
+                ruleChanged = true
+            }
+        }
+        if (!ruleChanged) return rule
+        changed = true
+        return { ...rule, formula: { ...rule.formula, parameters } }
+    })
+    return changed ? nextEffects : effects
+}
+
 function isPreprocessedBuffModifier(modifier) {
     return modifier?.operation === ADD_FORMULA_PARAMETERS_OPERATION
         || modifier?.operation === FOLLOW_BUFF_COVERAGE_OPERATION
+        || modifier?.operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION
 }
 
 function readBuffCoverageValue(buffRuntime, rule, ruleId, buff) {
@@ -497,6 +533,7 @@ function applyFollowBuffCoverageToRuntime(runtimeInputs, coverageLinks, activeBu
 export function applySharedMechanismFormulaModifiers({ activeCatalogBuffs = [], activeAgentBuffs = [], runtimeInputs } = {}) {
     const parameterModifiers = []
     const coverageLinks = []
+    const parameterCoverageLinks = []
     const activeBuffById = new Map()
     const collect = (buff, buffId) => {
         if (!buff) return
@@ -505,6 +542,8 @@ export function applySharedMechanismFormulaModifiers({ activeCatalogBuffs = [], 
             if (modifier?.operation === ADD_FORMULA_PARAMETERS_OPERATION) parameterModifiers.push(modifier)
             else if (modifier?.operation === FOLLOW_BUFF_COVERAGE_OPERATION && nonEmptyString(buffId)) {
                 coverageLinks.push({ buffId, modifier })
+            } else if (modifier?.operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION && nonEmptyString(buffId)) {
+                parameterCoverageLinks.push({ buffId, modifier })
             }
         }
     }
@@ -523,7 +562,7 @@ export function applySharedMechanismFormulaModifiers({ activeCatalogBuffs = [], 
     }
 
     const nextRuntimeInputs = applyFollowBuffCoverageToRuntime(runtimeInputs, coverageLinks, activeBuffById)
-    if (!parameterModifiers.length && !coverageLinks.length) {
+    if (!parameterModifiers.length && !parameterCoverageLinks.length && !coverageLinks.length) {
         return {
             activeCatalogBuffs,
             activeAgentBuffs,
@@ -531,17 +570,37 @@ export function applySharedMechanismFormulaModifiers({ activeCatalogBuffs = [], 
         }
     }
 
+    const resolvedParameterCoverageLinks = parameterCoverageLinks.map(({ buffId, modifier }) => {
+        const sourceBuffId = nonEmptyString(modifier?.sourceBuffId) ? String(modifier.sourceBuffId).trim() : buffId
+        const sourceBuff = activeBuffById.get(sourceBuffId)
+        const sourceEffectId = String(modifier?.sourceEffectId ?? "").trim()
+        const sourceRule = sourceBuff
+            ? (sourceBuff.effects ?? []).find(rule => (rule?.id ?? rule?.stat) === sourceEffectId)
+            : null
+        const sourceCoverage = sourceRule
+            ? readBuffCoverageValue(isPlainRecord(runtimeInputs) ? runtimeInputs[sourceBuffId] : undefined, sourceRule, sourceRule?.id ?? sourceRule?.stat ?? sourceEffectId, sourceBuff)
+            : 0
+        const baseValue = Number(modifier?.baseValue ?? 1)
+        const value = (Number.isFinite(baseValue) ? baseValue : 1) * sourceCoverage
+        return { modifier, value: Number.isFinite(value) ? value : 0 }
+    })
+
+    const applyPreprocessedEffects = (effects, key) => {
+        const afterDeltas = applyFormulaDeltasToEffects(effects, parameterModifiers, key)
+        return applyCoverageScaledParameters(afterDeltas, resolvedParameterCoverageLinks, key)
+    }
+
     const nextCatalogBuffs = activeCatalogBuffs.map(buff => {
         if (!buff) return buff
         const stripped = stripPreprocessedModifiers(buff)
-        const effects = applyFormulaDeltasToEffects(stripped.buff.effects, parameterModifiers, buff.id)
+        const effects = applyPreprocessedEffects(stripped.buff.effects, buff.id)
         if (!stripped.changed && effects === stripped.buff.effects) return buff
         return { ...stripped.buff, effects }
     })
     const nextAgentBuffs = activeAgentBuffs.map(entry => {
         if (!entry?.buff) return entry
         const stripped = stripPreprocessedModifiers(entry.buff)
-        const effects = applyFormulaDeltasToEffects(stripped.buff.effects, parameterModifiers, entry.id)
+        const effects = applyPreprocessedEffects(stripped.buff.effects, entry.id)
         if (!stripped.changed && effects === stripped.buff.effects) return entry
         return { ...entry, buff: { ...stripped.buff, effects } }
     })

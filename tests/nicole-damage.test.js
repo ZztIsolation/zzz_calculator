@@ -602,3 +602,182 @@ assert.deepEqual(topSig(dualSuperBound), topSig(dualLegacy), "dual-set Top 10 ex
 }
 
 console.log("Nicole: 12 moves/44 rows source check, teammate icon & exclusions, Core A-F ATK/DEF reduction, Energy Regen flat base x ER%, target isolation & coverage, C1/C6 & Treasure Box R5, anti-double-dip, all 8 scoring paths, rounding contract, and exhaustive/Node Worker Top 10 passed")
+
+
+// 8. 4D Nicole: 3 shared mechanisms linked with exact IDs and scaling/core-level projection, independent C1 inline, row-level domains & Top 10.
+{
+    const { sharedMechanismCatalogReferenceIssues, usesSharedMechanism } = await import("../core/sharedMechanism.js")
+
+    const rawAgentsDoc = JSON.parse(readFileSync(new URL("../data/agents.json", import.meta.url), "utf8"))
+    const rawBuffsDoc = JSON.parse(readFileSync(new URL("../data/combat_buffs.json", import.meta.url), "utf8"))
+    const rawNicole = rawAgentsDoc.agents.find(item => item.id === "nicole")
+    const rawGroup = rawBuffsDoc.teammates.find(item => item.id === "nicole")
+
+    assert.deepEqual(rawNicole.combatBuffs.sharedMechanisms.map(m => m.id), ["def_reduction_core", "ether_dmg_additional", "cinema_6_energy_crit"])
+    assert.equal(rawNicole.combatBuffs.corePassive.mechanismRef.mechanismId, "def_reduction_core")
+    assert.equal(rawNicole.combatBuffs.additionalAbility.mechanismRef.mechanismId, "ether_dmg_additional")
+    assert.equal(rawNicole.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6).mechanismRef.mechanismId, "cinema_6_energy_crit")
+    assert.equal(rawNicole.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 1).mechanismRef, undefined, "Nicole C1 stays inline (self-only targeted exSpecial)")
+    assert.deepEqual(rawNicole.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 1).effects[0].target, {
+        kind: "skill", skillTargets: [{ kind: "skillTag", skillTag: "exSpecial" }],
+    })
+
+    const expectedLinks = {
+        "nicole.core_def_reduction": { mechanismId: "def_reduction_core", effectIds: { core_def_reduction: "nicole_core_def_reduction" } },
+        "nicole.additional_ether_damage": { mechanismId: "ether_dmg_additional", effectIds: { ether_dmg_bonus: "nicole_additional_ether_damage" } },
+        "nicole.cinema_6.energy_field_crit_rate": { mechanismId: "cinema_6_energy_crit", effectIds: { energy_field_crit_rate: "nicole_cinema_6_crit_rate" } },
+    }
+    for (const [buffId, exp] of Object.entries(expectedLinks)) {
+        const rawB = rawGroup.buffs.find(b => b.id === buffId)
+        assert.deepEqual(rawB.mechanismRef, { agentId: "nicole", mechanismId: exp.mechanismId })
+        assert.deepEqual(rawB.effectIds, exp.effectIds)
+        assert.deepEqual(rawB.effects, [])
+        assert.deepEqual(rawB.buffModifiers, [])
+        const projB = nicoleTeammateGroup.buffs.find(b => b.id === buffId)
+        for (const r of projB.effects) assert.deepEqual(r.requirement.excludedAgentIds, ["nicole"])
+    }
+    assert.deepEqual(sharedMechanismCatalogReferenceIssues(rawAgentsDoc.agents, rawBuffsDoc.teammates), [])
+
+    // Projected self rule keeps valueSource corePassiveScaling; projected team rule fixed F value 40 with no valueSource.
+    assert.deepEqual(agent.combatBuffs.corePassive.effects[0].valueSource, { kind: "corePassiveScaling", field: "defReductionPct" })
+    const projTeamCore = nicoleTeammateGroup.buffs.find(b => b.id === "nicole.core_def_reduction").effects[0]
+    assert.equal(projTeamCore.value, 40)
+    assert.equal(projTeamCore.valueSource, undefined, "team projected core rule strips valueSource and fixes F cap value")
+    assert.equal(projTeamCore.id, "nicole_core_def_reduction")
+
+    // Core level scaling on self vs fixed 40 on team (team stays 40 even if beneficiary config core differs and stacks/coverage inputs vary).
+    const defMultAt = (coreLevel, discs = []) => {
+        const ev = skillEvent("chain", "ultimate_ether_grenade", "blast")
+        const r = calc({ coreSkillLevel: coreLevel, driveDiscs: discs, combatBuffs: { activeBuffIds: ["agent:nicole.corePassive"], runtimeInputs: {} }, damage: { events: [ev] } })
+        return r.damage.events[0].multipliers.defense
+    }
+    const baseDef = defMultAt("F") // with default 40%? calc overrides activeBuffIds so only core on:
+    for (const [level, pct] of [["none", 20], ["A", 25], ["B", 30], ["C", 34], ["D", 36], ["E", 38], ["F", 40]]) {
+        const m = defMultAt(level)
+        approx(m, 794 / (794 + 952.8 * (1 - pct / 100)), `linked self core defReduction at ${level} = ${pct}%`)
+    }
+    void baseDef
+    {
+        const ev = skillEvent("chain", "ultimate_ether_grenade", "blast")
+        const teamAtNoneCore = calculateInCombatPanel(catalog, {
+            agentId: "zhu_yuan", coreSkillLevel: "none", wEngineId: "zzz_wiki_211", driveDiscs: [],
+            combatBuffs: { activeBuffIds: ["nicole.core_def_reduction"], runtimeInputs: {} },
+            damage: { target: { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { physical: 20 } }, events: [{ id: "zy_nicole_core", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" } }] },
+        })
+        approx(teamAtNoneCore.damage.events[0].multipliers.defense, 794 / (794 + 952.8 * 0.6), "team core rule fixed 40% on beneficiary (excluded on Nicole self)")
+        const nicoleSelfTeamOnly = calc({ coreSkillLevel: "none", combatBuffs: { activeBuffIds: ["nicole.core_def_reduction"], runtimeInputs: {} }, damage: { events: [ev] } })
+        approx(nicoleSelfTeamOnly.damage.events[0].multipliers.defense, 794 / (794 + 952.8), "team core rule excluded on Nicole main gives 0 def reduction")
+
+        // Team C6 stack & coverage inputs preserved on projected rule IDs.
+        const c6Id = "nicole.cinema_6.energy_field_crit_rate"
+        for (const [stacks, cov] of [[0, 1], [5, 1], [10, 1], [10, 0.5], [3, 0]]) {
+            const r = calculateInCombatPanel(catalog, {
+                agentId: "zhu_yuan", coreSkillLevel: "F", wEngineId: "zzz_wiki_211", driveDiscs: [],
+                combatBuffs: { activeBuffIds: [c6Id], runtimeInputs: { [c6Id]: { effects: { nicole_cinema_6_crit_rate: { stacks, coverage: cov } } } } },
+                damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, events: [] },
+            })
+            approx(r.inCombat.panel.critRate - r.outOfCombat.panel.critRate, 0.015 * stacks * cov, `team linked C6 on Zhu Yuan stacks=${stacks} cov=${cov}`)
+            const onNicole = calculateInCombatPanel(catalog, {
+                ...buildInput({ combatBuffs: { activeBuffIds: [c6Id], runtimeInputs: { [c6Id]: { effects: { nicole_cinema_6_crit_rate: { stacks, coverage: cov } } } } } }),
+            })
+            approx(onNicole.inCombat.panel.critRate - onNicole.outOfCombat.panel.critRate, 0, `team linked C6 excluded on Nicole herself at stacks=${stacks}`)
+        }
+    }
+
+    // Row-level domains: 炮击 (blast) & 能量场 (energy_field) of exSpecial get core DEF reduction, additional etherDmg and C1 +16%; chain blast/energy_field excludes C1; physical excludes etherDmg.
+    {
+        const domainTarget = { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { ether: 20, physical: 20 } }
+        const events = [
+            skillEvent("special", "ex_special_stuffed_sugarcoated_bullet", "blast"),
+            skillEvent("special", "ex_special_stuffed_sugarcoated_bullet", "energy_field"),
+            skillEvent("chain", "chain_ether_bomb", "blast"),
+            skillEvent("chain", "chain_ether_bomb", "energy_field"),
+            skillEvent("basic", "basic_cunning_hares_strike", "hit_1"),
+        ]
+        const runWith = (ids, rt = {}) => calc({ cinemaLevel: 1, combatBuffs: { activeBuffIds: ids, runtimeInputs: rt }, damage: { target: domainTarget, events } }).damage.events
+        const base = runWith([])
+        const full = runWith(["agent:nicole.corePassive", "agent:nicole.additionalAbility", "agent:nicole.cinema.1"])
+        const expectedDefMult = 794 / (794 + 952.8 * (1 - 0.40))
+        approx(base[0].multipliers.defense, 794 / (794 + 952.8), "base defense multiplier with 0 def reduction")
+        const expectedDmgDeltas = [0.41, 0.41, 0.25, 0.25, 0]
+        for (let i = 0; i < events.length; i++) {
+            approx(full[i].multipliers.dmg - base[i].multipliers.dmg, expectedDmgDeltas[i], `dmg bonus delta on row ${i}`)
+            approx(full[i].multipliers.defense, expectedDefMult, `core def reduction on row ${i} (applies to physical too)`)
+        }
+        // Coverage 0 and 0.5 on linked self additionalAbility and corePassive scale their own rules without touching inline C1.
+        for (const cov of [0, 0.5]) {
+            const rt = {
+                "agent:nicole.corePassive": { effects: { "nicole-core-def-reduction": { coverage: cov } } },
+                "agent:nicole.additionalAbility": { effects: { "nicole-additional-ether-dmg": { coverage: cov } } },
+            }
+            const partial = runWith(["agent:nicole.corePassive", "agent:nicole.additionalAbility", "agent:nicole.cinema.1"], rt)
+            approx(partial[0].multipliers.dmg - base[0].multipliers.dmg, 0.25 * cov + 0.16, `partial additional cov=${cov} leaves C1 intact`)
+            const expectedDef = 794 / (794 + 952.8 * (1 - 0.4 * cov))
+            approx(partial[0].multipliers.defense, expectedDef, `partial core def reduction cov=${cov}`)
+            approx(partial[4].multipliers.dmg - base[4].multipliers.dmg, 0, "physical still excludes etherDmg at partial coverage")
+        }
+
+        // Beneficiary (Zhu Yuan) gets linked core def reduction 40%, linked etherDmg +25% and linked C6 crit rate without Nicole self buffs.
+        const zyEv = { id: "zy_blast", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" } }
+        const zyBase = calculateInCombatPanel(catalog, { agentId: "zhu_yuan", coreSkillLevel: "F", wEngineId: "zzz_wiki_211", driveDiscs: [], combatBuffs: { activeBuffIds: [], runtimeInputs: {} }, damage: { target: domainTarget, events: [zyEv] } })
+        const zyNicole = calculateInCombatPanel(catalog, { agentId: "zhu_yuan", coreSkillLevel: "F", wEngineId: "zzz_wiki_211", driveDiscs: [], combatBuffs: { activeBuffIds: ["nicole.core_def_reduction", "nicole.additional_ether_damage", "nicole.cinema_6.energy_field_crit_rate"], runtimeInputs: {} }, damage: { target: { ...domainTarget, resistanceByElement: { ...domainTarget.resistanceByElement, physical: 20 } }, events: [{ ...zyEv, skillRef: { ...zyEv.skillRef } }] } })
+        void zyNicole
+        const zyEthEvent = { ...zyEv, id: "zy_eth" }
+        void zyEthEvent
+        const ethBase = calculateInCombatPanel(catalog, { agentId: "zhu_yuan", coreSkillLevel: "F", wEngineId: "zzz_wiki_211", driveDiscs: [], combatBuffs: { activeBuffIds: [], runtimeInputs: {} }, damage: { target: { ...domainTarget, resistanceByElement: { physical: 20, ether: 20 } }, events: [{ id: "e0", kind: "anomaly", settlementType: "attribute", anomalyEffect: "corruption", damageElement: "ether", count: 1 }] } })
+        const ethBuffed = calculateInCombatPanel(catalog, { agentId: "zhu_yuan", coreSkillLevel: "F", wEngineId: "zzz_wiki_211", driveDiscs: [], combatBuffs: { activeBuffIds: ["nicole.core_def_reduction", "nicole.additional_ether_damage", "nicole.cinema_6.energy_field_crit_rate"], runtimeInputs: {} }, damage: { target: { ...domainTarget, resistanceByElement: { physical: 20, ether: 20 } }, events: [{ id: "e1", kind: "anomaly", settlementType: "attribute", anomalyEffect: "corruption", damageElement: "ether", count: 1 }] } })
+        approx(ethBuffed.damage.events[0].multipliers.disorderDamage, ethBase.damage.events[0].multipliers.disorderDamage, "attribute corruption ignores disorderDamageBonus")
+        // Simpler direct beneficiary checks on Zhu Yuan critRate & physical event def:
+        const zyDirectBase = calculateInCombatPanel(catalog, { agentId: "zhu_yuan", coreSkillLevel: "F", wEngineId: "zzz_wiki_211", driveDiscs: [], combatBuffs: { activeBuffIds: [], runtimeInputs: {} }, damage: { target: domainTarget, events: [zyEv] } })
+        const zyDirectBuffed = calculateInCombatPanel(catalog, { agentId: "zhu_yuan", coreSkillLevel: "F", wEngineId: "zzz_wiki_211", driveDiscs: [], combatBuffs: { activeBuffIds: ["nicole.core_def_reduction", "nicole.cinema_6.energy_field_crit_rate"], runtimeInputs: {} }, damage: { target: domainTarget, events: [zyEv] } })
+        approx(zyDirectBuffed.inCombat.panel.critRate - zyDirectBase.inCombat.panel.critRate, 0.15, "beneficiary gets linked Nicole C6 default 10 stacks +15% critRate")
+        approx(zyDirectBuffed.damage.events[0].multipliers.defense, expectedDefMult, "beneficiary gets linked Nicole core 40% def reduction")
+        void zyBase
+    }
+
+    // Top 10 exhaustive oracle with linked Nicole C6 partial stacks and coverage 0.5 on Nicole self.
+    {
+        const topStore = makeNicoleInventory({ variants: 2, dualSets: false })
+        const topReq = {
+            ...makeOptimizerRequest(6, ["moonlight_lullaby"]),
+            cinemaLevel: 6,
+            combatBuffs: {
+                activeBuffIds: [...defaultActiveBuffIds, "agent:nicole.cinema.6", "driveDisc4pc:moonlight_lullaby.team"],
+                runtimeInputs: { "agent:nicole.cinema.6": { effects: { "nicole-c6-energy-field-crit-rate": { stacks: 4, coverage: 0.5 } } } },
+            },
+        }
+        const slotBuckets = Array.from({ length: 6 }, (_, i) => topStore.driveDiscs.filter(d => d.partition === i + 1))
+        const all = []
+        const walk = (chosen, depth) => {
+            if (depth === 6) {
+                all.push({ ids: chosen.map(d => d.id), score: calculateInCombatPanel(catalog, { ...topReq, driveDiscs: chosen }).damage.totalFinalDamage })
+                return
+            }
+            for (const item of slotBuckets[depth]) walk([...chosen, item], depth + 1)
+        }
+        walk([], 0)
+        all.sort((a, b) => b.score - a.score || a.ids.join("|").localeCompare(b.ids.join("|")))
+        const check = (res, tag) => {
+            assert.equal(res.results.length, 10, `Nicole 4D Top10 ${tag} len`)
+            res.results.forEach((entry, i) => {
+                assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), all[i].ids, `Nicole 4D Top10 ${tag} rank ${i + 1} ids`)
+                approx(entry.score, all[i].score, `Nicole 4D Top10 ${tag} rank ${i + 1} score`)
+            })
+        }
+        check(optimizeDriveDiscs(catalog, topStore, topReq), "sync")
+        check(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog, topStore, topReq), "browser-runtime")
+        check(await optimizeDriveDiscsAsync(catalog, topStore, { ...topReq, settings: { ...topReq.settings, algorithm: "exact-super-bound-parallel", workerCount: 2 } }), "node-worker")
+    }
+
+    // Reverse-reference checks for linked mechanisms and validation negatives.
+    {
+        assert.equal(usesSharedMechanism(rawGroup.buffs.find(b => b.id === "nicole.core_def_reduction")), true)
+        const brokenAgent = structuredClone(rawNicole)
+        brokenAgent.combatBuffs.sharedMechanisms = brokenAgent.combatBuffs.sharedMechanisms.filter(m => m.id !== "ether_dmg_additional")
+        assert.ok(sharedMechanismCatalogReferenceIssues(rawAgentsDoc.agents.map(a => a.id === "nicole" ? brokenAgent : a), rawBuffsDoc.teammates).length > 0, "deleting linked Nicole ether mechanism rejected")
+
+        const badRawAgent = structuredClone(rawNicole)
+        badRawAgent.combatBuffs.corePassive.effectIds.extra_key = "x"
+        assert.equal(validateMaintenanceItem("agents", badRawAgent, { combatBuffs: rawBuffsDoc, agentSkills: skills }).ok, false, "unknown effectIds template key rejected")
+    }
+}

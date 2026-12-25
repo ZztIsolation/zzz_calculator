@@ -256,6 +256,273 @@ try {
     const claretSaved = await write(structuredClone(claret), match(claret))
     assert.equal(claretSaved.status, 200, JSON.stringify(claretSaved.body))
 
+    // 4D rina / kafka / nicole isolated HTTP sandbox: expanded save roundtrip, single-source edit, runtimeParameter roundtrip, reverse-reference rejections.
+    {
+        const httpJson = async (pathname, options = {}) => {
+            const response = await fetch(`${base}${pathname}`, {
+                ...options,
+                headers: { Origin: base, ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers ?? {}) },
+            })
+            const body = await response.json().catch(() => ({}))
+            return { status: response.status, body }
+        }
+        const agentPost = async item => {
+            const latest = await read()
+            const currentDisk = latest.agents.agents.find(a => a.id === item.id)
+            return httpJson("/api/maintenance/agents", {
+                method: "POST",
+                headers: { "If-Match": `"${agentRevision(currentDisk)}"` },
+                body: JSON.stringify(item),
+            })
+        }
+        const diskAgents = async () => JSON.parse(await fs.readFile(path.join(dataDir, "agents.json"), "utf8")).agents
+        const diskGroups = async () => JSON.parse(await fs.readFile(path.join(dataDir, "combat_buffs.json"), "utf8")).teammates
+        const refreshExpanded = async () => {
+            await httpJson("/api/maintenance/refresh-catalog", { method: "POST" })
+            const res = await httpJson("/api/catalog")
+            return res.body
+        }
+        const stripCinDefault = list => list.map(({ defaultChecked, ...rest }) => rest)
+
+        const expanded0 = await refreshExpanded()
+        for (const agentId of ["rina", "kafka", "nicole"]) {
+            const beforeRaw = (await diskAgents()).find(a => a.id === agentId)
+            const res = await agentPost(expanded0.agents.find(a => a.id === agentId))
+            assert.equal(res.status, 200, JSON.stringify(res.body))
+            const afterRaw = (await diskAgents()).find(a => a.id === agentId)
+            assert.deepEqual(afterRaw.combatBuffs.sharedMechanisms, beforeRaw.combatBuffs.sharedMechanisms, `${agentId} sharedMechanisms exact roundtrip`)
+            assert.deepEqual(
+                { ...afterRaw.combatBuffs, cinemaBuffs: stripCinDefault(afterRaw.combatBuffs.cinemaBuffs) },
+                { ...beforeRaw.combatBuffs, cinemaBuffs: stripCinDefault(beforeRaw.combatBuffs.cinemaBuffs) },
+                `${agentId} 4D combatBuffs roundtrip keeps refs and inline rules`,
+            )
+        }
+
+        // Inline Kafka additional runtimeParameters and requirement.runtimeParameter survive maintenance save.
+        {
+            const beforeGroups = await diskGroups()
+            const kGroup = beforeGroups.find(g => g.id === "kafka")
+            const kAddRaw = kGroup.buffs.find(b => b.id === "kafka.additional.forgiveness_not_mercy")
+            const expKAdd = (await refreshExpanded()).combatBuffs.find(b => b.id === "kafka.additional.forgiveness_not_mercy")
+            const res = await httpJson("/api/maintenance/teammate-buffs", {
+                method: "POST",
+                body: JSON.stringify({ teammate: kGroup, buff: { ...kAddRaw, effects: expKAdd.effects, buffModifiers: expKAdd.buffModifiers } }),
+            })
+            assert.equal(res.status, 200, JSON.stringify(res.body))
+            const afterKGroup = (await diskGroups()).find(g => g.id === "kafka")
+            const afterKAdd = afterKGroup.buffs.find(b => b.id === "kafka.additional.forgiveness_not_mercy")
+            assert.equal(afterKAdd.defaultChecked, false)
+            assert.deepEqual(afterKAdd.runtimeParameters, kAddRaw.runtimeParameters)
+            assert.deepEqual(afterKAdd.effects.map(e => e.requirement?.runtimeParameter), kAddRaw.effects.map(e => e.requirement?.runtimeParameter))
+            assert.deepEqual(afterKGroup.buffs.map(b => b.id), kGroup.buffs.map(b => b.id), "Kafka teammate buff IDs/order unchanged after save")
+        }
+
+        // Single template edit propagates to both self and team consumers for Nicole ether buff.
+        {
+            const origNicole = (await diskAgents()).find(a => a.id === "nicole")
+            const draft = structuredClone(origNicole)
+            draft.combatBuffs.sharedMechanisms.find(m => m.id === "ether_dmg_additional").effects[0].value = 28
+            const res = await agentPost(draft)
+            assert.equal(res.status, 200, JSON.stringify(res.body))
+            const expanded = await refreshExpanded()
+            assert.equal(expanded.agents.find(a => a.id === "nicole").combatBuffs.additionalAbility.effects[0].value, 28)
+            assert.equal(expanded.combatBuffs.find(b => b.id === "nicole.additional_ether_damage").effects[0].value, 28)
+            assert.equal(expanded.combatBuffs.find(b => b.id === "nicole.additional_ether_damage").effects[0].id, "nicole_additional_ether_damage")
+        }
+
+        // Reverse-reference protection on teammates and shared templates (HTTP 400, disk unchanged).
+        const rinaGroupBefore = (await diskGroups()).find(g => g.id === "rina")
+        const rinaFileBefore = (await diskAgents()).find(a => a.id === "rina")
+        const delBlocked = await httpJson(`/api/maintenance/teammate-buffs/rina/${encodeURIComponent("rina.core_pen_ratio")}`, { method: "DELETE" })
+        assert.equal(delBlocked.status, 400, `expected 400 for deleting referenced team core, got ${delBlocked.status}`)
+        assert.deepEqual((await diskGroups()).find(g => g.id === "rina"), rinaGroupBefore, "rejected delete leaves rina group on disk unchanged")
+
+        const brokenRina = structuredClone(rinaFileBefore)
+        brokenRina.combatBuffs.sharedMechanisms = brokenRina.combatBuffs.sharedMechanisms.filter(m => m.id !== "core_pen_ratio_to_others")
+        const postBlocked = await agentPost(brokenRina)
+        assert.equal(postBlocked.status, 400, `expected 400 for deleting referenced shared mechanism, got ${postBlocked.status}`)
+        assert.deepEqual((await diskAgents()).find(a => a.id === "rina").combatBuffs.sharedMechanisms, rinaFileBefore.combatBuffs.sharedMechanisms)
+
+        // Deleting dependent team C1 itself is allowed and can be restored cleanly.
+        const delC1 = await httpJson(`/api/maintenance/teammate-buffs/rina/${encodeURIComponent("rina.cinema_1.core_pen_ratio_amplify")}`, { method: "DELETE" })
+        assert.equal(delC1.status, 200)
+        const restoreC1 = await httpJson("/api/maintenance/teammate-buffs", {
+            method: "POST",
+            body: JSON.stringify({ teammate: rinaGroupBefore, buff: rinaGroupBefore.buffs.find(b => b.id === "rina.cinema_1.core_pen_ratio_amplify") }),
+        })
+        assert.equal(restoreC1.status, 200, JSON.stringify(restoreC1.body))
+        const byId = (a, b) => String(a.id).localeCompare(String(b.id))
+        const stripSL = item => { const { sourceLabel, ...rest } = item; return rest }
+        assert.deepEqual(
+            (await diskGroups()).find(g => g.id === "rina").buffs.map(stripSL).sort(byId),
+            rinaGroupBefore.buffs.map(stripSL).sort(byId),
+            "restored rina group matches original buff set",
+        )
+        await httpJson("/api/maintenance/refresh-catalog", { method: "POST" })
+    }
+
+    // 4D scaleFormulaParameterByCoverage link validation over HTTP: legal passes, broken links 400 and disk unchanged.
+    {
+        const readDiskAgentsDoc = async () => JSON.parse(await fs.readFile(agentFile, "utf8"))
+        const readDiskRina = async () => (await readDiskAgentsDoc()).agents.find(a => a.id === "rina")
+        const postRina = async draft => {
+            const latest = await read()
+            const currentDisk = latest.agents.agents.find(a => a.id === "rina")
+            const response = await fetch(`${base}/api/maintenance/agents`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Origin: base, "If-Match": `"${agentRevision(currentDisk)}"` },
+                body: JSON.stringify(draft),
+            })
+            return { status: response.status, body: await response.json() }
+        }
+        const baseRina = structuredClone(await readDiskRina())
+        const legal = await postRina(baseRina)
+        assert.equal(legal.status, 200, `legal Rina sync config must pass HTTP save: ${JSON.stringify(legal.body)}`)
+
+        const mutations = [
+            draft => { draft.combatBuffs.corePassive.buffModifiers[0].targetEffectIds = ["bad_target_effect"] },
+            draft => { draft.combatBuffs.corePassive.buffModifiers[0].targetEffectIds = ["rina-potential-pen-ratio"] },
+            draft => { draft.combatBuffs.corePassive.buffModifiers[0].parameter = "bad_param_name" },
+            draft => { draft.combatBuffs.corePassive.buffModifiers[0].sourceEffectId = "bad_source_effect" },
+            draft => { draft.combatBuffs.corePassive.buffModifiers[0].sourceBuffId = "agent:rina.bad_source_buff" },
+            draft => { draft.combatBuffs.corePassive.buffModifiers[0].targetBuffIds = ["agent:rina.bad_target_buff"] },
+        ]
+        for (const [index, mutate] of mutations.entries()) {
+            const diskBefore = await readDiskAgentsDoc()
+            const draft = structuredClone(await readDiskRina())
+            mutate(draft)
+            const res = await postRina(draft)
+            assert.equal(res.status, 400, `broken link case ${index} should return 400, got ${res.status} ${JSON.stringify(res.body)}`)
+            assert.equal(res.body.ok, false)
+            assert.deepEqual(await readDiskAgentsDoc(), diskBefore, `rejected case ${index} must not mutate agents.json on disk`)
+        }
+    }
+
+    // 4E robin / yaojiayin / zhao isolated HTTP sandbox: expanded roundtrip, single template edit, reference & reverse-reference rejections.
+    {
+        const httpJson = async (pathname, options = {}) => {
+            const response = await fetch(`${base}${pathname}`, {
+                ...options,
+                headers: { Origin: base, ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers ?? {}) },
+            })
+            const body = await response.json().catch(() => ({}))
+            return { status: response.status, body }
+        }
+        const agentPost = async item => {
+            const latest = await read()
+            const currentDisk = latest.agents.agents.find(a => a.id === item.id)
+            return httpJson("/api/maintenance/agents", {
+                method: "POST",
+                headers: { "If-Match": `"${agentRevision(currentDisk)}"` },
+                body: JSON.stringify(item),
+            })
+        }
+        const diskAgentsDoc = async () => JSON.parse(await fs.readFile(agentFile, "utf8"))
+        const diskAgents = async () => (await diskAgentsDoc()).agents
+        const diskGroups = async () => JSON.parse(await fs.readFile(path.join(dataDir, "combat_buffs.json"), "utf8")).teammates
+        const refreshExpanded = async () => {
+            await httpJson("/api/maintenance/refresh-catalog", { method: "POST" })
+            const res = await httpJson("/api/catalog")
+            return res.body
+        }
+        const stripCinDefault = list => list.map(({ defaultChecked, ...rest }) => rest)
+        const stripSourceLabel = item => { const { sourceLabel, ...rest } = item; return rest }
+        const byId = (a, b) => String(a.id).localeCompare(String(b.id))
+
+        const expanded0 = await refreshExpanded()
+        for (const agentId of ["robin", "yaojiayin", "zhao"]) {
+            const beforeRaw = (await diskAgents()).find(a => a.id === agentId)
+            const res = await agentPost(expanded0.agents.find(a => a.id === agentId))
+            assert.equal(res.status, 200, JSON.stringify(res.body))
+            const afterRaw = (await diskAgents()).find(a => a.id === agentId)
+            assert.deepEqual(afterRaw.combatBuffs.sharedMechanisms, beforeRaw.combatBuffs.sharedMechanisms, `${agentId} 4E sharedMechanisms exact roundtrip`)
+            for (const slot of ["corePassive", "additionalAbility"]) {
+                const beforeB = beforeRaw.combatBuffs[slot]
+                const afterB = afterRaw.combatBuffs[slot]
+                assert.deepEqual(afterB.mechanismRef, beforeB.mechanismRef, `${agentId} ${slot} mechanismRef`)
+                assert.deepEqual(afterB.effectIds, beforeB.effectIds, `${agentId} ${slot} effectIds`)
+                assert.deepEqual(afterB.effects, beforeB.effects, `${agentId} ${slot} effects`)
+                assert.deepEqual(afterB.buffModifiers, beforeB.buffModifiers, `${agentId} ${slot} buffModifiers`)
+            }
+            assert.deepEqual(stripCinDefault(afterRaw.combatBuffs.cinemaBuffs), stripCinDefault(beforeRaw.combatBuffs.cinemaBuffs), `${agentId} cinemaBuffs roundtrip keeps refs and inline rules`)
+        }
+
+        // Team linked buffs stay raw links on expanded save; standalone buffs keep inline rules.
+        for (const groupId of ["robin", "yaojiayin", "zhao"]) {
+            const groupBefore = (await diskGroups()).find(g => g.id === groupId)
+            const expanded = await refreshExpanded()
+            for (const rawBuff of groupBefore.buffs) {
+                const exp = expanded.combatBuffs.find(b => b.id === rawBuff.id)
+                assert(exp, `expanded catalog contains ${rawBuff.id}`)
+                const res = await httpJson("/api/maintenance/teammate-buffs", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        teammate: groupBefore,
+                        buff: { ...rawBuff, effects: exp.effects, buffModifiers: exp.buffModifiers },
+                    }),
+                })
+                assert.equal(res.status, 200, JSON.stringify(res.body))
+            }
+            const groupAfter = (await diskGroups()).find(g => g.id === groupId)
+            assert.deepEqual(
+                groupAfter.buffs.map(stripSourceLabel).sort(byId),
+                groupBefore.buffs.map(stripSourceLabel).sort(byId),
+                `${groupId} teammate buffs roundtrip preserves refs, mappings and inline effects`,
+            )
+        }
+
+        // Single template edit propagates to self & team consumers while preserving mapped effect IDs.
+        {
+            const origRobin = (await diskAgents()).find(a => a.id === "robin")
+            const draft = structuredClone(origRobin)
+            draft.combatBuffs.sharedMechanisms.find(m => m.id === "symphonic_def_ignore").effects[0].value = 24
+            const res = await agentPost(draft)
+            assert.equal(res.status, 200, JSON.stringify(res.body))
+            const expanded = await refreshExpanded()
+            const selfC1 = expanded.agents.find(a => a.id === "robin").combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 1)
+            const teamC1 = expanded.combatBuffs.find(b => b.id === "robin.cinema_1.symphonic_blessing")
+            assert.equal(selfC1.effects[0].value, 24)
+            assert.equal(selfC1.effects[0].id, "robin-c1-def-ignore")
+            assert.equal(teamC1.effects[0].value, 24)
+            assert.equal(teamC1.effects[0].id, "robin_cinema_1_def_ignore")
+            assert.deepEqual(teamC1.mechanismRef, { agentId: "robin", mechanismId: "symphonic_def_ignore" })
+        }
+
+        // Reverse-reference / broken link protection: HTTP 400 and disk byte-for-byte unchanged.
+        const agentsFileBefore = await fs.readFile(agentFile, "utf8")
+        for (const [agentId, mechanismId] of [
+            ["robin", "resonant_aria_dmg"],
+            ["yaojiayin", "cinema1_res_reduction"],
+            ["zhao", "off_field_all_res_ignore"],
+        ]) {
+            const beforeDoc = await fs.readFile(agentFile, "utf8")
+            const broken = structuredClone((await diskAgents()).find(a => a.id === agentId))
+            broken.combatBuffs.sharedMechanisms = broken.combatBuffs.sharedMechanisms.filter(m => m.id !== mechanismId)
+            const res = await agentPost(broken)
+            assert.equal(res.status, 400, `${agentId} deleting referenced ${mechanismId} must 400, got ${res.status} ${JSON.stringify(res.body)}`)
+            assert.equal(await fs.readFile(agentFile, "utf8"), beforeDoc, `${agentId} rejected delete must not mutate agents.json`)
+        }
+        assert.equal(await fs.readFile(agentFile, "utf8"), agentsFileBefore)
+
+        // Deleting team guardian aria referenced by guardian_aria_beat modifier is rejected (400) and group unchanged.
+        {
+            const groupsBefore = await fs.readFile(path.join(dataDir, "combat_buffs.json"), "utf8")
+            const delBlocked = await httpJson(`/api/maintenance/teammate-buffs/robin/${encodeURIComponent("robin.special.guardian_aria")}`, { method: "DELETE" })
+            assert.equal(delBlocked.status, 400, `expected 400 deleting referenced robin.special.guardian_aria, got ${delBlocked.status}`)
+            assert.equal(await fs.readFile(path.join(dataDir, "combat_buffs.json"), "utf8"), groupsBefore, "rejected delete leaves combat_buffs.json unchanged")
+
+            const badLinkGroup = structuredClone((await diskGroups()).find(g => g.id === "yaojiayin"))
+            badLinkGroup.buffs.find(b => b.id === "yaojiayin.cinema_1.enemy_res_reduction").mechanismRef.mechanismId = "missing_c1_mech"
+            const badPost = await httpJson("/api/maintenance/teammate-buffs", {
+                method: "POST",
+                body: JSON.stringify({ teammate: badLinkGroup, buff: badLinkGroup.buffs.find(b => b.id === "yaojiayin.cinema_1.enemy_res_reduction") }),
+            })
+            assert.equal(badPost.status, 400, JSON.stringify(badPost.body))
+            assert.equal(await fs.readFile(path.join(dataDir, "combat_buffs.json"), "utf8"), groupsBefore, "rejected broken team mechanismRef leaves combat_buffs.json unchanged")
+        }
+        await httpJson("/api/maintenance/refresh-catalog", { method: "POST" })
+    }
+
     console.log("agent maintenance API: conditional writes, disk revisions, concurrent saves, deletion, history failure: ok")
 } finally {
     if (server.exitCode === null) {

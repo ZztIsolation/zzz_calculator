@@ -78,6 +78,14 @@ export function maintenanceBuffCleaners(randomId) {
         } else if (operation === "followBuffCoverage") {
             delete next.factor
             delete next.value
+        } else if (operation === "scaleFormulaParameterByCoverage") {
+            delete next.factor
+            delete next.value
+            delete next.parameterDeltas
+            next.parameter = String(modifier.parameter ?? "").trim()
+            if (modifier.baseValue !== undefined) next.baseValue = Number(modifier.baseValue)
+            next.sourceEffectId = String(modifier.sourceEffectId ?? "").trim()
+            if (modifier.sourceBuffId !== undefined) next.sourceBuffId = String(modifier.sourceBuffId ?? "").trim()
         } else {
             delete next.value
         }
@@ -236,6 +244,14 @@ export function maintenanceBuffCleaners(randomId) {
         } else if (operation === "followBuffCoverage") {
             delete next.factor
             delete next.value
+        } else if (operation === "scaleFormulaParameterByCoverage") {
+            delete next.factor
+            delete next.value
+            delete next.parameterDeltas
+            next.parameter = String(modifier.parameter ?? "").trim()
+            if (modifier.baseValue !== undefined) next.baseValue = Number(modifier.baseValue)
+            next.sourceEffectId = String(modifier.sourceEffectId ?? "").trim()
+            if (modifier.sourceBuffId !== undefined) next.sourceBuffId = String(modifier.sourceBuffId ?? "").trim()
         } else {
             delete next.value
         }

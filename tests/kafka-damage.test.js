@@ -91,7 +91,20 @@ for (const [kind, item] of [["agents", agent], ["agentSkills", skills], ["w-engi
 }
 const cleanedAgent = cleanMaintenanceItem("agents", structuredClone(agent), catalog)
 assert.deepEqual(cleanedAgent.defaultCalculationConfig, agent.defaultCalculationConfig, "saving must keep the default objective")
-assert.deepEqual(cleanedAgent.combatBuffs, agent.combatBuffs, "saving must keep every combat effect")
+{
+    const stripCinDefault = list => list.map(({ defaultChecked, ...rest }) => rest)
+    const rawDisk = JSON.parse(readFileSync(new URL("../data/agents.json", import.meta.url), "utf8")).agents.find(item => item.id === "kafka")
+    const rawCleaned = cleanMaintenanceItem("agents", structuredClone(rawDisk), catalog)
+    assert.deepEqual(
+        { ...rawCleaned.combatBuffs, cinemaBuffs: stripCinDefault(rawCleaned.combatBuffs.cinemaBuffs) },
+        { ...rawDisk.combatBuffs, cinemaBuffs: stripCinDefault(rawDisk.combatBuffs.cinemaBuffs) },
+        "raw combat buffs (inline core/additional + linked C1) round-trip cleanly",
+    )
+    assert.deepEqual(cleanedAgent.combatBuffs.corePassive, agent.combatBuffs.corePassive, "inline corePassive keeps AP and disorder floor rules")
+    assert.deepEqual(cleanedAgent.combatBuffs.additionalAbility, agent.combatBuffs.additionalAbility, "inline additionalAbility unchanged")
+    assert.deepEqual(cleanedAgent.combatBuffs.cinemaBuffs[0].effects, [], "linked C1 cleans derived effects away")
+    assert.deepEqual(cleanedAgent.combatBuffs.cinemaBuffs[0].effectIds, { cinema_1_disorder_dmg: "kafka-c1-disorder-dmg" })
+}
 
 const teammate = catalog.teammateCombatBuffGroups.find(group => group.id === "kafka")
 const teammateIds = teammate.buffs.map(buff => buff.id)
@@ -340,3 +353,224 @@ for (const [minimums, passes] of [
 }
 
 console.log("Kafka: source tables, core none-F, AM conversion, default Ultimate + polarized disorder oracle, cinemas, teammate exclusion, scoring paths and optimizer Top 10 passed")
+
+
+// 10. 4D Kafka: linked C1, source-gated shock extension (new default off + explicit declaration + legacy preserved), domain/truncation/scoring/optimizer checks.
+{
+    const { sharedMechanismCatalogReferenceIssues, usesSharedMechanism } = await import("../core/sharedMechanism.js")
+    const { normalizeRuntimeForBuff } = await import("../core/shared-combat.js")
+    const { createCustomPanelCalculator, calculateCustomPanelInCombat, customPanelValuesFromOutOfCombatPanel } = await import("../core/customPanel-core.js")
+
+    const rawAgentsDoc = JSON.parse(readFileSync(new URL("../data/agents.json", import.meta.url), "utf8"))
+    const rawBuffsDoc = JSON.parse(readFileSync(new URL("../data/combat_buffs.json", import.meta.url), "utf8"))
+    const rawKafka = rawAgentsDoc.agents.find(item => item.id === "kafka")
+    const rawGroup = rawBuffsDoc.teammates.find(item => item.id === "kafka")
+    const rawAddTeam = rawGroup.buffs.find(b => b.id === "kafka.additional.forgiveness_not_mercy")
+    const rawCoreTeam = rawGroup.buffs.find(b => b.id === "kafka.core.finale_sonata")
+    const rawC1Team = rawGroup.buffs.find(b => b.id === "kafka.cinema_1.disorder_damage")
+
+    assert.equal(rawKafka.combatBuffs.corePassive.mechanismRef, undefined, "Kafka corePassive stays inline (AP + floor mix)")
+    assert.equal(rawKafka.combatBuffs.additionalAbility.mechanismRef, undefined, "Kafka additionalAbility stays inline (AM formula + duration rules)")
+    assert.equal(rawKafka.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 1).mechanismRef.mechanismId, "cinema_1_disorder_damage")
+    assert.equal(rawKafka.combatBuffs.sharedMechanisms.length, 1)
+    assert.equal(usesSharedMechanism(rawC1Team), true)
+    assert.deepEqual(rawC1Team.effectIds, { cinema_1_disorder_dmg: "kafka_cinema_1_disorder_damage" })
+    assert.deepEqual(rawC1Team.effects, [])
+    assert.equal(rawCoreTeam.mechanismRef, undefined, "team core finale_sonata stays inline independent")
+    assert.equal(rawCoreTeam.effects[0].value, 35)
+
+    // Source-gated teammate extension structure: defaultChecked false, runtimeParameter declaration, original IDs & exclusions kept.
+    assert.equal(rawAddTeam.defaultChecked, false, "Kafka teammate extension defaults OFF for new picks")
+    assert.equal(rawAddTeam.mechanismRef, undefined)
+    assert.deepEqual(rawAddTeam.effects.map(r => r.id), ["kafka_additional_shock_duration_disorder", "kafka_additional_shock_duration_turbulence"])
+    for (const r of rawAddTeam.effects) {
+        assert.equal(r.coverage.default, 1)
+        assert.deepEqual(r.requirement.runtimeParameter, { id: "shockSource", oneOf: ["卡芙卡施加"] })
+        assert.ok(r.requirement.excludedAgentIds.includes("kafka"))
+    }
+    assert.deepEqual(rawAddTeam.runtimeParameters, [{
+        id: "shockSource", label: { zhCN: "感电来源声明" }, kind: "enum", values: ["卡芙卡施加", "格莉丝或未知来源"], defaultValue: "卡芙卡施加",
+    }])
+    assert.deepEqual(sharedMechanismCatalogReferenceIssues(rawAgentsDoc.agents, rawBuffsDoc.teammates), [])
+    assert.deepEqual(validateMaintenanceItem("teammate-buffs", { teammate: rawGroup, buff: rawAddTeam }, {
+        combatBuffs: rawBuffsDoc, teammates: rawBuffsDoc.teammates, agents: rawAgentsDoc.agents,
+        agentSkills: JSON.parse(readFileSync(new URL("../data/agent_skills.json", import.meta.url), "utf8")).agentSkills,
+        currentBuffId: rawAddTeam.id,
+    }), { ok: true, errors: [] })
+    assert.deepEqual(sharedMechanismCatalogReferenceIssues(rawAgentsDoc.agents.map(a => a.id === "kafka" ? (() => { const c = structuredClone(a); c.combatBuffs.sharedMechanisms = []; return c })() : a), rawBuffsDoc.teammates).length > 0, true, "removing linked Kafka C1 mechanism template is rejected")
+
+    // Teammate extension behavior on Burnice (grace/other shock): default off (not selected) -> 10; legacy selected no params -> 13; declaration other -> 10 even selected.
+    const K_ADD = "kafka.additional.forgiveness_not_mercy", K_CORE = "kafka.core.finale_sonata", K_C1 = "kafka.cinema_1.disorder_damage"
+    const shockDis = (extra = {}) => anomaly("disorder", "shock", { stunned: false, ...extra })
+    const shockTur = (extra = {}) => anomaly("turbulence", "shock", { stunned: false, ...extra })
+    const burnDis = (extra = {}) => anomaly("disorder", "burn", { stunned: false, ...extra })
+    const runBurnice = (active, events, runtimeInputs = {}) => calculateInCombatPanel(catalog, {
+        agentId: "burnice_white", coreSkillLevel: "F", cinemaLevel: 0, wEngineId: "zzz_wiki_214", driveDiscs: [],
+        combatBuffs: { activeBuffIds: active, runtimeInputs },
+        damage: { agentLevel: 60, skillLevelsByCategory: levels(12), target, events },
+    })
+    assert.deepEqual(runBurnice([], [shockDis(), shockTur(), burnDis()]).damage.events.map(e => e.multipliers.remainingSeconds), [10, 10, 10], "not selected: no auto extension for other applier's shock")
+    assert.deepEqual(runBurnice([K_ADD], [shockDis(), shockTur(), burnDis()]).damage.events.map(e => e.multipliers.remainingSeconds), [13, 13, 10], "legacy selected with no params keeps +3s extension")
+    assert.deepEqual(runBurnice([K_ADD], [shockDis(), shockTur()], { [K_ADD]: { parameters: { shockSource: "卡芙卡施加" } } }).damage.events.map(e => e.multipliers.remainingSeconds), [13, 13], "explicit Kafka declaration extends")
+    assert.deepEqual(runBurnice([K_ADD], [shockDis(), shockTur()], { [K_ADD]: { parameters: { shockSource: "格莉丝或未知来源" } } }).damage.events.map(e => e.multipliers.remainingSeconds), [10, 10], "declared Grace/unknown source does NOT extend even when buff selected")
+    const burnUnaffected = runBurnice([K_ADD], [burnDis(), burnDis()], { [K_ADD]: { parameters: { shockSource: "卡芙卡施加" } } }).damage.events.map(e => e.multipliers.remainingSeconds)
+    assert.deepEqual(burnUnaffected, [10, 10], "burn disorder never extended by Kafka shock duration")
+
+    // Rule-level coverage 0/0.5/1 on teammate extension works together with declaration.
+    for (const [cov, expectedRem] of [[0, 10], [0.5, 11.5], [1, 13]]) {
+        const rt = { [K_ADD]: { parameters: { shockSource: "卡芙卡施加" }, effects: { kafka_additional_shock_duration_disorder: { coverage: cov } } } }
+        approx(runBurnice([K_ADD], [shockDis()], rt).damage.events[0].multipliers.remainingSeconds, expectedRem, `team extension cov=${cov}`)
+        const norm = normalizeRuntimeForBuff(agent.combatBuffs.additionalAbility, { effects: { "kafka-additional-shock-duration-disorder": { coverage: 0 } } })
+        assert.equal(norm.effects["kafka-additional-shock-duration-disorder"].coverage, 0, "explicit 0 coverage normalized preserved")
+    }
+
+    // Self Kafka: normal attribute shock stays default 10 procs (no procCount inflation); explicit procCount truncation respected; disorder/turbulence extended.
+    const selfShockEvents = [
+        anomaly("attribute", "shock", { stunned: true }),
+        anomaly("attribute", "shock", { procCount: 4, stunned: true }),
+        anomaly("disorder", "shock"),
+        anomaly("turbulence", "shock"),
+        anomaly("disorder", "burn"),
+    ]
+    const selfOff = calc({ ids: ["agent:kafka.additionalAbility"].slice(1), events: selfShockEvents })
+    const selfOn = calc({ ids: ["agent:kafka.additionalAbility"], events: selfShockEvents })
+    assert.equal(selfOff.damage.events[0].input.procCount, 10, "default attribute shock normalizes to 10 procs")
+    assert.equal(selfOn.damage.events[0].input.procCount, 10, "default 10 procs not increased by duration bonus")
+    approx(selfOff.damage.events[0].finalDamage, selfOn.damage.events[0].finalDamage, "attribute shock default 10 procs unchanged by +3s duration rule")
+    approx(selfOn.damage.events[0].multipliers.baseMultiplier ?? selfOn.damage.events[0].multipliers.anomaly, selfOff.damage.events[0].multipliers.baseMultiplier ?? selfOff.damage.events[0].multipliers.anomaly, "attribute shock base multiplier unchanged")
+    approx(selfOn.damage.events[1].finalDamage, selfOff.damage.events[1].finalDamage, "explicit procCount=4 truncation unchanged by duration extension")
+    assert.deepEqual(selfOn.damage.events.slice(2, 5).map(e => e.multipliers.remainingSeconds), [13, 13, 10], "self disorder/turbulence shock extended, burn not")
+    approx(selfOff.damage.events[0].finalDamage, calc({ ids: [], events: [selfShockEvents[0]] }).damage.events[0].finalDamage, "default 10-tick attribute shock baseline untouched")
+
+    // Duration truncation on shock disorder: storage keeps elapsedSeconds input, final clamps to base 10 vs extended 13 (min multiplier floor 4.5).
+    const expectedTrunc = [
+        [0, 10, 13], [4, 6, 9], [10, 0, 3], [11, 0, 2], [12.5, 0, 0], [13, 0, 0], [14, 0, 0],
+    ]
+    for (const [elapsed, remOff, remOn] of expectedTrunc) {
+        const offR = calc({ ids: [], events: [anomaly("disorder", "shock", { elapsedSeconds: elapsed, stunned: false })] }).damage.events[0]
+        const onR = calc({ ids: ["agent:kafka.additionalAbility"], events: [anomaly("disorder", "shock", { elapsedSeconds: elapsed, stunned: false })] }).damage.events[0]
+        assert.equal(onR.input.elapsedSeconds, Math.min(13, Math.round(elapsed)), "elapsedSeconds snapped to 1s tick step and clamped to extended 13s (not base 10s) duration")
+        approx(offR.multipliers.remainingSeconds, remOff, `off remainingSeconds at elapsed ${elapsed}`)
+        approx(onR.multipliers.remainingSeconds, remOn, `on remainingSeconds at elapsed ${elapsed}`)
+        approx(onR.multipliers.anomaly, 4.5 + remOn * 1.25, `on disorder base multiplier floor at elapsed ${elapsed}`)
+    }
+
+    // 2.88 ER exact step & boundary; AM conversion isolated from direct ATK damage.
+    for (const [erPct, bonusAm] of [[79, 130], [80, 140], [100, 140]]) {
+        const r = calc({ ids: ["agent:kafka.additionalAbility"], driveDiscs: [disc(6, "energyRegen", erPct)], events: [direct("chain", "ultimate_requiem_for_yesterday")] })
+        approx(r.inCombat.panel.anomalyMastery - r.outOfCombat.panel.anomalyMastery, bonusAm, `ER bonus AM at +${erPct}%`)
+    }
+    {
+        const d = [disc(6, "energyRegen", 80)]
+        const withAdd = calc({ ids: ["agent:kafka.additionalAbility"], driveDiscs: d, events: [direct("chain", "ultimate_requiem_for_yesterday")] })
+        const withoutAdd = calc({ ids: [], driveDiscs: d, events: [direct("chain", "ultimate_requiem_for_yesterday")] })
+        approx(withAdd.inCombat.panel.anomalyMastery, 112 + 140, "ER 2.88 gives +140 AM")
+        approx(withAdd.damage.events[0].finalDamage, withoutAdd.damage.events[0].finalDamage, "AM gain and shock extension do NOT change direct damage")
+    }
+
+    // Disorder stun floor with rule coverage 0/0.5/1 & stunned/unstunned floor semantics; direct damage stun multiplier unaffected.
+    for (const [cov, unstunMult, stun120] of [[0, 1, 1.2], [0.5, 1.175, 1.2], [1, 1.35, 1.35]]) {
+        const rt = { "agent:kafka.corePassive": { effects: { "kafka-core-disorder-stun-vulnerability": { coverage: cov } } } }
+        const r = calc({ ids: ["agent:kafka.corePassive"], stunMultiplierPercent: 120, combatBuffs: { activeBuffIds: ["agent:kafka.corePassive"], runtimeInputs: rt }, events: [burnDis({ stunned: false }), burnDis({ stunned: true }), direct("chain", "ultimate_requiem_for_yesterday")] })
+        approx(r.damage.events[0].multipliers.stun, unstunMult, `core floor unstunned cov=${cov}`)
+        approx(r.damage.events[1].multipliers.stun, stun120, `core floor stunned120 cov=${cov}`)
+        approx(r.damage.events[2].multipliers.stun, 1.2, "direct damage stun multiplier does NOT get disorder floor")
+    }
+
+    // Linked C1: self +25% disorderDamage only, team linked C1 on Burnice +25% disorderDamage and excluded on Kafka self (anti-double-dip).
+    {
+        const evs = [anomaly("disorder", "burn"), anomaly("attribute", "shock"), direct("chain", "ultimate_requiem_for_yesterday")]
+        const selfC1 = calc({ cinemaLevel: 1, ids: ["agent:kafka.cinema.1"], events: evs })
+        approx(selfC1.damage.events[0].multipliers.disorderDamage, 1.25, "linked self C1 disorderDamage +25%")
+        approx(selfC1.damage.events[1].multipliers.anomalyDamage, 1, "linked self C1 excludes attribute anomaly")
+        approx(selfC1.damage.events[2].multipliers.dmg, 1, "linked self C1 excludes direct dmg")
+        const burnT = calculateInCombatPanel(catalog, {
+            agentId: "burnice_white", coreSkillLevel: "F", wEngineId: "zzz_wiki_214", driveDiscs: [],
+            combatBuffs: { activeBuffIds: [K_C1], runtimeInputs: {} },
+            damage: { agentLevel: 60, events: [anomaly("disorder", "burn")] },
+        })
+        approx(burnT.damage.events[0].multipliers.disorderDamage, 1.25, "linked team C1 on Burnice disorder +25%")
+    }
+
+    // Scoring paths (whitebox, legacy, compiled, indexed, dense if compiled) and custom panel for source-gated extension + linked C1 + core floor.
+    {
+        const evs = [shockDis(), shockTur(), burnDis(), direct("chain", "ultimate_requiem_for_yesterday")]
+        const payloadBase = buildInput({
+            ids: [K_ADD, K_CORE, K_C1, "agent:kafka.corePassive", "agent:kafka.additionalAbility", "agent:kafka.cinema.1"],
+            events: evs,
+        })
+        const statIds4D = statIds
+        for (const paramVal of ["卡芙卡施加", "格莉丝或未知来源"]) {
+            const payload = {
+                ...payloadBase,
+                combatBuffs: { activeBuffIds: payloadBase.combatBuffs.activeBuffIds, runtimeInputs: { [K_ADD]: { parameters: { shockSource: paramVal } } } },
+            }
+            const normal = calculateInCombatPanel(catalog, { ...payload, driveDiscs: sampleDiscs })
+            const truth = normal.damage.totalFinalDamage
+            approx(calculateInCombatPanel(catalog, { ...payload, driveDiscs: sampleDiscs, includeWhiteBox: true }).damage.totalFinalDamage, truth, `Kafka 4D whitebox ${paramVal}`)
+            const prep = createInCombatPanelCalculator(catalog, payload)
+            const summary = new Map(statIds4D.map((s, i) => [s, sampleValues[i]]))
+            const sets = new Map([[set4, 4], [set2, 2]])
+            approx(prep.calculate(sampleDiscs).damage.totalFinalDamage, truth, `prepared ${paramVal}`)
+            approx(prep.scoreOnlyFromSummaryLegacy(summary, sets).finalDamage, truth, `legacy ${paramVal}`)
+            approx(prep.scoreOnlyFromSummary(summary, sets).finalDamage, truth, `compiled ${paramVal}`)
+            approx(prep.scoreOnlyFromIndexedSummary(sampleValues, statIds4D, [4, 2], [set4, set2], new Map([[set4, 0], [set2, 1]])).finalDamage, truth, `indexed ${paramVal}`)
+            const dense = prep.compileDensePanelScoreTarget({ statIds: statIds4D, setIds: [set4, set2], setIndexById: new Map([[set4, 0], [set2, 1]]) })
+            if (dense) approx(dense.scoreDense(sampleValues, [4, 2]).finalDamage, truth, `dense ${paramVal}`)
+
+            const baseOut = calculateInCombatPanel(catalog, { ...payload, driveDiscs: [], combatBuffs: { activeBuffIds: [], runtimeInputs: {} } }).outOfCombat.panel
+            const customInput = {
+                ...payload,
+                customPanel: { ...customPanelValuesFromOutOfCombatPanel(baseOut) },
+            }
+            const cc = createCustomPanelCalculator(catalog, customInput)
+            approx(calculateCustomPanelInCombat(catalog, customInput, { round: false }).damage.totalFinalDamage, cc.calculate({ round: false }).damage.totalFinalDamage, `custom panel normal parity ${paramVal}`)
+            approx(cc.scoreWithDelta(null).finalDamage, cc.calculate({ round: false }).damage.totalFinalDamage, `custom panel scoreWithDelta parity ${paramVal}`)
+        }
+    }
+
+    // Exhaustive Top 10 (sync, browser runtime, Node Worker) with source-gated additional buff on Burnice shock disorder + burn disorder events.
+    {
+        const req4D = {
+            ...request,
+            agentId: "burnice_white",
+            wEngineId: "zzz_wiki_214",
+            cinemaLevel: 0,
+            potentialLevel: 0,
+            combatBuffs: {
+                activeBuffIds: [K_ADD, K_CORE, K_C1, fourPieceId],
+                runtimeInputs: { [K_ADD]: { parameters: { shockSource: "卡芙卡施加" } } },
+            },
+            damage: {
+                agentLevel: 60,
+                skillLevelsByCategory: levels(12),
+                target,
+                events: [shockDis(), burnDis()],
+            },
+        }
+        for (const declaration of ["卡芙卡施加", "格莉丝或未知来源"]) {
+            const req = { ...req4D, combatBuffs: { ...req4D.combatBuffs, runtimeInputs: { [K_ADD]: { parameters: { shockSource: declaration } } } } }
+            const slotBuckets = Array.from({ length: 6 }, (_, i) => store.driveDiscs.filter(d => d.partition === i + 1))
+            const all = []
+            const walk = (chosen, depth) => {
+                if (depth === 6) {
+                    all.push({ ids: chosen.map(d => d.id), score: calculateInCombatPanel(catalog, { ...req, driveDiscs: chosen }).damage.totalFinalDamage })
+                    return
+                }
+                for (const item of slotBuckets[depth]) walk([...chosen, item], depth + 1)
+            }
+            walk([], 0)
+            all.sort((a, b) => b.score - a.score || a.ids.join("|").localeCompare(b.ids.join("|")))
+            const check = (res, tag) => {
+                assert.equal(res.results.length, 10, `Kafka 4D Top10 ${declaration} ${tag} len`)
+                res.results.forEach((entry, i) => {
+                    assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), all[i].ids, `Kafka 4D Top10 ${declaration} ${tag} rank ${i + 1} ids`)
+                    approx(entry.score, all[i].score, `Kafka 4D Top10 ${declaration} ${tag} rank ${i + 1} score`)
+                })
+            }
+            check(optimizeDriveDiscs(catalog, store, req), "sync")
+            check(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog, store, req), "browser-runtime")
+            check(await optimizeDriveDiscsAsync(catalog, store, { ...req, settings: { ...req.settings, algorithm: "exact-super-bound-parallel", workerCount: 2 } }), "node-worker")
+        }
+    }
+}

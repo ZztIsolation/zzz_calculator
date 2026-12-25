@@ -63,7 +63,7 @@ function deepFreeze(value) {
 const robinRaw = agentsRaw.agents.find(agent => agent.id === "robin")
 const robinGroupRaw = combatBuffsRaw.teammates.find(group => group.id === "robin")
 const sharedMechanisms = robinRaw.combatBuffs.sharedMechanisms
-assert.equal(sharedMechanisms.length, 2)
+assert.equal(sharedMechanisms.length, 6, "Robin keeps 2 pilot mechanisms plus 4 new 4E shared mechanisms")
 const ariaMechanism = sharedMechanisms.find(item => item.id === "guardian_aria")
 const beatMechanism = sharedMechanisms.find(item => item.id === "guardian_aria_beat")
 assert.ok(ariaMechanism && beatMechanism)
@@ -483,8 +483,8 @@ const zhaoRaw = agentsRaw.agents.find(agent => agent.id === "zhao")
 const astraGroupRaw = combatBuffsRaw.teammates.find(group => group.id === "yaojiayin")
 const zhaoGroupRaw = combatBuffsRaw.teammates.find(group => group.id === "zhao")
 
-assert.deepEqual(astraRaw.combatBuffs.sharedMechanisms.map(item => item.id), ["core_andante_atk", "core_andante_c2", "aria_buff"])
-assert.deepEqual(zhaoRaw.combatBuffs.sharedMechanisms.map(item => item.id), ["cohesion", "cinema2_heal_atk"])
+assert.deepEqual(astraRaw.combatBuffs.sharedMechanisms.map(item => item.id), ["core_andante_atk", "core_andante_c2", "aria_buff", "cinema1_res_reduction"])
+assert.deepEqual(zhaoRaw.combatBuffs.sharedMechanisms.map(item => item.id), ["cohesion", "cinema2_heal_atk", "off_field_all_res_ignore"])
 assert.deepEqual(astraRaw.combatBuffs.corePassive.mechanismRef, { mechanismId: "core_andante_atk" })
 assert.deepEqual(astraRaw.combatBuffs.corePassive.effects, [])
 assert.deepEqual(astraRaw.combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 2).effects, [])
@@ -1804,7 +1804,481 @@ for (const group of [lucyGroupRaw, luciaGroupRaw]) {
     }, { nodeWorker: true, topN: 10 })
 }
 
+// 14. PR #173 batch 4C: Qianxia & Youye shared mechanisms, targeted C6 critRate and AM domain boundaries.
+{
+    const qRaw = agentsRaw.agents.find(item => item.id === "qianxia")
+    const yRaw = agentsRaw.agents.find(item => item.id === "youye")
+    const qGroupRaw = combatBuffsRaw.teammates.find(item => item.id === "qianxia")
+    const yGroupRaw = combatBuffsRaw.teammates.find(item => item.id === "youye")
+    const qProj = catalog.agentsMap.get("qianxia")
+    const yProj = catalog.agentsMap.get("youye")
+    const qGroupProj = catalog.teammateCombatBuffGroups.find(item => item.id === "qianxia")
+    const yGroupProj = catalog.teammateCombatBuffGroups.find(item => item.id === "youye")
+
+    const Q_CORE = "agent:qianxia.corePassive", Q_ADD = "agent:qianxia.additionalAbility"
+    const Q_VEIL = "agent:qianxia.skill.ether_veil_delusion_ensemble"
+    const Q_C1 = "agent:qianxia.cinema.1", Q_C2 = "agent:qianxia.cinema.2", Q_C4 = "agent:qianxia.cinema.4", Q_C6 = "agent:qianxia.cinema.6"
+    const QT_CORE = "buff_j8kf2r9m4q", QT_ADD = "buff_23620b7000", QT_VEIL = "buff_v6p3n8x2la"
+    const QT_C1 = "qianxia.cinema_1.cat_gaze_def_reduction", QT_C2 = "qianxia.cinema_2.aether_curtain_atk_pct", QT_C4 = "qianxia.cinema_4.ultimate_team_dmg_bonus"
+    const Y_CORE = "agent:youye.corePassive", Y_ADD = "agent:youye.additionalAbility", Y_C1 = "agent:youye.cinema.1", Y_C2 = "agent:youye.cinema.2", Y_C6 = "agent:youye.cinema.6"
+    const YT_CORE = "buff_883a921c63", YT_ADD = "youye.additional_ability.anomaly_damage_bonus", YT_C1 = "youye.cinema_1.amplify_additional_ability"
+    const YT_C2 = "buff_8857e98214", YT_C6 = "youye.cinema_6.disorder_multiplier_bonus"
+
+    // Raw links: exact refs, legacy effect/modifier IDs and empty derived payloads.
+    assert.deepEqual(qRaw.combatBuffs.sharedMechanisms.map(m => m.id), [
+        "angelic_harmony_atk", "daydream_stun_dmg", "ether_veil_atk", "cat_gaze_def_reduction", "aether_curtain_atk_pct", "ultimate_team_dmg",
+    ])
+    assert.deepEqual(yRaw.combatBuffs.sharedMechanisms.map(m => m.id), [
+        "tanuki_wish", "tanuki_wish_anomaly_bonus", "sweet_scare_c1", "cinema_2_team_dmg", "cinema_6_disorder_multiplier",
+    ])
+    assert.equal(JSON.stringify(qRaw.combatBuffs.sharedMechanisms).split("clamp(x * 0.3, 0, cap)").length - 1, 1)
+    assert.equal(JSON.stringify(yRaw.combatBuffs.sharedMechanisms).split("clamp(max(x, 0) * 0.4, 0, cap)").length - 1, 1)
+
+    const qTeamExpected = {
+        [QT_CORE]: { mechanismId: "angelic_harmony_atk", effectIds: { angelic_harmony_atk: "effect_d4n8q2lm" } },
+        [QT_ADD]: { mechanismId: "daydream_stun_dmg", effectIds: { stun_dmg_bonus: "effect_3e2511fe0a" } },
+        [QT_VEIL]: { mechanismId: "ether_veil_atk", effectIds: { ether_veil_atk: "effect_p7vx3k9a" } },
+        [QT_C1]: { mechanismId: "cat_gaze_def_reduction", effectIds: { cat_gaze_def_reduction: "qianxia_cinema_1_enemy_def_reduction" } },
+        [QT_C2]: { mechanismId: "aether_curtain_atk_pct", effectIds: { aether_curtain_atk_pct: "qianxia_cinema_2_team_atk_pct" } },
+        [QT_C4]: { mechanismId: "ultimate_team_dmg", effectIds: { ultimate_team_dmg: "qianxia_cinema_4_team_dmg_bonus" } },
+    }
+    for (const [buffId, expected] of Object.entries(qTeamExpected)) {
+        const rawBuff = qGroupRaw.buffs.find(b => b.id === buffId)
+        assert.deepEqual(rawBuff.mechanismRef, { agentId: "qianxia", mechanismId: expected.mechanismId })
+        assert.deepEqual(rawBuff.effectIds, expected.effectIds)
+        assert.deepEqual(rawBuff.effects, [])
+        assert.deepEqual(rawBuff.buffModifiers, [])
+        const projBuff = qGroupProj.buffs.find(b => b.id === buffId)
+        for (const rule of projBuff.effects) assert.deepEqual(rule.requirement?.excludedAgentIds, ["qianxia"])
+        const cleaned = cleanMaintenanceItem("combat-buffs", structuredClone(rawBuff), {})
+        delete cleaned.sourceLabel
+        assert.deepEqual(cleaned, rawBuff, `${buffId} raw link cleaner roundtrip`)
+        assert.deepEqual(validateMaintenanceItem("teammate-buffs", { teammate: qGroupRaw, buff: cleaned }, {
+            ...teammateValidationContext, currentBuffId: buffId,
+        }), { ok: true, errors: [] })
+    }
+    assert.deepEqual(qGroupRaw.buffs.map(b => b.id), Object.keys(qTeamExpected), "qianxia teammate buff IDs/order unchanged")
+
+    const yTeamExpected = {
+        [YT_CORE]: { mechanismId: "tanuki_wish", effectIds: { tanuki_wish_atk: "effect_105516c8a1", tanuki_wish_dmg: "effect_68de5894c8" } },
+        [YT_ADD]: { mechanismId: "tanuki_wish_anomaly_bonus", effectIds: { additional_anomaly_dmg: "youye_additional_anomaly_damage_bonus", additional_disorder_dmg: "youye_additional_disorder_damage_bonus" } },
+        [YT_C1]: {
+            mechanismId: "sweet_scare_c1",
+            effectIds: { c1_res_reduction: "effect_4debdc78eb" },
+            modifierIds: {
+                c1_amp_anomaly: "youye_cinema1_amplify_additional",
+                c1_amp_disorder: "youye_cinema_1_amplify_additional_ability.modify_youye_additional_disorder_damage_bonus",
+            },
+        },
+        [YT_C2]: { mechanismId: "cinema_2_team_dmg", effectIds: { c2_dmg_bonus: "youye_cinema_2_dmg_bonus" } },
+        [YT_C6]: { mechanismId: "cinema_6_disorder_multiplier", effectIds: { c6_disorder_mult: "youye_cinema_6_disorder_damage_bonus" } },
+    }
+    for (const [buffId, expected] of Object.entries(yTeamExpected)) {
+        const rawBuff = yGroupRaw.buffs.find(b => b.id === buffId)
+        assert.deepEqual(rawBuff.mechanismRef, { agentId: "youye", mechanismId: expected.mechanismId })
+        assert.deepEqual(rawBuff.effectIds, expected.effectIds)
+        if (expected.modifierIds) assert.deepEqual(rawBuff.modifierIds, expected.modifierIds)
+        assert.deepEqual(rawBuff.effects, [])
+        assert.deepEqual(rawBuff.buffModifiers, [])
+        const cleaned = cleanMaintenanceItem("combat-buffs", structuredClone(rawBuff), {})
+        delete cleaned.sourceLabel
+        assert.deepEqual(cleaned, rawBuff, `${buffId} raw link cleaner roundtrip`)
+        assert.deepEqual(validateMaintenanceItem("teammate-buffs", { teammate: yGroupRaw, buff: cleaned }, {
+            ...teammateValidationContext, currentBuffId: buffId,
+        }), { ok: true, errors: [] })
+    }
+    assert.deepEqual(yGroupRaw.buffs.map(b => b.id), Object.keys(yTeamExpected), "youye teammate buff IDs/order unchanged")
+
+    // Self consumers linked & validation passes on cleaned raw; inline-only buffs remain unlinked.
+    for (const buff of [qRaw.combatBuffs.corePassive, qRaw.combatBuffs.additionalAbility, ...qRaw.combatBuffs.skillBuffs, ...qRaw.combatBuffs.cinemaBuffs.slice(0, 4)]) {
+        if (buff.cinemaLevel === 6) continue
+        assert.equal(usesSharedMechanism(buff), true)
+        assert.deepEqual(buff.effects, [])
+    }
+    assert.equal(usesSharedMechanism(qRaw.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6)), false, "Qianxia C6 stays inline")
+    for (const buff of [yRaw.combatBuffs.corePassive, yRaw.combatBuffs.additionalAbility, ...yRaw.combatBuffs.cinemaBuffs]) {
+        assert.equal(usesSharedMechanism(buff), buff.cinemaLevel === undefined || buff.cinemaLevel !== 4)
+    }
+    for (const rawAgent of [qRaw, yRaw]) {
+        assert.deepEqual(validateMaintenanceItem("agents", cleanMaintenanceItem("agents", structuredClone(rawAgent), {}), agentValidationContext), { ok: true, errors: [] })
+    }
+    assert.deepEqual(sharedMechanismCatalogReferenceIssues(agentsRaw.agents, combatBuffsRaw.teammates), [])
+
+    // Validation negatives & reverse-reference checks.
+    {
+        const badQ = structuredClone(qRaw)
+        badQ.combatBuffs.corePassive.effects = [{ id: "inline", type: "fixed", stat: "atkFlat", value: 1 }]
+        assert.equal(validateMaintenanceItem("agents", badQ, agentValidationContext).ok, false, "linked Q core rejects inline effects")
+        const badQE = structuredClone(qRaw)
+        badQE.combatBuffs.corePassive.effectIds.unknown_template = "x"
+        assert.equal(validateMaintenanceItem("agents", badQE, agentValidationContext).ok, false, "unknown effectIds template key rejected")
+        const badYMod = structuredClone(yRaw)
+        badYMod.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 1).modifierIds.unknown_mod = "x"
+        assert.equal(validateMaintenanceItem("agents", badYMod, agentValidationContext).ok, false, "unknown modifierIds template key rejected")
+        const badYTeamInline = structuredClone(yGroupRaw.buffs.find(b => b.id === YT_CORE))
+        badYTeamInline.effects = [{ id: "inline", type: "fixed", stat: "atkFlat", value: 1 }]
+        assert.equal(validateMaintenanceItem("teammate-buffs", { teammate: yGroupRaw, buff: badYTeamInline }, { ...teammateValidationContext, currentBuffId: YT_CORE }).ok, false)
+
+        const withoutAddMech = structuredClone(yRaw)
+        withoutAddMech.combatBuffs.sharedMechanisms = withoutAddMech.combatBuffs.sharedMechanisms.filter(m => m.id !== "tanuki_wish_anomaly_bonus")
+        const issuesWithoutAdd = sharedMechanismCatalogReferenceIssues(
+            agentsRaw.agents.map(a => a.id === "youye" ? withoutAddMech : a), combatBuffsRaw.teammates,
+        )
+        assert.ok(issuesWithoutAdd.length > 0, "deleting tanuki_wish_anomaly_bonus breaks C1 modifier target & self link")
+
+        const groupNoAdd = { ...structuredClone(yGroupRaw), buffs: yGroupRaw.buffs.filter(b => b.id !== YT_ADD) }
+        const teamIssues = sharedMechanismCatalogReferenceIssues(agentsRaw.agents, combatBuffsRaw.teammates.map(g => g.id === "youye" ? groupNoAdd : g))
+        assert.ok(teamIssues.length > 0, `deleting team additional buff while team C1 remains is rejected (${teamIssues.join("; ")})`)
+
+        const groupNoC1 = { ...structuredClone(yGroupRaw), buffs: yGroupRaw.buffs.filter(b => b.id !== YT_C1) }
+        assert.deepEqual(sharedMechanismCatalogReferenceIssues(agentsRaw.agents, combatBuffsRaw.teammates.map(g => g.id === "youye" ? groupNoC1 : g)), [], "deleting dependent C1 itself is allowed")
+    }
+
+    const skillsByCat = { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }
+    const runPanel = (agentId, activeBuffIds, { core = "F", cin = 0, rt = {}, discs = [], wId, ev, tl = {}, wMod = 1 } = {}) => {
+        const engineId = wId === null ? undefined : (wId ?? catalog.wEngines.find(w => w.relatedAgentId === agentId)?.id)
+        const base = {
+            agentId, coreSkillLevel: core, cinemaLevel: cin, wEngineId: engineId, wEngineModificationLevel: wMod,
+            driveDiscs: discs,
+            combatBuffs: { activeBuffIds, runtimeInputs: rt, teammateCinemaLevels: tl },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...skillsByCat }, events: ev ? [ev] : [] },
+        }
+        return calculateInCombatPanel(catalog, base)
+    }
+    const atTargetOutAtk = (agentId, active, targetOutAtk, opts = {}) => {
+        const baseOut = runPanel(agentId, [], { core: opts.core ?? "F", cin: opts.cin ?? 0, discs: [], wId: opts.wId }).outOfCombat.panel.atk
+        const need = targetOutAtk - baseOut
+        const discs = [...(opts.discs ?? []), ...(need > 0 ? [{ setId: "none", partition: 2, mainStat: { stat: "atkFlat", value: need } }] : [])]
+        return runPanel(agentId, active, { ...opts, discs })
+    }
+
+    // Qianxia core level scaling (none..F) thresholds 1750..3500 and caps 525..1050 (±1), coverage 0/0.5/1.
+    for (const [level, threshold, cap] of [
+        ["none", 1750, 525], ["A", 2050, 615], ["B", 2350, 705], ["C", 2650, 795], ["D", 2950, 885], ["E", 3250, 975], ["F", 3500, 1050],
+    ]) {
+        for (const atk of [threshold - 1, threshold, threshold + 1]) {
+            const res = atTargetOutAtk("qianxia", [Q_CORE], atk, { core: level })
+            assert.equal(res.outOfCombat.panel.atk, atk, `Q core ${level} out atk ${atk}`)
+            approx(res.inCombat.panel.atk - res.outOfCombat.panel.atk, Math.min(cap, atk * 0.3), `Q core ${level} at atk ${atk}`)
+        }
+    }
+    for (const [cov, expected] of [[0, 0], [0.5, 525], [1, 1050]]) {
+        const rt = { [Q_CORE]: { effects: { "qianxia-core-angelic-atk": { coverage: cov } } } }
+        approx(atTargetOutAtk("qianxia", [Q_CORE], 3500, { rt }).inCombat.panel.atk - atTargetOutAtk("qianxia", [], 3500).inCombat.panel.atk, expected, `Q core coverage ${cov}`)
+    }
+
+    // Qianxia team core formula: fixed F cap 1050, default source 3500, manual source & explicit 0 coverage preserved.
+    {
+        const qtDefault = runPanel("zhu_yuan", [QT_CORE])
+        approx(qtDefault.inCombat.panel.atk - qtDefault.outOfCombat.panel.atk, 1050, "Q team core default 3500 gives 1050")
+        for (const [sourceValue, cov, expected] of [[3499, 1, 1049.7], [3500, 1, 1050], [3501, 1, 1050], [3499, 0, 0], [3500, 0.5, 525]]) {
+            const rt = { [QT_CORE]: { effects: { effect_d4n8q2lm: { sourceValue, sourceManual: true, coverage: cov } } } }
+            const r = runPanel("zhu_yuan", [QT_CORE], { rt })
+            approx(r.inCombat.panel.atk - r.outOfCombat.panel.atk, expected, `Q team core sv=${sourceValue} cov=${cov}`)
+        }
+        // normalizeRuntimeForBuff exposes a single manual source group with default 3500.
+        const norm = normalizeRuntimeForBuff(qGroupProj.buffs.find(b => b.id === QT_CORE), { effects: { effect_d4n8q2lm: { sourceValue: 2499, sourceManual: true, coverage: 0 } } })
+        assert.equal(norm.effects.effect_d4n8q2lm.sourceValue, 2499)
+        assert.equal(norm.effects.effect_d4n8q2lm.coverage, 0)
+    }
+
+    // Qianxia veil/additional independence, C1 layers & C2/C4 on self and Zhu Yuan beneficiary, anti-double-dip.
+    {
+        const qzUlt = { id: "qz_u", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" } }
+        const base = runPanel("zhu_yuan", [], { ev: qzUlt })
+        const withVeilOnly = runPanel("zhu_yuan", [QT_VEIL], { ev: qzUlt })
+        approx(withVeilOnly.inCombat.panel.atk - base.inCombat.panel.atk, 50, "Q team veil +50 atk independent of core")
+        const stunOnly = runPanel("zhu_yuan", [QT_ADD], { ev: qzUlt })
+        approx(stunOnly.damage.events[0].multipliers.stun, 1.8, "Q team stun bonus +30% when stunned")
+        const unstunEv = { ...qzUlt, id: "qz_u_unstun", stunned: false }
+        approx(runPanel("zhu_yuan", [QT_ADD], { ev: unstunEv }).damage.events[0].multipliers.stun, 1.0, "Q team stun bonus excluded when not stunned")
+
+        for (const stacks of [0, 1, 3]) {
+            const selfR = runPanel("qianxia", [Q_C1], { cin: 1, rt: { [Q_C1]: { effects: { "qianxia-c1-cat-gaze-def-reduction": { stacks, coverage: 1 } } } } })
+            const teamR = runPanel("zhu_yuan", [QT_C1], { rt: { [QT_C1]: { effects: { qianxia_cinema_1_enemy_def_reduction: { stacks, coverage: 1 } } } } })
+            approx(selfR.damage.buffTotals?.enemyDefReduction ?? selfR.inCombat.buffTotals.enemyDefReduction, stacks * 0.07, `Q self C1 ${stacks} stacks`)
+            approx(teamR.inCombat.buffTotals.enemyDefReduction, stacks * 0.07, `Q team C1 ${stacks} stacks`)
+        }
+        const qAllSelf = [Q_CORE, Q_ADD, Q_VEIL, Q_C1, Q_C2, Q_C4, Q_C6]
+        const qOnlySelf = runPanel("qianxia", qAllSelf, { cin: 6 })
+        const qWithTeamToo = runPanel("qianxia", [...qAllSelf, ...qGroupRaw.buffs.map(b => b.id)], { cin: 6 })
+        approx(qWithTeamToo.inCombat.panel.atk, qOnlySelf.inCombat.panel.atk, "Q self + linked team buffs no double atk")
+        approx(qWithTeamToo.inCombat.panel.critRate, qOnlySelf.inCombat.panel.critRate, "Q self + team critRate no double")
+        approx(qWithTeamToo.damage.totalFinalDamage, qOnlySelf.damage.totalFinalDamage, "Q self + team no double damage")
+
+        // C2 atkPct and C4 dmgBonus via linked mechanisms on Zhu Yuan.
+        const c2c4 = runPanel("zhu_yuan", [QT_C2, QT_C4], { ev: qzUlt })
+        approx(c2c4.inCombat.panel.atk - c2c4.outOfCombat.panel.atk, c2c4.outOfCombat.panel.atk * 0.1, "Q team C2 +10% outOfCombatAtk")
+        approx(c2c4.inCombat.panel.dmgBonus - c2c4.outOfCombat.panel.dmgBonus, 0.18, "Q team C4 +18% dmgBonus")
+    }
+
+    // Qianxia C6: skill-targeted guaranteed crit does NOT pollute global panel critRate; partial-coverage limit fixture.
+    {
+        const fixture = JSON.parse(readFileSync(new URL("./fixtures/qianxia-c6-crit-coverage-limit.json", import.meta.url), "utf8"))
+        assert.equal(fixture.modelingStatus, "known-unmodeled-general-expected-kernel-limit")
+        const discs60 = [{ setId: "none", partition: 4, mainStat: { stat: "critRate", value: 55 } }]
+        const ultEv = { id: "q_u_c6", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "qianxia", categoryId: "chain", moveId: "ultimate_smash_everything", rowId: "damage" } }
+        for (const c of fixture.cases) {
+            const rt = { [Q_C6]: { effects: { [fixture.critRateEffectId]: { coverage: c.coverage }, [fixture.critDmgEffectId]: { coverage: 1 } } } }
+            const r = runPanel("qianxia", [Q_C6], { cin: 6, discs: discs60, rt, ev: ultEv })
+            approx(r.outOfCombat.panel.critRate, 0.6, `C6 out crit base 60% cov=${c.coverage}`)
+            approx(r.inCombat.panel.critRate, 0.6, `C6 global panel critRate NOT polluted at cov=${c.coverage}`)
+            const evCritPct = r.damage.events[0].multipliers.critRate * 100
+            approx(evCritPct, c.kernelCritRatePercent, `C6 kernel crit rate matches pinned fixture at cov=${c.coverage}`)
+            assert.equal(c.theoreticalExpectedCritRatePercent, ({ 0: 60, 0.5: 80, 1: 100 })[c.coverage])
+            approx(r.damage.events[0].multipliers.crit, 1 + (c.kernelCritRatePercent / 100) * r.damage.events[0].multipliers.critDmg, "C6 crit multiplier uses effective crit rate")
+        }
+        // Coverage 1 theoretical matches kernel exactly; cov 0.5 theoretical is 80% (documented limitation).
+        assert.equal(fixture.cases[1].theoreticalExpectedCritRatePercent, 80)
+        assert.equal(fixture.cases[1].kernelCritRatePercent, 100)
+
+        // Custom panel with storedPercent critRate = 60 also keeps panel critRate clean and score parity.
+        const qBaseOut = runPanel("qianxia", [], { cin: 6 }).outOfCombat.panel
+        const customInput = {
+            agentId: "qianxia", coreSkillLevel: "F", cinemaLevel: 6, wEngineId: "zzz_wiki_1826",
+            customPanel: { ...customPanelValuesFromOutOfCombatPanel(qBaseOut), critRate: 60 },
+            combatBuffs: { activeBuffIds: [Q_C6], runtimeInputs: { [Q_C6]: { effects: { [fixture.critRateEffectId]: { coverage: 0.5 } } } } },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...skillsByCat }, events: [ultEv] },
+        }
+        const cc = createCustomPanelCalculator(catalog, customInput)
+        const full = cc.calculate({ round: false })
+        approx(full.inCombat.panel.critRate, 0.6, "custom panel C6 critRate not polluted")
+        approx(cc.scoreWithDelta(null).finalDamage, full.damage.totalFinalDamage, "custom panel C6 compiled score parity")
+        approx(cc.scoreWithDelta(null, { useCompiledDamage: false }).finalDamage, full.damage.totalFinalDamage, "custom panel C6 legacy score parity")
+        approx(calculateCustomPanelInCombat(catalog, customInput, { round: false }).damage.totalFinalDamage, full.damage.totalFinalDamage, "custom panel C6 normal parity")
+
+        // Anomaly crit bucket unaffected by C6 targeted direct critRate.
+        const qAnomEv = { id: "q_as", kind: "anomaly", settlementType: "attribute", anomalyEffect: "assault", damageElement: "physical", count: 1 }
+        const anomOff = runPanel("qianxia", [], { cin: 6, ev: qAnomEv })
+        const anomOn = runPanel("qianxia", [Q_C6], { cin: 6, ev: qAnomEv })
+        approx(anomOn.damage.events[0].multipliers.anomalyCrit, anomOff.damage.events[0].multipliers.anomalyCrit, "C6 critRate does not alter anomaly crit multiplier")
+    }
+
+    // Youye core thresholds: initial Lv1 (none) 1500 -> cap 600, Core F 3000 -> cap 1200; all 7 levels ±1.
+    assert.ok(yRaw.combatBuffs.corePassive.description.zhCN.includes("3000") && yRaw.combatBuffs.corePassive.description.zhCN.includes("核心F需3000"), "Youye core description fixes 1500-only wording")
+    for (const [level, threshold, cap] of [
+        ["none", 1500, 600], ["A", 1750, 700], ["B", 2000, 800], ["C", 2250, 900], ["D", 2500, 1000], ["E", 2750, 1100], ["F", 3000, 1200],
+    ]) {
+        for (const atk of [threshold - 1, threshold, threshold + 1]) {
+            const res = atTargetOutAtk("youye", [Y_CORE], atk, { core: level })
+            assert.equal(res.outOfCombat.panel.atk, atk)
+            approx(res.inCombat.panel.atk - res.outOfCombat.panel.atk, Math.min(cap, atk * 0.4), `Y core ${level} atk=${atk}`)
+        }
+    }
+
+    // Youye team core (2 rules in one mechanism) on Alice: default 3000->1200, source 2999->1199.6, coverage shared.
+    {
+        for (const [sv, cov, expAtk, expDmg] of [[3000, 1, 1200, 0.15], [2999, 1, 1199.6, 0.15], [1500, 1, 600, 0.15], [3000, 0, 0, 0], [3000, 0.5, 600, 0.075]]) {
+            const rt = { [YT_CORE]: { effects: { effect_105516c8a1: { sourceValue: sv, sourceManual: true, coverage: cov }, effect_68de5894c8: { coverage: cov } } } }
+            const r = runPanel("alice_thymefield", [YT_CORE], { rt })
+            approx(r.inCombat.panel.atk - r.outOfCombat.panel.atk, expAtk, `Y team core sv=${sv} cov=${cov} atk`)
+            approx(r.inCombat.panel.dmgBonus - r.outOfCombat.panel.dmgBonus, expDmg, `Y team core sv=${sv} cov=${cov} dmg`)
+        }
+        const aliceAllSelf = [Y_CORE, Y_ADD, Y_C1, Y_C2, Y_C6]
+        // Anti-double-dip on Youye herself checked below; Alice receives cleanly without exclusion of Alice.
+        const aliceWithTeam = runPanel("alice_thymefield", [YT_CORE, YT_CORE].filter(Boolean), { rt: {} })
+        approx(aliceWithTeam.inCombat.panel.atk - aliceWithTeam.outOfCombat.panel.atk, 1200, "YT_CORE on alice gives 1200 once")
+        void aliceAllSelf
+    }
+
+    // Youye additional AM out-of-combat 171.12 vs in-combat 201.12 boundary + C1 multiplyResolvedValue + C6 stacks + domains.
+    {
+        const amDiscs = [
+            { setId: "none", partition: 6, mainStat: { stat: "anomalyMastery", value: 30 } },
+            { setId: "phaethons_melody", partition: 1, mainStat: { stat: "hpFlat", value: 2200 } },
+            { setId: "phaethons_melody", partition: 2, mainStat: { stat: "atkFlat", value: 316 } },
+        ]
+        // AM% bonus applies to (88 + 36) base: need Phaethon 2pc via 2 pieces; slot 6 mainStat AM 30% + 2pc 8% -> 171.12.
+        const amRes = runPanel("youye", [Y_ADD, "wEngine:zzz_wiki_1463.self"], { discs: amDiscs })
+        approx(amRes.outOfCombat.panel.anomalyMastery, 171.12, "Y out AM 171.12")
+        approx(amRes.inCombat.panel.anomalyMastery, 201.12, "Y in AM 201.12 with sig self buff")
+        const assaultEv = { id: "y_as", kind: "anomaly", settlementType: "attribute", anomalyEffect: "assault", damageElement: "physical", count: 1 }
+        const disorderEv = { id: "y_dis", kind: "anomaly", settlementType: "disorder", anomalyEffect: "burn", disorderType: "normal", damageElement: "fire", elapsedSeconds: 4, count: 1 }
+        const ultEv = { id: "y_u", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "youye", categoryId: "chain", moveId: "ultimate_surrender_or_prank", rowId: "damage" } }
+        const runMulti = (agentId, activeBuffIds, events, opts = {}) => calculateInCombatPanel(catalog, {
+            agentId, coreSkillLevel: "F", cinemaLevel: opts.cin ?? 0, wEngineId: opts.wId ?? "zzz_wiki_1463", wEngineModificationLevel: 1,
+            driveDiscs: opts.discs ?? [],
+            combatBuffs: { activeBuffIds, runtimeInputs: opts.rt ?? {}, teammateCinemaLevels: {} },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...skillsByCat }, target: { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { physical: 20, fire: 20, ether: 20 } }, events },
+        })
+        const ySelfMix = runMulti("youye", [Y_ADD, "wEngine:zzz_wiki_1463.self"], [ultEv, assaultEv, disorderEv], { discs: amDiscs })
+        approx(ySelfMix.damage.events[1].multipliers.anomalyDamage, 1.14224, "Y self assault gets 14.224% from out AM 171.12")
+        approx(ySelfMix.damage.events[2].multipliers.disorderDamage, 1.14224, "Y self disorder gets 14.224% from out AM 171.12")
+        const ySelfNoAdd = runMulti("youye", ["wEngine:zzz_wiki_1463.self"], [ultEv, assaultEv, disorderEv], { discs: amDiscs })
+        approx(ySelfMix.damage.events[0].multipliers.dmg, ySelfNoAdd.damage.events[0].multipliers.dmg, "Y additional anomaly bonus does NOT enter direct Ult dmg bucket")
+        approx(ySelfMix.damage.events[0].finalDamage, ySelfNoAdd.damage.events[0].finalDamage, "Y additional anomaly bonus leaves normal direct damage unchanged")
+
+        const ySelfC1 = runMulti("youye", [Y_ADD, Y_C1, "wEngine:zzz_wiki_1463.self"], [ultEv, assaultEv, disorderEv], { cin: 1, discs: amDiscs })
+        approx(ySelfC1.damage.events[1].multipliers.anomalyDamage, 1 + 0.14224 * 1.3, "Y self C1 amplifies anomaly bonus to 14.224%*1.3")
+        approx(ySelfC1.damage.events[2].multipliers.disorderDamage, 1 + 0.14224 * 1.3, "Y self C1 amplifies disorder bonus to 14.224%*1.3")
+        approx(ySelfC1.inCombat.panel.critRate, ySelfNoAdd.inCombat.panel.critRate, "Y self buffs do not alter critRate panel")
+        // Additional OFF + C1 ON: 0 anomaly/disorder bonus, C1 res reduction still applies independently.
+        const yC1Alone = runMulti("youye", [Y_C1, "wEngine:zzz_wiki_1463.self"], [ultEv, assaultEv, disorderEv], { cin: 1, discs: amDiscs })
+        approx(yC1Alone.damage.events[1].multipliers.anomalyDamage, 1, "Y C1 alone adds no anomaly bonus")
+        approx(yC1Alone.damage.events[2].multipliers.disorderDamage, 1, "Y C1 alone adds no disorder bonus")
+        approx(yC1Alone.damage.events[1].multipliers.resistance, ySelfMix.damage.events[1].multipliers.resistance * (0.9 / 0.8), "Y C1 res reduction 10% still works when additional OFF")
+
+        // C6 stacked rule via linked mechanism: 0/1/3 stacks & coverage 0.5, disorder-only.
+        for (const [stacks, cov, expBonus] of [[0, 1, 0], [1, 1, 1.05], [3, 1, 3.15], [3, 0.5, 1.575]]) {
+            const rt = { [Y_C6]: { effects: { "youye-c6-disorder-mult-bonus": { stacks, coverage: cov } } } }
+            const r = runMulti("youye", [Y_C6], [assaultEv, disorderEv], { cin: 6, rt })
+            approx(r.damage.events[0].multipliers.disorderBaseMultiplierBonus, 0, "C6 no bonus on attribute anomaly")
+            approx(r.damage.events[1].multipliers.disorderBaseMultiplierBonus, expBonus, `C6 ${stacks} stacks cov=${cov}`)
+        }
+
+        // Team C1 & C6 and domain separation (including release/异放) on Vivian beneficiary.
+        const vCatalog = catalog
+        const vSkills = vCatalog.agentSkillsMap.get("vivian")
+        const vChain = vSkills.categories.find(c => c.id === "chain")
+        const vMove = vChain.moves.find(m => m.skillType === "ultimate") || vChain.moves[0]
+        const vUlt = { id: "v_u", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "vivian", categoryId: "chain", moveId: vMove.id, rowId: vMove.rows[0].id } }
+        const vRelease = { id: "v_rel", kind: "anomaly", settlementType: "release", anomalyEffect: "corruption", triggerActorRef: { agentId: "vivian", profileId: "core_passive" }, count: 1 }
+        const vEvents = [vUlt, assaultEv, disorderEv, vRelease]
+        const vW = vCatalog.wEngines.find(w => w.specialty === "anomaly").id
+        const vRun = (activeBuffIds, rt = {}, tl = {}) => calculateInCombatPanel(catalog, {
+            agentId: "vivian", coreSkillLevel: "F", cinemaLevel: 0, wEngineId: vW, driveDiscs: [],
+            combatBuffs: { activeBuffIds, runtimeInputs: rt, teammateCinemaLevels: tl },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...skillsByCat }, target: { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { physical: 20, fire: 20, ether: 20 } }, events: vEvents },
+        })
+        const vBase = vRun([])
+        const vTeamAdd = vRun([YT_ADD])
+        approx(vTeamAdd.damage.events[0].multipliers.dmg, vBase.damage.events[0].multipliers.dmg, "YT add leaves Vivian direct dmg bucket unchanged")
+        approx(vTeamAdd.damage.events[0].finalDamage, vBase.damage.events[0].finalDamage, "YT add leaves Vivian normal direct final damage unchanged")
+        approx(vTeamAdd.damage.events[1].multipliers.anomalyDamage, 1.2, "YT add attribute anomaly x1.2 at default AM 200")
+        approx(vTeamAdd.damage.events[2].multipliers.disorderDamage, 1.2, "YT add disorder x1.2 at default AM 200")
+        approx(vTeamAdd.damage.events[2].multipliers.disorderBaseMultiplierBonus, 0, "YT add gives 0 disorderBaseMultiplierBonus")
+        approx(vTeamAdd.damage.events[3].multipliers.anomalyDamage, 1.2, "YT add anomalyDamageBonus inherits to release/异放 x1.2")
+
+        // Manual AM source 150 -> +10% on anomaly/release, +10% on disorder; 100 or 0 -> 0; coverage 0 -> 0; NO 200 hard floor.
+        const setTeamAm = (sv, cov = 1) => ({ [YT_ADD]: { effects: {
+            youye_additional_anomaly_damage_bonus: { sourceValue: sv, sourceManual: true, coverage: cov },
+            youye_additional_disorder_damage_bonus: { sourceValue: sv, sourceManual: true, coverage: cov },
+        } } })
+        const vAm150 = vRun([YT_ADD], setTeamAm(150))
+        approx(vAm150.damage.events[1].multipliers.anomalyDamage, 1.1, "YT manual AM 150 gives 10% anomaly")
+        approx(vAm150.damage.events[3].multipliers.anomalyDamage, 1.1, "YT manual AM 150 gives 10% release")
+        approx(vAm150.damage.events[2].multipliers.disorderDamage, 1.1, "YT manual AM 150 gives 10% disorder")
+        const vAm100 = vRun([YT_ADD], setTeamAm(100))
+        approx(vAm100.damage.events[1].multipliers.anomalyDamage, 1, "YT manual AM 100 gives 0%")
+        approx(vRun([YT_ADD], setTeamAm(200, 0)).damage.events[1].multipliers.anomalyDamage, 1, "YT coverage 0 gives 0%")
+
+        // Team C1 modifiers preserve exact legacy modifier IDs & amplify both anomaly & disorder by 1.3.
+        const projTeamC1 = yGroupProj.buffs.find(b => b.id === YT_C1)
+        assert.deepEqual(projTeamC1.buffModifiers.map(m => m.id), [
+            "youye_cinema1_amplify_additional",
+            "youye_cinema_1_amplify_additional_ability.modify_youye_additional_disorder_damage_bonus",
+        ])
+        assert.ok(projTeamC1.buffModifiers.every(m => m.targetBuffIds[0] === YT_ADD))
+        const vC1Amp150 = vRun([YT_ADD, YT_C1], setTeamAm(150))
+        approx(vC1Amp150.damage.events[1].multipliers.anomalyDamage, 1.13, "YT AM 150 + C1 -> 10%*1.3 = 13% anomaly")
+        approx(vC1Amp150.damage.events[2].multipliers.disorderDamage, 1.13, "YT AM 150 + C1 -> 13% disorder")
+        approx(vC1Amp150.damage.events[3].multipliers.anomalyDamage, 1.13, "YT AM 150 + C1 -> 13% release")
+
+        // Youye self + all 5 linked team buffs: no double dip.
+        const ySelfIds = [Y_CORE, Y_ADD, Y_C1, Y_C2, Y_C6]
+        const yOnly = runMulti("youye", ySelfIds, [ultEv, assaultEv, disorderEv], { cin: 6 })
+        const yPlusTeam = runMulti("youye", [...ySelfIds, ...yGroupRaw.buffs.map(b => b.id)], [ultEv, assaultEv, disorderEv], { cin: 6 })
+        approx(yPlusTeam.inCombat.panel.atk, yOnly.inCombat.panel.atk, "Y self + team no double atk")
+        approx(yPlusTeam.damage.totalFinalDamage, yOnly.damage.totalFinalDamage, "Y self + team no double total damage")
+
+        // Alice teammate gets Youye team buffs fully (no self-leak onto Youye).
+        const aliceEv = [{ ...assaultEv, id: "a_as" }, { ...disorderEv, id: "a_dis" }]
+        const aW = vCatalog.wEngines.find(w => w.specialty === "anomaly").id
+        const aRun = active => calculateInCombatPanel(catalog, {
+            agentId: "alice_thymefield", coreSkillLevel: "F", wEngineId: aW, driveDiscs: [],
+            combatBuffs: { activeBuffIds: active, runtimeInputs: {} },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...skillsByCat }, events: aliceEv },
+        })
+        const aAll = aRun([YT_CORE, YT_ADD, YT_C1, YT_C2, YT_C6])
+        approx(aAll.inCombat.panel.atk - aAll.outOfCombat.panel.atk, 1200, "Alice gets Y team core 1200 atk")
+        approx(aAll.damage.events[0].multipliers.anomalyDamage, 1.26, "Alice gets Y additional + C1 26% anomaly")
+        approx(aAll.damage.events[1].multipliers.disorderBaseMultiplierBonus, 3.15, "Alice gets Y C6 +315% disorder multiplier")
+    }
+
+    // Scoring parity for linked 4C buffs (whitebox, prepared, legacy, compiled, indexed, dense-if-available) and Top 10.
+    {
+        const statIds = ["atkPct", "atkFlat", "critRate", "critDmg", "anomalyMastery", "energyRegen"]
+        const fourSet = "moonlight_lullaby"
+        const twoSet = "hormone_punk"
+        const discs = [
+            { partition: 1, setId: fourSet, mainStat: { stat: "hpFlat", value: 0 }, subStats: [{ stat: "critRate", value: 12.8 }] },
+            { partition: 2, setId: fourSet, mainStat: { stat: "atkFlat", value: 316 }, subStats: [{ stat: "critDmg", value: 48 }] },
+            { partition: 3, setId: fourSet, mainStat: { stat: "defFlat", value: 0 }, subStats: [{ stat: "anomalyMastery", value: 0 }] },
+            { partition: 4, setId: fourSet, mainStat: { stat: "atkPct", value: 30 }, subStats: [{ stat: "critRate", value: 0 }] },
+            { partition: 5, setId: twoSet, mainStat: { stat: "atkPct", value: 30 }, subStats: [] },
+            { partition: 6, setId: twoSet, mainStat: { stat: "energyRegen", value: 60 }, subStats: [{ stat: "anomalyMastery", value: 30 }] },
+        ]
+        const vals = statIds.map(stat => discs.reduce((sum, d) => sum
+            + (d.mainStat?.stat === stat ? d.mainStat.value : 0)
+            + (d.subStats ?? []).filter(s => s.stat === stat).reduce((s2, sub) => s2 + sub.value, 0), 0))
+        for (const [agentId, cin, active] of [
+            ["zhu_yuan", 0, [QT_CORE, QT_ADD, QT_VEIL, QT_C1, QT_C2, QT_C4, `driveDisc4pc:${fourSet}.team`]],
+            ["zhu_yuan", 0, [YT_CORE, YT_ADD, YT_C1, YT_C2, `driveDisc4pc:${fourSet}.team`]],
+            ["qianxia", 6, [Q_CORE, Q_ADD, Q_VEIL, Q_C6, `driveDisc4pc:${fourSet}.team`]],
+            ["youye", 6, [Y_CORE, Y_ADD, Y_C1, Y_C6, `driveDisc4pc:${fourSet}.team`]],
+        ]) {
+            const events = agentId === "youye"
+                ? [
+                    { id: "p_u", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: agentId, categoryId: "chain", moveId: "ultimate_surrender_or_prank", rowId: "damage" } },
+                    { id: "p_dis", kind: "anomaly", settlementType: "disorder", anomalyEffect: "burn", disorderType: "normal", damageElement: "fire", elapsedSeconds: 4, count: 1 },
+                ]
+                : [{ id: "p_u", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: agentId, categoryId: "chain", moveId: agentId === "qianxia" ? "ultimate_smash_everything" : "ultimate_eradication_mode_max", rowId: "damage" } }]
+            const payload = {
+                agentId, coreSkillLevel: "F", cinemaLevel: cin, wEngineId: catalog.wEngines.find(w => w.relatedAgentId === agentId)?.id,
+                combatBuffs: { activeBuffIds: active, runtimeInputs: {} },
+                damage: { agentLevel: 60, skillLevelsByCategory: { ...skillsByCat }, events },
+            }
+            const normal = calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs })
+            const truth = normal.damage.totalFinalDamage
+            approx(calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs, includeWhiteBox: true }).damage.totalFinalDamage, truth, `${agentId} 4C whitebox parity`)
+            const prepared = createInCombatPanelCalculator(catalog, payload)
+            approx(prepared.calculate(discs).damage.totalFinalDamage, truth, `${agentId} 4C prepared parity`)
+            const summary = new Map(statIds.map((s, i) => [s, vals[i]]))
+            const setIds = [fourSet, twoSet], setCounts = [4, 2], sets = new Map([[fourSet, 4], [twoSet, 2]])
+            const setIndexById = new Map([[fourSet, 0], [twoSet, 1]])
+            approx(prepared.scoreOnlyFromSummaryLegacy(summary, sets).finalDamage, truth, `${agentId} 4C legacy parity`)
+            approx(prepared.scoreOnlyFromSummary(summary, sets).finalDamage, truth, `${agentId} 4C compiled parity`)
+            approx(prepared.scoreOnlyFromIndexedSummary(vals, statIds, setCounts, setIds, setIndexById).finalDamage, truth, `${agentId} 4C indexed parity`)
+            const dense = prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+            if (dense) approx(dense.scoreDense(vals, setCounts).finalDamage, truth, `${agentId} 4C dense parity`)
+        }
+
+        await assertExhaustiveShared("4C Qianxia team linked buffs on Zhu Yuan Top10", {
+            agentId: "zhu_yuan", coreSkillLevel: "F", cinemaLevel: 0,
+            wEngineId: catalog.wEngines.find(w => w.relatedAgentId === "zhu_yuan")?.id,
+            combatBuffs: {
+                activeBuffIds: [QT_CORE, QT_VEIL, QT_C1, QT_C4, QT_ADD, "driveDisc4pc:zzz_wiki_1907.team"],
+                runtimeInputs: { [QT_CORE]: { effects: { effect_d4n8q2lm: { sourceValue: 3499, sourceManual: true, coverage: 0.5 } } } },
+            },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...skillsByCat }, events: [{ id: "zy4c", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" } }] },
+        }, { nodeWorker: true, topN: 10 })
+
+        await assertExhaustiveShared("4C Qianxia self C6 targeted crit + core Top10", {
+            agentId: "qianxia", coreSkillLevel: "F", cinemaLevel: 6,
+            wEngineId: "zzz_wiki_1826",
+            combatBuffs: {
+                activeBuffIds: [Q_CORE, Q_ADD, Q_VEIL, Q_C6, "driveDisc4pc:zzz_wiki_1907.team"],
+                runtimeInputs: {},
+            },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...skillsByCat }, events: [{ id: "qx4c", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "qianxia", categoryId: "chain", moveId: "ultimate_smash_everything", rowId: "damage" } }] },
+        }, { nodeWorker: true, topN: 10 })
+
+        await assertExhaustiveShared("4C Youye team core + C1 + C2 on Zhu Yuan Top10", {
+            agentId: "zhu_yuan", coreSkillLevel: "F", cinemaLevel: 0,
+            wEngineId: catalog.wEngines.find(w => w.relatedAgentId === "zhu_yuan")?.id,
+            combatBuffs: {
+                activeBuffIds: [YT_CORE, YT_ADD, YT_C1, YT_C2, "driveDisc4pc:zzz_wiki_1907.team"],
+                runtimeInputs: { [YT_ADD]: { effects: { youye_additional_anomaly_damage_bonus: { sourceValue: 150, sourceManual: true }, youye_additional_disorder_damage_bonus: { sourceValue: 150, sourceManual: true } } } },
+            },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...skillsByCat }, events: [
+                { id: "zy4cy", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" } },
+                { id: "zy4cy_dis", kind: "anomaly", settlementType: "disorder", anomalyEffect: "burn", disorderType: "normal", damageElement: "fire", elapsedSeconds: 4, count: 1 },
+            ] },
+        }, { nodeWorker: true, topN: 10 })
+    }
+}
+
 const agentsFileBytes = Buffer.byteLength(readFileSync(new URL("../data/agents.json", import.meta.url)))
 assert.ok(agentsFileBytes < 1024 * 1024 - 32 * 1024, `agents.json keeps >32 KiB margin below 1 MiB (actual ${agentsFileBytes})`)
 
-console.log("Shared mechanism tests passed: Robin/yaojiayin/zhao + 4A Lucy/Lucia + 4B Soukaku/Pan/Caesar single-source & ID preservation, raw/expanded idempotent projection, cleaners & maintenance validation negatives (incl. followBuffCoverage), cross-catalog reverse-reference issues, Robin beat & Astra C2 parameter-modifier & Aria scaling, legacy dual-input conflict/zero/derived migration, Zhao C2 teamValue/cohesion & inline ether veil split, Lucy C4 & Pan C1 followBuffCoverage (off/0/50/100% & explicit zero & non-persistence), Soukaku/Pan/Caesar core scaling & boundaries & impact non-feedback, custom panel/whitebox/scalar/prepared/legacy/compiled/indexed/dense/fixed-set parity, exhaustive sync/browser/Node Worker Top 5/Top 10 optimizer parity")
+console.log("Shared mechanism tests passed: Robin/yaojiayin/zhao + 4A Lucy/Lucia + 4B Soukaku/Pan/Caesar + 4C Qianxia/Youye single-source & ID preservation, raw/expanded idempotent projection, cleaners & maintenance validation negatives (incl. followBuffCoverage & modifierIds), cross-catalog reverse-reference issues, Robin beat & Astra C2 parameter-modifier & Aria scaling, legacy dual-input conflict/zero/derived migration, Zhao C2 teamValue/cohesion & inline ether veil split, Lucy C4 & Pan C1 followBuffCoverage, Soukaku/Pan/Caesar & Qianxia/Youye core scaling boundaries, Qianxia C6 targeted crit non-pollution & pinned half-coverage kernel limitation fixture, Youye AM out-of-combat 171.12 vs 201.12 boundary, anomaly/release/disorder/direct domain separation, C1 modifiers & C6 layers, anti-double-dip, custom panel/whitebox/scalar/prepared/legacy/compiled/indexed/dense parity, exhaustive sync/browser/Node Worker Top 10 optimizer parity")

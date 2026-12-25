@@ -3969,3 +3969,137 @@ assertInvalid("driveDiscSets", {
 }
 
 console.log("maintenance validation tests passed")
+
+
+// 4D scaleFormulaParameterByCoverage target/source link & coverage validation.
+{
+    const agentsRaw = JSON.parse(readFileSync(path.join(rootDir, "data", "agents.json"), "utf8"))
+    const skillsRaw = JSON.parse(readFileSync(path.join(rootDir, "data", "agent_skills.json"), "utf8"))
+    const rinaRaw = agentsRaw.agents.find(item => item.id === "rina")
+    const ctx = {
+        combatBuffs: combatBuffData,
+        agentSkills: skillsRaw.agentSkills,
+        agents: agentsRaw.agents,
+    }
+    const checkInvalid = (mutate, expectedFragment, label) => {
+        const draft = structuredClone(rinaRaw)
+        mutate(draft)
+        const res = validateMaintenanceItem("agents", draft, ctx)
+        assert.equal(res.ok, false, `${label} must be rejected, got ok=true`)
+        assert.ok(res.errors.some(err => err.includes(expectedFragment)), `${label}: expected error containing "${expectedFragment}", got ${res.errors.join(" | ")}`)
+    }
+
+    // Legal self inline configuration passes (including explicit coverage omitted on source -> project default 100%).
+    assert.deepEqual(validateMaintenanceItem("agents", structuredClone(rinaRaw), ctx), { ok: true, errors: [] })
+    const defaultCovOk = structuredClone(rinaRaw)
+    delete defaultCovOk.combatBuffs.corePassive.effects.find(r => r.id === "rina-potential-pen-ratio").coverage
+    assert.deepEqual(validateMaintenanceItem("agents", defaultCovOk, ctx), { ok: true, errors: [] })
+
+    checkInvalid(draft => {
+        draft.combatBuffs.corePassive.buffModifiers[0].targetEffectIds = ["unknown_target_effect"]
+    }, "不存在目标效果", "unknown target effect ID")
+
+    checkInvalid(draft => {
+        draft.combatBuffs.corePassive.buffModifiers[0].targetEffectIds = ["rina-potential-pen-ratio"]
+    }, "必须是公式", "non-formula fixed target rule")
+
+    checkInvalid(draft => {
+        draft.combatBuffs.corePassive.buffModifiers[0].parameter = "undeclaredParameter"
+    }, "未声明参数", "parameter missing from target formula.parameters")
+
+    checkInvalid(draft => {
+        draft.combatBuffs.corePassive.buffModifiers[0].sourceEffectId = "missing_source_effect"
+    }, "不存在来源规则", "missing source rule in owner buff")
+
+    checkInvalid(draft => {
+        draft.combatBuffs.corePassive.buffModifiers[0].sourceBuffId = "agent:rina.does_not_exist"
+    }, "来源 Buff 无法解析", "unknown sourceBuffId")
+
+    checkInvalid(draft => {
+        draft.combatBuffs.corePassive.buffModifiers[0].targetBuffIds = ["agent:rina.missing_target_buff"]
+    }, "目标 Buff 无法", "unresolvable targetBuffId")
+
+    checkInvalid(draft => {
+        draft.combatBuffs.corePassive.effects.find(r => r.id === "rina-potential-pen-ratio").coverage = { default: "bad", min: 0, max: 1 }
+    }, "覆盖率", "invalid source rule coverage default")
+
+    // Resolvable explicit sourceBuffId (same agent's inline corePassive) also works.
+    const explicitSameSource = structuredClone(rinaRaw)
+    explicitSameSource.combatBuffs.corePassive.buffModifiers[0].sourceBuffId = "agent:rina.corePassive"
+    assert.deepEqual(validateMaintenanceItem("agents", explicitSameSource, ctx), { ok: true, errors: [] })
+
+    // Shared mechanism template branch checks.
+    const buildTemplateAgent = () => {
+        const draft = structuredClone(rinaRaw)
+        const formulaTarget = {
+            id: "tpl_formula",
+            type: "formula",
+            stat: "atkFlat",
+            mode: "flat",
+            target: { kind: "default" },
+            source: { kind: "outOfCombatStat", stat: "atk", unit: "storedValue", variable: "x", label: { zhCN: "测试攻击" } },
+            formula: { expression: "clamp(x * 0.3 + offset, 0, cap)", valueUnit: "storedValue", parameters: { offset: 0, cap: 1000 } },
+            coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+        }
+        const fixedTarget = {
+            id: "tpl_fixed",
+            type: "fixed",
+            stat: "atkFlat",
+            mode: "flat",
+            value: 10,
+            target: { kind: "default" },
+            coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+        }
+        draft.combatBuffs.sharedMechanisms.push(
+            {
+                id: "fixture_scale_target",
+                name: { zhCN: "测试缩放目标机制" },
+                effects: [formulaTarget, fixedTarget],
+                buffModifiers: [],
+            },
+            {
+                id: "fixture_scale_modifier",
+                name: { zhCN: "测试缩放修饰机制" },
+                effects: [{
+                    id: "src_rate_rule",
+                    type: "fixed",
+                    stat: "atkFlat",
+                    mode: "flat",
+                    value: 5,
+                    target: { kind: "default" },
+                    coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+                }],
+                buffModifiers: [{
+                    id: "tpl_scale_mod",
+                    operation: "scaleFormulaParameterByCoverage",
+                    parameter: "offset",
+                    baseValue: 1.6,
+                    sourceEffectId: "src_rate_rule",
+                    targetMechanismId: "fixture_scale_target",
+                    targetEffectIds: ["tpl_formula"],
+                    label: { zhCN: "测试参数缩放" },
+                }],
+            },
+        )
+        return draft
+    }
+    const tplOk = buildTemplateAgent()
+    assert.deepEqual(validateMaintenanceItem("agents", tplOk, ctx), { ok: true, errors: [] })
+
+    const tplNoCovOk = buildTemplateAgent()
+    delete tplNoCovOk.combatBuffs.sharedMechanisms.find(m => m.id === "fixture_scale_modifier").effects[0].coverage
+    assert.deepEqual(validateMaintenanceItem("agents", tplNoCovOk, ctx), { ok: true, errors: [] })
+
+    const checkTplInvalid = (mutate, fragment, label) => {
+        const draft = buildTemplateAgent()
+        mutate(draft.combatBuffs.sharedMechanisms.find(m => m.id === "fixture_scale_modifier").buffModifiers[0])
+        const res = validateMaintenanceItem("agents", draft, ctx)
+        assert.equal(res.ok, false, `${label} template must be rejected`)
+        assert.ok(res.errors.some(e => e.includes(fragment)), `${label}: expected "${fragment}" in ${res.errors.join(" | ")}`)
+    }
+    checkTplInvalid(m => { m.targetEffectIds = ["missing_template_rule"] }, "不存在效果模板 ID", "template unknown target effect")
+    checkTplInvalid(m => { m.targetEffectIds = ["tpl_fixed"] }, "只能修饰公式", "template non-formula target")
+    checkTplInvalid(m => { m.parameter = "unknown_param" }, "目标公式不存在参数", "template unknown parameter")
+    checkTplInvalid(m => { m.sourceEffectId = "missing_src_template" }, "不存在来源规则模板", "template missing source rule")
+    checkTplInvalid(m => { m.sourceBuffId = "agent:some.buff" }, "暂不支持跨 Buff sourceBuffId", "template cross-Buff sourceBuffId rejected explicitly")
+}
