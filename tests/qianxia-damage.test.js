@@ -11,6 +11,7 @@ import { cleanMaintenanceItem } from "../backend/server.js"
 import { resolveDefaultCalculationConfig } from "../core/defaultCalculationConfig.js"
 import { createDriveDiscOptimizerRuntime } from "../core/driveDiscOptimizer-core.js"
 import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
+import { storedEffectRuleText } from "../core/shared-combat.js"
 
 const root = fileURLToPath(new URL("../", import.meta.url))
 const catalog = await loadCalculatorContext(root)
@@ -745,35 +746,541 @@ console.log("Qianxia: 12 moves/35 rows source check, teammate icon & exclusions,
         })
     }
 
-    // C6 targeted critRate: global panel critRate stays at base 60%, fixture pins half-coverage limitation.
+    // C6 targeted guaranteed-crit state: explicit markers keep global panel critRate clean and match exact partial-coverage & min(p,q) overlap math.
+    const c6Buff = agent.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6)
+    const c6GuaranteedRule = c6Buff.effects.find(e => e.id === "qianxia-c6-guaranteed-crit")
+    assert.equal(c6GuaranteedRule.guaranteedCrit, true, "Qianxia C6 guaranteed-crit rule must declare guaranteedCrit: true")
+    assert.deepEqual(c6GuaranteedRule.pairedCritDmgEffectIds, ["qianxia-c6-atk-to-crit-dmg"], "Qianxia C6 guaranteed-crit rule must pair same-state critDmg rule")
+    assert.match(storedEffectRuleText(c6GuaranteedRule, { effects: { "qianxia-c6-guaranteed-crit": { coverage: 0.5 } } }, c6Buff), /必定暴击.*覆盖率 0\.5/, "Guaranteed-crit rule summary renders 必定暴击 with coverage")
+
     const critLimit = JSON.parse(readFileSync(new URL("./fixtures/qianxia-c6-crit-coverage-limit.json", import.meta.url), "utf8"))
+    assert.equal(critLimit.modelingStatus, "modeled-targeted-guaranteed-crit-state")
     const discs60 = [{ setId: "none", partition: 4, mainStat: { stat: "critRate", value: 55 } }]
-    for (const c of critLimit.cases) {
-        const res = calc({
-            cinemaLevel: 6,
-            driveDiscs: discs60,
-            combatBuffs: {
-                activeBuffIds: ["agent:qianxia.cinema.6"],
-                runtimeInputs: { "agent:qianxia.cinema.6": { effects: { [critLimit.critRateEffectId]: { coverage: c.coverage }, [critLimit.critDmgEffectId]: { coverage: 1 } } } },
+    const ultEv = skillEvent("chain", "ultimate_smash_everything", "damage", { critMode: "expected" })
+    const runC6Coverage = (p, q, extra = {}) => calc({
+        cinemaLevel: 6,
+        driveDiscs: extra.driveDiscs ?? discs60,
+        combatBuffs: {
+            activeBuffIds: extra.activeBuffIds ?? ["agent:qianxia.cinema.6"],
+            runtimeInputs: {
+                "agent:qianxia.cinema.6": {
+                    effects: {
+                        [critLimit.critRateEffectId]: { coverage: p },
+                        [critLimit.critDmgEffectId]: { coverage: q, ...(extra.critDmgEnabled === false ? { enabled: false } : {}) },
+                    },
+                },
+                ...(extra.runtimeInputs ?? {}),
             },
-            damage: { events: [skillEvent("chain", "ultimate_smash_everything", "damage", { critMode: "expected" })] },
-        })
+        },
+        damage: { events: extra.events ?? [ultEv] },
+        includeWhiteBox: Boolean(extra.includeWhiteBox),
+    })
+
+    // 10a. Four exact pure corner states for independent two-state mixture verification: (G, B) in {0,1} x {0,1}
+    const corner00 = runC6Coverage(0, 0)
+    const corner10 = runC6Coverage(1, 0)
+    const corner01 = runC6Coverage(0, 1)
+    const corner11 = runC6Coverage(1, 1)
+    const baseOutAtkC6 = corner00.outOfCombat.panel.atk
+    const fullB = Math.min(1.05, baseOutAtkC6 * 0.0003) // 1770 * 0.0003 = 0.531
+    approx(corner00.inCombat.panel.critDmg, 0.50, "C6 corner (0,0) panel critDmg = base 50%")
+    approx(corner11.inCombat.panel.critDmg, 0.50 + fullB, "C6 corner (1,1) panel critDmg = base + fullB")
+
+    // 10b. Fixture cases: p=0/0.5/1 with q=1 -> effective critRate 60/80/100%, global panel critRate stays 60%
+    for (const c of critLimit.cases) {
+        assert.equal(c.matchesTheory, true, `fixture case cov=${c.coverage} must match theory`)
+        const res = runC6Coverage(c.coverage, 1, { includeWhiteBox: true })
         approx(res.outOfCombat.panel.critRate, 0.6, `Q C6 out crit cov=${c.coverage}`)
         approx(res.inCombat.panel.critRate, 0.6, `Q C6 inCombat.panel.critRate unpolluted cov=${c.coverage}`)
-        approx(res.damage.events[0].multipliers.critRate * 100, c.kernelCritRatePercent, `Q C6 effective crit rate pinned at cov=${c.coverage}`)
+        approx(res.damage.events[0].multipliers.critRate * 100, c.kernelCritRatePercent, `Q C6 effective crit rate cov=${c.coverage}`)
+        approx(res.damage.events[0].multipliers.critRate * 100, c.theoreticalExpectedCritRatePercent, `Q C6 matches theory cov=${c.coverage}`)
+        const expectedTwoStateDmg = c.coverage * corner11.damage.totalFinalDamage + (1 - c.coverage) * corner01.damage.totalFinalDamage
+        approx(res.damage.totalFinalDamage, expectedTwoStateDmg, `Q C6 q=1 matches two-state mix cov=${c.coverage}`)
 
-        // Prepared compiled scoring parity for C6 active at partial & full coverage.
+        // All scoring paths parity at cov=0/0.5/1
         const payload = buildInput({
             cinemaLevel: 6,
             combatBuffs: {
                 activeBuffIds: ["agent:qianxia.cinema.6"],
                 runtimeInputs: { "agent:qianxia.cinema.6": { effects: { [critLimit.critRateEffectId]: { coverage: c.coverage }, [critLimit.critDmgEffectId]: { coverage: 1 } } } },
             },
-            damage: { events: [skillEvent("chain", "ultimate_smash_everything", "damage", { critMode: "expected" })] },
+            damage: { events: [ultEv] },
         })
         const prepared = createInCombatPanelCalculator(catalog, payload)
         const normalWithDiscs = calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs60 })
-        approx(prepared.scoreOnlyFromSummary(new Map([["critRate", 55]]), new Map()).finalDamage, normalWithDiscs.damage.totalFinalDamage, `Q C6 compiled score parity cov=${c.coverage}`)
+        const summaryMap = new Map([["critRate", 55]])
+        approx(prepared.calculate(discs60).damage.totalFinalDamage, normalWithDiscs.damage.totalFinalDamage, `Q C6 prepared parity cov=${c.coverage}`)
+        approx(prepared.scoreOnlyFromSummaryLegacy(summaryMap, new Map()).finalDamage, normalWithDiscs.damage.totalFinalDamage, `Q C6 legacy parity cov=${c.coverage}`)
+        approx(prepared.scoreOnlyFromSummary(summaryMap, new Map()).finalDamage, normalWithDiscs.damage.totalFinalDamage, `Q C6 compiled parity cov=${c.coverage}`)
+        approx(prepared.scoreOnlyFromIndexedSummary([55], ["critRate"], [], [], new Map()).finalDamage, normalWithDiscs.damage.totalFinalDamage, `Q C6 indexed parity cov=${c.coverage}`)
+        assert.equal(prepared.compileDensePanelScoreTarget({ statIds: ["critRate"], setIds: [], setIndexById: new Map() }), null, `Q C6 with ATK->CD formula safely declines dense cov=${c.coverage}`)
     }
     assert.equal(critLimit.cases[1].theoreticalExpectedCritRatePercent, 80, "theoretical two-state half-coverage crit rate is 80%")
+    assert.equal(critLimit.cases[1].kernelCritRatePercent, 80, "kernel half-coverage crit rate is now exact 80%")
+
+    // 10c. Same-state extra critDmg overlap min(p, q): every (p, q) pair matches exact 4-region window mixture & preserves panel critDmg = base + q*B
+    for (const oc of critLimit.overlapCases) {
+        const p = oc.critRateCoverage
+        const q = oc.critDmgCoverage
+        const m = Math.min(p, q)
+        assert.equal(m, oc.overlapCoverage, `overlap fixture p=${p}, q=${q}`)
+        const res = runC6Coverage(p, q, { includeWhiteBox: true })
+        approx(res.inCombat.panel.critRate, 0.6, `overlap p=${p}, q=${q} panel critRate stays 60%`)
+        approx(res.inCombat.panel.critDmg, 0.50 + q * fullB, `overlap p=${p}, q=${q} panel critDmg stays base + q*B`)
+        approx(res.damage.events[0].multipliers.critRate * 100, oc.expectedCritRatePercent, `overlap p=${p}, q=${q} effective critRate`)
+        const exactWindowMix = m * corner11.damage.totalFinalDamage
+            + (p - m) * corner10.damage.totalFinalDamage
+            + (q - m) * corner01.damage.totalFinalDamage
+            + (1 - p - q + m) * corner00.damage.totalFinalDamage
+        approx(res.damage.totalFinalDamage, exactWindowMix, `overlap p=${p}, q=${q} damage equals exact window mixture`)
+
+        // Compiled / legacy / indexed / whiteBox parity for every (p, q) pair
+        const payload = buildInput({
+            cinemaLevel: 6,
+            combatBuffs: {
+                activeBuffIds: ["agent:qianxia.cinema.6"],
+                runtimeInputs: { "agent:qianxia.cinema.6": { effects: { [critLimit.critRateEffectId]: { coverage: p }, [critLimit.critDmgEffectId]: { coverage: q } } } },
+            },
+            damage: { events: [ultEv] },
+        })
+        const prepared = createInCombatPanelCalculator(catalog, payload)
+        approx(prepared.scoreOnlyFromSummary(new Map([["critRate", 55]]), new Map()).finalDamage, exactWindowMix, `overlap p=${p}, q=${q} compiled parity`)
+        approx(prepared.scoreOnlyFromSummaryLegacy(new Map([["critRate", 55]]), new Map()).finalDamage, exactWindowMix, `overlap p=${p}, q=${q} legacy parity`)
+        approx(prepared.scoreOnlyFromIndexedSummary([55], ["critRate"], [], [], new Map()).finalDamage, exactWindowMix, `overlap p=${p}, q=${q} indexed parity`)
+    }
+
+    // Check p=q=0.5 specifically: whiteBox formula, sourceGroups separation (no false 110% cap warning), and disabled paired critDmg
+    {
+        const halfBothWb = runC6Coverage(0.5, 0.5, { includeWhiteBox: true })
+        const critRow = halfBothWb.damage.events[0].whiteBoxRows.find(row => row.key === "crit.ordinary")
+        assert.ok(critRow, "C6 p=q=0.5 whiteBox must contain crit.ordinary row")
+        approx(critRow.value, 0.5 * corner11.damage.events[0].multipliers.crit + 0.5 * corner00.damage.events[0].multipliers.crit, "whiteBox crit row matches exact two-state crit multiplier")
+        assert.match(critRow.formula ?? "", /基础暴击率 60%.*定向必暴覆盖 50%.*有效暴击率 80%.*同状态暴伤窗口重叠修正/, "whiteBox crit formula explains base CR + guaranteed coverage + overlap adjustment")
+        const critRateGroup = critRow.sourceGroups.find(g => g.key === "critRate")
+        const guaranteedGroup = critRow.sourceGroups.find(g => g.key === "guaranteedCritState")
+        approx(critRateGroup.totalValue, 0.6, "whiteBox critRate group stays at base 60% without summing guaranteed-crit 50%")
+        assert.equal(critRateGroup.note, undefined, "whiteBox critRate group must not show bogus 100% cap overflow at base 60%")
+        assert.ok(guaranteedGroup && guaranteedGroup.items.some(i => i.displayValue === "50%"), "whiteBox lists 50% guaranteed-crit coverage separately")
+
+        // Paired critDmg disabled -> panel critDmg stays 50%, effective critRate 80%, critMultiplier = 1 + 0.8 * 0.5 = 1.4
+        const cdDisabled = runC6Coverage(0.5, 0.5, { critDmgEnabled: false })
+        approx(cdDisabled.inCombat.panel.critDmg, 0.50, "Disabled paired critDmg leaves panel critDmg at base 50%")
+        approx(cdDisabled.damage.events[0].multipliers.critRate, 0.8, "Disabled paired critDmg still yields 80% effective critRate")
+        approx(cdDisabled.damage.events[0].multipliers.crit, 1 + 0.8 * 0.5, "Disabled paired critDmg yields critMult = 1.4")
+
+        // When paired ATK->CD formula is disabled and core passive is off, dense & fixed-set kernels compile and match truth!
+        const densePayload = buildInput({
+            cinemaLevel: 6,
+            combatBuffs: {
+                activeBuffIds: ["agent:qianxia.cinema.6"],
+                runtimeInputs: { "agent:qianxia.cinema.6": { effects: { [critLimit.critRateEffectId]: { coverage: 0.5 }, [critLimit.critDmgEffectId]: { enabled: false } } } },
+            },
+            damage: { events: [ultEv] },
+        })
+        const densePrep = createInCombatPanelCalculator(catalog, densePayload)
+        const denseKernel = densePrep.compileDensePanelScoreTarget({ statIds: ["critRate"], setIds: [], setIndexById: new Map() })
+        assert.ok(denseKernel, "Dense kernel compiles when guaranteedCrit has no out-of-combat formula")
+        approx(denseKernel.scoreDense([55], []).finalDamage, cdDisabled.damage.totalFinalDamage, "Q C6 guaranteed-only dense parity")
+        const fixedKernel = denseKernel.compileForSetCounts([])
+        approx(fixedKernel.scoreScalar([55]).finalDamage, cdDisabled.damage.totalFinalDamage, "Q C6 guaranteed-only fixed scoreScalar parity")
+        approx(fixedKernel.scoreObjectiveScalar([55]).finalDamage, cdDisabled.damage.totalFinalDamage, "Q C6 guaranteed-only fixed scoreObjectiveScalar parity")
+        approx(fixedKernel.scoreCombinedScalar([55]).finalDamage, cdDisabled.damage.totalFinalDamage, "Q C6 guaranteed-only fixed scoreCombinedScalar parity")
+    }
+
+    // 10d. Base r=60% composed of global 40% + another ordinary skill-targeted +20% critRate bonus, plus ordinary "+100% critRate" non-guessing guard
+    {
+        const customCatalog = {
+            ...catalog,
+            combatBuffs: [
+                ...catalog.combatBuffs,
+                {
+                    id: "test.ordinary_targeted_cr_20",
+                    name: { zhCN: "普通定向暴击20%" },
+                    scope: "inCombat",
+                    effects: [{
+                        id: "ord_cr_20",
+                        type: "fixed",
+                        stat: "critRate",
+                        mode: "flat",
+                        value: 20,
+                        target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "ultimate" }] },
+                    }],
+                },
+                {
+                    id: "test.ordinary_targeted_cr_100_unmarked",
+                    name: { zhCN: "未标记+100普通暴击" },
+                    scope: "inCombat",
+                    effects: [{
+                        id: "ord_cr_100",
+                        type: "fixed",
+                        stat: "critRate",
+                        mode: "flat",
+                        value: 100,
+                        target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "ultimate" }] },
+                        coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+                    }],
+                },
+            ],
+            combatBuffsMap: new Map([
+                ...catalog.combatBuffsMap.entries(),
+                ["test.ordinary_targeted_cr_20", {
+                    id: "test.ordinary_targeted_cr_20",
+                    name: { zhCN: "普通定向暴击20%" },
+                    scope: "inCombat",
+                    effects: [{
+                        id: "ord_cr_20",
+                        type: "fixed",
+                        stat: "critRate",
+                        mode: "flat",
+                        value: 20,
+                        target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "ultimate" }] },
+                    }],
+                }],
+                ["test.ordinary_targeted_cr_100_unmarked", {
+                    id: "test.ordinary_targeted_cr_100_unmarked",
+                    name: { zhCN: "未标记+100普通暴击" },
+                    scope: "inCombat",
+                    effects: [{
+                        id: "ord_cr_100",
+                        type: "fixed",
+                        stat: "critRate",
+                        mode: "flat",
+                        value: 100,
+                        target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "ultimate" }] },
+                        coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+                    }],
+                }],
+            ]),
+        }
+        const discs40 = [{ setId: "none", partition: 4, mainStat: { stat: "critRate", value: 35 } }] // 5% + 35% = 40% global
+        for (const [p, expectedEff] of [[0, 0.6], [0.5, 0.8], [1, 1.0]]) {
+            const r = calculateInCombatPanel(customCatalog, buildInput({
+                cinemaLevel: 6,
+                driveDiscs: discs40,
+                combatBuffs: {
+                    activeBuffIds: ["agent:qianxia.cinema.6", "test.ordinary_targeted_cr_20"],
+                    runtimeInputs: { "agent:qianxia.cinema.6": { effects: { [critLimit.critRateEffectId]: { coverage: p }, [critLimit.critDmgEffectId]: { coverage: p } } } },
+                },
+                damage: { events: [ultEv] },
+            }))
+            approx(r.inCombat.panel.critRate, 0.4, `global 40% + targeted 20% leaves panel critRate at 40% (p=${p})`)
+            approx(r.damage.events[0].multipliers.critRate, expectedEff, `global 40% + targeted 20% (r=60%) + guaranteed p=${p} -> ${expectedEff * 100}%`)
+            // Matches exact two-state mix with r=60%
+            const expectedCritMult = p * (1 + 0.50 + fullB) + (1 - p) * (1 + 0.6 * 0.50)
+            approx(r.damage.events[0].multipliers.crit, expectedCritMult, `global 40% + targeted 20% + guaranteed p=q=${p} matches two-state mix`)
+        }
+
+        // Unmarked ordinary +100% critRate at coverage=0.5 with base 60% MUST stay linear (clamp(60% + 50%, 0, 100%) = 100%)
+        const unmarked = calculateInCombatPanel(customCatalog, buildInput({
+            cinemaLevel: 0,
+            driveDiscs: discs60,
+            combatBuffs: {
+                activeBuffIds: ["test.ordinary_targeted_cr_100_unmarked"],
+                runtimeInputs: { "test.ordinary_targeted_cr_100_unmarked": { effects: { ord_cr_100: { coverage: 0.5 } } } },
+            },
+            damage: { events: [ultEv] },
+        }))
+        approx(unmarked.damage.events[0].multipliers.critRate, 1.0, "Ordinary unmarked +100% critRate at cov=0.5 keeps general linear+clamp behavior (100%)")
+    }
+
+    // 10e. Explicit forced crit / nonCrit modes, anomaly, sharp & teammate isolation
+    {
+        for (const mode of ["crit", "nonCrit"]) {
+            const evMode = skillEvent("chain", "ultimate_smash_everything", "damage", { critMode: mode })
+            const m0 = runC6Coverage(0, 0.5, { events: [evMode] })
+            const mHalf = runC6Coverage(0.5, 0.5, { events: [evMode] })
+            const m1 = runC6Coverage(1, 0.5, { events: [evMode] })
+            const expectedMult = mode === "crit" ? 1 + 0.50 + 0.5 * fullB : 1
+            approx(m0.damage.events[0].multipliers.crit, expectedMult, `forced ${mode} p=0`)
+            approx(mHalf.damage.events[0].multipliers.crit, expectedMult, `forced ${mode} p=0.5 unchanged by guaranteed crit`)
+            approx(m1.damage.events[0].multipliers.crit, expectedMult, `forced ${mode} p=1 unchanged by guaranteed crit`)
+            approx(mHalf.damage.totalFinalDamage, m0.damage.totalFinalDamage, `forced ${mode} finalDamage invariant to p`)
+        }
+
+        // Anomaly (attribute assault & disorder) completely unaffected by Qianxia C6 guaranteed crit
+        const anomEvents = [
+            { id: "qx_assault", kind: "anomaly", settlementType: "attribute", anomalyEffect: "assault", damageElement: "physical", count: 1, stunned: true },
+            { id: "qx_disorder", kind: "anomaly", settlementType: "disorder", anomalyEffect: "burn", disorderType: "normal", damageElement: "fire", elapsedSeconds: 4, count: 1, stunned: true },
+        ]
+        const anomBase = calc({ cinemaLevel: 6, driveDiscs: discs60, combatBuffs: { activeBuffIds: [] }, damage: { events: anomEvents } })
+        const anomC6Half = runC6Coverage(0.5, 0.5, { events: anomEvents })
+        approx(anomC6Half.damage.events[0].finalDamage, anomBase.damage.events[0].finalDamage, "Attribute anomaly unaffected by C6 guaranteed crit")
+        approx(anomC6Half.damage.events[1].finalDamage, anomBase.damage.events[1].finalDamage, "Disorder unaffected by C6 guaranteed crit")
+
+        // Synthetic sharp event unaffected by guaranteedCrit: true
+        const sharpCatalog = {
+            ...catalog,
+            combatBuffs: [...catalog.combatBuffs, {
+                id: "test.sharp_gc",
+                name: { zhCN: "锐化不吃定向必暴测试" },
+                scope: "inCombat",
+                effects: [{
+                    id: "sharp_gc_rule",
+                    type: "fixed",
+                    stat: "critRate",
+                    mode: "flat",
+                    value: 100,
+                    guaranteedCrit: true,
+                    target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "basic" }] },
+                    coverage: { default: 0.5, min: 0, max: 1, step: 0.1 },
+                }],
+            }],
+        }
+        sharpCatalog.combatBuffsMap = new Map(sharpCatalog.combatBuffs.map(b => [b.id, b]))
+        const sbMove = catalog.agentSkillsMap.get("sunbringer").categories.find(c => c.id === "basic").moves[0]
+        const sbEvent = { id: "sb_sharp_gc", kind: "sharp", damageElement: "fire", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "sunbringer", categoryId: "basic", moveId: sbMove.id, rowId: sbMove.rows[0].id } }
+        const sbWithout = calculateInCombatPanel(sharpCatalog, { agentId: "sunbringer", coreSkillLevel: "F", cinemaLevel: 0, wEngineId: "zzz_wiki_2330", driveDiscs: [], combatBuffs: { activeBuffIds: [] }, damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, events: [sbEvent] } })
+        const sbWith = calculateInCombatPanel(sharpCatalog, { agentId: "sunbringer", coreSkillLevel: "F", cinemaLevel: 0, wEngineId: "zzz_wiki_2330", driveDiscs: [], combatBuffs: { activeBuffIds: ["test.sharp_gc"] }, damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, events: [sbEvent] } })
+        approx(sbWith.damage.totalFinalDamage, sbWithout.damage.totalFinalDamage, "Sharp damage event must not be altered by guaranteedCrit state")
+    }
+
+    // 10f. Sheer damage event + static paired critDmg: normal, whiteBox, compiled, dense, fixed kernels & exact-super-bound Top-10 / Worker parity
+    {
+        const sheerBuff = {
+            id: "test.sheer_guaranteed_crit",
+            name: { zhCN: "贯穿定向必暴状态测试" },
+            scope: "inCombat",
+            effects: [
+                {
+                    id: "sheer_gc",
+                    type: "fixed",
+                    stat: "critRate",
+                    mode: "flat",
+                    value: 100,
+                    guaranteedCrit: true,
+                    pairedCritDmgEffectIds: ["sheer_gc_cd"],
+                    target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "ultimate" }] },
+                    coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+                },
+                {
+                    id: "sheer_gc_cd",
+                    type: "fixed",
+                    stat: "critDmg",
+                    mode: "flat",
+                    value: 80,
+                    target: { kind: "default" },
+                    coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+                },
+            ],
+        }
+        const sheerOrdCrBuff = {
+            id: "test.sheer_ord_cr",
+            name: { zhCN: "贯穿普通定向暴击测试" },
+            scope: "inCombat",
+            effects: [{
+                id: "sheer_ord_cr_20",
+                type: "fixed",
+                stat: "critRate",
+                mode: "flat",
+                value: 20,
+                target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "ultimate" }] },
+            }],
+        }
+        const sheerCatalog = {
+            ...catalog,
+            combatBuffs: [...catalog.combatBuffs, sheerBuff, sheerOrdCrBuff],
+            combatBuffsMap: new Map([...catalog.combatBuffsMap.entries(), [sheerBuff.id, sheerBuff], [sheerOrdCrBuff.id, sheerOrdCrBuff]]),
+        }
+        const yxMove = catalog.agentSkillsMap.get("yixuan").categories.find(c => c.id === "chain").moves.find(m => m.skillType === "ultimate")
+        const yxSheerEv = {
+            id: "yx_sheer_gc",
+            kind: "sheer",
+            damageElement: "ether",
+            count: 1,
+            stunned: true,
+            critMode: "expected",
+            skillRef: { agentSkillId: "yixuan", categoryId: "chain", moveId: yxMove.id, rowId: yxMove.rows.find(r => r.kind === "damageMultiplier").id },
+        }
+        // Yixuan core F base critRate = 19.4% (5% + 14.4%); add 20.6% disc + 20% ordinary targeted -> base r = 60%
+        const yxDiscs = [{ setId: "none", partition: 4, mainStat: { stat: "critRate", value: 20.6 } }]
+        const makeYxReq = (p, q) => ({
+            agentId: "yixuan",
+            coreSkillLevel: "F",
+            cinemaLevel: 0,
+            wEngineId: "zzz_wiki_211",
+            driveDiscs: yxDiscs,
+            combatBuffs: {
+                activeBuffIds: [sheerBuff.id, sheerOrdCrBuff.id],
+                runtimeInputs: { [sheerBuff.id]: { effects: { sheer_gc: { coverage: p }, sheer_gc_cd: { coverage: q } } } },
+            },
+            damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, events: [yxSheerEv] },
+        })
+        const yx00 = calculateInCombatPanel(sheerCatalog, makeYxReq(0, 0))
+        const yx11 = calculateInCombatPanel(sheerCatalog, makeYxReq(1, 1))
+        const yxHalf = calculateInCombatPanel(sheerCatalog, { ...makeYxReq(0.5, 0.5), includeWhiteBox: true })
+        approx(yxHalf.inCombat.panel.critRate, 0.4, "Sheer base panel critRate stays 40%")
+        approx(yxHalf.damage.events[0].multipliers.critRate, 0.8, "Sheer r=60% (40%+20%) + p=0.5 -> 80%")
+        approx(yxHalf.damage.totalFinalDamage, 0.5 * yx11.damage.totalFinalDamage + 0.5 * yx00.damage.totalFinalDamage, "Sheer p=q=0.5 equals two-state mixed damage")
+
+        // Verify sheer dense + fixed-set objectiveScalar / combinedScalar / scoreScalar parity!
+        const yxPrep = createInCombatPanelCalculator(sheerCatalog, { ...makeYxReq(0.5, 0.5), driveDiscs: [] })
+        const yxTruth = yxHalf.damage.totalFinalDamage
+        approx(yxPrep.scoreOnlyFromSummary(new Map([["critRate", 20.6]]), new Map()).finalDamage, yxTruth, "Sheer compiled parity")
+        approx(yxPrep.scoreOnlyFromSummaryLegacy(new Map([["critRate", 20.6]]), new Map()).finalDamage, yxTruth, "Sheer legacy parity")
+        approx(yxPrep.scoreOnlyFromIndexedSummary([20.6], ["critRate"], [], [], new Map()).finalDamage, yxTruth, "Sheer indexed parity")
+        const yxDense = yxPrep.compileDensePanelScoreTarget({ statIds: ["critRate"], setIds: [], setIndexById: new Map() })
+        assert.ok(yxDense, "Sheer static guaranteedCrit + paired critDmg compiles dense kernel")
+        approx(yxDense.scoreDense([20.6], []).finalDamage, yxTruth, "Sheer dense parity")
+        const yxFixed = yxDense.compileForSetCounts([])
+        approx(yxFixed.scoreScalar([20.6]).finalDamage, yxTruth, "Sheer fixed scoreScalar parity")
+        approx(yxFixed.scoreObjectiveScalar([20.6]).finalDamage, yxTruth, "Sheer fixed scoreObjectiveScalar parity")
+        approx(yxFixed.scoreCombinedScalar([20.6]).finalDamage, yxTruth, "Sheer fixed scoreCombinedScalar parity")
+    }
+
+    // 10g. Exhaustive Cartesian Top-10 vs sync exact-super-bound, browser-core runtime & Node Worker for Qianxia C6 at p=q=0.5 AND synthetic dense-enabled direct guaranteedCrit+pairedCD!
+    for (const [label, qCov] of [["Qianxia C6 p=q=0.5", 0.5], ["Qianxia C6 p=0.5, q=1", 1]]) {
+        const c6OptReq = {
+            ...buildInput({
+                cinemaLevel: 6,
+                combatBuffs: {
+                    activeBuffIds: [...defaultActiveBuffIds, "agent:qianxia.cinema.1", "agent:qianxia.cinema.2", "agent:qianxia.cinema.4", "agent:qianxia.cinema.6", "driveDisc4pc:moonlight_lullaby.team"],
+                    runtimeInputs: { "agent:qianxia.cinema.6": { effects: { [critLimit.critRateEffectId]: { coverage: 0.5 }, [critLimit.critDmgEffectId]: { coverage: qCov } } } },
+                },
+            }),
+            settings: {
+                algorithm: "exact-super-bound",
+                enableUpperBoundPruning: true,
+                fourPieceSetIds: ["moonlight_lullaby"],
+                twoPieceSetIds: ["hormone_punk"],
+                mainStatLimits: agent.preferredDriveDiscs.mainStatLimits,
+                topN: 10,
+            },
+        }
+        const c6Oracle = []
+        function enumC6(chosen) {
+            if (chosen.length === 6) {
+                c6Oracle.push({
+                    ids: chosen.map(d => d.id),
+                    score: calculateInCombatPanel(catalog, { ...c6OptReq, driveDiscs: chosen }).damage.totalFinalDamage,
+                })
+                return
+            }
+            for (const d of buckets[chosen.length]) enumC6([...chosen, d])
+        }
+        enumC6([])
+        c6Oracle.sort((a, b) => b.score - a.score || a.ids.join("|").localeCompare(b.ids.join("|")))
+        const checkC6Oracle = (result, tag) => {
+            assert.equal(result.results.length, 10, `${label} ${tag}: Top 10 length`)
+            result.results.forEach((entry, idx) => {
+                assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), c6Oracle[idx].ids, `${label} ${tag}: rank ${idx + 1} ids`)
+                approx(entry.score, c6Oracle[idx].score, `${label} ${tag}: rank ${idx + 1} score`)
+            })
+        }
+        checkC6Oracle(optimizeDriveDiscs(catalog, smallStore, c6OptReq), "sync exact-super-bound")
+        checkC6Oracle(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog, smallStore, c6OptReq), "browser-core runtime")
+        checkC6Oracle(
+            await optimizeDriveDiscsAsync(catalog, smallStore, {
+                ...c6OptReq,
+                settings: { ...c6OptReq.settings, algorithm: "exact-super-bound-parallel", workerCount: 2 },
+            }),
+            "node worker parallel",
+        )
+    }
+
+    // 10h. Dense-enabled & super-bound-pruned direct guaranteed-crit + static paired critDmg Top-10 oracle parity (verifies upper-bound pruning safety!)
+    {
+        const staticGcBuff = {
+            id: "test.direct_static_gc",
+            name: { zhCN: "直伤静态定向必暴+暴伤" },
+            scope: "inCombat",
+            effects: [
+                {
+                    id: "direct_gc",
+                    type: "fixed",
+                    stat: "critRate",
+                    mode: "flat",
+                    value: 100,
+                    guaranteedCrit: true,
+                    pairedCritDmgEffectIds: ["direct_gc_cd"],
+                    target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "ultimate" }] },
+                    coverage: { default: 0.5, min: 0, max: 1, step: 0.1 },
+                },
+                {
+                    id: "direct_gc_cd",
+                    type: "fixed",
+                    stat: "critDmg",
+                    mode: "flat",
+                    value: 80,
+                    target: { kind: "default" },
+                    coverage: { default: 0.5, min: 0, max: 1, step: 0.1 },
+                },
+            ],
+        }
+        const staticGcCatalog = {
+            ...catalog,
+            combatBuffs: [...catalog.combatBuffs, staticGcBuff],
+            combatBuffsMap: new Map([...catalog.combatBuffsMap.entries(), [staticGcBuff.id, staticGcBuff]]),
+        }
+        const staticGcReq = {
+            ...buildInput({
+                cinemaLevel: 0,
+                combatBuffs: {
+                    activeBuffIds: [staticGcBuff.id, "driveDisc4pc:moonlight_lullaby.team"],
+                    runtimeInputs: { [staticGcBuff.id]: { effects: { direct_gc: { coverage: 0.5 }, direct_gc_cd: { coverage: 0.5 } } } },
+                },
+            }),
+            settings: {
+                algorithm: "exact-super-bound",
+                enableUpperBoundPruning: true,
+                fourPieceSetIds: ["moonlight_lullaby"],
+                twoPieceSetIds: ["hormone_punk"],
+                mainStatLimits: agent.preferredDriveDiscs.mainStatLimits,
+                topN: 10,
+            },
+        }
+        const staticPrep = createInCombatPanelCalculator(staticGcCatalog, staticGcReq)
+        const staticMeta = staticPrep.optimizerStatMetadata()
+        assert.equal(staticMeta.safeForSuperBound, true, "Static guaranteedCrit + positive paired critDmg remains safeForSuperBound")
+        const staticDense = staticPrep.compileDensePanelScoreTarget({
+            statIds,
+            setIds: ["moonlight_lullaby", "hormone_punk"],
+            setIndexById: new Map([["moonlight_lullaby", 0], ["hormone_punk", 1]]),
+        })
+        assert.ok(staticDense, "Static guaranteedCrit + positive paired critDmg compiles dense kernel")
+        const staticFixed = staticDense.compileForSetCounts([4, 2])
+        const sampleVals = [60, 316, 0, 0, 18, 16.8, 28.8, 60]
+        const sampleDiscs = [
+            { partition: 1, setId: "moonlight_lullaby", mainStat: { stat: "hpFlat", value: 0 }, subStats: [{ stat: "critRate", value: 16.8 }] },
+            { partition: 2, setId: "moonlight_lullaby", mainStat: { stat: "atkFlat", value: 316 }, subStats: [{ stat: "critDmg", value: 28.8 }] },
+            { partition: 3, setId: "moonlight_lullaby", mainStat: { stat: "defFlat", value: 0 }, subStats: [{ stat: "penFlat", value: 18 }] },
+            { partition: 4, setId: "moonlight_lullaby", mainStat: { stat: "atkPct", value: 30 } },
+            { partition: 5, setId: "hormone_punk", mainStat: { stat: "atkPct", value: 30 } },
+            { partition: 6, setId: "hormone_punk", mainStat: { stat: "energyRegen", value: 60 } },
+        ]
+        const staticTruth = calculateInCombatPanel(staticGcCatalog, { ...staticGcReq, driveDiscs: sampleDiscs }).damage.totalFinalDamage
+        approx(staticDense.scoreDense(sampleVals, [4, 2]).finalDamage, staticTruth, "Static guaranteedCrit+pairedCD dense parity")
+        approx(staticFixed.scoreScalar(sampleVals).finalDamage, staticTruth, "Static guaranteedCrit+pairedCD fixed scoreScalar parity")
+        approx(staticFixed.scoreObjectiveScalar(sampleVals).finalDamage, staticTruth, "Static guaranteedCrit+pairedCD fixed scoreObjectiveScalar parity")
+        approx(staticFixed.scoreCombinedScalar(sampleVals).finalDamage, staticTruth, "Static guaranteedCrit+pairedCD fixed scoreCombinedScalar parity")
+
+        const staticOracle = []
+        function enumStatic(chosen) {
+            if (chosen.length === 6) {
+                staticOracle.push({
+                    ids: chosen.map(d => d.id),
+                    score: calculateInCombatPanel(staticGcCatalog, { ...staticGcReq, driveDiscs: chosen }).damage.totalFinalDamage,
+                })
+                return
+            }
+            for (const d of buckets[chosen.length]) enumStatic([...chosen, d])
+        }
+        enumStatic([])
+        staticOracle.sort((a, b) => b.score - a.score || a.ids.join("|").localeCompare(b.ids.join("|")))
+        const checkStatic = (res, tag) => {
+            assert.equal(res.results.length, 10, `static GC ${tag}: Top 10 length`)
+            res.results.forEach((entry, idx) => {
+                assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), staticOracle[idx].ids, `static GC ${tag}: rank ${idx + 1} ids`)
+                approx(entry.score, staticOracle[idx].score, `static GC ${tag}: rank ${idx + 1} score`)
+            })
+        }
+        checkStatic(optimizeDriveDiscs(staticGcCatalog, smallStore, staticGcReq), "sync exact-super-bound")
+        checkStatic(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(staticGcCatalog, smallStore, staticGcReq), "browser-core runtime")
+        checkStatic(
+            await optimizeDriveDiscsAsync(staticGcCatalog, smallStore, {
+                ...staticGcReq,
+                settings: { ...staticGcReq.settings, algorithm: "exact-super-bound-parallel", workerCount: 2 },
+            }),
+            "node worker parallel",
+        )
+    }
 }

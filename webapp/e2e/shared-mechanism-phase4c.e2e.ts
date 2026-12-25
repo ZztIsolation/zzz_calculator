@@ -301,6 +301,9 @@ test("4C maintenance sandbox edits Qianxia/Youye templates, saves/reloads raw li
     await expect(page.getByTestId("linked-self-preview-skill-0")).toContainText("50")
     await expect(page.getByTestId("linked-self-preview-cinema-1")).toContainText("21%")
     await expect(page.getByTestId("linked-self-preview-cinema-6")).toHaveCount(0)
+    const critWindow = page.locator('[data-field-key="guaranteedCrit"]')
+    await expect(critWindow).toContainText("覆盖期间必定暴击")
+    await expect(critWindow).toContainText("增幅 2 · 暴击伤害")
 
     const qCards = page.locator(".shared-mechanism-card")
     await expect(qCards).toHaveCount(6)
@@ -322,6 +325,12 @@ test("4C maintenance sandbox edits Qianxia/Youye templates, saves/reloads raw li
     await page.locator(".record-option").filter({ hasText: "千夏" }).first().click()
     await expect(page.getByTestId("linked-self-preview-additionalAbility")).toContainText("34%")
     const savedRawQ = (await readCatalog()).agents.agents.find((agent: any) => agent.id === "qianxia")
+    const c6 = savedRawQ.combatBuffs.cinemaBuffs.find((buff: any) => buff.cinemaLevel === 6)
+    expect(c6.effects.find((rule: any) => rule.stat === "critRate")).toMatchObject({
+      guaranteedCrit: true,
+      pairedCritDmgEffectIds: ["qianxia-c6-atk-to-crit-dmg"],
+    })
+    await expect(critWindow).toContainText("增幅 2 · 暴击伤害")
     expect(savedRawQ.combatBuffs.additionalAbility.effects).toEqual([])
     expect(savedRawQ.combatBuffs.sharedMechanisms.find((m: any) => m.id === "daydream_stun_dmg").effects[0].value).toBe(34)
     // Expanded public catalog shows both self and team consumers updated to 34 with legacy IDs.

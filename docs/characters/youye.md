@@ -46,7 +46,7 @@
 - 优化器目标为柚叶**自身伤害**（`objective: "damage"`）；`importantPanelStats` 高亮 `["atk", "anomalyMastery", "energyRegen", "critRate", "critDmg"]`，`importantSubStats` 为 `["atkPct", "critRate", "critDmg", "anomalyProficiency"]`。
 - **卡满团队 Buff 的面板门槛**：
   - 核心 F `[狸之愿]` 吃满 `+1200` 攻击力：可在优化器“局外面板最低值”填写攻击力 **`3000`**（`minimums.atk: 3000`）。
-  - 额外能力吃满 `+20%` 异常/紊乱增伤与积蓄效率：游戏内目标为 **异常掌控 `200`**。当前模型因核心公式限制暂读局外异常掌控（专武局内 `+30` 异常掌控不计入额外能力上限），仅靠核心 F + 6 号位异常掌控 `30%` + 法厄同之歌 2 件套 `8%` 时局外最高 `171.12`；因此若要在优化器内筛选带异常掌控主词条的配装，建议暂填 `minimums.anomalyMastery: 171`（装备精 1 专武后实战局内即可达 `201.12` 吃满 `200`）。
+  - 额外能力按局外异常掌控计算，`200` 点时增伤封顶。核心 F 搭配 6 号位异常掌控主词条和法厄同之歌 2 件套，局外为 `171.12`，提供 `14.224%` 异常与紊乱增伤，一影为 `18.4912%`。精 1 专武触发后局内面板可到 `201.12`，该增量是否参与换算仍待实机核实。筛选此配装可填局外下限 `171`，不宜把 `200` 设为硬门槛。
 
 ## 专属机制与建模假设
 
@@ -61,7 +61,7 @@
 | 6 影：`[支援突击：夹心硬糖射击]` 强力炮弹命中使全队 `[紊乱]` 伤害倍率 `+105%`（最多 3 层，40 秒）；招架额外 `+1` 甜度点；蓄能追加 `300%` 攻击力炮弹并触发 `[彩糖花火·极]` | 影画六：落地生根 | 影画 ≥ 6 | 全局 `disorderBaseMultiplierBonus`（仅紊乱生效） | `stacked` `disorderBaseMultiplierBonus`，每层 `105`，`maxStacks: 3`，`defaultStacks: 3` | 最多 `+315%` | 随影画启用 | 紊乱倍率叠加已支持（不影响属性异常与直伤）；额外甜度点、蓄能追加炮弹与自动闪避未建模 |
 | 专武「狸法七变化」：强化特殊技/终结技物理伤害后异常掌控 `+30..48`（局内）；追加攻击命中全队异常精通 `+60..96`（40 秒，全队唯一） | 专武 `zzz_wiki_1463` | 支援装备者 | 自身异常掌控 + 全队异常精通 | 沿用 `data/w_engines.json` 既有条目 | 精 1–5 五档 | 启用 `wEngine:zzz_wiki_1463.self` / `.team` 时生效 | 既有条目已建模（局内 `+30` AM 当前不进入额外能力公式） |
 
-- **既有队友条目与防双吃**：`data/combat_buffs.json` 保留 `youye` 分组及全部 5 个稳定 Buff ID（含旧哈希 ID：`buff_883a921c63`、`youye.additional_ability.anomaly_damage_bonus`、`youye.cinema_1.amplify_additional_ability`、`buff_8857e98214`、`youye.cinema_6.disorder_multiplier_bonus`），全部效果均带 `requirement: { excludedAgentIds: ["youye"] }`，队友头像同步为主控头像 `/assets/agents/youye-17d6b3fb.webp`。柚叶当主控时同时勾选自身与队友条目不会双吃；爱丽丝等其他异常主控照常吃满 `+1200` 攻击、`+30%` 增伤、`+26%` 异常/紊乱增伤、`10%` 减抗与 `+315%` 紊乱倍率加成。 5 条队友 Buff 均引用柚叶 `sharedMechanisms` 中的五项共享定义，原 Buff 与效果 ID、C1 两个修饰器 ID 均保留。额外能力按柚叶局外异常掌控读取；专武局内 +30 是否应计入 200 上限仍待实机核实。柚叶四影支援突击增伤只作用于主控相应招式，队友侧保持独立。
+- **既有队友条目与防双吃**：`data/combat_buffs.json` 保留 `youye` 分组及全部 5 个稳定 Buff ID（含旧哈希 ID：`buff_883a921c63`、`youye.additional_ability.anomaly_damage_bonus`、`youye.cinema_1.amplify_additional_ability`、`buff_8857e98214`、`youye.cinema_6.disorder_multiplier_bonus`），全部效果均带 `requirement: { excludedAgentIds: ["youye"] }`，队友头像同步为主控头像 `/assets/agents/youye-17d6b3fb.webp`。柚叶当主控时同时勾选自身与队友条目不会双吃；爱丽丝等其他异常主控照常吃满 `+1200` 攻击、`+30%` 增伤、`+26%` 异常/紊乱增伤、`10%` 减抗与 `+315%` 紊乱倍率加成。5 条队友 Buff 均引用柚叶 `sharedMechanisms` 中的五项共享定义，原 Buff 与效果 ID、C1 两个修饰器 ID 均保留。额外能力按柚叶局外异常掌控读取；专武局内 +30 是否应计入 200 上限仍待实机核实。柚叶四影支援突击增伤只作用于主控相应招式，队友侧没有对应效果。
 
 ## 验收边界
 

@@ -30,8 +30,17 @@ function availablePort() {
     })
 }
 
+// Catalog rebuilds can keep the client busy past the server's idle timeout.
+// Give each writer its own connection. A failed write must never be retried.
+function fetchLocal(pathname, options = {}) {
+    return fetch(`${baseUrl}${pathname}`, {
+        ...options,
+        headers: { ...options.headers, Connection: "close" },
+    })
+}
+
 async function request(pathname, options = {}) {
-    const response = await fetch(`${baseUrl}${pathname}`, options)
+    const response = await fetchLocal(pathname, options)
     const body = await response.json().catch(() => ({}))
     assert.equal(response.ok, true, `${options.method ?? "GET"} ${pathname}: ${response.status} ${JSON.stringify(body)}`)
     assert.notEqual(body.ok, false, `${options.method ?? "GET"} ${pathname}: ${JSON.stringify(body)}`)
@@ -67,7 +76,7 @@ async function withPublicationFailure(fileName, write) {
 
 async function save(resource, item, origin = baseUrl) {
     const conditions = await agentConditions(resource, item)
-    const response = await fetch(`${baseUrl}/api/maintenance/${resource}`, {
+    const response = await fetchLocal(`/api/maintenance/${resource}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Origin: origin, ...conditions },
         body: JSON.stringify(item),
@@ -81,7 +90,7 @@ async function save(resource, item, origin = baseUrl) {
 
 async function saveRejected(resource, item, expectedText) {
     const conditions = await agentConditions(resource, item)
-    const response = await fetch(`${baseUrl}/api/maintenance/${resource}`, {
+    const response = await fetchLocal(`/api/maintenance/${resource}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Origin: baseUrl, ...conditions },
         body: JSON.stringify(item),
@@ -102,7 +111,7 @@ async function remove(pathname) {
 async function removeRejected(pathname, expectedText) {
     const id = pathname.startsWith("/api/maintenance/agents/") ? decodeURIComponent(pathname.split("/").at(-1)) : null
     const conditions = id ? await agentConditions("agents", { id }) : {}
-    const response = await fetch(`${baseUrl}${pathname}`, {
+    const response = await fetchLocal(pathname, {
         method: "DELETE",
         headers: { Origin: baseUrl, ...conditions },
     })
@@ -122,7 +131,7 @@ async function agentConditions(resource, item) {
 async function waitForServer() {
     for (let attempt = 0; attempt < 100; attempt += 1) {
         try {
-            const response = await fetch(`${baseUrl}/api/health`)
+            const response = await fetchLocal("/api/health")
             if (response.ok) {
                 return
             }
@@ -195,7 +204,7 @@ try {
     server.stderr.on("data", chunk => { serverOutput += chunk.toString() })
     await waitForServer()
 
-    const crossOriginCatalog = await fetch(`${baseUrl}/api/catalog`, {
+    const crossOriginCatalog = await fetchLocal("/api/catalog", {
         headers: { Origin: "https://read-only.example" },
     })
     assert.equal(crossOriginCatalog.status, 200)
@@ -206,7 +215,7 @@ try {
         ["DELETE", "/api/maintenance/agents/agent_a"],
         ["OPTIONS", "/api/maintenance/agents"],
     ]) {
-        const response = await fetch(`${baseUrl}${pathname}`, {
+        const response = await fetchLocal(pathname, {
             method,
             headers: {
                 Origin: `http://evil.example:${port}`,
@@ -1031,6 +1040,13 @@ try {
         lucyMechanismRemoved.combatBuffs.sharedMechanisms = lucyMechanismRemoved.combatBuffs.sharedMechanisms
             .filter(item => item.id !== "cheer_on")
         await saveRejected("agents", lucyMechanismRemoved, "共享机制引用|反向引用|不存在|目标共享机制")
+
+        const lucyMissingCoverage = structuredClone(lucyAgentRaw)
+        delete lucyMissingCoverage.combatBuffs.sharedMechanisms.find(item => item.id === "cheer_on").effects[0].coverage
+        const agentsFile = path.join(tempDataDir, "agents.json")
+        const beforeMissingCoverage = await readFile(agentsFile)
+        await saveRejected("agents", lucyMissingCoverage, "未配置覆盖率.*cheer_on_atk")
+        assert.deepEqual(await readFile(agentsFile), beforeMissingCoverage)
 
         // Cleaner strips factor from followBuffCoverage templates before persistence (validation also rejects raw factor).
         const lucyFactorDraft = structuredClone(lucyAgentRaw)

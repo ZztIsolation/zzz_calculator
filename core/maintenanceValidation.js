@@ -36,7 +36,9 @@ import {
     findSharedMechanism,
     inspectMechanismConsumerBindings,
     listSelfMechanismConsumers,
+    projectAgentSelfMechanismBuffs,
     projectSelfMechanismBuff,
+    projectTeammateGroupMechanismBuffs,
     projectTeammateMechanismBuff,
     usesSharedMechanism,
 } from "./sharedMechanism.js"
@@ -1592,6 +1594,43 @@ function validateSpecificSkillTargetReference(errors, target, path, context = {}
     }
 }
 
+function validateGuaranteedCritLinks(errors, rules, path, scope, options) {
+    const paired = new Set()
+    rules.forEach((rule, index) => {
+        if (rule?.guaranteedCrit === undefined && rule?.pairedCritDmgEffectIds === undefined) return
+        const field = `${path}.effects[${index}]`
+        if (rule.guaranteedCrit !== undefined && typeof rule.guaranteedCrit !== "boolean") {
+            add(errors, `${field}.guaranteedCrit`, "必暴标记必须为布尔值。")
+        }
+        const ids = rule.pairedCritDmgEffectIds
+        const links = `${field}.pairedCritDmgEffectIds`
+        if (rule.guaranteedCrit !== true) {
+            if (ids !== undefined) add(errors, links, "只有必暴规则可以关联同状态暴击伤害。")
+            return
+        }
+        if (options.sourceType !== "self" || options.sharedTemplate || (rule.scope ?? scope) !== "inCombat"
+            || rule.target?.kind !== "skill" || rule.type !== "fixed" || rule.stat !== "critRate"
+            || rule.mode !== "flat" || rule.value !== 100 || rule.valueSource) {
+            add(errors, `${field}.guaranteedCrit`, "必暴仅支持主控独立 Buff 内的局内技能定向规则，暴击率须固定为 100%。")
+        }
+        if (ids === undefined) return
+        validateRequiredStringList(errors, ids, links, "同状态暴击伤害")
+        if (!Array.isArray(ids)) return
+        for (const id of ids) {
+            const matches = rules.filter(other => other?.id === id)
+            const other = matches[0]
+            if (typeof id !== "string" || matches.length !== 1 || other === rule
+                || other.stat !== "critDmg" || (other.scope ?? scope) !== "inCombat"
+                || (other.target?.kind ?? "default") !== "default") {
+                add(errors, links, "关联效果必须是同一 Buff 内唯一可识别的局内面板暴击伤害规则。")
+            } else if (paired.has(id)) {
+                add(errors, links, "同一条暴击伤害规则不能重复关联必暴状态。")
+            }
+            paired.add(id)
+        }
+    })
+}
+
 function validateEffectSet(errors, effect, path, options = {}) {
     if (!effect) {
         return
@@ -1626,6 +1665,7 @@ function validateEffectSet(errors, effect, path, options = {}) {
         effectiveScope,
         options.context,
     ))
+    validateGuaranteedCritLinks(errors, rules, path, effectiveScope, options)
     validateStackRuleGroups(errors, rules, path)
     buffModifiers.forEach((modifier, index) => validateBuffModifier(
         errors,
@@ -1645,7 +1685,8 @@ function collectModifierBuffLookup(context = {}, ownerBuff = null, ownerBuffId =
     const agent = context.agent
     const agentId = String(agent?.id ?? "").trim()
     if (agent && agentId && agent.combatBuffs && typeof agent.combatBuffs === "object") {
-        const cb = agent.combatBuffs
+        // Linked drafts store empty effects, while the modifier already uses consumer IDs.
+        const cb = projectAgentSelfMechanismBuffs(agent).combatBuffs
         if (cb.corePassive && typeof cb.corePassive === "object") byId.set(`agent:${agentId}.corePassive`, cb.corePassive)
         if (cb.additionalAbility && typeof cb.additionalAbility === "object") byId.set(`agent:${agentId}.additionalAbility`, cb.additionalAbility)
         for (const buff of Array.isArray(cb.skillBuffs) ? cb.skillBuffs : []) {
@@ -1675,6 +1716,10 @@ function collectModifierBuffLookup(context = {}, ownerBuff = null, ownerBuffId =
             if (buff?.id && !byId.has(buff.id)) byId.set(buff.id, buff)
         }
     }
+    if (context.modifierGroup) {
+        const group = projectTeammateGroupMechanismBuffs(context.modifierGroup, context.agents)
+        for (const buff of group.buffs) byId.set(buff.id, buff)
+    }
     if (ownerBuff && String(ownerBuffId ?? "").trim()) {
         byId.set(String(ownerBuffId).trim(), ownerBuff)
     }
@@ -1695,7 +1740,13 @@ function hasValidSourceCoverageConfig(sourceRule, sourceBuff) {
 function validateScaleFormulaParameterLinks(errors, buffModifiers, ownerBuff, path, options = {}) {
     const context = options.context ?? {}
     const ownerBuffId = String(options.ownerBuffId ?? ownerBuff?.id ?? "").trim()
-    const buffById = collectModifierBuffLookup(context, ownerBuff, ownerBuffId)
+    let buffById
+    try {
+        buffById = collectModifierBuffLookup(context, ownerBuff, ownerBuffId)
+    } catch (error) {
+        add(errors, `${path}.buffModifiers`, error?.message ?? "无法解析修饰器引用的共享机制。")
+        return
+    }
     buffModifiers.forEach((modifier, index) => {
         if (modifier?.operation !== SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) return
         const modPath = `${path}.buffModifiers[${index}]`
@@ -3127,6 +3178,7 @@ function validateSharedMechanisms(errors, item, context = {}) {
 
         const mechanismModifiers = Array.isArray(mechanism.buffModifiers) ? mechanism.buffModifiers : []
         validateEffectSet(errors, { scope: "inCombat", effects: rules, buffModifiers: [] }, path, {
+            sharedTemplate: true,
             requireRule: !(rules.length || mechanismModifiers.length),
             sourceType: "self",
             context: {
@@ -3182,7 +3234,7 @@ function validateSharedMechanisms(errors, item, context = {}) {
                     }
                 } else if (modifier?.operation === FOLLOW_BUFF_COVERAGE_OPERATION
                     && targetRule.coverage === undefined && targetMechanism.coverage === undefined) {
-                    add(errors, `${modPath}.targetEffectIds`, `followBuffCoverage 的目标规则未配置覆盖率：${targetEffectId}。`)
+                    add(errors, `${modPath}.targetEffectIds`, `followBuffCoverage 的目标规则未配置覆盖率：${effectId}。`)
                 } else if (modifier?.operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) {
                     if ((targetRule.type ?? "fixed") !== "formula") {
                         add(errors, `${modPath}.targetEffectIds`, `scaleFormulaParameterByCoverage 只能修饰公式（formula）规则：${effectId}。`)
@@ -3829,6 +3881,7 @@ function validateTeammateBuff(item, context) {
         rulesForScalingCheck = projected
         const ruleValidationContext = {
             ...context,
+            modifierGroup: groupForProjection,
             runtimeParameters: item?.buff?.runtimeParameters ?? [],
         }
         validateEffectSet(errors, projected, "buff", {

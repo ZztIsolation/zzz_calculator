@@ -1285,6 +1285,12 @@ for (const group of [lucyGroupRaw, luciaGroupRaw]) {
     missingTargetRule.combatBuffs.sharedMechanisms[1].buffModifiers[0].targetEffectIds = ["nonexistent_rule"]
     assert.equal(validateMaintenanceItem("agents", missingTargetRule, agentValidationContext).ok, false, "followBuffCoverage unknown target rule rejected")
 
+    const missingCoverage = structuredClone(lucyRawAgent)
+    delete missingCoverage.combatBuffs.sharedMechanisms.find(item => item.id === "cheer_on").effects[0].coverage
+    const validation = validateMaintenanceItem("agents", missingCoverage, agentValidationContext)
+    assert.equal(validation.ok, false)
+    assert.match(validation.errors.join("\n"), /targetEffectIds.*未配置覆盖率.*cheer_on_atk/)
+
     const noTargetGroup = { ...structuredClone(lucyGroupRaw), buffs: lucyGroupRaw.buffs.filter(buff => buff.id !== LUCY_CHEER_TEAM) }
     assert.ok(sharedMechanismCatalogReferenceIssues(agentsRaw.agents, [...combatBuffsRaw.teammates.filter(group => group.id !== "lucy"), noTargetGroup]).length > 0,
         "catalog reference check rejects removing cheer_on while C4 followBuffCoverage targets it")
@@ -2012,40 +2018,60 @@ for (const group of [lucyGroupRaw, luciaGroupRaw]) {
         approx(c2c4.inCombat.panel.dmgBonus - c2c4.outOfCombat.panel.dmgBonus, 0.18, "Q team C4 +18% dmgBonus")
     }
 
-    // Qianxia C6: skill-targeted guaranteed crit does NOT pollute global panel critRate; partial-coverage limit fixture.
+    // Qianxia C6: explicit targeted guaranteed-crit state keeps global panel critRate clean and matches exact partial-coverage & min(p,q) overlap expectation.
     {
         const fixture = JSON.parse(readFileSync(new URL("./fixtures/qianxia-c6-crit-coverage-limit.json", import.meta.url), "utf8"))
-        assert.equal(fixture.modelingStatus, "known-unmodeled-general-expected-kernel-limit")
+        assert.equal(fixture.modelingStatus, "modeled-targeted-guaranteed-crit-state")
         const discs60 = [{ setId: "none", partition: 4, mainStat: { stat: "critRate", value: 55 } }]
         const ultEv = { id: "q_u_c6", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "qianxia", categoryId: "chain", moveId: "ultimate_smash_everything", rowId: "damage" } }
+        const fullStateRes = runPanel("qianxia", [Q_C6], {
+            cin: 6, discs: discs60, ev: ultEv,
+            rt: { [Q_C6]: { effects: { [fixture.critRateEffectId]: { coverage: 1 }, [fixture.critDmgEffectId]: { coverage: 1 } } } },
+        })
+        const zeroStateRes = runPanel("qianxia", [Q_C6], {
+            cin: 6, discs: discs60, ev: ultEv,
+            rt: { [Q_C6]: { effects: { [fixture.critRateEffectId]: { coverage: 0 }, [fixture.critDmgEffectId]: { coverage: 0 } } } },
+        })
         for (const c of fixture.cases) {
             const rt = { [Q_C6]: { effects: { [fixture.critRateEffectId]: { coverage: c.coverage }, [fixture.critDmgEffectId]: { coverage: 1 } } } }
             const r = runPanel("qianxia", [Q_C6], { cin: 6, discs: discs60, rt, ev: ultEv })
             approx(r.outOfCombat.panel.critRate, 0.6, `C6 out crit base 60% cov=${c.coverage}`)
             approx(r.inCombat.panel.critRate, 0.6, `C6 global panel critRate NOT polluted at cov=${c.coverage}`)
             const evCritPct = r.damage.events[0].multipliers.critRate * 100
-            approx(evCritPct, c.kernelCritRatePercent, `C6 kernel crit rate matches pinned fixture at cov=${c.coverage}`)
+            approx(evCritPct, c.kernelCritRatePercent, `C6 kernel crit rate matches theory at cov=${c.coverage}`)
+            assert.equal(c.matchesTheory, true)
             assert.equal(c.theoreticalExpectedCritRatePercent, ({ 0: 60, 0.5: 80, 1: 100 })[c.coverage])
-            approx(r.damage.events[0].multipliers.crit, 1 + (c.kernelCritRatePercent / 100) * r.damage.events[0].multipliers.critDmg, "C6 crit multiplier uses effective crit rate")
+            approx(r.damage.events[0].multipliers.crit, 1 + (c.kernelCritRatePercent / 100) * r.damage.events[0].multipliers.critDmg, "C6 q=1 crit multiplier uses exact effective crit rate")
         }
-        // Coverage 1 theoretical matches kernel exactly; cov 0.5 theoretical is 80% (documented limitation).
         assert.equal(fixture.cases[1].theoreticalExpectedCritRatePercent, 80)
-        assert.equal(fixture.cases[1].kernelCritRatePercent, 100)
+        assert.equal(fixture.cases[1].kernelCritRatePercent, 80)
 
-        // Custom panel with storedPercent critRate = 60 also keeps panel critRate clean and score parity.
+        // Same-state p=q=0.5 matches exact two-state mixed damage: 0.5 * dmg(p=1,q=1) + 0.5 * dmg(p=0,q=0).
+        const halfBoth = runPanel("qianxia", [Q_C6], {
+            cin: 6, discs: discs60, ev: ultEv,
+            rt: { [Q_C6]: { effects: { [fixture.critRateEffectId]: { coverage: 0.5 }, [fixture.critDmgEffectId]: { coverage: 0.5 } } } },
+        })
+        approx(halfBoth.inCombat.panel.critRate, 0.6, "C6 p=q=0.5 global panel critRate unpolluted")
+        approx(halfBoth.damage.events[0].multipliers.critRate, 0.8, "C6 p=q=0.5 effective critRate = 80%")
+        approx(halfBoth.damage.totalFinalDamage, 0.5 * fullStateRes.damage.totalFinalDamage + 0.5 * zeroStateRes.damage.totalFinalDamage, "C6 p=q=0.5 matches exact two-state mixed damage")
+
+        // Custom panel with storedPercent critRate = 60 also keeps panel critRate clean and score parity for both q=1 and p=q=0.5.
         const qBaseOut = runPanel("qianxia", [], { cin: 6 }).outOfCombat.panel
-        const customInput = {
-            agentId: "qianxia", coreSkillLevel: "F", cinemaLevel: 6, wEngineId: "zzz_wiki_1826",
-            customPanel: { ...customPanelValuesFromOutOfCombatPanel(qBaseOut), critRate: 60 },
-            combatBuffs: { activeBuffIds: [Q_C6], runtimeInputs: { [Q_C6]: { effects: { [fixture.critRateEffectId]: { coverage: 0.5 } } } } },
-            damage: { agentLevel: 60, skillLevelsByCategory: { ...skillsByCat }, events: [ultEv] },
+        for (const qCov of [1, 0.5]) {
+            const customInput = {
+                agentId: "qianxia", coreSkillLevel: "F", cinemaLevel: 6, wEngineId: "zzz_wiki_1826",
+                customPanel: { ...customPanelValuesFromOutOfCombatPanel(qBaseOut), critRate: 60 },
+                combatBuffs: { activeBuffIds: [Q_C6], runtimeInputs: { [Q_C6]: { effects: { [fixture.critRateEffectId]: { coverage: 0.5 }, [fixture.critDmgEffectId]: { coverage: qCov } } } } },
+                damage: { agentLevel: 60, skillLevelsByCategory: { ...skillsByCat }, events: [ultEv] },
+            }
+            const cc = createCustomPanelCalculator(catalog, customInput)
+            const full = cc.calculate({ round: false })
+            approx(full.inCombat.panel.critRate, 0.6, `custom panel C6 critRate not polluted q=${qCov}`)
+            approx(full.damage.events[0].multipliers.critRate, 0.8, `custom panel C6 effective critRate 80% q=${qCov}`)
+            approx(cc.scoreWithDelta(null).finalDamage, full.damage.totalFinalDamage, `custom panel C6 compiled score parity q=${qCov}`)
+            approx(cc.scoreWithDelta(null, { useCompiledDamage: false }).finalDamage, full.damage.totalFinalDamage, `custom panel C6 legacy score parity q=${qCov}`)
+            approx(calculateCustomPanelInCombat(catalog, customInput, { round: false }).damage.totalFinalDamage, full.damage.totalFinalDamage, `custom panel C6 normal parity q=${qCov}`)
         }
-        const cc = createCustomPanelCalculator(catalog, customInput)
-        const full = cc.calculate({ round: false })
-        approx(full.inCombat.panel.critRate, 0.6, "custom panel C6 critRate not polluted")
-        approx(cc.scoreWithDelta(null).finalDamage, full.damage.totalFinalDamage, "custom panel C6 compiled score parity")
-        approx(cc.scoreWithDelta(null, { useCompiledDamage: false }).finalDamage, full.damage.totalFinalDamage, "custom panel C6 legacy score parity")
-        approx(calculateCustomPanelInCombat(catalog, customInput, { round: false }).damage.totalFinalDamage, full.damage.totalFinalDamage, "custom panel C6 normal parity")
 
         // Anomaly crit bucket unaffected by C6 targeted direct critRate.
         const qAnomEv = { id: "q_as", kind: "anomaly", settlementType: "attribute", anomalyEffect: "assault", damageElement: "physical", count: 1 }
@@ -2281,4 +2307,4 @@ for (const group of [lucyGroupRaw, luciaGroupRaw]) {
 const agentsFileBytes = Buffer.byteLength(readFileSync(new URL("../data/agents.json", import.meta.url)))
 assert.ok(agentsFileBytes < 1024 * 1024 - 32 * 1024, `agents.json keeps >32 KiB margin below 1 MiB (actual ${agentsFileBytes})`)
 
-console.log("Shared mechanism tests passed: Robin/yaojiayin/zhao + 4A Lucy/Lucia + 4B Soukaku/Pan/Caesar + 4C Qianxia/Youye single-source & ID preservation, raw/expanded idempotent projection, cleaners & maintenance validation negatives (incl. followBuffCoverage & modifierIds), cross-catalog reverse-reference issues, Robin beat & Astra C2 parameter-modifier & Aria scaling, legacy dual-input conflict/zero/derived migration, Zhao C2 teamValue/cohesion & inline ether veil split, Lucy C4 & Pan C1 followBuffCoverage, Soukaku/Pan/Caesar & Qianxia/Youye core scaling boundaries, Qianxia C6 targeted crit non-pollution & pinned half-coverage kernel limitation fixture, Youye AM out-of-combat 171.12 vs 201.12 boundary, anomaly/release/disorder/direct domain separation, C1 modifiers & C6 layers, anti-double-dip, custom panel/whitebox/scalar/prepared/legacy/compiled/indexed/dense parity, exhaustive sync/browser/Node Worker Top 10 optimizer parity")
+console.log("Shared mechanism tests passed: Robin/yaojiayin/zhao + 4A Lucy/Lucia + 4B Soukaku/Pan/Caesar + 4C Qianxia/Youye single-source & ID preservation, raw/expanded idempotent projection, cleaners & maintenance validation negatives (incl. followBuffCoverage & modifierIds), cross-catalog reverse-reference issues, Robin beat & Astra C2 parameter-modifier & Aria scaling, legacy dual-input conflict/zero/derived migration, Zhao C2 teamValue/cohesion & inline ether veil split, Lucy C4 & Pan C1 followBuffCoverage, Soukaku/Pan/Caesar & Qianxia/Youye core scaling boundaries, Qianxia C6 targeted guaranteed-crit non-pollution & exact partial-coverage min(p,q) overlap fixture, Youye AM out-of-combat 171.12 vs 201.12 boundary, anomaly/release/disorder/direct domain separation, C1 modifiers & C6 layers, anti-double-dip, custom panel/whitebox/scalar/prepared/legacy/compiled/indexed/dense parity, exhaustive sync/browser/Node Worker Top 10 optimizer parity")

@@ -588,7 +588,7 @@ function addDefaultTeammate() {
           </div>
         </template>
         <template v-else>
-          <EffectRulesEditor :model="model.combatBuffs[entry.key]" :catalog="catalog" :disabled="disabled" :allow-coverage="model.combatBuffs[entry.key].scope === 'inCombat'" :preferred-skill-id="catalog?.agentSkills?.agentSkills?.find((skill: any) => skill.agentId === model.id)?.id" :core-passive-scaling="entry.key === 'corePassive' ? model.coreSkill?.corePassiveScaling : null" :potential-vision-scaling="model.potentialVision?.scaling" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
+          <EffectRulesEditor allow-guaranteed-crit :model="model.combatBuffs[entry.key]" :catalog="catalog" :disabled="disabled" :allow-coverage="model.combatBuffs[entry.key].scope === 'inCombat'" :preferred-skill-id="catalog?.agentSkills?.agentSkills?.find((skill: any) => skill.agentId === model.id)?.id" :core-passive-scaling="entry.key === 'corePassive' ? model.coreSkill?.corePassiveScaling : null" :potential-vision-scaling="model.potentialVision?.scaling" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
           <div class="buff-modifier-block"><div class="maintenance-row-head"><strong>Buff 修饰</strong></div><BuffModifiersEditor :model="model.combatBuffs[entry.key]" :catalog="catalog" :disabled="disabled" @change="changed" /></div>
         </template>
       </template>
@@ -619,7 +619,7 @@ function addDefaultTeammate() {
           </div>
         </template>
         <template v-else>
-          <EffectRulesEditor :model="buff" :catalog="catalog" :disabled="disabled" :allow-coverage="buff.scope === 'inCombat'" :preferred-skill-id="buff.sourceSkillRef?.agentSkillId" :core-passive-scaling="model.coreSkill?.corePassiveScaling" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
+          <EffectRulesEditor allow-guaranteed-crit :model="buff" :catalog="catalog" :disabled="disabled" :allow-coverage="buff.scope === 'inCombat'" :preferred-skill-id="buff.sourceSkillRef?.agentSkillId" :core-passive-scaling="model.coreSkill?.corePassiveScaling" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
           <div class="buff-modifier-block"><div class="maintenance-row-head"><strong>Buff 修饰</strong></div><BuffModifiersEditor :model="buff" :catalog="catalog" :disabled="disabled" @change="changed" /></div>
         </template>
       </article>
@@ -663,7 +663,7 @@ function addDefaultTeammate() {
           </div>
         </template>
         <template v-else>
-          <EffectRulesEditor :model="buff" :catalog="catalog" :disabled="disabled" :allow-coverage="buff.scope === 'inCombat'" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
+          <EffectRulesEditor allow-guaranteed-crit :model="buff" :catalog="catalog" :disabled="disabled" :allow-coverage="buff.scope === 'inCombat'" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
           <div class="buff-modifier-block"><div class="maintenance-row-head"><strong>Buff 修饰</strong></div><BuffModifiersEditor :model="buff" :catalog="catalog" :disabled="disabled" @change="changed" /></div>
         </template>
       </article>

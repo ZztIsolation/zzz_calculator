@@ -1,4 +1,5 @@
 import { evaluateFormulaExpression } from "./formulaEvaluator.js"
+import { isGuaranteedCritRule } from "./guaranteedCrit.js"
 import { cinemaSkillBonus } from "./skillLevels.js"
 import {
     SKILL_TYPES,
@@ -1822,6 +1823,9 @@ export function storedEffectRuleText(rule, runtime, effect, meta, displayContext
             ? `${stacks}/${rule.maxStacks ?? stacks} 层，覆盖率 ${coverageValue}`
             : `${stacks}/${rule.maxStacks ?? stacks} 层`
         return `${storedRuleStatLabel(rule, meta)} +${formatStoredStatValue(rule.stat, value, { percentMode: rule.mode === "pct" })}${ruleTargetText(rule, meta)}${requirementText}（${runtimeText}）`
+    }
+    if (isGuaranteedCritRule(rule)) {
+        return `必定暴击${ruleTargetText(rule, meta)}${requirementText}${coverageText}`
     }
     const displayValue = Number(rule.displayValue ?? rule.value ?? 0)
     const value = (Number.isFinite(displayValue) ? displayValue : Number(rule.value ?? 0)) * coverage

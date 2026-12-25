@@ -3971,6 +3971,36 @@ assertInvalid("driveDiscSets", {
 console.log("maintenance validation tests passed")
 
 
+// Guaranteed CRIT uses an explicit flag. A +100 rule without it remains an ordinary bonus.
+{
+    const source = catalog.agentsMap.get("qianxia")
+    const check = (edit, fragment) => {
+        const draft = structuredClone(source)
+        const rules = draft.combatBuffs.cinemaBuffs.find(buff => buff.cinemaLevel === 6).effects
+        const rate = rules.find(rule => rule.stat === "critRate")
+        const damage = rules.find(rule => rule.stat === "critDmg")
+        assert.equal(rate.guaranteedCrit, true)
+        assert.deepEqual(rate.pairedCritDmgEffectIds, [damage.id])
+        edit(rate, damage)
+        const result = validateMaintenanceItem("agents", draft, catalog)
+        if (fragment) {
+            assert.equal(result.ok, false)
+            assert.match(result.errors.join("\n"), fragment)
+        } else assert.deepEqual(result.errors, [])
+    }
+    check(() => {})
+    check(rate => { delete rate.guaranteedCrit; delete rate.pairedCritDmgEffectIds })
+    check(rate => { rate.guaranteedCrit = "true" }, /布尔值/)
+    check(rate => { rate.value = 50 }, /固定为 100%/)
+    check(rate => { rate.target = { kind: "default" } }, /技能定向规则/)
+    check(rate => { delete rate.guaranteedCrit }, /只有必暴规则/)
+    check(rate => { rate.pairedCritDmgEffectIds = [] }, /至少需要/)
+    check(rate => { rate.pairedCritDmgEffectIds = ["missing"] }, /同一 Buff/)
+    check(rate => { rate.pairedCritDmgEffectIds = [rate.id] }, /同一 Buff/)
+    check((rate, damage) => { rate.pairedCritDmgEffectIds.push(damage.id) }, /重复关联/)
+    check((_, damage) => { damage.stat = "dmgBonus" }, /面板暴击伤害/)
+}
+
 // 4D scaleFormulaParameterByCoverage target/source link & coverage validation.
 {
     const agentsRaw = JSON.parse(readFileSync(path.join(rootDir, "data", "agents.json"), "utf8"))
@@ -4085,6 +4115,26 @@ console.log("maintenance validation tests passed")
     }
     const tplOk = buildTemplateAgent()
     assert.deepEqual(validateMaintenanceItem("agents", tplOk, ctx), { ok: true, errors: [] })
+
+    // On disk, both consumers have empty effects and map different IDs on each side.
+    const lucy = structuredClone(agentsRaw.agents.find(agent => agent.id === "lucy"))
+    const cheerC4 = lucy.combatBuffs.sharedMechanisms.find(template => template.id === "cheer_on_crit_dmg")
+    cheerC4.buffModifiers.push({
+        id: "scale_cheer_bonus",
+        operation: "scaleFormulaParameterByCoverage",
+        parameter: "bonus",
+        baseValue: 0,
+        sourceEffectId: "cheer_on_crit_dmg_bonus",
+        targetMechanismId: "cheer_on",
+        targetEffectIds: ["cheer_on_atk"],
+    })
+    assert.deepEqual(validateMaintenanceItem("agents", lucy, ctx), { ok: true, errors: [] })
+    const teammate = combatBuffData.teammates.find(group => group.id === "lucy")
+    const buff = teammate.buffs.find(item => item.mechanismRef?.mechanismId === cheerC4.id)
+    const teamContext = { ...ctx, agents: [lucy], teammates: [teammate], currentBuffId: buff.id }
+    assert.deepEqual(validateMaintenanceItem("teammate-buffs", { teammate, buff }, teamContext), { ok: true, errors: [] })
+    cheerC4.buffModifiers.at(-1).parameter = "unknown"
+    assert.equal(validateMaintenanceItem("teammate-buffs", { teammate, buff }, teamContext).ok, false)
 
     const tplNoCovOk = buildTemplateAgent()
     delete tplNoCovOk.combatBuffs.sharedMechanisms.find(m => m.id === "fixture_scale_modifier").effects[0].coverage

@@ -19,6 +19,7 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   simple?: boolean
   allowCoverage?: boolean
+  allowGuaranteedCrit?: boolean
   allowModificationValues?: boolean
   preferredSkillId?: string
   corePassiveScaling?: any
@@ -42,6 +43,35 @@ function addRule() {
 
 function removeRule(index: number) {
   props.model.effects?.splice(index, 1)
+  emit("change")
+}
+
+function canMarkGuaranteedCrit(rule: any) {
+  return props.allowGuaranteedCrit && (rule.guaranteedCrit || (
+    rule.type === "fixed" && rule.stat === "critRate" && !rule.valueSource
+    && rule.target?.kind === "skill" && ruleScope(rule) === "inCombat" && rule.value === 100
+  ))
+}
+
+function setGuaranteedCrit(rule: any, enabled: boolean) {
+  if (enabled) rule.guaranteedCrit = true
+  else {
+    delete rule.guaranteedCrit
+    delete rule.pairedCritDmgEffectIds
+  }
+  emit("change")
+}
+
+function pairedCritDmgOptions() {
+  return rules().flatMap((rule, i) => rule.stat === "critDmg" && ruleScope(rule) === "inCombat"
+    && (rule.target?.kind ?? "default") === "default" && rule.id
+    ? [{ value: rule.id, label: `增幅 ${i + 1} · ${textOf(rule.label) || "暴击伤害"}` }]
+    : [])
+}
+
+function setPairedCritDmg(rule: any, ids: string[]) {
+  if (ids.length) rule.pairedCritDmgEffectIds = ids
+  else delete rule.pairedCritDmgEffectIds
   emit("change")
 }
 
@@ -1034,6 +1064,18 @@ function setFormulaSourceNumber(rule: any, key: "defaultValue" | "min" | "max" |
         <label v-if="rule.requirement?.outOfCombatStat?.stat" class="maintenance-field"><span>最大值</span><NInputNumber v-model:value="rule.requirement.outOfCombatStat.max" :disabled="disabled" clearable @update:value="emit('change')" /></label>
         <label v-if="runtimeParameterOptions().length" class="maintenance-field"><span>Buff 运行时参数条件</span><NSelect :value="rule.requirement?.runtimeParameter?.id ?? null" :options="runtimeParameterOptions()" :disabled="disabled" clearable @update:value="setRuleRuntimeParameter(rule, $event ? String($event) : null)" /></label>
         <label v-if="rule.requirement?.runtimeParameter?.id" class="maintenance-field"><span>允许值</span><NSelect multiple :value="rule.requirement.runtimeParameter.oneOf ?? []" :options="runtimeParameterValueOptions(rule)" :disabled="disabled" @update:value="setRuleRuntimeParameterValues(rule, $event)" /></label>
+      </div>
+
+      <div v-if="canMarkGuaranteedCrit(rule)" class="maintenance-grid rule-detail-grid" data-field-key="guaranteedCrit">
+        <label class="maintenance-switch-field"><span>覆盖期间必定暴击</span>
+          <NSwitch :value="rule.guaranteedCrit === true" :disabled="disabled" @update:value="setGuaranteedCrit(rule, $event)" />
+        </label>
+        <label v-if="rule.guaranteedCrit" class="maintenance-field"><span>同一状态下的暴击伤害</span>
+          <NSelect multiple :options="pairedCritDmgOptions()" :disabled="disabled"
+            :value="rule.pairedCritDmgEffectIds ?? []" placeholder="无关联增幅"
+            :fallback-option="() => ({ label: '关联增幅已失效', value: '' })"
+            @update:value="setPairedCritDmg(rule, $event)" />
+        </label>
       </div>
 
       <div v-if="allowModificationValues && ['fixed', 'stacked'].includes(rule.type)" class="maintenance-grid rule-detail-grid">

@@ -388,6 +388,7 @@ declare module "@core/sharedMechanism.js" {
   export const SHARED_MECHANISM_SKILL_LEVEL_COUNT: number
   export const ADD_FORMULA_PARAMETERS_OPERATION: "addFormulaParameters"
   export const FOLLOW_BUFF_COVERAGE_OPERATION: "followBuffCoverage"
+  export const SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION: "scaleFormulaParameterByCoverage"
   export function usesSharedMechanism(buff?: any): boolean
   export function sharedMechanismsOf(agentOrCombatBuffs?: any): any[]
   export function findSharedMechanism(agent?: any, mechanismId?: string): any

@@ -56,9 +56,9 @@
 | `zhao` | 照 | 1341 | 可见 | [zhao.md](zhao.md) | `test:zhao-damage` |
 | `zhu_yuan` | 朱鸢 | 1241 | 可见 | [zhu_yuan.md](zhu_yuan.md) | `test:zhu-yuan-damage` |
 
-## 仅作为队友的角色
+## 队友效果
 
-`data/combat_buffs.json` 的 `teammates` 还收录了若干不在 `agents.json` 中的角色。橘福福、卡芙卡、卢西娅、耀嘉音、知更鸟和洛克茜的专属验收边界见[队友角色说明](teammates.md)，其余以数据和维护页为准。
+已有主控模型的角色可在各自专题核对队友增益。[队友角色说明](teammates.md)汇总共享定义、独立条目和仅有队友模型的角色。
 
 ## 维护约定
 

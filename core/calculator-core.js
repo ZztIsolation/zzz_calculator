@@ -1,5 +1,12 @@
 import { critDmgBonusWhiteBoxText, critRateBonusWhiteBoxText, damageElementLabel, directDamageWhiteBoxRows } from "./directDamageWhiteBox.js"
 import {
+    GUARANTEED_CRIT_MODIFIER_KIND,
+    directCritWhiteBoxFormula,
+    evaluateDirectCrit,
+    guaranteedCritPairedEffectIds,
+    isGuaranteedCritRule,
+} from "./guaranteedCrit.js"
+import {
     SHEER_FORCE_ATK_RATIO,
     SHEER_FORCE_HP_RATIO,
     PANEL_STAT_ROUNDING_EPSILON,
@@ -1445,6 +1452,22 @@ function resolveEffectDamageModifiers(effect, runtimeInput = {}, modifierContext
                         ...(target.releaseTargets.length ? { releaseTargets: target.releaseTargets } : {}),
                     }
                     : rule.appliesTo ?? null
+            if (isGuaranteedCritRule(rule)) {
+                const guaranteedCoverage = resolved.value > 0
+                    ? clampNumber(resolved.coverage ?? 1, 0, 1)
+                    : 0
+                return {
+                    ...resolved,
+                    type: "eventModifier",
+                    kind: GUARANTEED_CRIT_MODIFIER_KIND,
+                    guaranteedCrit: true,
+                    value: guaranteedCoverage,
+                    coverage: guaranteedCoverage,
+                    pairedCritDmgEffectIds: guaranteedCritPairedEffectIds(rule),
+                    pairedCritDmgEntries: [],
+                    appliesTo: targetAppliesTo,
+                }
+            }
             return {
                 ...resolved,
                 type: "eventModifier",
@@ -1455,7 +1478,25 @@ function resolveEffectDamageModifiers(effect, runtimeInput = {}, modifierContext
         })
         .filter(rule => !IGNORED_DAMAGE_MODIFIER_KINDS.has(rule.kind)
             && !IGNORED_DAMAGE_MODIFIER_KINDS.has(rule.stat))
-        .filter(rule => EVENT_MODIFIER_KIND_VALUES.has(rule.kind) && Number.isFinite(Number(rule.value)))
+        .filter(rule => (rule.kind === GUARANTEED_CRIT_MODIFIER_KIND || EVENT_MODIFIER_KIND_VALUES.has(rule.kind))
+            && Number.isFinite(Number(rule.value)))
+}
+
+// Pair only panel CRIT DMG from this buff. Its value already includes coverage
+// and any applied modifiers. Keeping it in that form also handles 0% uptime.
+function attachGuaranteedCritPairedCritDmg(damageModifiers, stats) {
+    for (const modifier of damageModifiers) {
+        if (modifier.kind !== GUARANTEED_CRIT_MODIFIER_KIND || !modifier.pairedCritDmgEffectIds.length) continue
+        for (const stat of stats) {
+            if (stat.stat === "critDmg" && modifier.pairedCritDmgEffectIds.includes(stat.id)) {
+                modifier.pairedCritDmgEntries.push({
+                    coverage: stat.coverage ?? 1,
+                    value: toCalcValue(stat.stat, stat.value, stat.mode),
+                })
+            }
+        }
+    }
+    return damageModifiers
 }
 
 function addCombatStat(totals, stat, sourceType, outOfCombat, resolvedStats) {
@@ -1516,7 +1557,10 @@ function normalizeEffect(effect, runtimeInput = {}, modifierContext = {}) {
     const normalizedRuntimeInput = normalizeEffectRuntimeInput(effect, runtimeInput)
     const scopedContext = { ...modifierContext, scope }
     const stats = resolveEffectStats(effect, normalizedRuntimeInput, scopedContext)
-    const damageModifiers = resolveEffectDamageModifiers(effect, normalizedRuntimeInput, scopedContext)
+    const damageModifiers = attachGuaranteedCritPairedCritDmg(
+        resolveEffectDamageModifiers(effect, normalizedRuntimeInput, scopedContext),
+        stats,
+    )
     const dynamicFormulas = effectRules(effect)
         .filter(rule => effectRuleEnabled(rule, normalizedRuntimeInput))
         .filter(rule => effectRuleMatchesScope(rule, effect, scope))
@@ -1618,9 +1662,22 @@ function compileDenseCombatEffectEntry({
     if (missingRequiredCombatBasis(normalized.stats, sourceType)) {
         return null
     }
+    // Precomputed windows cannot contain per-build values. Defer to the
+    // regular compiled path if either member needs the candidate panel.
+    const rules = effectRules(effect)
+    for (const rule of rules) {
+        if (!isGuaranteedCritRule(rule) || !effectRuleEnabled(rule, normalized.runtime)) continue
+        if (hasOutOfCombatStatRequirement(rule)) return { unsupported: true }
+        for (const id of guaranteedCritPairedEffectIds(rule)) {
+            const pair = rules.find(item => item?.id === id)
+            if (!pair || !effectRuleEnabled(pair, normalized.runtime)) continue
+            if (isOutOfCombatFormulaRule(pair) || isDeferredInCombatFormula(pair, effect, "inCombat")
+                || hasOutOfCombatStatRequirement(pair)) return { unsupported: true }
+        }
+    }
     const outOfCombatFormulas = []
     const outOfCombatEventFormulas = []
-    for (const rule of effectRules(effect)) {
+    for (const rule of rules) {
         if (!isOutOfCombatFormulaRule(rule)
             || isInitialMasteryAnomalyCritRule(rule)
             || isInitialMasteryReleaseDamageRule(rule)
@@ -1821,6 +1878,34 @@ function compileDenseDamageModifierEntries(effectEntries = [], compiledEvents = 
                         requirement: modifier.requirement ?? null,
                     })
                 }
+            }
+        })
+        return result
+    })
+}
+
+function compileDenseGuaranteedCritEntries(effectEntries = [], compiledEvents = []) {
+    return (compiledEvents ?? []).map(compiledEvent => {
+        const result = []
+        if (!["direct", "sheer"].includes(compiledEvent?.kind)) {
+            return result
+        }
+        effectEntries.forEach((entry, entryIndex) => {
+            for (const modifier of entry.damageModifiers ?? []) {
+                if (modifier?.kind !== GUARANTEED_CRIT_MODIFIER_KIND) {
+                    continue
+                }
+                if (!damageModifierAppliesToCompiledEvent(modifier, compiledEvent.event)) {
+                    continue
+                }
+                if (modifier.coverage <= 0) {
+                    continue
+                }
+                result.push({
+                    entryIndex,
+                    coverage: modifier.coverage,
+                    pairedCritDmgEntries: modifier.pairedCritDmgEntries,
+                })
             }
         })
         return result
@@ -3141,8 +3226,7 @@ function applyDynamicCombatFormulas(agent, outOfCombat, bonusTotals) {
         : bonusTotals
     let dynamicDmgBonus = 0
     for (const { entry, resolved } of resolvedEntries) {
-        const isEvent = isDynamicFormulaEventModifier(resolved)
-        if (isEvent) {
+        if (isDynamicFormulaEventModifier(resolved)) {
             const modifier = { ...resolved, type: "eventModifier", kind: resolved.stat,
                 appliesTo: dynamicFormulaTargetAppliesTo(resolved) }
             effectiveBonusTotals.damageModifiers.push(modifier)
@@ -3152,6 +3236,22 @@ function applyDynamicCombatFormulas(agent, outOfCombat, bonusTotals) {
             if (resolved.stat === "dmgBonus") dynamicDmgBonus += resolved.value
             entry.activeEffect?.resolvedStats.push(resolved)
             entry.activeEffect?.stats.push(resolved)
+        }
+        if (resolved.stat === "critDmg" && entry.sourceKey) {
+            // Prepared modifiers can be reused by the next build. Copy on write.
+            const modifiers = effectiveBonusTotals.damageModifiers
+            for (let i = 0; i < modifiers.length; i++) {
+                const state = modifiers[i]
+                if (state.kind !== GUARANTEED_CRIT_MODIFIER_KIND || state.sourceKey !== entry.sourceKey
+                    || !state.pairedCritDmgEffectIds.includes(resolved.id)) continue
+                modifiers[i] = {
+                    ...state,
+                    pairedCritDmgEntries: [...state.pairedCritDmgEntries, {
+                        coverage: resolved.coverage ?? 1,
+                        value: resolved.value,
+                    }],
+                }
+            }
         }
         entry.activeEffect?.resolvedDynamicFormulas.push(resolved)
     }
@@ -4415,7 +4515,17 @@ function damageCritRate(panel) {
     return Math.max(0, Math.min(1, Number(panel.critRate ?? 0)))
 }
 
-function critMultiplierForMode(panel, mode, critDmgBonus = 0, critRateBonus = 0) {
+function critMultiplierForMode(panel, mode, critDmgBonus = 0, critRateBonus = 0, guaranteedCritStates = null) {
+    if (guaranteedCritStates && guaranteedCritStates.length > 0) {
+        return evaluateDirectCrit({
+            panelCritRate: Number(panel.critRate ?? 0),
+            ordinaryTargetedCritRate: Number(critRateBonus ?? 0),
+            panelCritDmg: Number(panel.critDmg ?? 0),
+            targetedCritDmg: Number(critDmgBonus ?? 0),
+            mode,
+            guaranteedCritStates,
+        }).critMultiplier
+    }
     const critRate = Math.max(0, Math.min(1, damageCritRate(panel) + Number(critRateBonus ?? 0)))
     const critDmg = Number(panel.critDmg ?? 0) + Number(critDmgBonus ?? 0)
 
@@ -4730,6 +4840,10 @@ function isBuildupInheritedModifierKind(kind, damageElement) {
 
 export function damageModifierAppliesTo(modifier, event) {
     const matchingEvent = modifierMatchingEvent(modifier, event)
+    if (modifier.kind === GUARANTEED_CRIT_MODIFIER_KIND
+        && !["direct", "sheer"].includes(matchingEvent.kind)) {
+        return false
+    }
     if ((modifier.kind === "imbuementDmgBonus" || modifier.kind === "finalDmgBonus")
         && !["direct", "sheer", "sharp"].includes(matchingEvent.kind)) {
         return false
@@ -4860,6 +4974,10 @@ function matchingDamageModifiers(bonusTotals, event, kind) {
                 ? modifier
                 : { ...modifier, value }
         })
+}
+
+function guaranteedCritStatesForEvent(bonusTotals, event) {
+    return matchingDamageModifiers(bonusTotals, event, GUARANTEED_CRIT_MODIFIER_KIND)
 }
 
 const MAX_COMBINED_DAMAGE_MODIFIER_KINDS = new Set([
@@ -5147,7 +5265,7 @@ function sheerDefenseWhiteBoxRow() {
     }
 }
 
-function sheerDamageWhiteBoxRows({ event, hp, atk, sheerForceFlat, sheerForce, outOfCombatPanel = null, rawOutOfCombatPanel = null, critMultiplier, critRateForDamage, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, skillDamageBonus, dmgMultiplier, imbuementMultiplier = 1, finalDamageMultiplier = 1, targetBreakdown, skillMultiplierBonus, effectiveSkillMultiplier, sheerDmgBonus, sheerDmgMultiplier, finalDamage, singleDamage }) {
+function sheerDamageWhiteBoxRows({ event, hp, atk, sheerForceFlat, sheerForce, outOfCombatPanel = null, rawOutOfCombatPanel = null, critMultiplier, critRateForDamage, baseCritRateForDamage = critRateForDamage, guaranteedCritCoverage = 0, overlapCritDmgContribution = 0, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, skillDamageBonus, dmgMultiplier, imbuementMultiplier = 1, finalDamageMultiplier = 1, targetBreakdown, skillMultiplierBonus, effectiveSkillMultiplier, sheerDmgBonus, sheerDmgMultiplier, finalDamage, singleDamage }) {
     const critModeLabel = {
         expected: "期望",
         crit: "暴击",
@@ -5214,11 +5332,20 @@ function sheerDamageWhiteBoxRows({ event, hp, atk, sheerForceFlat, sheerForce, o
         },
         {
             label: "暴击乘区",
-            formula: event.critMode === "expected"
-                ? `${formatDamagePercent(critRateForDamage)}${critRateBonusText ? `（${critRateBonusText}）` : ""} × (1 + ${formatDamagePercent(baseCritDmg)}${critDmgBonusText ? ` + ${critDmgBonusText}` : ""}) + (1 - ${formatDamagePercent(critRateForDamage)})`
-                : critDmgBonusText
-                    ? `${critModeLabel}（面板暴击伤害 ${formatDamagePercent(baseCritDmg)} + ${critDmgBonusText}）`
-                    : critModeLabel,
+            formula: directCritWhiteBoxFormula({
+                critMode: event.critMode,
+                critModeLabel,
+                baseCritRate: baseCritRateForDamage,
+                critRateForDamage,
+                baseCritDmg,
+                critDmg,
+                critRateBonusText,
+                critDmgBonusText,
+                guaranteedCritCoverage,
+                overlapCritDmgContribution,
+                formatDamagePercent,
+                formatDamageNumber,
+            }),
             value: critMultiplier,
             displayValue: formatDamageNumber(critMultiplier, 4),
         },
@@ -5512,10 +5639,22 @@ function calculateDirectDamageEventCore({ event, panel, outOfCombatPanel = panel
     const elementCritDmgKey = CRIT_DMG_KEY_BY_ELEMENT[event.damageElement]
     const elementCritDmgBonus = Number(eventTotals[elementCritDmgKey] ?? 0)
     const skillTargetedCritRateBonus = Number(eventTotals.critRate ?? 0)
-    const critRateForDamage = Math.max(0, Math.min(1, baseCritRateForDamage + skillTargetedCritRateBonus))
     const skillTargetedCritDmgBonus = Number(eventTotals.critDmg ?? 0)
     const targetedCritDmgBonus = skillTargetedCritDmgBonus + elementCritDmgBonus
     const critDmg = baseCritDmg + targetedCritDmgBonus
+    const guaranteedCritStates = guaranteedCritStatesForEvent(bonusTotals, event)
+    const expectedCritEval = evaluateDirectCrit({
+        panelCritRate: baseCritRateForDamage,
+        ordinaryTargetedCritRate: skillTargetedCritRateBonus,
+        panelCritDmg: baseCritDmg,
+        targetedCritDmg: targetedCritDmgBonus,
+        mode: "expected",
+        guaranteedCritStates,
+    })
+    const baseCombinedCritRate = expectedCritEval.baseCritRate
+    const critRateForDamage = expectedCritEval.effectiveCritRate
+    const guaranteedCritCoverage = expectedCritEval.guaranteedCritCoverage
+    const overlapCritDmgContribution = expectedCritEval.overlapCritDmgContribution
     const directDamageBonus = sumDamageModifiers(bonusTotals, event, "directDamageBonus")
         + Number(eventTotals.dmgBonus ?? 0)
         + Number(eventTotals[elementDmgKey] ?? 0)
@@ -5534,7 +5673,9 @@ function calculateDirectDamageEventCore({ event, panel, outOfCombatPanel = panel
         * targetBreakdown.activeStunMultiplier
         * event.damageScale
     const damageVariant = mode => {
-        const critMultiplier = critMultiplierForMode(panel, mode, targetedCritDmgBonus, skillTargetedCritRateBonus)
+        const critMultiplier = mode === "expected"
+            ? expectedCritEval.critMultiplier
+            : critMultiplierForMode(panel, mode, targetedCritDmgBonus, skillTargetedCritRateBonus, guaranteedCritStates)
         const singleDamage = baseSingleDamage * critMultiplier
         return {
             critMode: mode,
@@ -5573,6 +5714,7 @@ function calculateDirectDamageEventCore({ event, panel, outOfCombatPanel = panel
             critRate: rawCritRate,
             effectiveCritRate: critRateForDamage,
             targetedCritRateBonus: skillTargetedCritRateBonus,
+            ...(guaranteedCritCoverage > 0 ? { guaranteedCritCoverage } : {}),
             critDmg,
             baseCritDmg,
             elementCritDmgBonus,
@@ -5604,6 +5746,8 @@ function calculateDirectDamageEventCore({ event, panel, outOfCombatPanel = panel
             crit: critMultiplier,
             critRate: critRateForDamage,
             rawCritRate,
+            ...(guaranteedCritCoverage > 0 ? { guaranteedCritCoverage } : {}),
+            ...(Math.abs(overlapCritDmgContribution) > 1e-12 ? { guaranteedCritOverlapBonus: overlapCritDmgContribution } : {}),
             critDmg,
             dmg: dmgMultiplier,
             directDamageBonus,
@@ -5620,6 +5764,9 @@ function calculateDirectDamageEventCore({ event, panel, outOfCombatPanel = panel
                 rawOutOfCombatPanel,
                 critMultiplier,
                 critRateForDamage,
+                baseCritRateForDamage: baseCombinedCritRate,
+                guaranteedCritCoverage,
+                overlapCritDmgContribution,
                 critDmg,
                 baseCritDmg,
                 skillTargetedCritRateBonus,
@@ -6148,10 +6295,22 @@ function calculateSheerDamageEventCore({ event, agent, panel, outOfCombatPanel =
     const elementCritDmgKey = CRIT_DMG_KEY_BY_ELEMENT[event.damageElement]
     const elementCritDmgBonus = Number(eventTotals[elementCritDmgKey] ?? 0)
     const skillTargetedCritRateBonus = Number(eventTotals.critRate ?? 0)
-    const critRateForDamage = Math.max(0, Math.min(1, baseCritRateForDamage + skillTargetedCritRateBonus))
     const skillTargetedCritDmgBonus = Number(eventTotals.critDmg ?? 0)
     const targetedCritDmgBonus = skillTargetedCritDmgBonus + elementCritDmgBonus
     const critDmg = baseCritDmg + targetedCritDmgBonus
+    const guaranteedCritStates = guaranteedCritStatesForEvent(bonusTotals, event)
+    const expectedCritEval = evaluateDirectCrit({
+        panelCritRate: baseCritRateForDamage,
+        ordinaryTargetedCritRate: skillTargetedCritRateBonus,
+        panelCritDmg: baseCritDmg,
+        targetedCritDmg: targetedCritDmgBonus,
+        mode: "expected",
+        guaranteedCritStates,
+    })
+    const baseCombinedCritRate = expectedCritEval.baseCritRate
+    const critRateForDamage = expectedCritEval.effectiveCritRate
+    const guaranteedCritCoverage = expectedCritEval.guaranteedCritCoverage
+    const overlapCritDmgContribution = expectedCritEval.overlapCritDmgContribution
     const skillDamageBonus = Number(eventTotals.dmgBonus ?? 0) + Number(eventTotals[elementDmgKey] ?? 0)
     const dmgMultiplier = 1 + selectedDmgBonus + skillDamageBonus
     const sheerDmgBonus = Number(eventTotals.sheerDmgBonus ?? 0) + Number(eventTotals[elementSheerDmgKey] ?? 0)
@@ -6169,7 +6328,9 @@ function calculateSheerDamageEventCore({ event, agent, panel, outOfCombatPanel =
         * targetBreakdown.activeStunMultiplier
         * event.damageScale
     const damageVariant = mode => {
-        const critMultiplier = critMultiplierForMode(panel, mode, targetedCritDmgBonus, skillTargetedCritRateBonus)
+        const critMultiplier = mode === "expected"
+            ? expectedCritEval.critMultiplier
+            : critMultiplierForMode(panel, mode, targetedCritDmgBonus, skillTargetedCritRateBonus, guaranteedCritStates)
         const singleDamage = baseSingleDamage * critMultiplier
         return {
             critMode: mode,
@@ -6211,6 +6372,7 @@ function calculateSheerDamageEventCore({ event, agent, panel, outOfCombatPanel =
             critRate: rawCritRate,
             effectiveCritRate: critRateForDamage,
             targetedCritRateBonus: skillTargetedCritRateBonus,
+            ...(guaranteedCritCoverage > 0 ? { guaranteedCritCoverage } : {}),
             critDmg,
             baseCritDmg,
             elementCritDmgBonus,
@@ -6234,6 +6396,8 @@ function calculateSheerDamageEventCore({ event, agent, panel, outOfCombatPanel =
             crit: critMultiplier,
             critRate: critRateForDamage,
             rawCritRate,
+            ...(guaranteedCritCoverage > 0 ? { guaranteedCritCoverage } : {}),
+            ...(Math.abs(overlapCritDmgContribution) > 1e-12 ? { guaranteedCritOverlapBonus: overlapCritDmgContribution } : {}),
             critDmg,
             dmg: dmgMultiplier,
             skillDamageBonus,
@@ -6255,6 +6419,9 @@ function calculateSheerDamageEventCore({ event, agent, panel, outOfCombatPanel =
                 rawOutOfCombatPanel,
                 critMultiplier,
                 critRateForDamage,
+                baseCritRateForDamage: baseCombinedCritRate,
+                guaranteedCritCoverage,
+                overlapCritDmgContribution,
                 critDmg,
                 baseCritDmg,
                 skillTargetedCritRateBonus,
@@ -7370,6 +7537,7 @@ function calculateDirectDamageFinalValueCore(event, panel, bonusTotals, target) 
             event.critMode,
             Number(eventTotals.critDmg ?? 0) + Number(eventTotals[elementCritDmgKey] ?? 0),
             targetedCritRateBonus,
+            guaranteedCritStatesForEvent(bonusTotals, event),
         )
         * event.damageScale
         * Number(event.count ?? 1)
@@ -7468,6 +7636,7 @@ function calculateSheerDamageFinalValueCore(event, panel, bonusTotals, target, a
             event.critMode,
             Number(eventTotals.critDmg ?? 0) + Number(eventTotals[elementCritDmgKey] ?? 0),
             targetedCritRateBonus,
+            guaranteedCritStatesForEvent(bonusTotals, event),
         )
         * (1 + selectedDmgBonus + skillDamageBonus)
         * targetResistanceMultiplierForElement(panel, bonusTotals, target, event.damageElement, eventTotals)
@@ -7635,6 +7804,14 @@ function modifierSumsForCompiledEvent(modifiers = [], event = {}) {
             || !damageModifierAppliesTo(modifier, event)) {
             continue
         }
+        if (modifier.kind === GUARANTEED_CRIT_MODIFIER_KIND) {
+            if (modifier.coverage > 0) {
+                sums ??= Object.create(null)
+                sums.guaranteedCritStates ??= []
+                sums.guaranteedCritStates.push(modifier)
+            }
+            continue
+        }
         const value = modifierValueForEvent(modifier, event)
         sums ??= Object.create(null)
         sums[modifier.kind] = combineDamageModifierValue(modifier.kind, Number(sums[modifier.kind] ?? 0), value)
@@ -7688,6 +7865,17 @@ function compiledTargetDamageMultiplier(panel, bonusTotals, target, compiledEven
 }
 
 function compiledCritMultiplier(panel, critMode, compiledEvent, sums) {
+    if (sums?.guaranteedCritStates?.length) {
+        return evaluateDirectCrit({
+            panelCritRate: Number(panel.critRate ?? 0),
+            ordinaryTargetedCritRate: compiledModifierSum(sums, "critRate"),
+            panelCritDmg: Number(panel.critDmg ?? 0),
+            targetedCritDmg: compiledModifierSum(sums, "critDmg")
+                + compiledModifierSum(sums, compiledEvent.elementCritDmgKey),
+            mode: critMode,
+            guaranteedCritStates: sums.guaranteedCritStates,
+        }).critMultiplier
+    }
     const critRate = Math.max(0, Math.min(1, damageCritRate(panel) + compiledModifierSum(sums, "critRate")))
     const critDmg = Number(panel.critDmg ?? 0)
         + compiledModifierSum(sums, "critDmg")
@@ -7957,7 +8145,38 @@ function denseTargetDamageMultiplier(panelValues, combatValues, target, compiled
         })
 }
 
-function denseCritMultiplier(panelValues, critMode, compiledEvent, sums) {
+// Fixed-set direct and sheer scoring use the same CRIT rules. Keep the
+// ordinary path allocation-free in the optimization loop.
+function fixedEventCritMultiplier(event, critRate, critDmg, dynamicCritDmg = 0) {
+    if (event.guaranteedCritStates) {
+        return evaluateDirectCrit({
+            panelCritRate: critRate,
+            ordinaryTargetedCritRate: event.targetedCritRateBonus,
+            panelCritDmg: critDmg,
+            targetedCritDmg: event.targetedCritDmgBonus + dynamicCritDmg,
+            mode: event.critMode,
+            guaranteedCritStates: event.guaranteedCritStates,
+        }).critMultiplier
+    }
+    const damage = critDmg + event.targetedCritDmgBonus + dynamicCritDmg
+    if (event.critMode === "crit") return 1 + damage
+    if (event.critMode === "nonCrit") return 1
+    const rate = clampNumber(critRate + event.targetedCritRateBonus, 0, 1)
+    return rate * (1 + damage) + (1 - rate)
+}
+
+function denseCritMultiplier(panelValues, critMode, compiledEvent, sums, guaranteedCritStates = null) {
+    if (guaranteedCritStates && guaranteedCritStates.length > 0) {
+        return evaluateDirectCrit({
+            panelCritRate: densePanelValue(panelValues, "critRate"),
+            ordinaryTargetedCritRate: denseModifierSum(sums, "critRate"),
+            panelCritDmg: densePanelValue(panelValues, "critDmg"),
+            targetedCritDmg: denseModifierSum(sums, "critDmg")
+                + denseModifierSum(sums, compiledEvent.elementCritDmgKey),
+            mode: critMode,
+            guaranteedCritStates,
+        }).critMultiplier
+    }
     const critRate = clampNumber(densePanelValue(panelValues, "critRate") + denseModifierSum(sums, "critRate"), 0, 1)
     const critDmg = densePanelValue(panelValues, "critDmg")
         + denseModifierSum(sums, "critDmg")
@@ -8093,6 +8312,7 @@ function calculateCompiledDamageScoreValueDense({
     combatValues,
     compiledDamageTarget,
     eventModifierEntries,
+    eventGuaranteedCritEntries = null,
     activeEntryFlags,
     modifierSums,
 }) {
@@ -8180,13 +8400,17 @@ function calculateCompiledDamageScoreValueDense({
                 compiledEvent.skillMultiplier * (1 + denseModifierSum(modifierSums, "skillMultiplierScaleBonus")) + denseModifierSum(modifierSums, "skillMultiplierBonus"),
             )
             const directDamageBonus = denseModifierSum(modifierSums, "directDamageBonus") + skillDamageBonus
+            const rawGuaranteedStates = eventGuaranteedCritEntries?.[index]
+            const activeGuaranteedStates = rawGuaranteedStates && rawGuaranteedStates.length > 0
+                ? rawGuaranteedStates.filter(state => activeEntryFlags[state.entryIndex])
+                : null
             total += densePanelValue(panelValues, compiledEvent.damageBasis === "anomalyProficiency" ? "anomalyProficiency" : "atk")
                 * effectiveSkillMultiplier
                 * (1 + denseModifierSum(modifierSums, "imbuementDmgBonus"))
                 * Math.max(0, 1 + denseModifierSum(modifierSums, "finalDmgBonus"))
                 * (1 + selectedDmgBonus + directDamageBonus)
                 * denseTargetDamageMultiplier(panelValues, combatValues, target, compiledEvent, modifierSums)
-                * denseCritMultiplier(panelValues, compiledEvent.critMode, compiledEvent, modifierSums)
+                * denseCritMultiplier(panelValues, compiledEvent.critMode, compiledEvent, modifierSums, activeGuaranteedStates)
                 * compiledEvent.damageScale
                 * compiledEvent.count
             continue
@@ -8199,13 +8423,17 @@ function calculateCompiledDamageScoreValueDense({
             )
             const sheerDmgBonus = denseModifierSum(modifierSums, "sheerDmgBonus")
                 + denseModifierSum(modifierSums, compiledEvent.elementSheerDmgKey)
+            const rawGuaranteedStates = eventGuaranteedCritEntries?.[index]
+            const activeGuaranteedStates = rawGuaranteedStates && rawGuaranteedStates.length > 0
+                ? rawGuaranteedStates.filter(state => activeEntryFlags[state.entryIndex])
+                : null
             total += (compiledDamageTarget.isRuptureAgent
                 ? densePanelValue(panelValues, "sheerForce")
                 : 0)
                 * effectiveSkillMultiplier
                 * (1 + denseModifierSum(modifierSums, "imbuementDmgBonus"))
                 * Math.max(0, 1 + denseModifierSum(modifierSums, "finalDmgBonus"))
-                * denseCritMultiplier(panelValues, compiledEvent.critMode, compiledEvent, modifierSums)
+                * denseCritMultiplier(panelValues, compiledEvent.critMode, compiledEvent, modifierSums, activeGuaranteedStates)
                 * (1 + selectedDmgBonus + skillDamageBonus)
                 * denseResistanceMultiplier(panelValues, combatValues, target, compiledEvent, modifierSums)
                 * (1 + sheerDmgBonus)
@@ -10043,9 +10271,18 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
         let hasDynamicCombatFormula = false
         let hasUnprovenDynamicFormula = false
         for (const { effect, sourceType } of dynamicFormulaEffects) {
-            for (const rule of effectRules(effect)) {
+            const rulesForEffect = effectRules(effect)
+            for (const rule of rulesForEffect) {
                 if (effectRuleScope(rule, effect) !== "inCombat") {
                     continue
+                }
+                if (isGuaranteedCritRule(rule)) {
+                    for (const pairedId of guaranteedCritPairedEffectIds(rule)) {
+                        const pairedRule = rulesForEffect.find(item => String(item?.id ?? "") === pairedId)
+                        if (pairedRule && isNegativeRuleOutput(pairedRule)) {
+                            hasUnprovenDynamicFormula = true
+                        }
+                    }
                 }
                 if (rule?.type === "derived" && rule?.source?.kind === "outOfCombatStat") {
                     if (rule.source?.stat) panelStats.add(rule.source.stat)
@@ -10322,6 +10559,8 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
         const activeExclusiveGroups = new Set()
         const allEntryIndexes = entries.map((_, index) => index)
         const eventModifierEntries = compileDenseDamageModifierEntries(entries, compiledDamageTarget.events)
+        const eventGuaranteedCritEntries = compileDenseGuaranteedCritEntries(entries, compiledDamageTarget.events)
+        const hasGuaranteedCritEntries = eventGuaranteedCritEntries.some(list => list.length > 0)
         const dynamicFormulaEntries = entries.flatMap((entry, entryIndex) =>
             (entry.dynamicFormulas ?? []).map(dynamicFormula => ({
                 ...dynamicFormula,
@@ -10581,6 +10820,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                         ...entries,
                         ...(dynamicEventModifierEntries[index] ?? []),
                     ]) : eventModifierEntries,
+                    eventGuaranteedCritEntries: hasGuaranteedCritEntries ? eventGuaranteedCritEntries : null,
                     activeEntryFlags,
                     modifierSums,
                 })
@@ -10737,10 +10977,16 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 const initialDefIgnoreFormulas = matchingInitialDefenseFormulas(activeInitialEventFormulas, event)
                 const staticSkillMultiplierScaleBonus = denseModifierSum(sums, "skillMultiplierScaleBonus")
                 const staticSkillMultiplierBonus = denseModifierSum(sums, "skillMultiplierBonus")
+                const fixedGuaranteedCritStates = hasGuaranteedCritEntries
+                    ? eventGuaranteedCritEntries[eventIndex].filter(state => fixedEntryFlags[state.entryIndex])
+                    : null
                 return {
                     count: event.count,
                     damageScale: event.damageScale,
                     critMode: event.critMode,
+                    guaranteedCritStates: fixedGuaranteedCritStates && fixedGuaranteedCritStates.length > 0
+                        ? fixedGuaranteedCritStates
+                        : null,
                     resistanceFixedOne: event.resistanceFixedOne,
                     damageIndex: PANEL_KEY_LOOKUP[`${event.damageElement}Dmg`],
                     resIgnoreIndex: PANEL_KEY_LOOKUP[event.resIgnoreKey],
@@ -10902,13 +11148,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                             eventDynCritDmg += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency))
                         }
                     }
-                    const effectiveCritRate = clampNumber(critRate + event.targetedCritRateBonus, 0, 1)
-                    const effectiveCritDmg = critDmg + event.targetedCritDmgBonus + eventDynCritDmg
-                    const critMultiplier = event.critMode === "crit"
-                        ? 1 + effectiveCritDmg
-                        : event.critMode === "nonCrit"
-                            ? 1
-                            : effectiveCritRate * (1 + effectiveCritDmg) + (1 - effectiveCritRate)
+                    const critMultiplier = fixedEventCritMultiplier(event, critRate, critDmg, eventDynCritDmg)
                     let eventSkillMultiplier = event.effectiveSkillMultiplier
                     if (dynamicPlan.eventSkillScaleFormulas.length) {
                         let dynScale = 0
@@ -11064,14 +11304,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                                 0.01,
                                 2,
                             )
-                        const critRate = clampNumber(panelValues[PANEL_KEY_LOOKUP.critRate] + event.targetedCritRateBonus, 0, 1)
-                        const critDmg = panelValues[PANEL_KEY_LOOKUP.critDmg]
-                        const effectiveCritDmg = critDmg + event.targetedCritDmgBonus
-                        const critMultiplier = event.critMode === "crit"
-                            ? 1 + effectiveCritDmg
-                            : event.critMode === "nonCrit"
-                                ? 1
-                                : critRate * (1 + effectiveCritDmg) + (1 - critRate)
+                        const critMultiplier = fixedEventCritMultiplier(event, panelValues[PANEL_KEY_LOOKUP.critRate], panelValues[PANEL_KEY_LOOKUP.critDmg])
                         const targetMultiplier = defenseMultiplier
                             * resistanceMultiplier
                             * event.stunMultiplier
@@ -11158,8 +11391,14 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     + denseModifierSum(sums, event.elementDmgKey)
                 const staticSkillMultiplierScaleBonus = event.kind === "direct" ? denseModifierSum(sums, "skillMultiplierScaleBonus") : 0
                 const staticSkillMultiplierBonus = denseModifierSum(sums, "skillMultiplierBonus")
+                const fixedGuaranteedCritStates = hasGuaranteedCritEntries && (event.kind === "direct" || event.kind === "sheer")
+                    ? eventGuaranteedCritEntries[eventIndex].filter(state => fixedEntryFlags[state.entryIndex])
+                    : null
                 return {
                     kind: event.kind,
+                    guaranteedCritStates: fixedGuaranteedCritStates && fixedGuaranteedCritStates.length > 0
+                        ? fixedGuaranteedCritStates
+                        : null,
                     rawTargetDefense,
                     staticDefReduction,
                     enemyDefFlatReduction,
@@ -11630,13 +11869,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                         }
                     }
                     if (event.kind === "sheer") {
-                        const effectiveCritRate = clampNumber(critRate + event.targetedCritRateBonus, 0, 1)
-                        const effectiveCritDmg = critDmg + event.targetedCritDmgBonus + eventDynCritDmg
-                        const critMultiplier = event.critMode === "crit"
-                            ? 1 + effectiveCritDmg
-                            : event.critMode === "nonCrit"
-                                ? 1
-                                : effectiveCritRate * (1 + effectiveCritDmg) + (1 - effectiveCritRate)
+                        const critMultiplier = fixedEventCritMultiplier(event, critRate, critDmg, eventDynCritDmg)
                         total += sheerForce
                             * event.effectiveSkillMultiplier
                             * event.imbuementMultiplier
@@ -11668,13 +11901,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     )
                     const defenseMultiplier = Math.min(1, event.levelCoefficient / (event.levelCoefficient + effectiveDefense))
                     if (event.kind === "direct") {
-                        const effectiveCritRate = clampNumber(critRate + event.targetedCritRateBonus, 0, 1)
-                        const effectiveCritDmg = critDmg + event.targetedCritDmgBonus + eventDynCritDmg
-                        const critMultiplier = event.critMode === "crit"
-                            ? 1 + effectiveCritDmg
-                            : event.critMode === "nonCrit"
-                                ? 1
-                                : effectiveCritRate * (1 + effectiveCritDmg) + (1 - effectiveCritRate)
+                        const critMultiplier = fixedEventCritMultiplier(event, critRate, critDmg, eventDynCritDmg)
                         let eventSkillMultiplier = event.effectiveSkillMultiplier
                         if (dynamicPlan.eventSkillScaleFormulas.length) {
                             let dynScale = 0

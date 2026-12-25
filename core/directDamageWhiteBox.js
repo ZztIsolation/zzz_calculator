@@ -2,6 +2,7 @@ import {
     defenseWhiteBoxRow, finalDamageWhiteBoxRow, formatDamageNumber, formatDamagePercent,
     imbuementWhiteBoxRow, resistanceWhiteBoxRow, stunWhiteBoxRow,
 } from "./damageWhiteBox.js"
+import { directCritWhiteBoxFormula } from "./guaranteedCrit.js"
 import { PANEL_STAT_ROUNDING_EPSILON } from "./panelNumbers.js"
 
 const DAMAGE_ELEMENT_LABELS = {
@@ -31,7 +32,7 @@ export function critRateBonusWhiteBoxText(skillTargetedCritRateBonus) {
         : ""
 }
 
-export function directDamageWhiteBoxRows({ event, damageBasisValue, outOfCombatPanel = null, rawOutOfCombatPanel = null, critMultiplier, critRateForDamage, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, directDamageBonus, dmgMultiplier, imbuementMultiplier = 1, finalDamageMultiplier = 1, targetBreakdown, skillMultiplierBonus, skillMultiplierScaleBonus = 0, effectiveSkillMultiplier, finalDamage, singleDamage }) {
+export function directDamageWhiteBoxRows({ event, damageBasisValue, outOfCombatPanel = null, rawOutOfCombatPanel = null, critMultiplier, critRateForDamage, baseCritRateForDamage = critRateForDamage, guaranteedCritCoverage = 0, overlapCritDmgContribution = 0, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, directDamageBonus, dmgMultiplier, imbuementMultiplier = 1, finalDamageMultiplier = 1, targetBreakdown, skillMultiplierBonus, skillMultiplierScaleBonus = 0, effectiveSkillMultiplier, finalDamage, singleDamage }) {
     const critModeLabel = {
         expected: "期望",
         crit: "暴击",
@@ -67,11 +68,20 @@ export function directDamageWhiteBoxRows({ event, damageBasisValue, outOfCombatP
         },
         {
             label: "暴击乘区",
-            formula: event.critMode === "expected"
-                ? `${formatDamagePercent(critRateForDamage)}${critRateBonusText ? `（${critRateBonusText}）` : ""} × (1 + ${formatDamagePercent(baseCritDmg)}${critDmgBonusText ? ` + ${critDmgBonusText}` : ""}) + (1 - ${formatDamagePercent(critRateForDamage)})`
-                : critDmgBonusText
-                    ? `${critModeLabel}（面板暴击伤害 ${formatDamagePercent(baseCritDmg)} + ${critDmgBonusText}）`
-                    : critModeLabel,
+            formula: directCritWhiteBoxFormula({
+                critMode: event.critMode,
+                critModeLabel,
+                baseCritRate: baseCritRateForDamage,
+                critRateForDamage,
+                baseCritDmg,
+                critDmg,
+                critRateBonusText,
+                critDmgBonusText,
+                guaranteedCritCoverage,
+                overlapCritDmgContribution,
+                formatDamagePercent,
+                formatDamageNumber,
+            }),
             value: critMultiplier,
             displayValue: formatDamageNumber(critMultiplier, 4),
         },

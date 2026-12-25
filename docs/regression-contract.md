@@ -79,9 +79,8 @@
 
 - [队友技能成长](modeling.md#效果来源与目标)在 2→3、4→5 影及降档时，即使勾选项不变，也必须同步更新卡片、面板、白盒及优化评分。普通面板和自定义面板按相同的两个队友槽位读取影画，切换档位只触发当前面板重算。切换档位必须保留生命值和覆盖率，不得串用主控或另一队友的影画。验证见[队友计算](../tests/teammate-team-effects.test.js)、[队友弹窗](../webapp/src/components/BuffPickerModal.test.ts)和[浏览器优化](../tests/browser-local-compute.test.js)。
 - 共享状态附加项`followBuffCoverage` 在目标关闭、目标覆盖 0%、50% 与 100% 时分别验证归零、归零、折算一次和完整生效；不得将预览结果写回运行时输入，且须保留显式手填 0。验证潘引壶一影与气绝、核心关闭下的六影贯穿修饰、苍角独立的加攻与冰伤、凯撒二影同侧增强。详见[4B 隔离浏览器测试](../webapp/e2e/shared-mechanism-phase4b.e2e.ts)。
-- 千夏六影必暴必须作为事件定向暴击值，不得写入局内全局暴击面板或污染异常暴击。部分覆盖的期望结果必须匹配 [已知的通用内核近似](characters/qianxia.md#六影暴击覆盖率)，不得悄悄以期望 80% 作为实测计算结果。
-- 千夏六影必暴作为事件定向暴击值，不能写入全局面板或污染异常暴击。其部分覆盖行为需锁定 [通用期望内核近似](characters/qianxia.md#六影暴击覆盖率)，不得将理论 `80%` 当作实测结果。
-- [共享辅助机制](modeling.md#效果来源与目标)的定义只录入一次，链接落盘不重复写入公式。保留旧开关和来源，验证主控实际等级、队友影画、受益人差异、来源冲突、显式零值、关闭与部分覆盖、同人排除、维护单条保存和无主控队友。修改一处定义必须影响两侧。入口见[共享机制测试](../tests/shared-mechanism.test.js)、[维护接口](../tests/maintenance-api.test.js)、[角色计算回归](../tests/pan-yinhu-damage.test.js)、[前端输入兼容](../webapp/src/utils/sharedMechanismCandidates.test.ts)和[4B隔离浏览器测试](../webapp/e2e/shared-mechanism-phase4b.e2e.ts)。
+- [千夏六影](characters/qianxia.md#六影暴击覆盖率)的必暴仅作用于命中的技能，不得改变面板和异常暴击率。基础 60%、半覆盖时技能有效暴击率须为 80%。同状态暴伤也为半覆盖时，期望伤害须等于两个完整状态伤害的均值。普通暴击率加成和强制暴击、非暴击模式保持原义。验证见[千夏回归](../tests/qianxia-damage.test.js)与[共享机制测试](../tests/shared-mechanism.test.js)。
+- [共享辅助机制](modeling.md#效果来源与目标)的定义只录入一次，链接落盘不重复写入公式。保留旧开关和来源，验证主控实际等级、队友影画、受益人差异、来源冲突、显式零值、关闭与部分覆盖、同人排除、维护单条保存和无主控队友。修改一处定义必须影响所有引用方。仅供队友使用的效果不得回流主控。入口见[共享机制测试](../tests/shared-mechanism.test.js)、[维护接口](../tests/maintenance-api.test.js)、[角色计算回归](../tests/pan-yinhu-damage.test.js)、[前端输入兼容](../webapp/src/utils/sharedMechanismCandidates.test.ts)和[4B隔离浏览器测试](../webapp/e2e/shared-mechanism-phase4b.e2e.ts)。
 - `scaleFormulaParameterByCoverage` 必须把来源规则覆盖率应用到计算用目标公式参数，运行时输入不被改写。维护校验拒绝不存在的来源/目标规则、非公式目标和未声明参数；共享机制模板的来源效果 ID 按来源消费者 `effectIds` 映射，显式跨 Buff 来源在模板中拒绝。丽娜的潜能穿透与攻防公式在覆盖率 `0/0.5/1` 下读到一致的穿透增量 `0/0.8/1.6` 个百分点。验证见 `test:shared-mechanism`、`test:maintenance-validation` 与 `test:rina-damage`。
 - 卡芙卡队友感电延长只在用户选择“卡芙卡施加”时对相应紊乱/乱流规则生效。新选队友默认关闭，旧配置已保存的勾选保留；“格莉丝或未知来源”不延长。延长不得改变属性感电默认 `10` 跳。工作台来源声明取消、应用和重开由隔离浏览器回归覆盖。
 - 影画决定等级的队友技能不得再显示手动等级输入。导入、刷新和显式重置均不得恢复旧等级，且必须保留独立覆盖率（含 0%）及队友面板输入。验证见[导入同步](../webapp/src/utils/enkaTeammates.test.ts)及[浏览器保存回读](../webapp/e2e/enka-teammate-sync.e2e.ts)。

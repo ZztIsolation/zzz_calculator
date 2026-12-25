@@ -1472,6 +1472,9 @@ describe("Phase 4C Qianxia & Youye real catalog shared mechanisms on workbench/c
       "agent:qianxia.cinema.6": { effects: { "qianxia-c6-guaranteed-crit": { coverage: 0.5 } } },
     }, [{ id: "u6", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "qianxia", categoryId: "chain", moveId: "ultimate_smash_everything", rowId: "damage" } }]))
     expect(qC6CritPanel.inCombat.panel.critRate).toBeCloseTo(qC6CritPanel.outOfCombat.panel.critRate, 6)
+    expect(qC6CritPanel.damage.events[0].multipliers.critRate).toBeCloseTo(
+      0.5 + 0.5 * qC6CritPanel.inCombat.panel.critRate, 6,
+    )
 
     // Zhu Yuan beneficiary gets Qianxia core default 1050 and veil 50 independently; veil still applies when core off.
     const zyBase = calculateInCombatPanel(browserCatalog, basePayload("zhu_yuan", 0, []))

@@ -216,9 +216,11 @@ test("edits Astra shared mechanism, saves/reopens cleanly, saves linked teammate
 
     // SharedMechanismEditor displays Chinese controls & parameter deltas
     const mechCards = page.locator(".shared-mechanism-card")
-    await expect(mechCards).toHaveCount(3)
-    await expect(mechCards.nth(1)).toContainText("比例增量")
-    await expect(mechCards.nth(1)).toContainText("上限增量")
+    await expect(mechCards).toHaveCount(4)
+    await expect(page.getByTestId("linked-self-preview-cinema-1")).toContainText("18%")
+    const c2Card = mechCards.filter({ has: page.getByRole("heading", { name: "影画二：贪心艺术核心加攻增强" }) })
+    await expect(c2Card).toContainText("比例增量")
+    await expect(c2Card).toContainText("上限增量")
 
     // Edit Astra shared mechanism name and save -> reload -> verify persisted & raw linked consumers
     const firstNameInput = mechCards.first().locator(".maintenance-field").filter({ has: page.getByText("机制名称", { exact: true }) }).locator("input").first()
@@ -233,6 +235,9 @@ test("edits Astra shared mechanism, saves/reopens cleanly, saves linked teammate
     await expect(firstNameInput).toHaveValue("《如歌的行板》核心加攻·沙箱验证")
     const savedAstra = (await readCatalog()).agents.agents.find((agent: any) => agent.id === "yaojiayin")
     expect(savedAstra.combatBuffs.corePassive.effects).toEqual([])
+    expect(savedAstra.combatBuffs.cinemaBuffs.find((b: any) => b.cinemaLevel === 1)).toMatchObject({
+      mechanismRef: { mechanismId: "cinema1_res_reduction" }, effects: [],
+    })
     expect(savedAstra.combatBuffs.cinemaBuffs.find((b: any) => b.cinemaLevel === 2).buffModifiers).toEqual([])
 
     // Narrow container check on /maintenance (390px)

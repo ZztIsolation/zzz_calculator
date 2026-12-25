@@ -7,6 +7,11 @@ import EffectRulesEditor from "../EffectRulesEditor.vue"
 import { effectSummary, option } from "../maintenance-options"
 import { internalId, textOf } from "../maintenance-model"
 import { sharedParameterLabel } from "@/utils/sharedMechanismUi"
+import {
+  ADD_FORMULA_PARAMETERS_OPERATION,
+  FOLLOW_BUFF_COVERAGE_OPERATION,
+  SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION,
+} from "@core/sharedMechanism.js"
 
 const props = defineProps<{ model: any, catalog: any, disabled?: boolean }>()
 const emit = defineEmits<{ change: [] }>()
@@ -20,12 +25,28 @@ const CATEGORY_OPTIONS = [
   option("chain", "连携技 / 终结技"),
 ]
 
+type SharedModifierOperation =
+  | "multiplyResolvedValue"
+  | "addValue"
+  | typeof ADD_FORMULA_PARAMETERS_OPERATION
+  | typeof FOLLOW_BUFF_COVERAGE_OPERATION
+  | typeof SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION
+
 const MODIFIER_OPERATION_OPTIONS = [
   { label: "乘算已解析效果", value: "multiplyResolvedValue" },
   { label: "加算基础数值", value: "addValue" },
-  { label: "叠加公式参数", value: "addFormulaParameters" },
-  { label: "覆盖率随目标状态折算", value: "followBuffCoverage" },
+  { label: "叠加公式参数", value: ADD_FORMULA_PARAMETERS_OPERATION },
+  { label: "覆盖率随目标状态折算", value: FOLLOW_BUFF_COVERAGE_OPERATION },
+  { label: "按规则覆盖率缩放公式参数", value: SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION },
 ]
+
+const EXTRA_PARAMETER_LABELS: Record<string, string> = {
+  penBonus: "潜能穿透增量",
+}
+
+function modifierParameterLabel(name: string): string {
+  return EXTRA_PARAMETER_LABELS[name] ?? sharedParameterLabel(name)
+}
 
 const mechanisms = computed<any[]>(() => Array.isArray(props.model.combatBuffs?.sharedMechanisms)
   ? props.model.combatBuffs.sharedMechanisms
@@ -162,19 +183,49 @@ function levelHeaderLabel(level: number): string {
   return `LV${level}`
 }
 
-function targetMechanismOptions(mechanism: any) {
-  return mechanisms.value
-    .filter(item => item.id !== mechanism.id)
-    .map(item => option(item.id, textOf(item.name) || "未命名共享机制"))
+function targetMechanismOptions(mechanism: any, modifier?: any) {
+  const allowSelf = modifierOperation(modifier) === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION
+    || modifier?.targetMechanismId === mechanism.id
+  const options = mechanisms.value
+    .filter(item => allowSelf || item.id !== mechanism.id)
+    .map(item => option(
+      item.id,
+      item.id === mechanism.id
+        ? `${textOf(item.name) || "未命名共享机制"}（本机制）`
+        : (textOf(item.name) || "未命名共享机制"),
+    ))
+  const selected = String(modifier?.targetMechanismId ?? "").trim()
+  if (selected && !options.some(item => item.value === selected)) {
+    options.push(option(selected, "历史共享机制（当前角色中不存在）"))
+  }
+  return options
 }
 
-function targetEffectOptions(targetMechanismId: string) {
+function targetEffectOptions(targetMechanismId: string, modifier?: any) {
   const target = mechanisms.value.find(item => item.id === targetMechanismId)
-  return (target?.effects ?? []).map((rule: any, index: number) =>
+  const options = (target?.effects ?? []).map((rule: any, index: number) =>
     option(rule.id, effectSummary(rule, props.catalog) || `效果 ${index + 1}`))
+  for (const selected of Array.isArray(modifier?.targetEffectIds) ? modifier.targetEffectIds : []) {
+    if (selected && !options.some((item: any) => item.value === selected)) {
+      options.push(option(selected, "历史目标效果（当前机制中不存在）"))
+    }
+  }
+  return options
 }
 
-function targetFormulaParameterNames(modifier: any): string[] {
+function sourceEffectOptions(mechanism: any, modifier: any) {
+  const options = (mechanism?.effects ?? [])
+    .filter((rule: any) => String(rule?.id ?? "").trim())
+    .map((rule: any, index: number) =>
+      option(String(rule.id), effectSummary(rule, props.catalog) || `效果 ${index + 1}`))
+  const selected = String(modifier?.sourceEffectId ?? "").trim()
+  if (selected && !options.some((item: any) => item.value === selected)) {
+    options.push(option(selected, "历史来源效果（本机制中不存在）"))
+  }
+  return options
+}
+
+function scaleFormulaParameterNames(modifier: any): string[] {
   const target = mechanisms.value.find(item => item.id === modifier?.targetMechanismId)
   const names = new Set<string>()
   const selectedIds = Array.isArray(modifier?.targetEffectIds) ? modifier.targetEffectIds : []
@@ -187,6 +238,36 @@ function targetFormulaParameterNames(modifier: any): string[] {
       }
     }
   }
+  return [...names]
+}
+
+function scaleParameterOptions(modifier: any) {
+  const names = scaleFormulaParameterNames(modifier)
+  const current = String(modifier?.parameter ?? "").trim()
+  if (current && !names.includes(current)) {
+    names.push(current)
+  }
+  return names.map(name => option(name, modifierParameterLabel(name)))
+}
+
+function hasUnsupportedSourceBuffId(modifier: any): boolean {
+  return modifierOperation(modifier) === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION
+    && modifier?.sourceBuffId !== undefined
+}
+
+function hasNonFormulaScaleTarget(modifier: any): boolean {
+  if (modifierOperation(modifier) !== SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) return false
+  const target = mechanisms.value.find(item => item.id === modifier?.targetMechanismId)
+  if (!target) return false
+  const selectedIds = Array.isArray(modifier?.targetEffectIds) ? modifier.targetEffectIds : []
+  return selectedIds.some((id: string) => {
+    const rule = (target.effects ?? []).find((item: any) => item?.id === id)
+    return rule && (rule.type ?? "fixed") !== "formula"
+  })
+}
+
+function targetFormulaParameterNames(modifier: any): string[] {
+  const names = new Set<string>(scaleFormulaParameterNames(modifier))
   if (modifier?.parameterDeltas && typeof modifier.parameterDeltas === "object") {
     for (const key of Object.keys(modifier.parameterDeltas)) {
       names.add(key)
@@ -209,38 +290,121 @@ function addModifier(mechanism: any) {
   changed()
 }
 
-function modifierOperation(modifier: any): "multiplyResolvedValue" | "addValue" | "addFormulaParameters" | "followBuffCoverage" {
+function modifierOperation(modifier: any): SharedModifierOperation {
   if (modifier?.operation === "addValue") return "addValue"
-  if (modifier?.operation === "addFormulaParameters") return "addFormulaParameters"
-  if (modifier?.operation === "followBuffCoverage") return "followBuffCoverage"
+  if (modifier?.operation === ADD_FORMULA_PARAMETERS_OPERATION) return ADD_FORMULA_PARAMETERS_OPERATION
+  if (modifier?.operation === FOLLOW_BUFF_COVERAGE_OPERATION) return FOLLOW_BUFF_COVERAGE_OPERATION
+  if (modifier?.operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) return SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION
   return "multiplyResolvedValue"
 }
 
-function setModifierOperation(modifier: any, value: string) {
-  const op = value === "addValue"
+function clearScaleFormulaParameterFields(modifier: any) {
+  delete modifier.parameter
+  delete modifier.baseValue
+  delete modifier.sourceEffectId
+  delete modifier.sourceBuffId
+}
+
+function setModifierOperation(mechanism: any, modifier: any, value: string) {
+  const op: SharedModifierOperation = value === "addValue"
     ? "addValue"
-    : value === "addFormulaParameters"
-      ? "addFormulaParameters"
-      : value === "followBuffCoverage"
-        ? "followBuffCoverage"
-        : "multiplyResolvedValue"
+    : value === ADD_FORMULA_PARAMETERS_OPERATION
+      ? ADD_FORMULA_PARAMETERS_OPERATION
+      : value === FOLLOW_BUFF_COVERAGE_OPERATION
+        ? FOLLOW_BUFF_COVERAGE_OPERATION
+        : value === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION
+          ? SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION
+          : "multiplyResolvedValue"
   modifier.operation = op
   if (op === "addValue") {
     delete modifier.factor
     delete modifier.parameterDeltas
+    clearScaleFormulaParameterFields(modifier)
     modifier.value ??= 10
-  } else if (op === "addFormulaParameters") {
+  } else if (op === ADD_FORMULA_PARAMETERS_OPERATION) {
     delete modifier.factor
     delete modifier.value
+    clearScaleFormulaParameterFields(modifier)
     modifier.parameterDeltas ??= {}
-  } else if (op === "followBuffCoverage") {
+  } else if (op === FOLLOW_BUFF_COVERAGE_OPERATION) {
     delete modifier.factor
     delete modifier.value
     delete modifier.parameterDeltas
+    clearScaleFormulaParameterFields(modifier)
+  } else if (op === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) {
+    delete modifier.factor
+    delete modifier.value
+    delete modifier.parameterDeltas
+    delete modifier.sourceBuffId
+    const ownEffectIds = (mechanism?.effects ?? [])
+      .map((rule: any) => String(rule?.id ?? "").trim())
+      .filter(Boolean)
+    const existingSource = String(modifier.sourceEffectId ?? "").trim()
+    if (!existingSource || !ownEffectIds.includes(existingSource)) {
+      modifier.sourceEffectId = ownEffectIds[0] ?? ""
+    }
+    const candidateParams = scaleFormulaParameterNames(modifier)
+    const existingParam = String(modifier.parameter ?? "").trim()
+    if (!existingParam || (candidateParams.length > 0 && !candidateParams.includes(existingParam))) {
+      modifier.parameter = candidateParams[0] ?? ""
+    }
+    if (typeof modifier.baseValue !== "number" || !Number.isFinite(modifier.baseValue)) {
+      modifier.baseValue = 1
+    }
   } else {
     delete modifier.value
     delete modifier.parameterDeltas
+    clearScaleFormulaParameterFields(modifier)
     modifier.factor ??= 1.25
+  }
+  changed()
+}
+
+function setModifierTargetMechanism(modifier: any, value: string | null) {
+  modifier.targetMechanismId = String(value ?? "")
+  modifier.targetEffectIds = []
+  if (modifierOperation(modifier) === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) {
+    const candidates = scaleFormulaParameterNames(modifier)
+    if (modifier.parameter && !candidates.includes(String(modifier.parameter))) {
+      modifier.parameter = candidates[0] ?? ""
+    }
+  }
+  changed()
+}
+
+function setModifierTargetEffects(modifier: any, value: string[] | null) {
+  modifier.targetEffectIds = Array.isArray(value) ? value : []
+  if (modifierOperation(modifier) === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) {
+    const candidates = scaleFormulaParameterNames(modifier)
+    const current = String(modifier.parameter ?? "").trim()
+    if (!current || (candidates.length > 0 && !candidates.includes(current))) {
+      modifier.parameter = candidates[0] ?? current
+    }
+  }
+  changed()
+}
+
+function setModifierSourceEffectId(modifier: any, value: string | null) {
+  modifier.sourceEffectId = String(value ?? "")
+  delete modifier.sourceBuffId
+  changed()
+}
+
+function clearModifierSourceBuffId(modifier: any) {
+  delete modifier.sourceBuffId
+  changed()
+}
+
+function setModifierParameter(modifier: any, value: string | null) {
+  modifier.parameter = String(value ?? "")
+  changed()
+}
+
+function setModifierBaseValue(modifier: any, rawValue: number | null) {
+  if (rawValue === null || rawValue === undefined || !Number.isFinite(Number(rawValue))) {
+    delete modifier.baseValue
+  } else {
+    modifier.baseValue = Number(rawValue)
   }
   changed()
 }
@@ -344,13 +508,58 @@ function addParameterDeltaKey(modifier: any) {
           <header class="maintenance-row-head"><strong>修饰 {{ modIndex + 1 }}</strong><NButton quaternary type="error" :disabled="disabled" aria-label="删除修饰" @click="mechanism.buffModifiers.splice(modIndex, 1); changed()"><template #icon><Trash2 :size="16" /></template></NButton></header>
           <div class="modifier-grid">
             <label class="maintenance-field modifier-description"><span>说明</span><NInput :value="textOf(modifier.label)" :disabled="disabled" @update:value="modifier.label = { zhCN: String($event) }; changed()" /></label>
-            <label class="maintenance-field"><span>修饰方式</span><NSelect :value="modifierOperation(modifier)" :options="MODIFIER_OPERATION_OPTIONS" :disabled="disabled" @update:value="setModifierOperation(modifier, String($event))" /></label>
-            <label class="maintenance-field"><span>目标共享机制</span><NSelect :value="modifier.targetMechanismId || null" :options="targetMechanismOptions(mechanism)" :disabled="disabled" @update:value="modifier.targetMechanismId = String($event ?? ''); modifier.targetEffectIds = []; changed()" /></label>
-            <label class="maintenance-field"><span>目标效果</span><NSelect multiple :value="modifier.targetEffectIds ?? []" :options="targetEffectOptions(modifier.targetMechanismId)" :disabled="disabled || !modifier.targetMechanismId" @update:value="modifier.targetEffectIds = $event ?? []; changed()" /></label>
+            <label class="maintenance-field"><span>修饰方式</span><NSelect :consistent-menu-width="false" :value="modifierOperation(modifier)" :options="MODIFIER_OPERATION_OPTIONS" :disabled="disabled" @update:value="setModifierOperation(mechanism, modifier, String($event ?? 'multiplyResolvedValue'))" /></label>
+            <label class="maintenance-field"><span>目标共享机制</span><NSelect :consistent-menu-width="false" :value="modifier.targetMechanismId || null" :options="targetMechanismOptions(mechanism, modifier)" :disabled="disabled" @update:value="setModifierTargetMechanism(modifier, $event)" /></label>
+            <label class="maintenance-field"><span>目标效果</span><NSelect multiple :consistent-menu-width="false" :value="modifier.targetEffectIds ?? []" :options="targetEffectOptions(modifier.targetMechanismId, modifier)" :disabled="disabled || !modifier.targetMechanismId" @update:value="setModifierTargetEffects(modifier, $event)" /></label>
             <label v-if="modifierOperation(modifier) === 'addValue'" class="maintenance-field modifier-factor"><span>追加数值</span><NInputNumber v-model:value="modifier.value" :disabled="disabled" @update:value="changed" /></label>
             <label v-else-if="modifierOperation(modifier) === 'multiplyResolvedValue'" class="maintenance-field modifier-factor"><span>倍率</span><NInputNumber v-model:value="modifier.factor" :disabled="disabled" :min="0" :step="0.05" @update:value="changed" /></label>
           </div>
-          <div v-if="modifierOperation(modifier) === 'addFormulaParameters'" class="shared-modifier-deltas">
+          <div v-if="modifierOperation(modifier) === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION" class="shared-modifier-scale">
+            <div class="maintenance-grid">
+              <label class="maintenance-field" data-layout-field="scale-source-effect">
+                <span>来源效果（本机制内）</span>
+                <NSelect
+                  filterable
+                  :consistent-menu-width="false"
+                  :value="modifier.sourceEffectId || null"
+                  :options="sourceEffectOptions(mechanism, modifier)"
+                  :disabled="disabled"
+                  :placeholder="(mechanism.effects ?? []).length ? '选择本机制内的来源效果' : '本机制暂无效果规则'"
+                  @update:value="setModifierSourceEffectId(modifier, $event)"
+                />
+              </label>
+              <label class="maintenance-field" data-layout-field="scale-target-parameter">
+                <span>目标公式参数</span>
+                <NSelect
+                  filterable
+                  :consistent-menu-width="false"
+                  :value="modifier.parameter || null"
+                  :options="scaleParameterOptions(modifier)"
+                  :disabled="disabled || !modifier.targetMechanismId"
+                  placeholder="选择目标公式参数"
+                  @update:value="setModifierParameter(modifier, $event)"
+                />
+              </label>
+              <label class="maintenance-field" data-layout-field="scale-base-value">
+                <span>参数基准值</span>
+                <NInputNumber
+                  :value="modifier.baseValue ?? null"
+                  :disabled="disabled"
+                  :step="0.1"
+                  placeholder="输入参数基准值"
+                  @update:value="setModifierBaseValue(modifier, $event)"
+                />
+              </label>
+            </div>
+            <p v-if="hasUnsupportedSourceBuffId(modifier)" class="modifier-invalid-hint" role="alert">
+              共享机制模板仅支持读取本机制内的来源效果覆盖率，不支持跨机制来源 Buff。
+              <NButton size="tiny" quaternary type="error" :disabled="disabled" @click="clearModifierSourceBuffId(modifier)">清除跨机制来源</NButton>
+            </p>
+            <p v-if="hasNonFormulaScaleTarget(modifier)" class="modifier-invalid-hint" role="alert">
+              按规则覆盖率缩放公式参数只能修饰公式规则，请改选目标公式效果。
+            </p>
+          </div>
+          <div v-if="modifierOperation(modifier) === ADD_FORMULA_PARAMETERS_OPERATION" class="shared-modifier-deltas">
             <div class="maintenance-row-head">
               <strong>公式参数增量（单位同目标参数）</strong>
               <div class="shared-mechanism-param-add">
@@ -360,7 +569,7 @@ function addParameterDeltaKey(modifier: any) {
             </div>
             <div class="maintenance-grid">
               <label v-for="paramName in targetFormulaParameterNames(modifier)" :key="paramName" class="maintenance-field">
-                <span>{{ sharedParameterLabel(paramName) }}增量</span>
+                <span>{{ modifierParameterLabel(paramName) }}增量</span>
                 <NInputNumber
                   :value="modifier.parameterDeltas?.[paramName] ?? null"
                   :disabled="disabled"
@@ -415,9 +624,36 @@ function addParameterDeltaKey(modifier: any) {
   gap: 6px;
 }
 
-.shared-modifier-deltas {
+.shared-modifier-deltas,
+.shared-modifier-scale {
+  min-width: 0;
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px dashed var(--app-border);
+}
+
+.modifier-card {
+  min-width: 0;
+}
+
+.shared-modifier-scale :deep(.n-select),
+.shared-modifier-scale :deep(.n-input-number),
+.modifier-grid :deep(.n-select),
+.modifier-grid :deep(.n-input-number) {
+  width: 100%;
+  min-width: 0;
+}
+
+.modifier-invalid-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--app-red-strong, #c62828);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 </style>

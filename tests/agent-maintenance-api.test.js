@@ -44,6 +44,18 @@ try {
     }
     assert(ready, log)
     const data = await read()
+    {
+        const qianxia = data.agents.agents.find(item => item.id === "qianxia")
+        const c6 = agent => agent.combatBuffs.cinemaBuffs.find(buff => buff.cinemaLevel === 6)
+        const rate = agent => c6(agent).effects.find(rule => rule.stat === "critRate")
+        const broken = structuredClone(qianxia)
+        rate(broken).pairedCritDmgEffectIds = ["missing"]
+        const before = await fs.readFile(agentFile)
+        const rejectedPair = await write(broken, match(qianxia))
+        assert.equal(rejectedPair.status, 400)
+        assert.match(rejectedPair.body.error, /同一 Buff/)
+        assert.deepEqual(await fs.readFile(agentFile), before)
+    }
     const original = data.agents.agents.find(item => item.id === "velina")
     assert.equal(data.agentRevisions.velina, agentRevision(original))
     assert.equal((await write(original)).status, 428)

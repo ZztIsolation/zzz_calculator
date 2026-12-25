@@ -377,10 +377,28 @@ describe("maintenance structured model", () => {
       id: "a",
       agentId: "b",
       targetBuffIds: ["c"],
+      pairedCritDmgEffectIds: ["d"],
       moveIdPrefixes: ["ultimate_"],
       stackGroup: "shared_stack",
       name: { zhCN: "可见" },
     })).toEqual({ name: { zhCN: "可见" } })
+  })
+
+  it("keeps cloned agent templates, legacy IDs and guaranteed CRIT references local to the copy", () => {
+    const source = agentsCatalog.agents.find(agent => agent.id === "qianxia")!
+    const copy = cloneForCreate("agents", source)
+    const { corePassive, sharedMechanisms, cinemaBuffs } = copy.combatBuffs
+    const core = sharedMechanisms.find((m: any) => m.id === corePassive.mechanismRef.mechanismId)
+    expect(core.id).not.toBe("angelic_harmony_atk")
+    expect(Object.keys(corePassive.effectIds)).toEqual(core.effects.map((r: any) => r.id))
+    const c6 = cinemaBuffs.find((b: any) => b.cinemaLevel === 6)
+    const paired = c6.effects.find((r: any) => r.stat === "critDmg")
+    expect(paired.id).not.toBe("qianxia-c6-atk-to-crit-dmg")
+    expect(c6.effects.find((r: any) => r.guaranteedCrit).pairedCritDmgEffectIds).toEqual([paired.id])
+    const lucy = cloneForCreate("agents", agentsCatalog.agents.find(agent => agent.id === "lucy")!)
+    const [cheer, c4] = lucy.combatBuffs.sharedMechanisms
+    expect(c4.buffModifiers[0]).toMatchObject({ targetMechanismId: cheer.id, targetEffectIds: [cheer.effects[0].id] })
+    expect(Object.values(lucy.combatBuffs.skillBuffs[0].effectIds)).not.toContain("lucy_self_cheer_on_atk")
   })
 
   it("migrates parent coverage to effect rules while preserving the admin default", () => {

@@ -64,7 +64,7 @@
 | 6 影：`[强化特殊技：震律齐鸣]` 必暴、生命值额外重击伤害变为 `200%`；全队 `[守护咏叹]` 角色锐化伤害 `+15%` | 影画六：天空是鸟儿的归宿 | 影画 ≥ 6 | `specific`：`ex_special_resonant_chime` + 全局 `sharpDmgBonus` | `critRate = 100`（定向招式）+ `sharpDmgBonus = 15` | 必暴封顶 `100%` | 随影画启用 | 定向必暴与锐化增伤已支持（锐化增伤不影响自身直伤）；生命值额外重击伤害 `200%` 未建模 |
 | 专武「星韵流彩」：护盾值 `+15%–24%`；施加护盾全队锐暴伤害 `+15%–24%`；追加攻击全队增伤 `+8.5%–13.6%`（最多 2 层） | 专武 `zzz_wiki_2333`（`teamBuff`） | 防护装备者 | 全队（含自身） | 沿用 `data/w_engines.json` 既有条目 | 精 1–5 五档 | 启用 `wEngine:zzz_wiki_2333.team` 时生效 | 锐暴与增伤已支持（护盾值提升未建模） |
 
-- **既有队友条目、共享机制与防双吃**：`data/combat_buffs.json` 保留 `robin` 分组及全部 7 个稳定 Buff ID。6 条队友 Buff 通过共享机制承接，分别是 `resonant_aria_dmg`、`guardian_aria`、`guardian_aria_beat`、`accent_break_atk`、`symphonic_def_ignore`、`diligent_all_res_ignore`。`robin.cinema_6.sky_bird_destination` 保持内联，因为主控的定向必暴不能外溢给队友。共享投影保留旧效果 ID并自动加入 `requirement.excludedAgentIds: ["robin"]`。知更鸟当主控时同时勾选自身与队友条目不会双吃；朱鸢等其他以太主控照常获得 `+20%` 增伤、`+1000` 防御（12 级含节拍）、`20%` 无视防御、`15%` 全抗无视以及击破角色可获得的 `+800` 攻击力。主控侧 `guardian_aria` 读取工作台特殊技等级（1–16 级），默认 12 级数值与旧版完全一致，16 级含节拍达 `1150` 防御。回归入口补充 `npm run test:shared-mechanism`。
+- **既有队友条目、共享机制与防双吃**：`data/combat_buffs.json` 保留 `robin` 分组及全部 7 个稳定 Buff ID。6 条队友 Buff 通过共享机制承接，分别是 `resonant_aria_dmg`、`guardian_aria`、`guardian_aria_beat`、`accent_break_atk`、`symphonic_def_ignore`、`diligent_all_res_ignore`。`robin.cinema_6.sky_bird_destination` 保持内联，因为主控的定向必暴不能外溢给队友。共享投影保留旧效果 ID 并自动加入 `requirement.excludedAgentIds: ["robin"]`。知更鸟当主控时同时勾选自身与队友条目不会双吃；朱鸢等其他以太主控照常获得 `+20%` 增伤、`+1000` 防御（12 级含节拍）、`20%` 无视防御、`15%` 全抗无视。额外的 `+800` 攻击力只给击破角色，朱鸢与知更鸟本人均不获得。主控侧 `guardian_aria` 读取工作台特殊技等级（1–16 级），默认 12 级数值与旧版完全一致，16 级含节拍达 `1150` 防御。回归入口补充 `npm run test:shared-mechanism`。
 
 ## 验收边界
 

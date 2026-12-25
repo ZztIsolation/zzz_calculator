@@ -1,4 +1,5 @@
 // Shared presentation helpers and source breakdown metadata for damage white-box rows.
+import { GUARANTEED_CRIT_MODIFIER_KIND } from "./guaranteedCrit.js"
 import { FALLBACK_LABELS, PERCENT_KEYS } from "./shared-combat.js"
 
 export function imbuementWhiteBoxRow(multiplier = 1) {
@@ -113,7 +114,7 @@ export const WHITE_BOX_ROW_META = Object.freeze({
     "极性紊乱附加伤害": { key: "skill.polarizedAdditionalDamage", group: "skill", summary: true, panelStats: ["anomalyProficiency"] },
     "极性紊乱基础伤害": { key: "basis.polarizedBaseDamage", group: "basis", summary: true },
     "乱流倍率": { key: "skill.turbulenceMultiplier", group: "skill", summary: true, modifierKinds: ["turbulenceBaseMultiplierBonus"] },
-    "暴击乘区": { key: "crit.ordinary", group: "crit", summary: true, panelStats: ["critRate", "critDmg"], modifierKinds: ["critRate", "critDmg"] },
+    "暴击乘区": { key: "crit.ordinary", group: "crit", summary: true, panelStats: ["critRate", "critDmg"], modifierKinds: ["critRate", GUARANTEED_CRIT_MODIFIER_KIND, "critDmg"] },
     "锐暴乘区": { key: "crit.sharp", group: "crit", summary: true, panelStats: ["critRate", "lacerationDmg"], modifierKinds: ["critRate", "lacerationDmg"] },
     "异常暴击区": { key: "crit.anomaly", group: "crit", summary: true, modifierKinds: ["anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100"] },
     "增伤乘区": { key: "bonus.damage", group: "bonus", summary: true, panelStats: ["dmgBonus"], modifierKinds: ["directDamageBonus", "dmgBonus"] },
@@ -209,7 +210,7 @@ function whiteBoxSourceDisplayValue(value, key = "") {
     const number = Number(value)
     if (!Number.isFinite(number)) return "-"
     if (key === "anomalyDurationBonusSeconds") return `${formatDamageNumber(number)} 秒`
-    if (PERCENT_KEYS.has(key) || key === "directDamageBonus") {
+    if (PERCENT_KEYS.has(key) || key === "directDamageBonus" || key === GUARANTEED_CRIT_MODIFIER_KIND) {
         return formatDamagePercent(number)
     }
     return formatDamageNumber(number, 4)
@@ -823,6 +824,15 @@ function whiteBoxStatGroupInfo(stat, rowMeta, context = {}) {
             capLabel,
         }
     }
+    if (key === GUARANTEED_CRIT_MODIFIER_KIND) {
+        return {
+            key: GUARANTEED_CRIT_MODIFIER_KIND,
+            label: "定向必暴覆盖",
+            order: 1.5,
+            isPercent: true,
+            showTotal: false,
+        }
+    }
     if (key === "anomalyCritRate" || key === "anomalyCritRatePerInitialMasteryAbove100") {
         return { key: "anomalyCritRate", label: "异常暴击率", order: 1, isPercent: true, showTotal: true }
     }
@@ -978,7 +988,9 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
             stat: resolvedStat,
             value: numeric,
             displayValue: item?.displayValue ?? whiteBoxSourceDisplayValue(numeric, resolvedStat),
-            statLabel: FALLBACK_LABELS[resolvedStat] ?? WHITE_BOX_INPUT_STAT_LABELS[resolvedStat] ?? WHITE_BOX_PANEL_STAT_LABELS[resolvedStat] ?? resolvedStat,
+            statLabel: resolvedStat === GUARANTEED_CRIT_MODIFIER_KIND
+                ? "定向必暴覆盖"
+                : FALLBACK_LABELS[resolvedStat] ?? WHITE_BOX_INPUT_STAT_LABELS[resolvedStat] ?? WHITE_BOX_PANEL_STAT_LABELS[resolvedStat] ?? resolvedStat,
             condition: ruleCondition,
             coverage: Number(item?.coverage ?? source?.coverage ?? 1),
             ...(item?.stacks !== undefined ? { stacks: item.stacks } : {}),

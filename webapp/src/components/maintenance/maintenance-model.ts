@@ -58,6 +58,7 @@ const FIELD_LABELS: Record<string, string> = {
   atkBase: "基础攻击力",
   defBase: "基础防御力",
   critRate: "暴击率",
+  guaranteedCrit: "覆盖期间必定暴击",
   critDmg: "暴击伤害",
   lacerationDmg: "锐暴伤害",
   sharpDmgBonus: "锐化伤害加成",
@@ -146,6 +147,8 @@ const FIELD_LABELS: Record<string, string> = {
   operation: "处理方式",
   parameter: "目标公式参数",
   baseValue: "参数基准值",
+  sourceBuffId: "来源 Buff",
+  sourceEffectId: "来源效果",
   targetBuffIds: "目标 Buff",
   targetEffectIds: "目标效果",
   preferredDriveDiscs: "推荐驱动盘",
@@ -809,8 +812,12 @@ export function cloneForCreate(resource: ResourceValue, input: any): any {
   const item = deepClone(input)
   const replacements = new Map<string, string>()
   const ownedKeys = new Set(["id"])
-  const internalReferenceKeys = new Set(["selectedEventId", "skillGroupId"])
-  const internalReferenceListKeys = new Set(["targetBuffIds", "targetEffectIds"])
+  const internalReferenceKeys = new Set(["selectedEventId", "skillGroupId", "sourceEffectId"])
+  const internalReferenceListKeys = new Set(["targetBuffIds", "targetEffectIds", "pairedCritDmgEffectIds"])
+  if (resource === "agents") {
+    internalReferenceKeys.add("mechanismId")
+    internalReferenceKeys.add("targetMechanismId")
+  }
   function remap(value: any, path = "") {
     if (Array.isArray(value)) {
       value.forEach((entry, index) => remap(entry, `${path}[${index}]`))
@@ -827,6 +834,12 @@ export function cloneForCreate(resource: ResourceValue, input: any): any {
         const next = replacements.get(child) ?? internalId("stack")
         replacements.set(child, next)
         value[key] = next
+      } else if (resource === "agents" && (key === "effectIds" || key === "modifierIds") && child && typeof child === "object") {
+        for (const oldId of Object.values(child)) {
+          if (typeof oldId === "string" && !replacements.has(oldId)) {
+            replacements.set(oldId, internalId(key === "effectIds" ? "effect" : "modifier"))
+          }
+        }
       } else {
         remap(child, path ? `${path}.${key}` : key)
       }
@@ -841,7 +854,11 @@ export function cloneForCreate(resource: ResourceValue, input: any): any {
       }
     } else if (value && typeof value === "object") {
       for (const [key, child] of Object.entries(value)) {
-        if (internalReferenceKeys.has(key) && typeof child === "string" && replacements.has(child)) value[key] = replacements.get(child)
+        if (resource === "agents" && (key === "effectIds" || key === "modifierIds") && child && typeof child === "object") {
+          // A template's IDs are regenerated. Keep each mapping attached to its new definition.
+          value[key] = Object.fromEntries(Object.entries(child).map(([templateId, oldId]) =>
+            [replacements.get(templateId) ?? templateId, replacements.get(String(oldId)) ?? oldId]))
+        } else if (internalReferenceKeys.has(key) && typeof child === "string" && replacements.has(child)) value[key] = replacements.get(child)
         else rewrite(child, key)
       }
     }

@@ -1,5 +1,5 @@
 import { mount } from "@vue/test-utils"
-import { NInputNumber, NSelect } from "naive-ui"
+import { NInputNumber, NSelect, NSwitch } from "naive-ui"
 import { reactive } from "vue"
 import combatBuffCatalog from "../../../../data/combat_buffs.json"
 import { SKILL_TARGET_STAT_KEYS } from "@core/effectRuleTargets.js"
@@ -9,6 +9,33 @@ import { prepareDraft } from "./maintenance-model"
 import EffectRulesEditor from "./EffectRulesEditor.vue"
 
 describe("EffectRulesEditor", () => {
+  it("keeps ordinary +100 CRIT separate from a guaranteed CRIT window and pairs only panel CRIT DMG", async () => {
+    const skill = { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "ultimate" }] }
+    const rule = reactive<any>({ id: "rate", type: "fixed", mode: "flat", value: 100, stat: "critRate", target: skill })
+    const model = { scope: "inCombat", effects: [
+      rule,
+      { id: "bonus", type: "fixed", mode: "flat", stat: "critDmg", value: 30, target: { kind: "default" } },
+      { id: "other", type: "fixed", mode: "flat", stat: "critDmg", value: 10, target: skill },
+    ] }
+    const wrapper = mount(EffectRulesEditor, { props: { model, catalog: { meta: {} } } })
+    const field = '[data-field-key="guaranteedCrit"]'
+    expect(wrapper.find(field).exists()).toBe(false)
+    await wrapper.setProps({ allowGuaranteedCrit: true })
+    const toggle = wrapper.get(field).getComponent(NSwitch)
+    expect(toggle.props("value")).toBe(false)
+    toggle.vm.$emit("update:value", true)
+    await wrapper.vm.$nextTick()
+    const pairs = wrapper.get(field).getComponent(NSelect)
+    expect(pairs.props("options")).toEqual([{ value: "bonus", label: "增幅 2 · 暴击伤害" }])
+    pairs.vm.$emit("update:value", ["bonus"])
+    expect(rule.pairedCritDmgEffectIds).toEqual(["bonus"])
+    toggle.vm.$emit("update:value", false)
+    expect(rule.pairedCritDmgEffectIds).toBeUndefined()
+    expect(rule.guaranteedCrit).toBeUndefined()
+    expect(rule.value).toBe(100)
+    wrapper.unmount()
+  })
+
   it("offers only savable fixed modifiers without losing valid skill or anomaly targets", () => {
     const sample = combatBuffCatalog.fieldBuffs[0]
     const blocked = ["turbulenceDamageBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus",

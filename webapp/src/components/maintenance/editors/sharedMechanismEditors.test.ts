@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest"
 import { NButton, NInput, NInputNumber, NSelect } from "naive-ui"
 import BuffModifiersEditor from "../BuffModifiersEditor.vue"
 import EffectRulesEditor from "../EffectRulesEditor.vue"
+import { fieldLabel, maskedPreview, prepareDraft } from "../maintenance-model"
 import AgentEditor from "./AgentEditor.vue"
 import BuffBodyEditor from "./BuffBodyEditor.vue"
 import SharedMechanismEditor from "./SharedMechanismEditor.vue"
 import { projectAgentSelfMechanismBuffs, projectTeammateGroupMechanismBuffs } from "@core/sharedMechanism.js"
+import { validateMaintenanceItem } from "@core/maintenanceValidation.js"
 import agentsJson from "../../../../../data/agents.json"
 import combatBuffsJson from "../../../../../data/combat_buffs.json"
 import agentSkillsJson from "../../../../../data/agent_skills.json"
@@ -730,5 +732,266 @@ describe("Phase 4C Qianxia & Youye shared mechanism editors", () => {
         w.unmount()
       }
     }
+  })
+})
+
+function makeScaleFormulaCoverageAgentFixture() {
+  const baseLucy = structuredClone(agentsJson.agents.find((item: any) => item.id === "lucy")!)
+  // Add a shared mechanism template using scaleFormulaParameterByCoverage:
+  // coverage is read from an effect inside this mechanism itself (no cross-mechanism sourceBuffId)
+  // and scales a declared formula parameter on cheer_on.cheer_on_atk.
+  baseLucy.combatBuffs.sharedMechanisms.push({
+    id: "cheer_on_scale_link",
+    name: { zhCN: "覆盖率缩放示例机制" },
+    effects: [
+      {
+        id: "scale_source_primary",
+        type: "fixed",
+        stat: "penRatio",
+        mode: "flat",
+        value: 1.6,
+        target: { kind: "default" },
+        coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+      },
+      {
+        id: "scale_source_secondary",
+        type: "fixed",
+        stat: "dmgBonus",
+        mode: "flat",
+        value: 12,
+        target: { kind: "default" },
+        coverage: { default: 0.6, min: 0, max: 1, step: 0.1 },
+      },
+    ],
+    buffModifiers: [
+      {
+        id: "scale_bonus_by_link",
+        operation: "scaleFormulaParameterByCoverage",
+        sourceEffectId: "scale_source_primary",
+        targetMechanismId: "cheer_on",
+        targetEffectIds: ["cheer_on_atk"],
+        parameter: "bonus",
+        baseValue: 1.6,
+        label: { zhCN: "按本机制规则覆盖率缩放固定加成参数" },
+      },
+    ],
+  })
+  // Exercise the raw, linked consumer as well as the template. Its target is
+  // also a link and has no inline effects until the validator projects it.
+  Object.assign(baseLucy.combatBuffs.additionalAbility, {
+    mechanismRef: { mechanismId: "cheer_on_scale_link" },
+    effectIds: { scale_source_primary: "scale_src_1", scale_source_secondary: "scale_src_2" },
+  })
+  return baseLucy
+}
+
+describe("SharedMechanismEditor scaleFormulaParameterByCoverage", () => {
+  it("renders Chinese controls, edits own-mechanism sourceEffectId/parameter/baseValue including 0, preserves IDs and passes save/reload validation", async () => {
+    const agent = makeScaleFormulaCoverageAgentFixture()
+    const beforeMount = JSON.stringify(agent)
+    const wrapper = mount(SharedMechanismEditor, { props: { model: agent, catalog } })
+
+    // Mounting must not mutate a valid draft
+    expect(JSON.stringify(agent)).toBe(beforeMount)
+
+    const cards = wrapper.findAll(".shared-mechanism-card")
+    expect(cards).toHaveLength(3)
+    const scaleCard = cards[2]!
+    const modCard = scaleCard.get(".modifier-card")
+    const modText = modCard.text()
+
+    // Displays Chinese operation and scale controls rather than falling back to multiplyResolvedValue / 倍率
+    expect(modText).toContain("按规则覆盖率缩放公式参数")
+    expect(modText).toContain("来源效果（本机制内）")
+    expect(modText).toContain("目标公式参数")
+    expect(modText).toContain("参数基准值")
+    expect(modText).not.toContain("scaleFormulaParameterByCoverage")
+    expect(modCard.find(".modifier-factor").exists()).toBe(false)
+    expect(modCard.find(".shared-modifier-deltas").exists()).toBe(false)
+
+    // Source effect options only come from modifier's own mechanism (no cross-mechanism effects, no sourceBuffId control)
+    const scaleBlock = modCard.get(".shared-modifier-scale")
+    const sourceField = scaleBlock.get('[data-layout-field="scale-source-effect"]')
+    const sourceSelect = sourceField.getComponent(NSelect)
+    const sourceOptions = (sourceSelect.props("options") as Array<{ value: string, label: string }>) ?? []
+    expect(sourceOptions.map(item => item.value)).toEqual(["scale_source_primary", "scale_source_secondary"])
+    expect(sourceOptions.map(item => item.value)).not.toContain("cheer_on_atk")
+    expect(scaleBlock.text()).not.toContain("来源 Buff")
+
+    // Target formula parameter options show Chinese labels from target mechanism's formula rule
+    const paramField = scaleBlock.get('[data-layout-field="scale-target-parameter"]')
+    const paramSelect = paramField.getComponent(NSelect)
+    const paramOptions = (paramSelect.props("options") as Array<{ value: string, label: string }>) ?? []
+    expect(paramOptions).toEqual(expect.arrayContaining([
+      { value: "rate", label: "比例" },
+      { value: "bonus", label: "固定加成" },
+    ]))
+
+    // Base value input renders existing 1.6
+    const baseValueField = scaleBlock.get('[data-layout-field="scale-base-value"]')
+    const baseValueInput = baseValueField.getComponent(NInputNumber)
+    expect((baseValueInput.find("input").element as HTMLInputElement).value).toBe("1.6")
+
+    // Real interactive edits: change sourceEffectId, parameter, and set baseValue to 0
+    await sourceSelect.vm.$emit("update:value", "scale_source_secondary")
+    await paramSelect.vm.$emit("update:value", "rate")
+    await baseValueInput.vm.$emit("update:value", 0)
+
+    const modifier = agent.combatBuffs.sharedMechanisms[2].buffModifiers[0]
+    expect(modifier.id).toBe("scale_bonus_by_link")
+    expect(modifier.operation).toBe("scaleFormulaParameterByCoverage")
+    expect(modifier.sourceEffectId).toBe("scale_source_secondary")
+    expect(modifier.sourceBuffId).toBeUndefined()
+    expect(modifier.parameter).toBe("rate")
+    expect(modifier.baseValue).toBe(0)
+    expect(modifier.factor).toBeUndefined()
+    expect(modifier.value).toBeUndefined()
+    expect(modifier.parameterDeltas).toBeUndefined()
+    expect(wrapper.emitted("change")?.length).toBeGreaterThanOrEqual(3)
+
+    // Save / reload round-trip preserves IDs, 0 baseValue, and passes core maintenance validation
+    const reloaded = prepareDraft("agents", JSON.parse(JSON.stringify(agent)))
+    const validation = validateMaintenanceItem("agents", reloaded, {
+      combatBuffs: combatBuffsJson,
+      agentSkills: agentSkillsJson.agentSkills,
+    })
+    expect(validation.ok, JSON.stringify(validation.errors)).toBe(true)
+    expect(validation.errors).toEqual([])
+
+    const reloadedModifier = reloaded.combatBuffs.sharedMechanisms[2].buffModifiers[0]
+    expect(reloadedModifier).toMatchObject({
+      id: "scale_bonus_by_link",
+      operation: "scaleFormulaParameterByCoverage",
+      sourceEffectId: "scale_source_secondary",
+      targetMechanismId: "cheer_on",
+      targetEffectIds: ["cheer_on_atk"],
+      parameter: "rate",
+      baseValue: 0,
+    })
+    expect(Object.prototype.hasOwnProperty.call(reloadedModifier, "sourceBuffId")).toBe(false)
+
+    // Remounting with reloaded draft renders 0 accurately and stays on scaleFormulaParameterByCoverage
+    const remounted = mount(SharedMechanismEditor, { props: { model: reloaded, catalog } })
+    const reloadedBaseInput = remounted.findAll(".shared-mechanism-card")[2]!
+      .get('[data-layout-field="scale-base-value"]')
+      .getComponent(NInputNumber)
+      .find("input")
+    expect((reloadedBaseInput.element as HTMLInputElement).value).toBe("0")
+    expect(remounted.findAll(".shared-mechanism-card")[2]!.text()).toContain("按规则覆盖率缩放公式参数")
+
+    // Maintenance labels & masked preview stay clean
+    expect(fieldLabel("sourceEffectId")).toBe("来源效果")
+    expect(fieldLabel("sourceBuffId")).toBe("来源 Buff")
+    const preview = maskedPreview(reloadedModifier)
+    expect(preview.operation).toBe("scaleFormulaParameterByCoverage")
+    expect(preview.parameter).toBe("rate")
+    expect(preview.baseValue).toBe(0)
+    expect(Object.keys(preview)).not.toContain("sourceEffectId")
+    expect(Object.keys(preview)).not.toContain("sourceBuffId")
+
+    remounted.unmount()
+    wrapper.unmount()
+  })
+
+  it("clears inapplicable fields across operation switches and surfaces/clears illegal cross-mechanism sourceBuffId", async () => {
+    const agent = makeScaleFormulaCoverageAgentFixture()
+    const modifier = agent.combatBuffs.sharedMechanisms[2].buffModifiers[0]
+    // Inject illegal cross-mechanism sourceBuffId to verify anti-case warning without mount mutation
+    modifier.sourceBuffId = "agent:lucy.skill.cheer_on"
+    const snapshotWithInvalid = JSON.stringify(agent)
+
+    const invalidValidation = validateMaintenanceItem("agents", prepareDraft("agents", JSON.parse(snapshotWithInvalid)), {
+      combatBuffs: combatBuffsJson,
+      agentSkills: agentSkillsJson.agentSkills,
+    })
+    expect(invalidValidation.ok).toBe(false)
+    expect(invalidValidation.errors.join("\n")).toContain("sourceBuffId")
+
+    const wrapper = mount(SharedMechanismEditor, { props: { model: agent, catalog } })
+    expect(JSON.stringify(agent)).toBe(snapshotWithInvalid)
+
+    const modCard = () => wrapper.findAll(".shared-mechanism-card")[2]!.get(".modifier-card")
+    const opSelect = () => modCard().findAllComponents(NSelect)[0]!
+
+    // Alert is shown for illegal cross-mechanism sourceBuffId, and clicking clear removes it
+    expect(modCard().get('[role="alert"]').text()).toContain("不支持跨机制来源 Buff")
+    const clearBtn = modCard().findAllComponents(NButton).find(btn => btn.text().includes("清除跨机制来源"))!
+    await clearBtn.trigger("click")
+    expect(Object.prototype.hasOwnProperty.call(modifier, "sourceBuffId")).toBe(false)
+    expect(modCard().find('[role="alert"]').exists()).toBe(false)
+
+    // Switch from scaleFormulaParameterByCoverage -> multiplyResolvedValue: clears scale fields, sets factor, keeps id
+    await opSelect().vm.$emit("update:value", "multiplyResolvedValue")
+    expect(modifier.id).toBe("scale_bonus_by_link")
+    expect(modifier.operation).toBe("multiplyResolvedValue")
+    expect(modifier.factor).toBe(1.25)
+    expect(modifier.parameter).toBeUndefined()
+    expect(modifier.baseValue).toBeUndefined()
+    expect(modifier.sourceEffectId).toBeUndefined()
+    expect(modifier.sourceBuffId).toBeUndefined()
+    expect(modCard().find(".shared-modifier-scale").exists()).toBe(false)
+
+    // Switch multiplyResolvedValue -> addValue: clears factor, keeps scale fields absent
+    await opSelect().vm.$emit("update:value", "addValue")
+    expect(modifier.operation).toBe("addValue")
+    expect(modifier.value).toBe(10)
+    expect(modifier.factor).toBeUndefined()
+    expect(modifier.parameter).toBeUndefined()
+
+    // Switch addValue -> addFormulaParameters -> scaleFormulaParameterByCoverage: clears value/parameterDeltas and restores valid scale defaults
+    await opSelect().vm.$emit("update:value", "addFormulaParameters")
+    modifier.parameterDeltas = { bonus: 5 }
+    await opSelect().vm.$emit("update:value", "scaleFormulaParameterByCoverage")
+    expect(modifier.id).toBe("scale_bonus_by_link")
+    expect(modifier.operation).toBe("scaleFormulaParameterByCoverage")
+    expect(modifier.factor).toBeUndefined()
+    expect(modifier.value).toBeUndefined()
+    expect(modifier.parameterDeltas).toBeUndefined()
+    expect(modifier.sourceBuffId).toBeUndefined()
+    expect(modifier.sourceEffectId).toBe("scale_source_primary")
+    expect(modifier.parameter).toBe("rate")
+    expect(modifier.baseValue).toBe(1)
+
+    const validationAfterSwitch = validateMaintenanceItem("agents", prepareDraft("agents", JSON.parse(JSON.stringify(agent))), {
+      combatBuffs: combatBuffsJson,
+      agentSkills: agentSkillsJson.agentSkills,
+    })
+    expect(validationAfterSwitch.ok, JSON.stringify(validationAfterSwitch.errors)).toBe(true)
+
+    // Switch scaleFormulaParameterByCoverage -> followBuffCoverage: clears all scale fields cleanly
+    await opSelect().vm.$emit("update:value", "followBuffCoverage")
+    expect(modifier.operation).toBe("followBuffCoverage")
+    expect(modifier.parameter).toBeUndefined()
+    expect(modifier.baseValue).toBeUndefined()
+    expect(modifier.sourceEffectId).toBeUndefined()
+    expect(modifier.sourceBuffId).toBeUndefined()
+    expect(modifier.factor).toBeUndefined()
+    expect(modifier.value).toBeUndefined()
+    expect(modifier.parameterDeltas).toBeUndefined()
+
+    const validationFollow = validateMaintenanceItem("agents", prepareDraft("agents", JSON.parse(JSON.stringify(agent))), {
+      combatBuffs: combatBuffsJson,
+      agentSkills: agentSkillsJson.agentSkills,
+    })
+    expect(validationFollow.ok, JSON.stringify(validationFollow.errors)).toBe(true)
+
+    // Same-mechanism target & non-formula target hint anti-case
+    await opSelect().vm.$emit("update:value", "scaleFormulaParameterByCoverage")
+    const targetMechSelect = modCard().findAllComponents(NSelect)[1]!
+    const targetMechOptions = (targetMechSelect.props("options") as Array<{ value: string, label: string }>) ?? []
+    expect(targetMechOptions.some(item => item.value === "cheer_on_scale_link" && item.label.includes("本机制"))).toBe(true)
+    await targetMechSelect.vm.$emit("update:value", "cheer_on_scale_link")
+    const targetEffectSelect = modCard().findAllComponents(NSelect)[2]!
+    await targetEffectSelect.vm.$emit("update:value", ["scale_source_primary"])
+    expect(modCard().get('[role="alert"]').text()).toContain("只能修饰公式规则")
+
+    const nonFormulaValidation = validateMaintenanceItem("agents", prepareDraft("agents", JSON.parse(JSON.stringify(agent))), {
+      combatBuffs: combatBuffsJson,
+      agentSkills: agentSkillsJson.agentSkills,
+    })
+    expect(nonFormulaValidation.ok).toBe(false)
+    expect(nonFormulaValidation.errors.join("\n")).toContain("只能修饰公式")
+
+    wrapper.unmount()
   })
 })

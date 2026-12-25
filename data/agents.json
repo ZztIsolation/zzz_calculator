@@ -20818,7 +20818,7 @@
     "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=493&lang=zh-cn&app_sn=zzz_wiki",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1151.json"
    ],
-   "verification": { "officialEntryPageId": 493, "officialEntryVersion": "1793770554", "officialEntrySha256": "3da7dd2d3d9a917b5b73cb858287247220bc57b6fd2c26bb101b2441763c5ad0", "nanokaVersion": "3.4", "nanokaSha256": "e190a637fb802fdc0a90e7cac9879b4c2ffb6f48df3b57eb1e10c45fe3a751d6", "level60Stats": "Computed from Nanoka 3.4 (1151) base + floor(growth*59/10000) + ascension6 and matching the HoYoWiki 493 max-level row (HP 8025 / ATK 583 / DEF 612): ATK 658 at Core F, Impact 86, AP 93, AM 94, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it.", "defaultObjective": "Single representative ultimate burst (ultimate_walk_off_home_run x1, stunned=true, expected crit) with no preset rotation and no preset teammates. Recommended drive discs follow support build priorities (moonlight_lullaby, zzz_wiki_1001, swing_jazz). Self Cheer On reads Lucy's own out-of-combat ATK with fixed Lv16 parameters (25.8% + 104, cap 600 reached at 1923 initial ATK) and does not follow the selected EX Special level (Lv12 would be 22.6% + 88, cap at 2266). The teammate entry lucy.ex_special_cheer_on keeps a manual initial ATK input (default 1923 = +600).", "unsupportedMechanics": "Guard Boars independent summon panel (Core Passive 140%..200% Cheer On amplification, attack frequency increase, Additional Ability CRIT inheritance), C1 spinning swing energy regen (2 per 15s per boar), C2 Chain/Ultimate 10s Cheer On trigger state machine, C6 Cheer On duration extension (+5s x3 up to 30s) and bonus spinning swing trigger, and Ultimate squad energy regen (10/20).", "acquiredAt": "2026-12-19" }
+   "verification": { "officialEntryPageId": 493, "officialEntryVersion": "1793770554", "officialEntrySha256": "3da7dd2d3d9a917b5b73cb858287247220bc57b6fd2c26bb101b2441763c5ad0", "nanokaVersion": "3.4", "nanokaSha256": "e190a637fb802fdc0a90e7cac9879b4c2ffb6f48df3b57eb1e10c45fe3a751d6", "level60Stats": "Computed from Nanoka 3.4 (1151) base + floor(growth*59/10000) + ascension6 and matching the HoYoWiki 493 max-level row (HP 8025 / ATK 583 / DEF 612): ATK 658 at Core F, Impact 86, AP 93, AM 94, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it.", "defaultObjective": "Single representative ultimate burst (ultimate_walk_off_home_run x1, stunned=true, expected crit) with no preset rotation and no preset teammates. Recommended drive discs follow support build priorities (moonlight_lullaby, zzz_wiki_1001, swing_jazz). Cheer On uses Lucy's out-of-combat ATK and selected Special Attack level. For teammates the M0/M3/M5 brackets use Lv12/14/16, reaching the +600 cap at 2266/2083/1923 ATK. New teammate inputs default to 2266 and saved values are preserved.", "unsupportedMechanics": "Guard Boars independent summon panel (Core Passive 140%..200% Cheer On amplification, attack frequency increase, Additional Ability CRIT inheritance), C1 spinning swing energy regen (2 per 15s per boar), C2 Chain/Ultimate 10s Cheer On trigger state machine, C6 Cheer On duration extension (+5s x3 up to 30s) and bonus spinning swing trigger, and Ultimate squad energy regen (10/20).", "acquiredAt": "2026-12-19" }
   },
   {
    "id": "pan_yinhu",
@@ -23074,7 +23074,7 @@
      {
       "cinemaLevel": 6,
       "cinemaName": { "zhCN": "《空洞大爆炸》" },
-      "description": { "zhCN": "千夏发动[强化特殊技]时，进入[潜心创作中！]状态，持续8秒；\n[潜心创作中！]状态下，千夏发动的攻击必定暴击，并根据自身初始攻击力的0.03%提升自身的暴击伤害，最多提升105%；\n[潜心创作中！]状态下，千夏抗打断等级提升，受到的伤害降低40%；\n[潜心创作中！]状态下，千夏可以触发[猫的凝视]，以[强攻]代理人规则结算伤害；如果触发[猫的凝视]时，千夏拥有[磨爪器]，则立即消耗[磨爪器]并再次给敌人添加[猫的凝视]；\n[潜心创作中！]状态下，全队触发[猫的凝视]造成的伤害提升50%。\n（建模说明：必暴按千夏全部直伤/贯穿招式的定向暴击率加成处理，不写入全局面板暴击率；部分覆盖率下通用期望内核按“基础暴击率+100%×覆盖率”线性折算后封顶，双状态分别求期望的精确混合模型未在通用内核实现。）" },
+      "description": { "zhCN": "千夏发动[强化特殊技]时，进入[潜心创作中！]状态，持续8秒；\n[潜心创作中！]状态下，千夏发动的攻击必定暴击，并根据自身初始攻击力的0.03%提升自身的暴击伤害，最多提升105%；\n[潜心创作中！]状态下，千夏抗打断等级提升，受到的伤害降低40%；\n[潜心创作中！]状态下，千夏可以触发[猫的凝视]，以[强攻]代理人规则结算伤害；如果触发[猫的凝视]时，千夏拥有[磨爪器]，则立即消耗[磨爪器]并再次给敌人添加[猫的凝视]；\n[潜心创作中！]状态下，全队触发[猫的凝视]造成的伤害提升50%。\n（建模说明：必暴按千夏全部直伤/贯穿招式的定向必暴状态处理，不写入全局面板暴击率；部分覆盖率下按定向必暴覆盖与同状态额外暴伤的窗口重叠计算期望。）" },
       "scope": "inCombat",
       "effects": [
        {
@@ -23083,6 +23083,10 @@
         "stat": "critRate",
         "mode": "flat",
         "value": 100,
+        "guaranteedCrit": true,
+        "pairedCritDmgEffectIds": [
+         "qianxia-c6-atk-to-crit-dmg"
+        ],
         "target": {
          "kind": "skill",
          "skillTargets": [
