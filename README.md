@@ -1,10 +1,35 @@
 # ZZZ Calculator
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Live Site](https://img.shields.io/badge/Live-zzzcaculator.top-2563eb.svg)](https://zzzcaculator.top)
+[![Companion Scanner](https://img.shields.io/badge/Scanner-2.0.1%20%7C%20Helper%201.4.0-059669.svg)](https://github.com/ZztIsolation/ZZZ-Scanner.Next)
 
-ZZZ Calculator is a Vue 3 and shared-core tool for Zenless Zone Zero agent panels, damage snapshots, Drive Disc optimization, local inventory and Scanner imports. Calculation and optimization run in the browser; the Node service provides catalogs, static assets, local maintenance and bounded integrations.
+Open-source web workbench for *Zenless Zone Zero* agent panels, whitebox damage breakdowns, and Drive Disc build optimization. All calculation and optimization run locally in your browser; no account or inventory data is uploaded to a server.
 
-Live site: [zzzcaculator.top](https://zzzcaculator.top) · Language: [简体中文](README.zh-CN.md)
+**[Try online at zzzcaculator.top](https://zzzcaculator.top)** · **[简体中文](README.zh-CN.md)** · **[ZZZ Scanner Next](https://github.com/ZztIsolation/ZZZ-Scanner.Next)**
+
+## Highlights
+
+- **Local-first calculation and privacy**: Panel math and multi-threaded (Web Worker) Drive Disc optimization run entirely in the browser. Accounts, Drive Discs, and loadouts stay in local IndexedDB (`zzz-calculator-user-store`) with localStorage fallback.
+- **Detailed combat modeling with whitebox breakdown**: Covers 33 playable agents with skill rotations, Mindscape Cinema, Potential Vision, in-combat stat conversions, teammate buffs, and per-multiplier damage inspection — backed by automated regression suites.
+- **Three game data import paths**: Import via **Enka.Network showcase UID**, **native packet capture** (Helper `1.4.0` + capture engine `1.0.3`, zero game injection), or **high-speed local OCR scanning** (Scanner `2.0.1`, ~5 discs/s at 1080p DXGI).
+- **Multi-account isolation and safe imports**: Separate inventories per account, non-destructive partial or canceled scans that keep unscanned Drive Discs intact, and undo/recovery support on import.
+
+## Interface preview
+
+### Workbench, optimizer results, and damage whitebox
+
+![ZZZ Calculator Workbench Preview](docs/assets/workbench-preview.png)
+
+### Unified Drive Disc optimization constraints
+
+![ZZZ Calculator Optimizer Conditions Preview](docs/assets/optimizer-conditions-preview.png)
+
+## Quick start (players)
+
+1. Open **[zzzcaculator.top](https://zzzcaculator.top)** in a desktop or mobile browser.
+2. Import your Drive Discs and builds via **Showcase (`/import`)** with your UID, or open **Drive Discs (`/discs`)** to import from the game using **[ZZZ Scanner Next](https://github.com/ZztIsolation/ZZZ-Scanner.Next)** (packet capture or OCR) or JSON files.
+3. Choose an agent, W-Engine, teammates, and rotation on the **Workbench (`/`)**, set main-stat/minimum-stat/4-piece filters in **Optimization Settings**, and run the optimizer.
 
 ## Recent updates
 
@@ -19,7 +44,7 @@ Older release and implementation history is in the [archived summaries](docs/arc
 ## Architecture
 
 - `core/`: portable calculation, normalization, validation and optimizer logic.
-- `webapp/`: Vue UI, browser stores, Worker adapters and local import/maintenance flows.
+- `webapp/`: Vue 3 UI, browser stores, Worker adapters and local import/maintenance flows.
 - `backend/`: catalog/API/static serving, local maintenance, Enka proxy and operational endpoints.
 - `data/`: authored catalogs and source fixtures. Browser-owned accounts, Drive Discs, loadouts and calculation selections use IndexedDB `zzz-calculator-user-store` with the existing localStorage fallback.
 - `webapp/public/`: committed images and generated thumbnails; production serves them without runtime image processing.
