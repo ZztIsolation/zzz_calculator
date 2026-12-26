@@ -4,6 +4,11 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-26 — Scanner 2.0.1 扫描提速
+
+- 本地 1920×1080、100% 缩放的 DXGI 高速模式提前读取已稳定的驱动盘详情，在仓库中段一次滚动两行。其他环境沿用原扫描方式。
+- 计算器使用 [Scanner 发布提交 df58a95](https://github.com/ZztIsolation/ZZZ-Scanner.Next/commit/df58a950ed8a67adec1f5cb200286c78977fa01f) 的正式清单。清单切换工具支持在 `2.0.1` 和 `1.0.54` 之间切换，校验构建提交和双包摘要。Helper `1.4.0`、协议 v5、抓包引擎 `1.0.3` 及网页导入规则保持不变。详情见[扫描翻页](local-data.md#扫描翻页)。
+
 ## 2026-12-24 — Scanner 1.0.54 集成与两阶段接收端保护
 
 - **阶段一接收端加固**　[PR #176](https://github.com/ZztIsolation/zzz_calculator/pull/176)（`024cdaa`）上线旧扫描连接超时废弃、并发启动拦截、`1.0.54+` 覆盖标记与单件 S 级驱动盘字段/数值校验，以及按实际 `OCR_MIN_HELPER_VERSION` 动态判断的助手升级引导。

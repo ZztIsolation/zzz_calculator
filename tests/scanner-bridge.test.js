@@ -53,7 +53,7 @@ function assertScannerPackageManifest() {
     const helperManifest = JSON.parse(readFileSync(join(repoRoot, "config", "helper-manifest.json"), "utf8"))
     assert.equal(manifest.schemaVersion, 3)
     assert.equal(manifest.launcherMinVersion, "1.4.0")
-    assert.equal(manifest.scannerVersion, "1.0.54")
+    assert.equal(manifest.scannerVersion, "2.0.1")
     assert.equal(helperManifest.schemaVersion, 1)
     assert.equal(helperManifest.version, "1.4.0")
     assert.equal(manifest.support.minWindowsBuild, 17763)

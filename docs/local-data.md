@@ -105,22 +105,22 @@
 
 自动导入和保留结果重试都按发起扫描时确认的账号与删除选项执行。账号不一致时拒绝导入。只有明确完整且已授权删除的扫描可以删除未扫到的 S 级盘。部分结果、结果流不完整、识别失败或遇到非 15 级盘提前停止时都保留未扫到的盘。达到发起扫描时设置的数量上限，即使扫描器报告成功，也只导入已扫到的盘。
 
-**正式版本**　2026-12-24 阶段二清单切换后，仓库清单与公开下载清单升级为 Scanner 1.0.54 和 Helper 1.4.0（协议 v5）；OCR 与抓包最低 Helper 门槛均为 `1.4.0`，旧版 Helper `1.3.1` 保留协议 v4 升级通信路径。Scanner 1.0.54 强化识别校验、回顶与滚动连续性、跨进程输入互斥保护以及覆盖/终态标记。
+**正式版本**　Scanner `2.0.1` 沿用 Helper `1.4.0` 和协议 v5。屏幕扫描与抓包均要求 Helper `1.4.0` 或更高版本，保留 Helper `1.3.1` 的协议 v4 升级路径。提速仅适用于本地 1920×1080、100% 缩放、DXGI 原始帧的高速模式。网页仍按序接收每一件驱动盘，导入时按既有规则合并属性相同的记录，副词条排列顺序不影响匹配。
 
-**新版兼容**　网页兼容 Scanner 1.0.54 的限量结束提示、流式结果序号冲突拦截、旧连接超时废弃（防迟到消息串入下一轮），以及在线写入前的单件 S 级驱动盘字段与数值校验。按设定数量正常结束时可以显示完成，仍按部分库存处理。对于声明 `1.0.54` 及以上版本（或版本号异常）的扫描终态，即使缺失覆盖标记也不再降级走旧版删盘规则；只有任务、遍历、仓库完整性、清理资格、访问数与每件序号/字段校验全部通过时，才允许按授权清理。弹窗与错误提示中的「暂用屏幕扫描」引导会按实际 OCR 最低 Helper 版本门槛（`OCR_MIN_HELPER_VERSION`）动态判断，避免在 OCR 同样要求升级时误导用户。
+**新版兼容**　网页兼容 Scanner 1.0.54 和 2.0.1 的限量结束提示、流式结果序号冲突拦截、旧连接超时废弃（防迟到消息串入下一轮），以及在线写入前的单件 S 级驱动盘字段与数值校验。按设定数量正常结束时可以显示完成，仍按部分库存处理。对于声明 `1.0.54` 及以上版本（或版本号异常）的扫描终态，即使缺失覆盖标记也不再降级走旧版删盘规则；只有任务、遍历、仓库完整性、清理资格、访问数与每件序号/字段校验全部通过时，才允许按授权清理。弹窗与错误提示中的「暂用屏幕扫描」引导会按实际 OCR 最低 Helper 版本门槛（`OCR_MIN_HELPER_VERSION`）动态判断，避免在 OCR 同样要求升级时误导用户。
 
-**阶段二清单切换（1.0.54）**　阶段一保留正式 `1.0.53` 清单与 `launcherMinVersion: 1.3.1`。待正式受控提交产出 `scanner-manifest-1.0.54.json`、`publish-report-1.0.54.json` 与两份正式 ZIP 后（禁止将本地试打包写入正式清单），执行：
+**切换与回退**　仅使用同一次正式构建生成的清单、报告和两份 ZIP。先用 Scanner 构建提交的完整 SHA 预览切换，核对全部下载地址、文件大小和摘要后去掉 `--dry-run` 写入。
 
 ```bash
 node scripts/switch-scanner-manifest.mjs \
-  --manifest <正式 scanner-manifest-1.0.54.json> \
-  --publish-report <正式 publish-report-1.0.54.json> \
-  --artifacts-dir <含两份正式 ZIP 的目录> \
-  --expected-commit <已验收的 40 位 git SHA> \
-  [--repo-root <目录>] [--dry-run]
+  --target-version 2.0.1 \
+  --manifest "$release/scanner-manifest-2.0.1.json" \
+  --publish-report "$release/publish-report-2.0.1.json" \
+  --artifacts-dir "$release" \
+  --expected-commit "$scanner_commit" --dry-run
 ```
 
-脚本固定目标 `1.0.54` 与最低 Helper `1.4.0`，强制校验 `report.version`、`report.scannerSourceRevisionId === --expected-commit`、两包在清单/报告/实际 ZIP 三方一致及非本地 URL，仅更新 `config/scanner-manifest.json`、`tests/repository-integrity.test.js` 与 `tests/scanner-bridge.test.js`（仅当前清单校验，保留 `1.0.43` 回滚与 `1.3.1/v4` 历史兼容用例）。切换完成后、提交前需同步更新 `README.md`、`README.zh-CN.md`（扫描器集成行改为 Scanner `1.0.54`、OCR 最低 Helper `1.4.0`）与本文「正式版本」段落，并重跑 `npm run test:repository-integrity`、`npm run test:scanner-bridge`、`npm run test:webapp` 与 `npm run build:webapp`。
+回退时将目标版本和文件名改为 `1.0.54`，同时换用对应的旧版目录及构建提交。两个版本的最低 Helper 均为 `1.4.0`。脚本只写入 `config/scanner-manifest.json`、`tests/repository-integrity.test.js` 和 `tests/scanner-bridge.test.js`，保留历史兼容用例。同步双语 README、本文和变更日志后，运行 `npm run test:repository-integrity`、`npm run test:scanner-bridge`、`npm run test:webapp` 和 `npm run build:webapp`。网站和下载清单的发布顺序见[发布手册](production-deployment-runbook.md#发布前冻结)。
 
 网页对本地客户端继续启用 fast-mode；云端暂时关闭高速模板，使用普通 PP-OCR、panel 稳定判定、safe 滚动接受和 recheck 重叠复核。2026-11-26 云端 1080p 实测中高速模板曾将“异常精通 +9”误认成“暴击伤害 9%”，普通模式 200 件与本地基准逐项一致；这是云端准确性保护，不代表已修复高速模板。服务器公开下载清单的切换独立于网站源码清单更新。
 
