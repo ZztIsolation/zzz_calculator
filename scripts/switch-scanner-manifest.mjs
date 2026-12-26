@@ -4,12 +4,17 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { compareReleaseVersions } from "./validate-capture-manifest.js"
 
-export const TARGET_SCANNER_VERSION = "1.0.54"
+export const ALLOWED_SCANNER_VERSIONS = Object.freeze(["1.0.54", "2.0.1"])
+export const TARGET_SCANNER_VERSION = "2.0.1"
 export const TARGET_LAUNCHER_MIN_VERSION = "1.4.0"
 
 const COMMIT_SHA_RE = /^[a-f0-9]{40}$/
 const SHA256_RE = /^[a-f0-9]{64}$/
 const PACKAGE_IDS = ["win-x64-fdd", "win-x64-self-contained"]
+
+function escapeRegexLiteral(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
 
 function sha256Hex(bytes) {
     return createHash("sha256").update(bytes).digest("hex")
@@ -24,7 +29,7 @@ function replaceOnce(source, pattern, replacement, label) {
     return source.replace(pattern, replacement)
 }
 
-export function validateScanner1054Release({ manifest, report, helperManifest, artifactsDir, expectedCommit }) {
+export function validateScannerRelease({ manifest, report, helperManifest, artifactsDir, expectedCommit, targetVersion }) {
     const commit = String(expectedCommit ?? "").trim().toLowerCase()
     if (!COMMIT_SHA_RE.test(commit)) {
         throw new Error(`--expected-commit must be a 40-character hex git SHA (got ${JSON.stringify(expectedCommit)}).`)
@@ -32,8 +37,13 @@ export function validateScanner1054Release({ manifest, report, helperManifest, a
     if (!manifest || typeof manifest !== "object" || manifest.schemaVersion !== 3) {
         throw new Error("Official scanner manifest must be a schemaVersion 3 JSON object.")
     }
-    if (manifest.scannerVersion !== TARGET_SCANNER_VERSION) {
-        throw new Error(`Expected scannerVersion ${TARGET_SCANNER_VERSION}, got ${JSON.stringify(manifest.scannerVersion)}.`)
+    const version = String(manifest.scannerVersion ?? "").trim()
+    if (targetVersion && !ALLOWED_SCANNER_VERSIONS.includes(targetVersion)) {
+        throw new Error(`Unsupported --target-version ${JSON.stringify(targetVersion)}. Allowed: ${ALLOWED_SCANNER_VERSIONS.join(", ")}.`)
+    }
+    if (!ALLOWED_SCANNER_VERSIONS.includes(version) || (targetVersion && version !== targetVersion)) {
+        const expectedText = targetVersion ? targetVersion : `in [${ALLOWED_SCANNER_VERSIONS.join(", ")}]`
+        throw new Error(`Expected scannerVersion ${expectedText}, got ${JSON.stringify(manifest.scannerVersion)}.`)
     }
     if (manifest.launcherMinVersion !== TARGET_LAUNCHER_MIN_VERSION) {
         throw new Error(`Expected launcherMinVersion ${TARGET_LAUNCHER_MIN_VERSION}, got ${JSON.stringify(manifest.launcherMinVersion)}.`)
@@ -44,8 +54,8 @@ export function validateScanner1054Release({ manifest, report, helperManifest, a
     if (!report || typeof report !== "object") {
         throw new Error("Official publish report is required.")
     }
-    if (report.version !== TARGET_SCANNER_VERSION) {
-        throw new Error(`Publish report version (${report.version}) must equal ${TARGET_SCANNER_VERSION}.`)
+    if (report.version !== version) {
+        throw new Error(`Publish report version (${report.version}) must equal ${version}.`)
     }
     const reportCommit = String(report.scannerSourceRevisionId ?? "").trim().toLowerCase()
     if (reportCommit !== commit) {
@@ -62,7 +72,7 @@ export function validateScanner1054Release({ manifest, report, helperManifest, a
         throw new Error(`Missing --artifacts-dir containing both release ZIP archives: ${artifactsDir}`)
     }
 
-    const expectedPrimaryPrefix = `https://download.zzzcaculator.top/downloads/zzz-scanner/${TARGET_SCANNER_VERSION}/`
+    const expectedPrimaryPrefix = `https://download.zzzcaculator.top/downloads/zzz-scanner/${version}/`
     for (const pkg of manifest.packages) {
         const zipName = `ZZZ-Scanner.Next-${pkg.id}.zip`
         if (!SHA256_RE.test(String(pkg.sha256 ?? "")) || !Number.isInteger(pkg.size) || pkg.size <= 0) {
@@ -90,23 +100,30 @@ export function validateScanner1054Release({ manifest, report, helperManifest, a
             throw new Error(`Archive ${zipName} mismatch: expected size=${pkg.size} sha256=${pkg.sha256}, got size=${actualSize} sha256=${actualSha256}.`)
         }
     }
+    return version
 }
 
-export function switchScannerManifest({ repoRoot, manifestPath, publishReportPath, artifactsDir, expectedCommit, dryRun = false }) {
+export function validateScanner1054Release(params) {
+    return validateScannerRelease({ ...params, targetVersion: "1.0.54" })
+}
+
+export function switchScannerManifest({ repoRoot, manifestPath, publishReportPath, artifactsDir, expectedCommit, targetVersion, dryRun = false }) {
     const resolvedRoot = path.resolve(repoRoot)
     const manifestBytes = readFileSync(path.resolve(manifestPath))
     const manifest = JSON.parse(manifestBytes.toString("utf8"))
     const report = JSON.parse(readFileSync(path.resolve(publishReportPath), "utf8"))
     const helperManifest = JSON.parse(readFileSync(path.join(resolvedRoot, "config", "helper-manifest.json"), "utf8"))
 
-    validateScanner1054Release({
+    const version = validateScannerRelease({
         manifest,
         report,
         helperManifest,
         artifactsDir: path.resolve(artifactsDir),
         expectedCommit,
+        targetVersion,
     })
 
+    const escapedVersion = escapeRegexLiteral(version)
     const manifestSha256 = sha256Hex(manifestBytes)
     const repoIntegrityPath = path.join(resolvedRoot, "tests", "repository-integrity.test.js")
     const scannerBridgePath = path.join(resolvedRoot, "tests", "scanner-bridge.test.js")
@@ -121,7 +138,7 @@ export function switchScannerManifest({ repoRoot, manifestPath, publishReportPat
     nextIntegrity = replaceOnce(
         nextIntegrity,
         /assert\.equal\(scannerManifest\.scannerVersion, "[^"]+"\)/,
-        `assert.equal(scannerManifest.scannerVersion, "${TARGET_SCANNER_VERSION}")`,
+        `assert.equal(scannerManifest.scannerVersion, "${version}")`,
         "repository-integrity scannerVersion",
     )
     nextIntegrity = replaceOnce(
@@ -133,7 +150,7 @@ export function switchScannerManifest({ repoRoot, manifestPath, publishReportPat
     nextIntegrity = replaceOnce(
         nextIntegrity,
         /assert\.match\(packageInfo\.packageUrls\[0\], \/\^https:\\\/\\\/download\\\.zzzcaculator\\\.top\\\/downloads\\\/zzz-scanner\\\/[^/]+\\\/\/\)/,
-        `assert.match(packageInfo.packageUrls[0], /^https:\\/\\/download\\.zzzcaculator\\.top\\/downloads\\/zzz-scanner\\/1\\.0\\.54\\//)`,
+        `assert.match(packageInfo.packageUrls[0], /^https:\\/\\/download\\.zzzcaculator\\.top\\/downloads\\/zzz-scanner\\/${escapedVersion}\\//)`,
         "repository-integrity packageUrls[0]",
     )
 
@@ -150,7 +167,7 @@ export function switchScannerManifest({ repoRoot, manifestPath, publishReportPat
     fnBody = replaceOnce(
         fnBody,
         /assert\.equal\(manifest\.scannerVersion, "[^"]+"\)/,
-        `assert.equal(manifest.scannerVersion, "${TARGET_SCANNER_VERSION}")`,
+        `assert.equal(manifest.scannerVersion, "${version}")`,
         "scanner-bridge scannerVersion",
     )
     const nextBridge = bridgeSource.replace(fnMatch[0], fnBody)
@@ -163,7 +180,7 @@ export function switchScannerManifest({ repoRoot, manifestPath, publishReportPat
 
     return {
         dryRun,
-        scannerVersion: TARGET_SCANNER_VERSION,
+        scannerVersion: version,
         launcherMinVersion: TARGET_LAUNCHER_MIN_VERSION,
         expectedCommit: expectedCommit.toLowerCase(),
         manifestSha256,
@@ -182,6 +199,7 @@ function parseCliArgs(argv) {
         publishReportPath: "",
         artifactsDir: "",
         expectedCommit: "",
+        targetVersion: "",
         dryRun: false,
     }
     for (let i = 0; i < argv.length; i += 1) {
@@ -190,11 +208,12 @@ function parseCliArgs(argv) {
         else if (arg === "--publish-report" && i + 1 < argv.length) options.publishReportPath = argv[++i]
         else if (arg === "--artifacts-dir" && i + 1 < argv.length) options.artifactsDir = argv[++i]
         else if (arg === "--expected-commit" && i + 1 < argv.length) options.expectedCommit = argv[++i]
+        else if (arg === "--target-version" && i + 1 < argv.length) options.targetVersion = argv[++i]
         else if (arg === "--repo-root" && i + 1 < argv.length) options.repoRoot = argv[++i]
         else if (arg === "--dry-run") options.dryRun = true
         else if (arg === "--help" || arg === "-h") {
             console.log(
-                "Usage: node scripts/switch-scanner-manifest.mjs --manifest <scanner-manifest-1.0.54.json> --publish-report <publish-report-1.0.54.json> --artifacts-dir <zip-dir> --expected-commit <40-hex-sha> [--repo-root <dir>] [--dry-run]",
+                "Usage: node scripts/switch-scanner-manifest.mjs --manifest <scanner-manifest-<ver>.json> --publish-report <publish-report-<ver>.json> --artifacts-dir <zip-dir> --expected-commit <40-hex-sha> [--target-version 1.0.54|2.0.1] [--repo-root <dir>] [--dry-run]",
             )
             process.exit(0)
         } else {
@@ -209,6 +228,7 @@ function parseCliArgs(argv) {
     ]) {
         if (!value) throw new Error(`Missing required ${flag} argument.`)
     }
+    if (options.targetVersion === "") delete options.targetVersion
     return options
 }
 
