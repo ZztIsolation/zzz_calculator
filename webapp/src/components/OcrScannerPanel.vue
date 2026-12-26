@@ -261,15 +261,18 @@ const scannerErrorSecondaryLabel = computed(() => {
 
       <div class="scan-prerequisite-box" data-testid="scan-prerequisite-box">
         <p class="scan-prerequisite-lead">请先打开游戏背包中的「驱动盘」界面并保持窗口可见（仅扫描 S 级）。</p>
+        <p class="scan-prerequisite-hint">建议关闭 HDR，并将游戏帧率设为无限制（提升识别速度与稳定性）。</p>
         <details class="scan-inline-details" :open="autoOpenResolutions">
-          <summary>支持的分辨率</summary>
+          <summary>推荐显示设置</summary>
           <div class="scan-prerequisite-content">
             <ul>
-              <li>1920 × 1080 全屏</li>
+              <li>1920 × 1080 全屏（100% 系统缩放可启用高速模式）</li>
               <li>1600 × 900 窗口</li>
               <li>1280 × 720 窗口</li>
+              <li>关闭系统 / 游戏 HDR 及强画面滤镜</li>
+              <li>游戏帧率设为无限制（低配设备可保持 60 帧）</li>
             </ul>
-            <p>其他分辨率或显示模式可能影响识别速度和准确率。</p>
+            <p>其他分辨率、缩放比例或显示模式可能影响识别速度和准确率。</p>
           </div>
         </details>
       </div>
@@ -517,6 +520,13 @@ const scannerErrorSecondaryLabel = computed(() => {
   font-size: 13px;
   line-height: 1.5;
   color: var(--app-text);
+}
+
+.scan-prerequisite-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--app-muted);
 }
 
 .scan-inline-details {
