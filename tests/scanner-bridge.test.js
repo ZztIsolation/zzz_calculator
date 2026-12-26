@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os"
 import { dirname, join, normalize } from "node:path"
 import { fileURLToPath } from "node:url"
-import { switchScannerManifest, validateScanner1054Release } from "../scripts/switch-scanner-manifest.mjs"
+import { switchScannerManifest, validateScanner1054Release, validateScannerRelease } from "../scripts/switch-scanner-manifest.mjs"
 
 const originalWindow = globalThis.window
 const originalDocument = globalThis.document
@@ -607,6 +607,92 @@ try {
             // Historical rollback (1.0.43) and Helper 1.3.1 / protocol v4 cases must remain untouched.
             assert.ok(updatedBridgeTest.includes('ReadySocket.scannerVersion = "1.0.43"'))
             assert.ok(updatedBridgeTest.includes('version: "1.3.1", protocolVersion: 4'))
+
+            // Generalized switch to 2.0.1 and rollback back to 1.0.54, rejecting experimental stamps.
+            const mkPkgVer = (ver, id, mode, bytes, sha256) => ({
+                id,
+                mode,
+                ...(mode === "framework-dependent"
+                    ? { framework: { name: "Microsoft.WindowsDesktop.App", major: 8, minVersion: "8.0.0" } }
+                    : {}),
+                packageUrls: [
+                    `https://download.zzzcaculator.top/downloads/zzz-scanner/${ver}/ZZZ-Scanner.Next-${id}.zip`,
+                    `https://zzzcaculator.top/downloads/zzz-scanner/${ver}/ZZZ-Scanner.Next-${id}.zip`,
+                    `./${ver}/ZZZ-Scanner.Next-${id}.zip`,
+                    `https://github.com/ZztIsolation/ZZZ-Scanner.Next/releases/download/scanner-${ver}/ZZZ-Scanner.Next-${id}.zip`,
+                ],
+                sha256,
+                size: bytes.length,
+                expandedSize: bytes.length + 100,
+                entry: "ZZZ-Scanner.Next.exe",
+                files: [
+                    { path: "ZZZ-Scanner.Next.exe", size: 50, sha256: "c".repeat(64) },
+                    { path: "ZZZ-Scanner.Next.dll", size: bytes.length + 50, sha256: "d".repeat(64) },
+                ],
+            })
+            const official201 = {
+                schemaVersion: 3,
+                launcherMinVersion: "1.4.0",
+                scannerVersion: "2.0.1",
+                support: { os: "windows", architectures: ["x64"], minWindowsBuild: 17763 },
+                packages: [
+                    mkPkgVer("2.0.1", "win-x64-fdd", "framework-dependent", fddBytes, fddHash),
+                    mkPkgVer("2.0.1", "win-x64-self-contained", "self-contained", scBytes, scHash),
+                ],
+            }
+            const report201 = {
+                version: "2.0.1",
+                scannerSourceRevisionId: expectedCommit,
+                packages: official201.packages.map(p => ({ id: p.id, size: p.size, sha256: p.sha256 })),
+            }
+            for (const badVer of ["2.0.1-s12", "2.0.1-s04-observe", "2.0.2"]) {
+                assert.throws(
+                    () => validateScannerRelease({ manifest: { ...official201, scannerVersion: badVer }, report: { ...report201, version: badVer }, helperManifest, artifactsDir, expectedCommit }),
+                    /Expected scannerVersion/,
+                )
+            }
+            assert.throws(
+                () => validateScannerRelease({ manifest: official201, report: report201, helperManifest, artifactsDir, expectedCommit, targetVersion: "1.0.54" }),
+                /Expected scannerVersion/,
+            )
+            // Restore valid fdd zip after tamper check above.
+            writeFileSync(join(artifactsDir, "ZZZ-Scanner.Next-win-x64-fdd.zip"), fddBytes)
+            const manifest201Path = join(tempRoot, "scanner-manifest-2.0.1.json")
+            const report201Path = join(tempRoot, "publish-report-2.0.1.json")
+            const manifest201Bytes = Buffer.from(JSON.stringify(official201, null, 2) + "\n", "utf8")
+            const hash201 = createHash("sha256").update(manifest201Bytes).digest("hex")
+            writeFileSync(manifest201Path, manifest201Bytes)
+            writeFileSync(report201Path, JSON.stringify(report201))
+
+            const switched201 = switchScannerManifest({
+                repoRoot: tempRoot,
+                manifestPath: manifest201Path,
+                publishReportPath: report201Path,
+                artifactsDir,
+                expectedCommit,
+                targetVersion: "2.0.1",
+            })
+            assert.equal(switched201.scannerVersion, "2.0.1")
+            assert.equal(switched201.manifestSha256, hash201)
+            const integrity201 = readFileSync(join(tempRoot, "tests", "repository-integrity.test.js"), "utf8")
+            assert.ok(integrity201.includes('assert.equal(scannerManifest.scannerVersion, "2.0.1")'))
+            assert.ok(integrity201.includes("zzz-scanner\\/2\\.0\\.1\\/"))
+            assert.ok(integrity201.includes(`"${hash201}"`))
+            const bridge201 = readFileSync(join(tempRoot, "tests", "scanner-bridge.test.js"), "utf8")
+            assert.ok(bridge201.includes('assert.equal(manifest.scannerVersion, "2.0.1")'))
+
+            // Roll back cleanly from 2.0.1 -> 1.0.54.
+            const rolledBack = switchScannerManifest({
+                repoRoot: tempRoot,
+                manifestPath: candidateManifestPath,
+                publishReportPath,
+                artifactsDir,
+                expectedCommit,
+                targetVersion: "1.0.54",
+            })
+            assert.equal(rolledBack.scannerVersion, "1.0.54")
+            assert.equal(rolledBack.manifestSha256, expectedManifestHash)
+            assert.ok(readFileSync(join(tempRoot, "tests", "repository-integrity.test.js"), "utf8").includes("zzz-scanner\\/1\\.0\\.54\\/"))
         } finally {
             rmSync(tempRoot, { recursive: true, force: true })
         }
