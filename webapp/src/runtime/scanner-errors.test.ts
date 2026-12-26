@@ -21,6 +21,9 @@ describe("scanner error contract", () => {
       expect(entry.actions.length, entry.code).toBeGreaterThan(0)
     }
     expect(entries.some(entry => entry.code === "inventory_screen_unreadable")).toBe(true)
+    expect(entries.find(entry => entry.code === "color_profile_unsupported")?.remedy).toContain("HDR")
+    expect(entries.find(entry => entry.code === "inventory_screen_unreadable")?.remedy).toContain("HDR")
+    expect(entries.find(entry => entry.code === "panel_capture_timeout")?.remedy).toContain("帧率")
     expect(entries.find(entry => entry.code === "warehouse_context_lost")).toMatchObject({
       title: "无法确认驱动盘仓库界面",
     })
