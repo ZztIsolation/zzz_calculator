@@ -1,0 +1,919 @@
+{
+  "agentId": "rina",
+  "gameId": "1211",
+  "officialEntryPageId": "316",
+  "officialEntryVersion": "1785926836",
+  "officialEntrySha256": "ec84d2771e635212a3317e31045ee8a25183acef0fb02bc520ffd49a09316361",
+  "weaponOfficialEntryPageId": "218",
+  "weaponOfficialEntryVersion": "1749173959",
+  "weaponOfficialEntrySha256": "330d469dd2e1732920a4b318d5c9a117dcf5661fa0dd1a3325dc39e03fffa994",
+  "weaponNanokaSha256": "72d2ca039e480763ee864695fd751480c24293cc9d1b00878fc36ed65bbc3f8f",
+  "nanokaVersion": "3.4",
+  "nanokaSha256": "6c522482db4160984e018e38d3366bcb3ad1c45eb6ec47f510bfc55cf023ee3c",
+  "acquiredAt": "2026-12-19",
+  "level60BaseStats": {
+    "hpBase": 8609,
+    "atkBase": 642,
+    "defBase": 600,
+    "critRate": 5,
+    "critDmg": 50,
+    "impact": 83,
+    "anomalyProficiency": 92,
+    "anomalyMastery": 93,
+    "penRatio": 0,
+    "energyRegen": 120
+  },
+  "coreSkillFStats": {
+    "atkBase": 717,
+    "penRatio": 14.4
+  },
+  "corePassiveScaling": [
+    {
+      "level": 1,
+      "teamPenRatioBasePct": 6
+    },
+    {
+      "level": 2,
+      "teamPenRatioBasePct": 7.5
+    },
+    {
+      "level": 3,
+      "teamPenRatioBasePct": 9
+    },
+    {
+      "level": 4,
+      "teamPenRatioBasePct": 10.2
+    },
+    {
+      "level": 5,
+      "teamPenRatioBasePct": 10.8
+    },
+    {
+      "level": 6,
+      "teamPenRatioBasePct": 11.4
+    },
+    {
+      "level": 7,
+      "teamPenRatioBasePct": 12
+    }
+  ],
+  "hoYoWikiKnownTypos": [
+    {
+      "moveId": "basic_whack_the_dimwit_electric",
+      "rowId": "hit_4",
+      "sourceRow": "四段伤害倍率",
+      "level": 14,
+      "hoYoWiki": 402.2,
+      "nanokaClient": 402.3,
+      "note": "实质差异（百科 402.2% = 402.2% vs Nanoka 402.3%）"
+    },
+    {
+      "moveId": "basic_shoo_the_fool",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 2,
+      "hoYoWiki": 315.1,
+      "nanokaClient": 343.8,
+      "note": "实质差异（百科 315.1% = 315.1% vs Nanoka 343.8%）"
+    },
+    {
+      "moveId": "basic_shoo_the_fool",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 7,
+      "hoYoWiki": 401.4,
+      "nanokaClient": 401.5,
+      "note": "实质差异（百科 401.4% = 401.4% vs Nanoka 401.5%）"
+    },
+    {
+      "moveId": "dodge_counter_bangboo_callback",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 15,
+      "hoYoWiki": 373.4,
+      "nanokaClient": 373.2,
+      "note": "实质差异（百科 373.4% = 373.4% vs Nanoka 373.2%）"
+    },
+    {
+      "moveId": "assist_followup_quadruple_meter_gavotte",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 8,
+      "hoYoWiki": 400.1,
+      "nanokaClient": 400.2,
+      "note": "实质差异（百科 400.1% = 400.1% vs Nanoka 400.2%）"
+    }
+  ],
+  "hoYoWikiDisplayTruncations": [],
+  "skills": {
+    "basic_whack_the_dimwit_physical": {
+      "name": "普通攻击：痛打呆子（一、二段·物理）",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "hit_1": {
+          "label": "一段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            44,
+            48,
+            52,
+            56,
+            60,
+            64,
+            68,
+            72,
+            76,
+            80,
+            84,
+            88,
+            92,
+            96,
+            100,
+            104
+          ]
+        },
+        "hit_2": {
+          "label": "二段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            111.4,
+            121.6,
+            131.8,
+            142,
+            152.2,
+            162.4,
+            172.6,
+            182.8,
+            193,
+            203.2,
+            213.4,
+            223.6,
+            233.8,
+            244,
+            254.2,
+            264.4
+          ]
+        },
+        "daze_1": {
+          "label": "一段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            24.5,
+            25.7,
+            26.9,
+            28.1,
+            29.3,
+            30.5,
+            31.7,
+            32.9,
+            34.1,
+            35.3,
+            36.5,
+            37.7,
+            38.9,
+            40.1,
+            41.3,
+            42.5
+          ]
+        },
+        "daze_2": {
+          "label": "二段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            88.4,
+            92.5,
+            96.6,
+            100.7,
+            104.8,
+            108.9,
+            113,
+            117.1,
+            121.2,
+            125.3,
+            129.4,
+            133.5,
+            137.6,
+            141.7,
+            145.8,
+            149.9
+          ]
+        }
+      }
+    },
+    "basic_whack_the_dimwit_electric": {
+      "name": "普通攻击：痛打呆子（三、四段·电）",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "hit_3": {
+          "label": "三段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            117.1,
+            127.8,
+            138.5,
+            149.2,
+            159.9,
+            170.6,
+            181.3,
+            192,
+            202.7,
+            213.4,
+            224.1,
+            234.8,
+            245.5,
+            256.2,
+            266.9,
+            277.6
+          ]
+        },
+        "hit_4": {
+          "label": "四段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            183.9,
+            200.7,
+            217.5,
+            234.3,
+            251.1,
+            267.9,
+            284.7,
+            301.5,
+            318.3,
+            335.1,
+            351.9,
+            368.7,
+            385.5,
+            402.3,
+            419.1,
+            435.9
+          ]
+        },
+        "daze_3": {
+          "label": "三段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            96.6,
+            101,
+            105.4,
+            109.8,
+            114.2,
+            118.6,
+            123,
+            127.4,
+            131.8,
+            136.2,
+            140.6,
+            145,
+            149.4,
+            153.8,
+            158.2,
+            162.6
+          ]
+        },
+        "daze_4": {
+          "label": "四段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            146.8,
+            153.5,
+            160.2,
+            166.9,
+            173.6,
+            180.3,
+            187,
+            193.7,
+            200.4,
+            207.1,
+            213.8,
+            220.5,
+            227.2,
+            233.9,
+            240.6,
+            247.3
+          ]
+        }
+      }
+    },
+    "basic_shoo_the_fool": {
+      "name": "普通攻击：赶走傻瓜",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            315.1,
+            343.8,
+            372.5,
+            401.2,
+            429.9,
+            458.6,
+            487.3,
+            516,
+            544.7,
+            573.4,
+            602.1,
+            630.8,
+            659.5,
+            688.2,
+            716.9,
+            745.6
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            315.1,
+            329.5,
+            343.9,
+            358.3,
+            372.7,
+            387.1,
+            401.5,
+            415.9,
+            430.3,
+            444.7,
+            459.1,
+            473.5,
+            487.9,
+            502.3,
+            516.7,
+            531.1
+          ]
+        }
+      }
+    },
+    "basic_morning_cleanup": {
+      "name": "普通攻击：晨间清扫",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "hit_1": {
+          "label": "一段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            52.5,
+            57.3,
+            62.1,
+            66.9,
+            71.7,
+            76.5,
+            81.3,
+            86.1,
+            90.9,
+            95.7,
+            100.5,
+            105.3,
+            110.1,
+            114.9,
+            119.7,
+            124.5
+          ]
+        },
+        "hit_2": {
+          "label": "二段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            52.5,
+            57.3,
+            62.1,
+            66.9,
+            71.7,
+            76.5,
+            81.3,
+            86.1,
+            90.9,
+            95.7,
+            100.5,
+            105.3,
+            110.1,
+            114.9,
+            119.7,
+            124.5
+          ]
+        },
+        "hit_3": {
+          "label": "三段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            52.5,
+            57.3,
+            62.1,
+            66.9,
+            71.7,
+            76.5,
+            81.3,
+            86.1,
+            90.9,
+            95.7,
+            100.5,
+            105.3,
+            110.1,
+            114.9,
+            119.7,
+            124.5
+          ]
+        }
+      }
+    },
+    "basic_midnight_cleanup": {
+      "name": "普通攻击：午夜清扫",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            210,
+            229.1,
+            248.2,
+            267.3,
+            286.4,
+            305.5,
+            324.6,
+            343.7,
+            362.8,
+            381.9,
+            401,
+            420.1,
+            439.2,
+            458.3,
+            477.4,
+            496.5
+          ]
+        }
+      }
+    },
+    "dodge_sudden_surprise": {
+      "name": "冲刺攻击：突然惊吓",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": [
+        "dashAttack"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            105,
+            114.6,
+            124.2,
+            133.8,
+            143.4,
+            153,
+            162.6,
+            172.2,
+            181.8,
+            191.4,
+            201,
+            210.6,
+            220.2,
+            229.8,
+            239.4,
+            249
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            52.5,
+            54.9,
+            57.3,
+            59.7,
+            62.1,
+            64.5,
+            66.9,
+            69.3,
+            71.7,
+            74.1,
+            76.5,
+            78.9,
+            81.3,
+            83.7,
+            86.1,
+            88.5
+          ]
+        }
+      }
+    },
+    "dodge_counter_bangboo_callback": {
+      "name": "闪避反击：邦布回魂",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": [
+        "dodgeCounter"
+      ],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            227.6,
+            248.3,
+            269,
+            289.7,
+            310.4,
+            331.1,
+            351.8,
+            372.5,
+            393.2,
+            413.9,
+            434.6,
+            455.3,
+            476,
+            496.7,
+            517.4,
+            538.1
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            227.6,
+            238,
+            248.4,
+            258.8,
+            269.2,
+            279.6,
+            290,
+            300.4,
+            310.8,
+            321.2,
+            331.6,
+            342,
+            352.4,
+            362.8,
+            373.2,
+            383.6
+          ]
+        }
+      }
+    },
+    "assist_quick_duple_meter_allemande": {
+      "name": "快速支援：二拍的阿勒芒德",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [
+        "assistAttack"
+      ],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            122.6,
+            133.8,
+            145,
+            156.2,
+            167.4,
+            178.6,
+            189.8,
+            201,
+            212.2,
+            223.4,
+            234.6,
+            245.8,
+            257,
+            268.2,
+            279.4,
+            290.6
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            122.6,
+            128.2,
+            133.8,
+            139.4,
+            145,
+            150.6,
+            156.2,
+            161.8,
+            167.4,
+            173,
+            178.6,
+            184.2,
+            189.8,
+            195.4,
+            201,
+            206.6
+          ]
+        }
+      }
+    },
+    "assist_followup_quadruple_meter_gavotte": {
+      "name": "支援突击：四拍的加沃特",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [
+        "assistAttack"
+      ],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            349.4,
+            381.2,
+            413,
+            444.8,
+            476.6,
+            508.4,
+            540.2,
+            572,
+            603.8,
+            635.6,
+            667.4,
+            699.2,
+            731,
+            762.8,
+            794.6,
+            826.4
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            303.6,
+            317.4,
+            331.2,
+            345,
+            358.8,
+            372.6,
+            386.4,
+            400.2,
+            414,
+            427.8,
+            441.6,
+            455.4,
+            469.2,
+            483,
+            496.8,
+            510.6
+          ]
+        }
+      }
+    },
+    "special_beat_the_blockhead": {
+      "name": "特殊技：砸扁笨蛋",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            61.3,
+            66.9,
+            72.5,
+            78.1,
+            83.7,
+            89.3,
+            94.9,
+            100.5,
+            106.1,
+            111.7,
+            117.3,
+            122.9,
+            128.5,
+            134.1,
+            139.7,
+            145.3
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            61.3,
+            64.1,
+            66.9,
+            69.7,
+            72.5,
+            75.3,
+            78.1,
+            80.9,
+            83.7,
+            86.5,
+            89.3,
+            92.1,
+            94.9,
+            97.7,
+            100.5,
+            103.3
+          ]
+        }
+      }
+    },
+    "ex_special_dimwit_disappearing_trick": {
+      "name": "强化特殊技：笨蛋消失魔法",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [
+        "exSpecial"
+      ],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            546,
+            595.7,
+            645.4,
+            695.1,
+            744.8,
+            794.5,
+            844.2,
+            893.9,
+            943.6,
+            993.3,
+            1043,
+            1092.7,
+            1142.4,
+            1192.1,
+            1241.8,
+            1291.5
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            444.5,
+            464.8,
+            485.1,
+            505.4,
+            525.7,
+            546,
+            566.3,
+            586.6,
+            606.9,
+            627.2,
+            647.5,
+            667.8,
+            688.1,
+            708.4,
+            728.7,
+            749
+          ]
+        },
+        "energy_cost": {
+          "label": "能量消耗",
+          "kind": "energyCost",
+          "values": [
+            60,
+            60,
+            60,
+            60,
+            60,
+            60,
+            60,
+            60,
+            60,
+            60,
+            60,
+            60,
+            60,
+            60,
+            60,
+            60
+          ]
+        }
+      }
+    },
+    "chain_code_of_conduct": {
+      "name": "连携技：侍者守则",
+      "categoryId": "chain",
+      "skillType": "chain",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            1013,
+            1105.1,
+            1197.2,
+            1289.3,
+            1381.4,
+            1473.5,
+            1565.6,
+            1657.7,
+            1749.8,
+            1841.9,
+            1934,
+            2026.1,
+            2118.2,
+            2210.3,
+            2302.4,
+            2394.5
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            175.1,
+            183.1,
+            191.1,
+            199.1,
+            207.1,
+            215.1,
+            223.1,
+            231.1,
+            239.1,
+            247.1,
+            255.1,
+            263.1,
+            271.1,
+            279.1,
+            287.1,
+            295.1
+          ]
+        }
+      }
+    },
+    "ultimate_queens_attendants": {
+      "name": "终结技：女王的侍从们",
+      "categoryId": "chain",
+      "skillType": "ultimate",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            2116.7,
+            2309.2,
+            2501.7,
+            2694.2,
+            2886.7,
+            3079.2,
+            3271.7,
+            3464.2,
+            3656.7,
+            3849.2,
+            4041.7,
+            4234.2,
+            4426.7,
+            4619.2,
+            4811.7,
+            5004.2
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            113.8,
+            119,
+            124.2,
+            129.4,
+            134.6,
+            139.8,
+            145,
+            150.2,
+            155.4,
+            160.6,
+            165.8,
+            171,
+            176.2,
+            181.4,
+            186.6,
+            191.8
+          ]
+        }
+      }
+    }
+  }
+}

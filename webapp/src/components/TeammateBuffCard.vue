@@ -4,6 +4,7 @@ import { NCheckbox, NInputNumber, NRadioButton, NRadioGroup } from "naive-ui"
 import ExpandToggle from "@/components/ExpandToggle.vue"
 import SkillTargetText from "@/components/workbench/buffs/SkillTargetText.vue"
 import type { BuffApplicabilitySummary, RuleApplicability } from "@/utils/buffApplicability"
+import type { FollowBuffCoverageStatus } from "@/utils/sharedMechanismUi"
 import { buffEffectSummary } from "@/utils/buffEffectSummary"
 import {
   coverageMaxPercent,
@@ -36,6 +37,7 @@ const props = withDefaults(defineProps<{
   coveragePercent?: boolean
   applicability?: BuffApplicabilitySummary | null
   simulationLabel?: string
+  coverageFollow?: FollowBuffCoverageStatus | null
 }>(), {
   coveragePercent: true,
 })
@@ -45,6 +47,7 @@ const emit = defineEmits<{
   sourceValue: [group: any, value: number]
   stacks: [group: any, value: number]
   parameter: [definition: any, value: unknown]
+  enableFollowTarget: [targetBuffId: string]
 }>()
 
 const fullName = computed(() => buffDisplayName(props.buff))
@@ -195,6 +198,22 @@ ${description}`">{{ effectSummary }}</span>
         </label>
       </div>
       <div v-for="(line, index) in modifierLines" :key="index" class="buff-modifier-line">{{ line }}</div>
+      <div
+        v-if="selected && coverageFollow"
+        class="buff-follow-status"
+        :class="{ 'is-inactive': coverageFollow.inactive }"
+        role="status"
+        data-testid="buff-follow-coverage-status"
+      >
+        <span>{{ coverageFollow.message }}</span>
+        <button
+          v-if="!coverageFollow.targetActive"
+          type="button"
+          class="buff-follow-enable-btn"
+          data-testid="buff-follow-enable-target"
+          @click="emit('enableFollowTarget', coverageFollow.targetBuffId)"
+        >启用「{{ coverageFollow.targetName }}」</button>
+      </div>
     </div>
     <div v-if="expanded && (description || conditionText)" class="teammate-buff-meta">
       <template v-if="directLore">
@@ -570,4 +589,42 @@ button:focus-visible { outline: 2px solid var(--app-blue); outline-offset: 2px; 
   color: var(--app-text-secondary);
 }
 .buff-modifier-line { overflow-wrap: anywhere; }
+.buff-follow-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--app-blue-line);
+  border-radius: 7px;
+  background: var(--app-blue-soft);
+  color: var(--app-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.buff-follow-status.is-inactive {
+  border-color: var(--app-amber-line);
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+}
+.buff-follow-enable-btn {
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: var(--app-panel);
+  color: inherit;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.buff-follow-enable-btn:hover {
+  background: var(--app-panel-muted);
+}
+.buff-follow-enable-btn:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 2px;
+}
 </style>

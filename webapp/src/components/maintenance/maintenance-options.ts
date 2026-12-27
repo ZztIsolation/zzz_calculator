@@ -182,7 +182,7 @@ const skillTargetLabels: Array<[string, string, "flat"]> = [
   ["fireDmg", "火属性伤害加成%", "flat"], ["iceDmg", "冰属性伤害加成%", "flat"],
   ["electricDmg", "电属性伤害加成%", "flat"], ["etherDmg", "以太伤害加成%", "flat"], ["windDmg", "风属性伤害加成%", "flat"],
   ["critRate", "暴击率%", "flat"], ["critDmg", "暴击伤害%", "flat"],
-  ...EVENT_STATS, ["skillMultiplierBonus", "技能倍率加算%", "flat"], ["skillMultiplierScaleBonus", "直伤技能倍率乘算%", "flat"], ["lacerationDmg", "锐暴伤害%", "flat"],
+  ...EVENT_STATS, ["skillMultiplierBonus", "技能倍率加算%", "flat"], ["skillMultiplierScaleBonus", "直伤技能倍率乘算%", "flat"], ["hpDamageMultiplier", "直伤附加生命倍率%", "flat"], ["lacerationDmg", "锐暴伤害%", "flat"],
   ["enemyDefReduction", "敌方防御力降低%", "flat"], ["enemyDefIgnore", "无视防御率%", "flat"],
   ["enemyResReduction", "敌方全属性抗性降低%", "flat"],
   ...elementResistanceReductionLabels,
@@ -202,6 +202,7 @@ export const ANOMALY_TARGET_STATS: Array<[string, string, "flat"]> = [
   ["releaseProficiencyYieldBonus", "异放精通收益提升%", "flat"],
   ["releaseMultiplierBonus", "异放倍率提升%", "flat"],
   ["anomalyDurationBonusSeconds", "异常持续时间延长（秒）", "flat"],
+  ["stunDmgMultiplierBonusFloorAlways", "紊乱特殊失衡易伤（未失衡加算/失衡保底）%", "flat"],
   ["enemyDefReduction", "敌方防御力降低%", "flat"], ["enemyDefIgnore", "无视防御率%", "flat"],
   ["enemyResReduction", "敌方全属性抗性降低%", "flat"], ["allResIgnore", "全属性抗性无视%", "flat"],
   ["physicalResIgnore", "物理抗性无视%", "flat"], ["fireResIgnore", "火属性抗性无视%", "flat"],
@@ -215,13 +216,17 @@ const RELEASE_ONLY_ANOMALY_TARGET_STATS = new Set([
   "releaseProficiencyYieldBonus",
   "releaseMultiplierBonus",
 ])
+const DISORDER_ONLY_ANOMALY_TARGET_STATS = new Set([
+  "stunDmgMultiplierBonusFloorAlways",
+])
 
 export function statOptions(catalog: any, targetKind = "default", settlementType = ""): SelectOption[] {
   const base = targetKind === "skill"
     ? SKILL_TARGET_STATS
     : targetKind === "anomaly"
       ? ANOMALY_TARGET_STATS.filter(([value]) =>
-          !RELEASE_ONLY_ANOMALY_TARGET_STATS.has(value) || settlementType === "release")
+          (!RELEASE_ONLY_ANOMALY_TARGET_STATS.has(value) || settlementType === "release")
+          && (!DISORDER_ONLY_ANOMALY_TARGET_STATS.has(value) || settlementType === "disorder"))
       : [...PANEL_STATS, ...EVENT_STATS]
   const labels = new Map(base.map(([value, label]) => [value, label]))
   for (const value of Object.keys(catalog?.meta?.statRules?.statDisplay ?? {})) {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { statLabel } from "@/utils/format"
+import type { PriorityPanelBadge } from "@/utils/optimizerObjectives"
 import { formatPanelValue, PANEL_ROUNDING_EPSILON } from "@/utils/panelStats"
 
 const props = withDefaults(defineProps<{
@@ -14,12 +15,15 @@ const props = withDefaults(defineProps<{
   importantStats?: string[] | null
   /** 仅展示配置的重要属性（用于工作台“只看重点”筛选） */
   focusImportantOnly?: boolean
+  /** 属性优先模式下的局外目标微型达标徽标（不加列、不折行） */
+  objectiveBadges?: Record<string, PriorityPanelBadge> | null
 }>(), {
   inCombatPanel: undefined,
   includeSheerForce: false,
   damageElement: null,
   importantStats: () => [],
   focusImportantOnly: false,
+  objectiveBadges: null,
 })
 
 const ELEMENT_DMG_META: Record<string, { key: string, label: string }> = {
@@ -114,7 +118,17 @@ const isExtendedFullPanel = computed(() => !props.focusImportantOnly && visibleK
     </thead>
     <tbody>
       <tr v-for="key in visibleKeys" :key="key">
-        <th :class="{ 'panel-stat-important': importantStatKeys.has(key) }">{{ rowLabel(key) }}</th>
+        <th :class="{ 'panel-stat-important': importantStatKeys.has(key) }">
+          <span>{{ rowLabel(key) }}</span>
+          <span
+            v-if="objectiveBadges?.[key]"
+            class="panel-goal-badge"
+            :class="`panel-goal-badge--${objectiveBadges[key].kind}`"
+            :title="objectiveBadges[key].title"
+            :aria-label="objectiveBadges[key].title"
+            :data-testid="`panel-goal-badge-${key}`"
+          >{{ objectiveBadges[key].symbol }}</span>
+        </th>
         <td class="num panel-stat-out">{{ cellValue(panel, key, "outOfCombat") }}</td>
         <td
           class="num panel-stat-in"
@@ -185,6 +199,38 @@ const isExtendedFullPanel = computed(() => !props.focusImportantOnly && visibleK
 .data-table tbody th.panel-stat-important {
   color: var(--app-highlight);
   font-weight: 700;
+}
+
+.panel-goal-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 4px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  vertical-align: 0;
+}
+
+.panel-goal-badge--met {
+  border-color: color-mix(in srgb, var(--app-green) 42%, transparent);
+  background: var(--app-green-soft);
+  color: var(--app-green-strong);
+}
+
+.panel-goal-badge--unmet {
+  border-color: var(--app-amber-line);
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+}
+
+.panel-goal-badge--max {
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
 }
 
 .panel-stat-head {

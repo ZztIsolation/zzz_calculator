@@ -40,8 +40,10 @@ export function maintenanceBuffCleaners(randomId) {
             return null
         }
         const { sourceStat, ...rest } = effect
+        const trimmedSourceStat = String(sourceStat ?? "").trim()
         const next = normalizeEffectRuleTarget({
             ...rest,
+            ...(rest.type === "derived" && trimmedSourceStat ? { sourceStat: trimmedSourceStat } : {}),
             ...(rest.stat ? { stat: normalizeLegacyBuffStat(rest.stat) } : {}),
             ...(rest.kind ? { kind: normalizeLegacyBuffStat(rest.kind) } : {}),
             id: rest.id || randomId("effect"),
@@ -67,6 +69,25 @@ export function maintenanceBuffCleaners(randomId) {
             if (modifier.value !== undefined && modifier.value !== null && modifier.value !== "") {
                 next.value = Number(modifier.value)
             }
+        } else if (operation === "addFormulaParameters") {
+            delete next.factor
+            delete next.value
+            const deltas = modifier.parameterDeltas
+            next.parameterDeltas = deltas && typeof deltas === "object" && !Array.isArray(deltas)
+                ? Object.fromEntries(Object.entries(deltas)
+                    .map(([key, value]) => [String(key).trim(), Number(value)]))
+                : {}
+        } else if (operation === "followBuffCoverage") {
+            delete next.factor
+            delete next.value
+        } else if (operation === "scaleFormulaParameterByCoverage") {
+            delete next.factor
+            delete next.value
+            delete next.parameterDeltas
+            next.parameter = String(modifier.parameter ?? "").trim()
+            if (modifier.baseValue !== undefined) next.baseValue = Number(modifier.baseValue)
+            next.sourceEffectId = String(modifier.sourceEffectId ?? "").trim()
+            if (modifier.sourceBuffId !== undefined) next.sourceBuffId = String(modifier.sourceBuffId ?? "").trim()
         } else {
             delete next.value
         }
@@ -115,6 +136,26 @@ export function maintenanceBuffCleaners(randomId) {
 
         if (buff.conditionLabel && typeof buff.conditionLabel === "object") {
             next.conditionLabel = zhOnly(buff.conditionLabel)
+        }
+
+        if (buff.mechanismRef && typeof buff.mechanismRef === "object") {
+            const ref = buff.mechanismRef
+            next.mechanismRef = {
+                ...(ref.agentId !== undefined && String(ref.agentId).trim()
+                    ? { agentId: String(ref.agentId).trim() }
+                    : {}),
+                mechanismId: String(ref.mechanismId ?? "").trim(),
+            }
+            const cleanMap = map => map && typeof map === "object" && !Array.isArray(map)
+                ? Object.fromEntries(Object.entries(map)
+                    .map(([key, value]) => [String(key).trim(), String(value ?? "").trim()])
+                    .filter(([key, value]) => key && value))
+                : {}
+            next.effectIds = cleanMap(buff.effectIds)
+            if (buff.modifierIds !== undefined) next.modifierIds = cleanMap(buff.modifierIds)
+            else delete next.modifierIds
+            next.effects = []
+            next.buffModifiers = []
         }
 
         return next
@@ -182,7 +223,86 @@ export function maintenanceBuffCleaners(randomId) {
         return next
     }
 
-    return { cleanEffectRule, cleanBuffModifier, cleanBuff, cleanFieldBuff }
+    function cleanTemplateBuffModifier(modifier = {}) {
+        const operation = modifier.operation ?? "multiplyResolvedValue"
+        const next = {
+            ...modifier,
+            id: String(modifier.id ?? "").trim(),
+            operation,
+        }
+        if (operation === "addValue") {
+            delete next.factor
+            if (modifier.value !== undefined && modifier.value !== null && modifier.value !== "") {
+                next.value = Number(modifier.value)
+            }
+        } else if (operation === "addFormulaParameters") {
+            delete next.factor
+            delete next.value
+            const deltas = modifier.parameterDeltas
+            next.parameterDeltas = deltas && typeof deltas === "object" && !Array.isArray(deltas)
+                ? Object.fromEntries(Object.entries(deltas)
+                    .map(([key, value]) => [String(key).trim(), Number(value)]))
+                : {}
+        } else if (operation === "followBuffCoverage") {
+            delete next.factor
+            delete next.value
+        } else if (operation === "scaleFormulaParameterByCoverage") {
+            delete next.factor
+            delete next.value
+            delete next.parameterDeltas
+            next.parameter = String(modifier.parameter ?? "").trim()
+            if (modifier.baseValue !== undefined) next.baseValue = Number(modifier.baseValue)
+            next.sourceEffectId = String(modifier.sourceEffectId ?? "").trim()
+            if (modifier.sourceBuffId !== undefined) next.sourceBuffId = String(modifier.sourceBuffId ?? "").trim()
+        } else {
+            delete next.value
+        }
+        if (modifier.label) next.label = zhOnly(modifier.label)
+        if (modifier.targetMechanismId !== undefined) {
+            next.targetMechanismId = String(modifier.targetMechanismId ?? "").trim()
+        }
+        if (Array.isArray(modifier.targetEffectIds)) {
+            next.targetEffectIds = modifier.targetEffectIds.map(item => String(item ?? "").trim()).filter(Boolean)
+        }
+        for (const key of ["legacyEffectId", "legacyTeamEffectId"]) {
+            if (modifier[key] !== undefined) next[key] = String(modifier[key] ?? "").trim()
+        }
+        return next
+    }
+
+    function cleanSharedMechanism(mechanism = {}) {
+        const next = {
+            ...mechanism,
+            id: String(mechanism.id ?? "").trim(),
+        }
+        if (mechanism.name) next.name = zhOnly(mechanism.name)
+        if (mechanism.skillScaling && typeof mechanism.skillScaling === "object" && !Array.isArray(mechanism.skillScaling)) {
+            next.skillScaling = {
+                ...mechanism.skillScaling,
+                categoryId: String(mechanism.skillScaling.categoryId ?? "").trim(),
+                parameters: mechanism.skillScaling.parameters
+                    && typeof mechanism.skillScaling.parameters === "object"
+                    && !Array.isArray(mechanism.skillScaling.parameters)
+                    ? Object.fromEntries(Object.entries(mechanism.skillScaling.parameters)
+                        .map(([name, list]) => [name, Array.isArray(list) ? list.map(Number) : list]))
+                    : mechanism.skillScaling.parameters,
+            }
+        }
+        next.effects = (Array.isArray(mechanism.effects) ? mechanism.effects : [])
+            .map(rule => {
+                if (!rule || typeof rule !== "object") return rule
+                const cleaned = cleanEffectRule(rule)
+                if (cleaned && cleaned.selfOnly !== true) delete cleaned.selfOnly
+                return cleaned
+            })
+            .filter(Boolean)
+        next.buffModifiers = (Array.isArray(mechanism.buffModifiers) ? mechanism.buffModifiers : [])
+            .map(modifier => modifier && typeof modifier === "object" ? cleanTemplateBuffModifier(modifier) : modifier)
+            .filter(Boolean)
+        return next
+    }
+
+    return { cleanEffectRule, cleanBuffModifier, cleanBuff, cleanFieldBuff, cleanSharedMechanism }
 }
 
 export { zhOnly, cleanOptionalZh }

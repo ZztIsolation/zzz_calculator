@@ -706,7 +706,16 @@ const meta = {
         ],
       },
     },
-  }],
+  },
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "robin")),
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "yaojiayin")),
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "zhao")),
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "lucy")),
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "lucia_elowen")),
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "soukaku")),
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "pan_yinhu")),
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "caesar_king")),
+  ],
   agentSkills: [{
     id: "agent_a",
     agentId: "agent_a",
@@ -3559,6 +3568,51 @@ describe("Teammate special skill tiers", () => {
     expect(payload.runtimeInputs[astra].effects.yaojiayin_special_aria_dmg_bonus.coverage).toBe(0.5)
     wrapper.unmount()
   })
+
+  it("renders Astra teammate core with a single ATK input & coverage, C2 as modifier-only switch, and surfaces legacy 3429/2963 conflict without overwriting archive", async () => {
+    const coreId = "yaojiayin.core_andante_atk"
+    const c2Id = "yaojiayin.cinema_2.core_andante_atk_bonus"
+    const legacyArchive = {
+      [coreId]: { effects: { yaojiayin_core_andante_atk_flat: { sourceValue: 2963, coverage: 1 } } },
+      [c2Id]: { effects: { yaojiayin_cinema_2_core_atk_delta: { sourceValue: 3429, coverage: 0.5 } } },
+    }
+    const wrapper = mountModal({
+      scope: "team",
+      meta: teamMeta,
+      selectedIds: [coreId, c2Id],
+      buffPickerState: { teammateSlots: [{ teammateId: "yaojiayin", cinemaLevel: 2 }, null] },
+      runtimeInputs: structuredClone(legacyArchive),
+    })
+    await openTeammateTab(wrapper)
+
+    // Core card has 1 ATK source input and 1 coverage input
+    const coreCard = wrapper.get(`[data-buff-id="${coreId}"]`)
+    const coreSourceInput = coreCard.find("input[aria-label='耀嘉音初始攻击力']")
+    expect(coreSourceInput.exists()).toBe(true)
+    expect((coreSourceInput.element as HTMLInputElement).value).toBe("2963")
+    expect(coreCard.find(".rule-coverage-control input").exists()).toBe(true)
+
+    // C2 card has NO attack input and NO coverage control, only modifier description + toggle checkbox
+    const c2Card = wrapper.get(`[data-buff-id="${c2Id}"]`)
+    expect(c2Card.find("input[aria-label='耀嘉音初始攻击力']").exists()).toBe(false)
+    expect(c2Card.find(".runtime-grid input").exists()).toBe(false)
+    expect(c2Card.find(".rule-coverage-control input").exists()).toBe(false)
+    expect(c2Card.text()).toContain("19%")
+    expect(c2Card.text()).toContain("400")
+
+    // Conflict notice explicitly tells the user which value was adopted and that legacy values are kept
+    const conflictBanner = wrapper.get('[data-testid="shared-mechanism-conflict-notice"]')
+    expect(conflictBanner.text()).toContain("2963")
+    expect(conflictBanner.text()).toContain("3429")
+    expect(conflictBanner.text()).toContain("保留")
+
+    // Applying without editing preserves the legacy archive entry untouched
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const applied = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(applied.runtimeInputs[coreId].effects.yaojiayin_core_andante_atk_flat.sourceValue).toBe(2963)
+    expect(applied.runtimeInputs[c2Id].effects.yaojiayin_cinema_2_core_atk_delta.sourceValue).toBe(3429)
+    wrapper.unmount()
+  })
   it("keeps Lucia's HP input and coverage on upgrade and downgrade", async () => {
     const id = "lucia_elowen.ex_special_darkbreaker_sheer_force"
     const wrapper = mountModal({ scope: "team", meta: teamMeta, selectedIds: [id], buffPickerState: teammateSlotState("lucia_elowen") })
@@ -3574,6 +3628,271 @@ describe("Teammate special skill tiers", () => {
       expect(card.get(".runtime-grid").text()).not.toContain("12级")
     }
     wrapper.unmount()
+  })
+
+  it("defaults new Lucy teammate to 2266 ATK, preserves legacy 1923 and 0% coverage, and surfaces C4 followBuffCoverage status without mutating archive", async () => {
+    const cheerId = "lucy.ex_special_cheer_on"
+    const c4Id = "lucy.cinema_4.cheer_on_crit_dmg"
+
+    // 1. New selection: default 2266 caps at +600 across 0/3/5 cinema tiers
+    const freshWrapper = mountModal({
+      scope: "team",
+      meta: teamMeta,
+      selectedIds: [cheerId],
+      buffPickerState: teammateSlotState("lucy", undefined, 0),
+    })
+    await openTeammateTab(freshWrapper)
+    const freshCheer = freshWrapper.get(`[data-buff-id="${cheerId}"]`)
+    expect((freshCheer.get(".runtime-grid input").element as HTMLInputElement).value).toBe("2266")
+    expect(freshCheer.text()).toContain("攻击力 +600")
+    await teammateCinema(freshWrapper, 0).setValue("3")
+    expect(freshCheer.get(".buff-row-toggle").text()).toBe("强化特殊技（14级）")
+    expect(freshCheer.text()).toContain("攻击力 +600")
+    await teammateCinema(freshWrapper, 0).setValue("5")
+    expect(freshCheer.get(".buff-row-toggle").text()).toBe("强化特殊技（16级）")
+    expect(freshCheer.text()).toContain("攻击力 +600")
+    freshWrapper.unmount()
+
+    // 2. Legacy hand-filled 1923 preserved across cinema tiers, and C4 followBuffCoverage status works without corrupting stored coverage
+    const legacyWrapper = mountModal({
+      scope: "team",
+      meta: teamMeta,
+      selectedIds: [cheerId, c4Id],
+      buffPickerState: teammateSlotState("lucy", undefined, 4),
+      runtimeInputs: {
+        [cheerId]: { effects: { lucy_ex_special_cheer_on_atk: { sourceValue: 1923, coverage: 1 } } },
+        [c4Id]: { effects: { lucy_cinema_4_crit_dmg: { coverage: 1 } } },
+      },
+    })
+    await openTeammateTab(legacyWrapper)
+    const cheerCard = legacyWrapper.get(`[data-buff-id="${cheerId}"]`)
+    const c4Card = legacyWrapper.get(`[data-buff-id="${c4Id}"]`)
+    expect((cheerCard.get(".runtime-grid input").element as HTMLInputElement).value).toBe("1923")
+    // C4 -> special Lv14: 1923 * 0.242 + 96 = 561.366
+    expect(cheerCard.text()).toContain("561.366")
+    // Both active at 100%: no follow-coverage warning
+    expect(c4Card.find('[data-testid="buff-follow-coverage-status"]').exists()).toBe(false)
+
+    // Reduce cheer_on coverage to 50% -> C4 displays effective 50% while keeping its own input at 100%
+    await cheerCard.get(".rule-coverage-control input").setValue(50)
+    await nextTick()
+    expect(c4Card.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("50%")
+    expect((c4Card.get(".rule-coverage-control input").element as HTMLInputElement).value).toBe("100")
+
+    // Uncheck cheer_on -> C4 displays inactive notice + explicit enable button
+    await cheerCard.get(".buff-row-toggle").trigger("click")
+    await nextTick()
+    const status = c4Card.get('[data-testid="buff-follow-coverage-status"]')
+    expect(status.text()).toContain("未启用")
+    expect(status.text()).toContain("不生效")
+
+    // Click explicit enable button -> re-enables cheer_on
+    await c4Card.get('[data-testid="buff-follow-enable-target"]').trigger("click")
+    await nextTick()
+    expect(cheerCard.classes()).toContain("is-selected")
+    expect(c4Card.find('[data-testid="buff-follow-coverage-status"]').exists()).toBe(false)
+
+    // Set cheer_on coverage explicitly to 0% -> C4 reports 0%, applying preserves 0% on cheer_on and 1 on C4
+    await cheerCard.get(".rule-coverage-control input").setValue(0)
+    await nextTick()
+    expect(c4Card.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("0%")
+    await buttonByText(legacyWrapper, "应用选择").trigger("click")
+    const applied = legacyWrapper.emitted("apply")?.[0]?.[0] as any
+    expect(applied.runtimeInputs[cheerId].effects.lucy_ex_special_cheer_on_atk.coverage).toBe(0)
+    expect(applied.runtimeInputs[c4Id].effects.lucy_cinema_4_crit_dmg.coverage).toBe(1)
+    legacyWrapper.unmount()
+  })
+
+  it("updates Lucy self cheer_on scaling & C4 followBuffCoverage status and Lucia self darkbreaker title in character modal", async () => {
+    const lucySkillControls = [
+      { id: "special", label: "特殊技", value: 12, options: [12, 14, 16].map(v => ({ label: `Lv.${v}`, value: v })) },
+    ]
+    const lucyWrapper = mountModal({
+      scope: "character",
+      meta: teamMeta,
+      agentId: "lucy",
+      cinemaLevel: 4,
+      coreSkillLevel: "F",
+      includeSkillsTab: true,
+      skillLevelControls: lucySkillControls,
+      selectedIds: ["agent:lucy.skill.cheer_on", "agent:lucy.cinema.4"],
+      outOfCombatPanel: { atk: 1282 },
+    })
+    await openModal(lucyWrapper)
+    const cheerRow = lucyWrapper.get('[data-buff-id="agent:lucy.skill.cheer_on"]')
+    const c4Row = lucyWrapper.get('[data-buff-id="agent:lucy.cinema.4"]')
+    expect(cheerRow.text()).toContain("377.732")
+    expect(c4Row.find('[data-testid="buff-follow-coverage-status"]').exists()).toBe(false)
+
+    // Unchecking self cheer_on shows followBuffCoverage status on self C4 with one-click enable
+    await cheerRow.get(".buff-row-toggle").trigger("click")
+    await nextTick()
+    expect(c4Row.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("未启用「加油！」")
+    await c4Row.get('[data-testid="buff-follow-enable-target"]').trigger("click")
+    await nextTick()
+    expect(cheerRow.classes()).toContain("is-selected")
+
+    // Upgrading special skill level to 16 updates self cheer_on live value (1282 * 0.258 + 104 = 434.756)
+    await lucyWrapper.get('[data-testid="character-skills-pane"] select').setValue("16")
+    await nextTick()
+    expect(cheerRow.text()).toContain("434.756")
+    lucyWrapper.unmount()
+
+    // Lucia self darkbreaker updates title & cap by special skill level (12 -> 16)
+    const luciaWrapper = mountModal({
+      scope: "character",
+      meta: teamMeta,
+      agentId: "lucia_elowen",
+      cinemaLevel: 0,
+      coreSkillLevel: "F",
+      includeSkillsTab: true,
+      skillLevelControls: lucySkillControls,
+      selectedIds: ["agent:lucia_elowen.skill.darkbreaker"],
+      outOfCombatPanel: { hp: 24000 },
+    })
+    await openModal(luciaWrapper)
+    const darkRow = luciaWrapper.get('[data-buff-id="agent:lucia_elowen.skill.darkbreaker"]')
+    expect(darkRow.text()).toContain("破暗（12级）")
+    expect(darkRow.text()).toContain("900")
+    await luciaWrapper.get('[data-testid="character-skills-pane"] select').setValue("16")
+    await nextTick()
+    expect(darkRow.text()).toContain("破暗（16级）")
+    expect(darkRow.text()).toContain("996")
+    luciaWrapper.unmount()
+  })
+
+  it("handles Phase 4B Soukaku, Pan Yinhu, and Caesar teammate/character modals with legacy inputs and followBuffCoverage notices", async () => {
+    // 1. Soukaku teammate: default 2500 (+1000), legacy 2499 (+999.6) & 0% coverage preserved, independent iceDmg & C4
+    const soukakuCoreId = "soukaku.core_fly_the_flag_atk"
+    const soukakuIceId = "soukaku.additional_ice_damage"
+    const soukakuC4Id = "soukaku.cinema_4.fly_the_flag_ice_res_reduction"
+    const soukakuFresh = mountModal({
+      scope: "team",
+      meta: teamMeta,
+      selectedIds: [soukakuCoreId, soukakuIceId, soukakuC4Id],
+      buffPickerState: teammateSlotState("soukaku", undefined, 4),
+    })
+    await openTeammateTab(soukakuFresh)
+    const soukakuCoreCard = soukakuFresh.get(`[data-buff-id="${soukakuCoreId}"]`)
+    expect((soukakuCoreCard.get(".runtime-grid input").element as HTMLInputElement).value).toBe("2500")
+    expect(soukakuCoreCard.text()).toContain("攻击力 +1000")
+    // Unchecking core does NOT show follow-coverage warning on independent iceDmg or C4
+    await soukakuCoreCard.get(".buff-row-toggle").trigger("click")
+    await nextTick()
+    expect(soukakuFresh.get(`[data-buff-id="${soukakuIceId}"]`).find('[data-testid="buff-follow-coverage-status"]').exists()).toBe(false)
+    expect(soukakuFresh.get(`[data-buff-id="${soukakuC4Id}"]`).find('[data-testid="buff-follow-coverage-status"]').exists()).toBe(false)
+    soukakuFresh.unmount()
+
+    const soukakuLegacy = mountModal({
+      scope: "team",
+      meta: teamMeta,
+      selectedIds: [soukakuCoreId],
+      buffPickerState: teammateSlotState("soukaku", undefined, 0),
+      runtimeInputs: { [soukakuCoreId]: { effects: { soukaku_core_fly_the_flag_atk: { sourceValue: 2499, coverage: 0 } } } },
+    })
+    await openTeammateTab(soukakuLegacy)
+    const legacyCoreCard = soukakuLegacy.get(`[data-buff-id="${soukakuCoreId}"]`)
+    expect((legacyCoreCard.get(".runtime-grid input").element as HTMLInputElement).value).toBe("2499")
+    expect((legacyCoreCard.get(".rule-coverage-control input").element as HTMLInputElement).value).toBe("0")
+    await buttonByText(soukakuLegacy, "应用选择").trigger("click")
+    const soukakuApplied = soukakuLegacy.emitted("apply")?.[0]?.[0] as any
+    expect(soukakuApplied.runtimeInputs[soukakuCoreId].effects.soukaku_core_fly_the_flag_atk).toMatchObject({ sourceValue: 2499, coverage: 0 })
+    soukakuLegacy.unmount()
+
+    // 2. Pan Yinhu teammate: core 3000 + C6 modifier, Stupefaction+C1 followBuffCoverage, legacy C1 0% preserved with non-intrusive reminder
+    const panCoreId = "pan_yinhu.core_open_meridians_sheer_force"
+    const panAddId = "pan_yinhu.additional_stupefaction_dmg"
+    const panC1Id = "pan_yinhu.cinema_1_stupefaction_dmg"
+    const panC6Id = "pan_yinhu.cinema_6_open_meridians_amplify"
+    const panTeam = mountModal({
+      scope: "team",
+      meta: teamMeta,
+      selectedIds: [panCoreId, panAddId, panC1Id, panC6Id],
+      buffPickerState: teammateSlotState("pan_yinhu", undefined, 6),
+      runtimeInputs: {
+        [panCoreId]: { effects: { pan_yinhu_core_sheer_force: { sourceValue: 3000, coverage: 1 } } },
+        [panAddId]: { effects: { pan_yinhu_additional_stupefaction_dmg: { coverage: 0.5 } } },
+        [panC1Id]: { effects: { pan_yinhu_cinema_1_stupefaction_dmg: { coverage: 1 } } },
+      },
+    })
+    await openTeammateTab(panTeam)
+    const panAddCard = panTeam.get(`[data-buff-id="${panAddId}"]`)
+    const panC1Card = panTeam.get(`[data-buff-id="${panC1Id}"]`)
+    expect(panTeam.get(`[data-buff-id="${panCoreId}"]`).text()).toContain("540")
+    expect(panTeam.get(`[data-buff-id="${panC6Id}"]`).text()).toContain("720")
+    // Stupefaction 50% -> C1 displays effective 50% while keeping its own input at 100
+    expect(panC1Card.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("50%")
+    expect((panC1Card.get(".rule-coverage-control input").element as HTMLInputElement).value).toBe("100")
+
+    // Unchecking Stupefaction -> C1 shows inactive notice + explicit enable button
+    await panAddCard.get(".buff-row-toggle").trigger("click")
+    await nextTick()
+    expect(panC1Card.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("未启用")
+    await panC1Card.get('[data-testid="buff-follow-enable-target"]').trigger("click")
+    await nextTick()
+    expect(panAddCard.classes()).toContain("is-selected")
+
+    // Legacy user had explicitly set C1 coverage to 0% while Stupefaction is active -> preserved as 0% with reminder
+    await panC1Card.get(".rule-coverage-control input").setValue(0)
+    await nextTick()
+    expect(panC1Card.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("0%")
+    expect(panC1Card.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("保留手动设置")
+    expect(panC1Card.find('[data-testid="buff-follow-enable-target"]').exists()).toBe(false)
+    await buttonByText(panTeam, "应用选择").trigger("click")
+    const panApplied = panTeam.emitted("apply")?.[0]?.[0] as any
+    expect(panApplied.runtimeInputs[panC1Id].effects.pan_yinhu_cinema_1_stupefaction_dmg.coverage).toBe(0)
+    panTeam.unmount()
+
+    // 3. Pan Yinhu self character modal: corePassive has no sheerForce rule, C1 follows additionalAbility
+    const panSelfModal = mountModal({
+      scope: "character",
+      meta: teamMeta,
+      agentId: "pan_yinhu",
+      cinemaLevel: 1,
+      coreSkillLevel: "F",
+      selectedIds: ["agent:pan_yinhu.corePassive", "agent:pan_yinhu.additionalAbility", "agent:pan_yinhu.cinema.1"],
+    })
+    await openModal(panSelfModal)
+    const panSelfAdd = panSelfModal.get('[data-buff-id="agent:pan_yinhu.additionalAbility"]')
+    const panSelfC1 = panSelfModal.get('[data-buff-id="agent:pan_yinhu.cinema.1"]')
+    await panSelfAdd.get(".buff-row-toggle").trigger("click")
+    await nextTick()
+    expect(panSelfC1.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("未启用")
+    panSelfModal.unmount()
+
+    // 4. Caesar self character modal (core A/C/F scaling) & teammate modal (core + C2 + C1 + additional)
+    for (const [coreLevel, expectedAtk] of [["A", "135"], ["C", "400"], ["F", "1000"]] as const) {
+      const caesarSelf = mountModal({
+        scope: "character",
+        meta: teamMeta,
+        agentId: "caesar_king",
+        cinemaLevel: 2,
+        coreSkillLevel: coreLevel,
+        selectedIds: ["agent:caesar_king.corePassive", "agent:caesar_king.cinema.2"],
+      })
+      await openModal(caesarSelf)
+      expect(caesarSelf.get('[data-buff-id="agent:caesar_king.corePassive"]').text()).toContain(`攻击力 +${expectedAtk}`)
+      expect(caesarSelf.get('[data-buff-id="agent:caesar_king.cinema.2"]').text()).toContain("150%")
+      caesarSelf.unmount()
+    }
+
+    const caesarTeam = mountModal({
+      scope: "team",
+      meta: teamMeta,
+      selectedIds: [
+        "caesar.core_radiant_aegis_atk",
+        "caesar.cinema_2_core_atk_amplify",
+        "caesar.cinema_1_aegis_res_reduction",
+        "caesar.additional_battle_spirit_dmg",
+      ],
+      buffPickerState: teammateSlotState("caesar_king", undefined, 2),
+    })
+    await openTeammateTab(caesarTeam)
+    expect(caesarTeam.get('[data-buff-id="caesar.core_radiant_aegis_atk"]').text()).toContain("1000")
+    expect(caesarTeam.get('[data-buff-id="caesar.cinema_2_core_atk_amplify"]').text()).toContain("150%")
+    expect(caesarTeam.get('[data-buff-id="caesar.cinema_1_aegis_res_reduction"]').text()).toContain("15%")
+    expect(caesarTeam.get('[data-buff-id="caesar.additional_battle_spirit_dmg"]').text()).toContain("25%")
+    caesarTeam.unmount()
   })
 })
 
@@ -4282,7 +4601,7 @@ describe("Robin teammate skill scaling and imported equipment", () => {
       agentId: "sunbringer",
       meta: {
         ...meta,
-        agents: [sunbringer],
+        agents: [sunbringer, structuredClone(agentsData.agents.find((agent: any) => agent.id === "robin"))],
         teammateCombatBuffGroups: [robin, roxy],
       },
       selectedIds: ["robin.core_polyphonic_resonance", "robin.additional_accent_resonance", "roxy.core_crit_damage"],
@@ -5668,5 +5987,71 @@ describe("Scoped isolation, transactional draft, relay and precision", () => {
     expect(legacyApplied.runtimeInputs["agent:banyue.additionalAbility"].effects["banyue-additional-wisdom-king-fire-dmg"].stacks).toBe(1)
     expect(legacyApplied.runtimeInputs["agent:banyue.cinema.6"].effects["banyue-c6-wisdom-king-fire-dmg-extra"].stacks).toBe(1)
     legacyWrapper.unmount()
+  })
+})
+
+
+describe("BuffPickerModal Phase 4C Qianxia & Youye linked teammate buffs", () => {
+  it("shows linked formula defaults and previews, preserves manual sourceValue/0% coverage on apply and keeps switches independent", async () => {
+    const qianxiaAgent = structuredClone(agentsData.agents.find((agent: any) => agent.id === "qianxia")!)
+    const youyeAgent = structuredClone(agentsData.agents.find((agent: any) => agent.id === "youye")!)
+    const meta4C = {
+      ...meta,
+      agents: [...meta.agents, qianxiaAgent, youyeAgent],
+      teammateCombatBuffGroups: combatBuffCatalog.teammates,
+    }
+    const qtCore = "buff_j8kf2r9m4q"
+    const qtAdd = "buff_23620b7000"
+    const qtVeil = "buff_v6p3n8x2la"
+    const ytCore = "buff_883a921c63"
+    const ytAdd = "youye.additional_ability.anomaly_damage_bonus"
+    const ytC1 = "youye.cinema_1.amplify_additional_ability"
+
+    const fresh = mountModal({
+      scope: "team",
+      meta: meta4C,
+      selectedIds: [qtCore, qtAdd, qtVeil, ytCore, ytAdd, ytC1],
+      buffPickerState: { teammateSlots: [{ teammateId: "qianxia", cinemaLevel: 4 }, { teammateId: "youye", cinemaLevel: 1 }] },
+    })
+    await openTeammateTab(fresh)
+    expect((fresh.get(`[data-buff-id="${qtCore}"]`).get(".runtime-grid input").element as HTMLInputElement).value).toBe("3500")
+    expect(fresh.get(`[data-buff-id="${qtCore}"]`).text()).toContain("1050")
+    expect((fresh.get(`[data-buff-id="${ytCore}"]`).get(".runtime-grid input").element as HTMLInputElement).value).toBe("3000")
+    expect(fresh.get(`[data-buff-id="${ytCore}"]`).text()).toContain("1200")
+    expect((fresh.get(`[data-buff-id="${ytAdd}"]`).get(".runtime-grid input").element as HTMLInputElement).value).toBe("200")
+    expect(fresh.get(`[data-buff-id="${ytC1}"]`).text()).toContain("130%")
+    // Independent switches: unchecking Qianxia core shows no follow notice on veil/additional or Youye C1.
+    await fresh.get(`[data-buff-id="${qtCore}"]`).get(".buff-row-toggle").trigger("click")
+    await nextTick()
+    for (const id of [qtAdd, qtVeil, ytC1, ytAdd]) {
+      expect(fresh.get(`[data-buff-id="${id}"]`).find('[data-testid="buff-follow-coverage-status"]').exists()).toBe(false)
+    }
+    expect(fresh.get(`[data-buff-id="${ytC1}"]`).classes()).toContain("is-selected")
+    fresh.unmount()
+
+    const legacy = mountModal({
+      scope: "team",
+      meta: meta4C,
+      selectedIds: [qtCore, qtAdd, qtVeil, ytCore, ytAdd, ytC1],
+      buffPickerState: { teammateSlots: [{ teammateId: "qianxia", cinemaLevel: 4 }, { teammateId: "youye", cinemaLevel: 1 }] },
+      runtimeInputs: {
+        [qtCore]: { effects: { effect_d4n8q2lm: { sourceValue: 3499, sourceManual: true, coverage: 0 } } },
+        [ytAdd]: { effects: {
+          youye_additional_anomaly_damage_bonus: { sourceValue: 150, sourceManual: true, coverage: 0.5 },
+          youye_additional_disorder_damage_bonus: { sourceValue: 150, sourceManual: true, coverage: 0.5 },
+        } },
+      },
+    })
+    await openTeammateTab(legacy)
+    const coreCard = legacy.get(`[data-buff-id="${qtCore}"]`)
+    expect((coreCard.get(".runtime-grid input").element as HTMLInputElement).value).toBe("3499")
+    expect((coreCard.get(".rule-coverage-control input").element as HTMLInputElement).value).toBe("0")
+    expect((legacy.get(`[data-buff-id="${ytAdd}"]`).get(".runtime-grid input").element as HTMLInputElement).value).toBe("150")
+
+    await buttonByText(legacy, "应用选择").trigger("click")
+    const applied = legacy.emitted("apply")?.[0]?.[0] as any
+    expect(applied.runtimeInputs[qtCore].effects.effect_d4n8q2lm).toMatchObject({ sourceValue: 3499, coverage: 0 })
+    expect(applied.runtimeInputs[ytAdd].effects.youye_additional_anomaly_damage_bonus).toMatchObject({ sourceValue: 150, coverage: 0.5 })
+    legacy.unmount()
   })
 })

@@ -541,6 +541,35 @@ describe("DamageWhiteBox", () => {
     document.body.innerHTML = ""
   })
 
+  it("shows the sum of an attack and its HP bonus as one factor and keeps the calculation in details", async () => {
+    const rows = [
+      { key: "basis.atk", group: "basis", label: "局内攻击力", value: 1000 },
+      { key: "skill.multiplier", group: "skill", label: "技能倍率", value: 3 },
+      { key: "skill.additionalHpDamage", group: "skill", label: "生命附加伤害", value: 7000 },
+      { key: "basis.directBaseDamage", group: "basis", label: "直伤基础伤害", value: 10000 },
+      { key: "bonus.damage", group: "bonus", label: "增伤乘区", value: 1.3 },
+      { key: "result.finalDamage", group: "result", label: "最终伤害", value: 13000 },
+    ].map(row => ({ ...row, displayValue: String(row.value) }))
+    const wrapper = mount(DamageWhiteBox, {
+      attachTo: document.body,
+      props: { damage: { finalDamage: 13000, events: [
+        { id: "direct", kind: "direct", count: 1, finalDamage: 13000, whiteBoxRows: rows },
+      ] } },
+    })
+    try {
+      const tiles = wrapper.findAll("[data-testid='whitebox-multiplier-tile']")
+      expect(tiles).toHaveLength(2)
+      expect(tiles[0]!.text()).toContain("直伤基础伤")
+      expect(tiles[0]!.text()).toContain("10,000")
+      await wrapper.get("[data-testid='whitebox-open-details']").trigger("click")
+      await wrapper.vm.$nextTick()
+      expect(document.body.querySelectorAll(".damage-detail-row")).toHaveLength(rows.length)
+      expect(document.body.textContent).toContain("生命附加伤害")
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it("disambiguates duplicate event names by polarity and stun state and folds polarized disorder base components", () => {
     const wrapper = mount(DamageWhiteBox, {
       props: {

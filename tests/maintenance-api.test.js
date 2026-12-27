@@ -30,8 +30,17 @@ function availablePort() {
     })
 }
 
+// Catalog rebuilds can keep the client busy past the server's idle timeout.
+// Give each writer its own connection. A failed write must never be retried.
+function fetchLocal(pathname, options = {}) {
+    return fetch(`${baseUrl}${pathname}`, {
+        ...options,
+        headers: { ...options.headers, Connection: "close" },
+    })
+}
+
 async function request(pathname, options = {}) {
-    const response = await fetch(`${baseUrl}${pathname}`, options)
+    const response = await fetchLocal(pathname, options)
     const body = await response.json().catch(() => ({}))
     assert.equal(response.ok, true, `${options.method ?? "GET"} ${pathname}: ${response.status} ${JSON.stringify(body)}`)
     assert.notEqual(body.ok, false, `${options.method ?? "GET"} ${pathname}: ${JSON.stringify(body)}`)
@@ -67,7 +76,7 @@ async function withPublicationFailure(fileName, write) {
 
 async function save(resource, item, origin = baseUrl) {
     const conditions = await agentConditions(resource, item)
-    const response = await fetch(`${baseUrl}/api/maintenance/${resource}`, {
+    const response = await fetchLocal(`/api/maintenance/${resource}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Origin: origin, ...conditions },
         body: JSON.stringify(item),
@@ -81,7 +90,7 @@ async function save(resource, item, origin = baseUrl) {
 
 async function saveRejected(resource, item, expectedText) {
     const conditions = await agentConditions(resource, item)
-    const response = await fetch(`${baseUrl}/api/maintenance/${resource}`, {
+    const response = await fetchLocal(`/api/maintenance/${resource}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Origin: baseUrl, ...conditions },
         body: JSON.stringify(item),
@@ -99,6 +108,20 @@ async function remove(pathname) {
     return request(pathname, { method: "DELETE", headers: { Origin: baseUrl, ...conditions } })
 }
 
+async function removeRejected(pathname, expectedText) {
+    const id = pathname.startsWith("/api/maintenance/agents/") ? decodeURIComponent(pathname.split("/").at(-1)) : null
+    const conditions = id ? await agentConditions("agents", { id }) : {}
+    const response = await fetchLocal(pathname, {
+        method: "DELETE",
+        headers: { Origin: baseUrl, ...conditions },
+    })
+    const body = await response.json().catch(() => ({}))
+    assert.equal(response.status, 400, `DELETE ${pathname} should be rejected`)
+    assert.equal(body.ok, false)
+    assert.match(String(body.error ?? ""), new RegExp(expectedText))
+    return body
+}
+
 async function agentConditions(resource, item) {
     if (resource !== "agents") return {}
     const revision = (await catalog()).agentRevisions[item.id]
@@ -108,7 +131,7 @@ async function agentConditions(resource, item) {
 async function waitForServer() {
     for (let attempt = 0; attempt < 100; attempt += 1) {
         try {
-            const response = await fetch(`${baseUrl}/api/health`)
+            const response = await fetchLocal("/api/health")
             if (response.ok) {
                 return
             }
@@ -181,7 +204,7 @@ try {
     server.stderr.on("data", chunk => { serverOutput += chunk.toString() })
     await waitForServer()
 
-    const crossOriginCatalog = await fetch(`${baseUrl}/api/catalog`, {
+    const crossOriginCatalog = await fetchLocal("/api/catalog", {
         headers: { Origin: "https://read-only.example" },
     })
     assert.equal(crossOriginCatalog.status, 200)
@@ -192,7 +215,7 @@ try {
         ["DELETE", "/api/maintenance/agents/agent_a"],
         ["OPTIONS", "/api/maintenance/agents"],
     ]) {
-        const response = await fetch(`${baseUrl}${pathname}`, {
+        const response = await fetchLocal(pathname, {
             method,
             headers: {
                 Origin: `http://evil.example:${port}`,
@@ -836,25 +859,413 @@ try {
 
     const { buffs: robinBuffs, ...robinBase } = teammateData.combatBuffs.teammates.find(item => item.id === "robin")
     const robinCopy = { ...robinBase, id: "robin__maintenance_api_copy" }
-    const aria = cloneWithId(robinBuffs.find(item => item.id === "robin.special.guardian_aria"), "maintenance_api_copy")
+    const robinAriaTemplate = robinBuffs.find(item => item.id === "robin.special.guardian_aria")
+    const aria = {
+        ...cloneWithId(robinAriaTemplate, "maintenance_api_copy"),
+        effects: [{
+            id: "maintenance_api_guardian_aria_def",
+            type: "formula",
+            target: { kind: "default" },
+            stat: "defFlat",
+            mode: "flat",
+            source: { variable: "x", label: { zhCN: "知更鸟初始最大生命值" }, defaultValue: 26000, min: 0, step: 500 },
+            formula: {
+                expression: "clamp(floor((x - 16000) / 1000) * rate, 0, cap)",
+                parameters: { rate: 80, cap: 800 },
+                parameterSources: {
+                    rate: { kind: "teammateSkillScaling", level14: 86, level16: 92 },
+                    cap: { kind: "teammateSkillScaling", level14: 860, level16: 920 },
+                },
+                valueUnit: "storedValue",
+            },
+            coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+        }],
+        buffModifiers: [],
+    }
+    delete aria.mechanismRef
+    delete aria.effectIds
     aria.effects[0].formula.parameterSources.rate.level14 = 87
     await save("teammate-buffs", { teammate: robinCopy, buff: aria })
-    const savedAria = (await catalog()).combatBuffs.teammates.find(item => item.id === robinCopy.id).buffs[0]
+    const savedAria = (await catalog()).combatBuffs.teammates.find(item => item.id === robinCopy.id).buffs.find(item => item.id === aria.id)
     assert.deepEqual(savedAria.effects[0].formula, aria.effects[0].formula)
     assert.deepEqual(savedAria.description, aria.description)
     await saveRejected("teammate-buffs", {
         teammate: robinCopy, buff: { ...aria, description: { zhCN: "提升{unknown}点防御力" } },
     }, "未定义队友技能成长参数")
+
+    const linkedAria = {
+        ...structuredClone(robinAriaTemplate),
+        id: "maintenance_api_linked_aria",
+    }
+    await save("teammate-buffs", { teammate: robinCopy, buff: linkedAria })
+    const rawLinkedAria = (await catalog()).combatBuffs.teammates
+        .find(item => item.id === robinCopy.id).buffs.find(item => item.id === linkedAria.id)
+    assert.deepEqual(rawLinkedAria.effects, [], "linked teammate buff stores no derived formula on disk")
+    assert.deepEqual(rawLinkedAria.mechanismRef, { agentId: "robin", mechanismId: "guardian_aria" })
+    const runtimeCatalog = await request("/api/catalog")
+    const runtimeLinkedAria = runtimeCatalog.combatBuffs.find(item => item.id === linkedAria.id)
+    assert.equal(runtimeLinkedAria.effects[0].formula.parameterSources.rate.level14, 86)
+    assert.deepEqual(runtimeLinkedAria.effects[0].formula.parameters, { rate: 80, cap: 800 })
+    await saveRejected("teammate-buffs", {
+        teammate: robinCopy,
+        buff: { ...linkedAria, id: "maintenance_api_missing_mechanism", mechanismRef: { agentId: "robin", mechanismId: "missing_mechanism" } },
+    }, "找不到共享机制")
+    await save("teammate-buffs", {
+        teammate: robinCopy,
+        buff: { ...linkedAria, id: "maintenance_api_inline_drift", effects: structuredClone(aria.effects) },
+    })
+    const cleanedDrift = (await catalog()).combatBuffs.teammates
+        .find(item => item.id === robinCopy.id).buffs.find(item => item.id === "maintenance_api_inline_drift")
+    assert.deepEqual(cleanedDrift.effects, [], "cleaner strips client-submitted derived rules on linked buffs")
+    await remove(`/api/maintenance/teammate-buffs/${robinCopy.id}/maintenance_api_inline_drift`)
+
+    const robinBeatTemplate = robinBuffs.find(item => item.id === "robin.core_guardian_aria_beat")
+    const linkedBeat = {
+        ...structuredClone(robinBeatTemplate),
+        id: "maintenance_api_linked_beat",
+        modifierIds: { guardian_aria_beat_amplify: "maintenance_api_linked_beat_mod" },
+        buffModifiers: [{ id: "client_inline_drift_mod", operation: "multiplyResolvedValue", factor: 99, targetBuffIds: ["wrong"], targetEffectIds: [] }],
+    }
+    const robinCopyBuffsBeforeBeat = (await catalog()).combatBuffs.teammates
+        .find(item => item.id === robinCopy.id).buffs
+    const beatBuffOrder = [...robinCopyBuffsBeforeBeat.map(item => item.id).filter(id => id !== linkedBeat.id), linkedBeat.id]
+    await save("teammate-buffs", { teammate: robinCopy, buff: linkedBeat, buffOrder: beatBuffOrder })
+    const robinCopyGroupAfterBeat = (await catalog()).combatBuffs.teammates.find(item => item.id === robinCopy.id)
+    const rawLinkedBeat = robinCopyGroupAfterBeat.buffs.find(item => item.id === linkedBeat.id)
+    assert.deepEqual(robinCopyGroupAfterBeat.buffs.map(item => item.id), beatBuffOrder)
+    assert.deepEqual(rawLinkedBeat.effects, [])
+    assert.deepEqual(rawLinkedBeat.buffModifiers, [], "linked modifier buff stores no inline modifiers on disk")
+    assert.deepEqual(rawLinkedBeat.mechanismRef, { agentId: "robin", mechanismId: "guardian_aria_beat" })
+    assert.deepEqual(rawLinkedBeat.modifierIds, { guardian_aria_beat_amplify: "maintenance_api_linked_beat_mod" })
+    const runtimeCatalogWithBeat = await request("/api/catalog")
+    const runtimeLinkedBeat = runtimeCatalogWithBeat.combatBuffs.find(item => item.id === linkedBeat.id)
+    assert.equal(runtimeLinkedBeat.buffModifiers[0].id, "maintenance_api_linked_beat_mod")
+    assert.deepEqual(runtimeLinkedBeat.buffModifiers[0].targetBuffIds, [linkedAria.id])
+    assert.deepEqual(runtimeLinkedBeat.buffModifiers[0].targetEffectIds, ["robin_special_guardian_aria_def"])
     await remove(`/api/maintenance/teammate-buffs/${robinCopy.id}`)
+
+    // Shared mechanism API round-trips and reverse-reference protection (runs in isolated temp dataDir).
+    {
+        const astraGroupRaw = (await catalog()).combatBuffs.teammates.find(item => item.id === "yaojiayin")
+        const astraRawBefore = JSON.stringify(await readFile(path.join(tempDataDir, "agents.json"), "utf8"))
+        const astraLinks = astraGroupRaw.buffs.filter(item => item.mechanismRef?.mechanismId)
+        assert.equal(astraLinks.length, 4, "yaojiayin has 4 linked teammate buffs")
+        for (const linked of astraLinks) {
+            assert.deepEqual(linked.effects, [], "linked teammate buff stores no derived effects on disk")
+            await save("teammate-buffs", { teammate: { ...astraGroupRaw, buffs: astraGroupRaw.buffs }, buff: linked })
+        }
+
+        // Saving an expanded (projected) linked buff from /api/catalog strips derived copies on disk and round-trips.
+        const expandedCatalog = await request("/api/catalog")
+        for (const expandedId of ["yaojiayin.core_andante_atk", "yaojiayin.cinema_2.core_andante_atk_bonus", "yaojiayin.special_aria_buff", "yaojiayin.cinema_1.enemy_res_reduction"]) {
+            const expandedBuff = expandedCatalog.combatBuffs.find(item => item.id === expandedId)
+            assert.ok(expandedBuff.effects.length || expandedBuff.buffModifiers.length, `expanded ${expandedId} has projected rules`)
+            await save("teammate-buffs", { teammate: { ...astraGroupRaw, buffs: astraGroupRaw.buffs }, buff: expandedBuff })
+            const persisted = (await catalog()).combatBuffs.teammates
+                .find(item => item.id === "yaojiayin").buffs.find(item => item.id === expandedId)
+            assert.deepEqual(persisted.effects, [])
+            assert.deepEqual(persisted.buffModifiers, [])
+        }
+        assert.equal(JSON.stringify(await readFile(path.join(tempDataDir, "agents.json"), "utf8")), astraRawBefore)
+
+        // Cross-character pair mismatch: zhao does not own robin's guardian_aria mechanism.
+        const robinGroupForMismatch = (await catalog()).combatBuffs.teammates.find(item => item.id === "robin")
+        await saveRejected("teammate-buffs", {
+            teammate: astraGroupRaw,
+            buff: {
+                ...structuredClone(robinGroupForMismatch.buffs.find(item => item.id === "robin.special.guardian_aria")),
+                id: "cross_role_mismatch_probe",
+                mechanismRef: { agentId: "zhao", mechanismId: "guardian_aria" },
+            },
+        }, "找不到共享机制")
+
+        // Same-side target ambiguity in candidate group: group already has a C2 modifier targeting
+        // core_andante_atk, so adding a second consumer of core_andante_atk must be rejected even
+        // though the submitted buff itself has no modifiers.
+        await saveRejected("teammate-buffs", {
+            teammate: astraGroupRaw,
+            buff: { ...structuredClone(astraLinks[0]), id: "duplicate_aria_consumer_probe" },
+        }, "共享机制引用|cannot resolve|反向引用")
+
+        // Delete a teammate target buff still modified by sibling C2 -> rejected and disk unchanged.
+        const coreTeamBuffId = "yaojiayin.core_andante_atk"
+        await removeRejected(`/api/maintenance/teammate-buffs/yaojiayin/${encodeURIComponent(coreTeamBuffId)}`, "共享机制引用|反向引用")
+        assert.ok((await catalog()).combatBuffs.teammates.find(item => item.id === "yaojiayin").buffs.some(item => item.id === coreTeamBuffId))
+
+        // Deleting an agent whose mechanisms are referenced by teammate buffs -> rejected and agent kept.
+        await removeRejected("/api/maintenance/agents/yaojiayin", "共享机制引用|反向引用")
+        assert.ok((await catalog()).agents.agents.some(item => item.id === "yaojiayin"))
+
+        // Removing a mechanism from the owner agent while linked team buffs still reference it -> rejected.
+        const astraAgentRaw = structuredClone((await catalog()).agents.agents.find(item => item.id === "yaojiayin"))
+        astraAgentRaw.combatBuffs.sharedMechanisms = astraAgentRaw.combatBuffs.sharedMechanisms
+            .filter(item => item.id !== "aria_buff")
+        await saveRejected("agents", astraAgentRaw, "共享机制引用|反向引用|不存在")
+        assert.equal((await catalog()).agents.agents.find(item => item.id === "yaojiayin").combatBuffs.sharedMechanisms.length, 4)
+
+        // Expanded self linked buff round-trip: effects populated from runtime catalog -> stripped on save.
+        const expandedAstra = expandedCatalog.agents.find(item => item.id === "yaojiayin")
+        assert.ok(expandedAstra.combatBuffs.corePassive.effects.length > 0)
+        await save("agents", expandedAstra)
+        const savedAstraRaw = (await catalog()).agents.agents.find(item => item.id === "yaojiayin")
+        assert.deepEqual(savedAstraRaw.combatBuffs.corePassive.effects, [])
+        assert.deepEqual(savedAstraRaw.combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 2).effects, [])
+    }
+
+    // 4A followBuffCoverage reverse-reference protection & expanded save round-trip (isolated temp dataDir).
+    {
+        const lucyGroupRaw = (await catalog()).combatBuffs.teammates.find(item => item.id === "lucy")
+        const lucyAgentRaw = structuredClone((await catalog()).agents.agents.find(item => item.id === "lucy"))
+        const cheerTeamId = "lucy.ex_special_cheer_on"
+        const lucyGroupOnDisk = async () => JSON.parse(await readFile(path.join(tempDataDir, "combat_buffs.json"), "utf8")).teammates
+            .find(item => item.id === "lucy")
+
+        // Expanded linked buffs from /api/catalog save back as pure refs on disk.
+        const expandedCatalog = await request("/api/catalog")
+        const expandedLucyCheer = expandedCatalog.combatBuffs.find(item => item.id === cheerTeamId)
+        assert.equal(expandedLucyCheer.effects.length, 1)
+        await save("teammate-buffs", { teammate: { ...lucyGroupRaw, buffs: lucyGroupRaw.buffs }, buff: expandedLucyCheer })
+        const persistedLucyCheer = (await catalog()).combatBuffs.teammates.find(item => item.id === "lucy").buffs
+            .find(item => item.id === cheerTeamId)
+        assert.deepEqual(persistedLucyCheer.effects, [])
+        assert.deepEqual(persistedLucyCheer.buffModifiers, [])
+        assert.deepEqual(persistedLucyCheer.effectIds, { cheer_on_atk: "lucy_ex_special_cheer_on_atk" })
+        const lucyGroupBeforeRejectedDelete = await lucyGroupOnDisk()
+
+        // C4 followBuffCoverage depends on cheer_on mechanism: deleting target team buff or removing mechanism rejected on disk.
+        await removeRejected(`/api/maintenance/teammate-buffs/lucy/${encodeURIComponent(cheerTeamId)}`, "共享机制引用|反向引用|cannot resolve")
+        assert.deepEqual(await lucyGroupOnDisk(), lucyGroupBeforeRejectedDelete)
+
+        const lucyMechanismRemoved = structuredClone(lucyAgentRaw)
+        lucyMechanismRemoved.combatBuffs.sharedMechanisms = lucyMechanismRemoved.combatBuffs.sharedMechanisms
+            .filter(item => item.id !== "cheer_on")
+        await saveRejected("agents", lucyMechanismRemoved, "共享机制引用|反向引用|不存在|目标共享机制")
+
+        const lucyMissingCoverage = structuredClone(lucyAgentRaw)
+        delete lucyMissingCoverage.combatBuffs.sharedMechanisms.find(item => item.id === "cheer_on").effects[0].coverage
+        const agentsFile = path.join(tempDataDir, "agents.json")
+        const beforeMissingCoverage = await readFile(agentsFile)
+        await saveRejected("agents", lucyMissingCoverage, "未配置覆盖率.*cheer_on_atk")
+        assert.deepEqual(await readFile(agentsFile), beforeMissingCoverage)
+
+        // Cleaner strips factor from followBuffCoverage templates before persistence (validation also rejects raw factor).
+        const lucyFactorDraft = structuredClone(lucyAgentRaw)
+        lucyFactorDraft.combatBuffs.sharedMechanisms
+            .find(item => item.id === "cheer_on_crit_dmg").buffModifiers[0].factor = 2
+        await save("agents", lucyFactorDraft)
+        const cleanedMod = (await catalog()).agents.agents.find(item => item.id === "lucy")
+            .combatBuffs.sharedMechanisms.find(item => item.id === "cheer_on_crit_dmg").buffModifiers[0]
+        assert.equal(cleanedMod.factor, undefined)
+        assert.equal(cleanedMod.operation, "followBuffCoverage")
+
+        // Expanded self linked C4 & darkbreaker save back without inline effects, preserving legacy effectIds.
+        const expandedLucyAgent = expandedCatalog.agents.find(item => item.id === "lucy")
+        assert.ok(expandedLucyAgent.combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 4).effects.length > 0)
+        await save("agents", expandedLucyAgent)
+        const savedLucyRaw = (await catalog()).agents.agents.find(item => item.id === "lucy")
+        assert.deepEqual(savedLucyRaw.combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 4).effects, [])
+        assert.deepEqual(savedLucyRaw.combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 4).effectIds, { cheer_on_crit_dmg_bonus: "lucy-c4-cheer-on-crit-dmg" })
+
+        const expandedLuciaAgent = expandedCatalog.agents.find(item => item.id === "lucia_elowen")
+        await save("agents", expandedLuciaAgent)
+        const savedLuciaRaw = (await catalog()).agents.agents.find(item => item.id === "lucia_elowen")
+        assert.deepEqual(savedLuciaRaw.combatBuffs.corePassive.effects, [])
+        assert.deepEqual(savedLuciaRaw.combatBuffs.skillBuffs.find(item => item.id === "darkbreaker").effectIds, { darkbreaker_sheer_force: "lucia-skill-darkbreaker-sheer-force" })
+    }
+
+    // 4B soukaku / pan_yinhu / caesar_king shared mechanisms: expanded round-trip, template edit, reverse references.
+    {
+        const readDiskAgent = async id => JSON.parse(await readFile(path.join(tempDataDir, "agents.json"), "utf8")).agents.find(item => item.id === id)
+        const readDiskGroup = async id => JSON.parse(await readFile(path.join(tempDataDir, "combat_buffs.json"), "utf8")).teammates.find(item => item.id === id)
+        const expandedNow = async () => {
+            await request("/api/maintenance/refresh-catalog", { method: "POST", headers: { Origin: baseUrl } })
+            return request("/api/catalog")
+        }
+
+        // Saving expanded 4B consumers back to disk keeps pure refs and exact legacy effect/modifier IDs.
+        // (Strip cleaner-normalized defaultChecked:false on cinemaBuffs and sourceLabel on teammate buffs before comparing.)
+        const stripCinDefault = list => list.map(({ defaultChecked, ...rest }) => rest)
+        const stripSourceLabel = item => { const { sourceLabel, ...rest } = item; return rest }
+        const expanded0 = await expandedNow()
+        for (const agentId of ["soukaku", "pan_yinhu", "caesar_king"]) {
+            const beforeAgent = await readDiskAgent(agentId)
+            await save("agents", expanded0.agents.find(item => item.id === agentId))
+            const afterAgent = await readDiskAgent(agentId)
+            assert.deepEqual(afterAgent.combatBuffs.sharedMechanisms, beforeAgent.combatBuffs.sharedMechanisms, `${agentId} sharedMechanisms exact roundtrip`)
+            assert.deepEqual(
+                { ...afterAgent.combatBuffs, cinemaBuffs: stripCinDefault(afterAgent.combatBuffs.cinemaBuffs) },
+                { ...beforeAgent.combatBuffs, cinemaBuffs: stripCinDefault(beforeAgent.combatBuffs.cinemaBuffs) },
+                `${agentId} combatBuffs roundtrips with refs kept and effects cleared`,
+            )
+        }
+        for (const groupId of ["soukaku", "pan_yinhu", "caesar_king"]) {
+            const beforeGroup = await readDiskGroup(groupId)
+            const group = beforeGroup
+            for (const rawBuff of group.buffs) {
+                const expandedBuff = expanded0.combatBuffs.find(item => item.id === rawBuff.id)
+                assert.ok(expandedBuff && (expandedBuff.effects.length > 0 || expandedBuff.buffModifiers.length > 0))
+                const draft = { ...rawBuff, effects: expandedBuff.effects, buffModifiers: expandedBuff.buffModifiers }
+                await save("teammate-buffs", { teammate: group, buff: draft })
+            }
+            const savedGroup = await readDiskGroup(groupId)
+            assert.deepEqual(savedGroup.buffs.map(stripSourceLabel), beforeGroup.buffs.map(stripSourceLabel), `${groupId} teammate buffs save back as pure refs with identical IDs`)
+        }
+
+        // Editing a shared template once updates both self and team consumers after real catalog refresh.
+        const soukakuDraft = structuredClone(await readDiskAgent("soukaku"))
+        soukakuDraft.combatBuffs.sharedMechanisms.find(item => item.id === "fly_the_flag_ice_dmg").effects[0].value = 24
+        await save("agents", soukakuDraft)
+        const panDraft = structuredClone(await readDiskAgent("pan_yinhu"))
+        panDraft.combatBuffs.sharedMechanisms.find(item => item.id === "stupefaction_c1_dmg").effects[0].value = 12
+        await save("agents", panDraft)
+        const afterEdit = await expandedNow()
+        assert.equal(afterEdit.agents.find(item => item.id === "soukaku").combatBuffs.additionalAbility.effects[0].value, 24)
+        assert.equal(afterEdit.combatBuffs.find(item => item.id === "soukaku.additional_ice_damage").effects[0].value, 24)
+        assert.equal(afterEdit.combatBuffs.find(item => item.id === "soukaku.additional_ice_damage").effects[0].id, "soukaku_additional_ice_damage")
+        assert.equal(afterEdit.agents.find(item => item.id === "pan_yinhu").combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 1).effects[0].value, 12)
+        assert.equal(afterEdit.combatBuffs.find(item => item.id === "pan_yinhu.cinema_1_stupefaction_dmg").effects[0].value, 12)
+
+        // Reverse-reference protection: dependent modifiers/buffs block deleting or unlinking target consumers/mechanisms.
+        const panGroupBefore = await readDiskGroup("pan_yinhu")
+        await removeRejected(`/api/maintenance/teammate-buffs/pan_yinhu/${encodeURIComponent("pan_yinhu.additional_stupefaction_dmg")}`, "共享机制引用|反向引用|cannot resolve")
+        await removeRejected(`/api/maintenance/teammate-buffs/pan_yinhu/${encodeURIComponent("pan_yinhu.core_open_meridians_sheer_force")}`, "共享机制引用|反向引用|cannot resolve")
+        assert.deepEqual(await readDiskGroup("pan_yinhu"), panGroupBefore)
+
+        const panAgentBefore = await readDiskAgent("pan_yinhu")
+        for (const mechanismId of ["stupefaction_dmg", "open_meridians_sheer_force"]) {
+            const broken = structuredClone(panAgentBefore)
+            broken.combatBuffs.sharedMechanisms = broken.combatBuffs.sharedMechanisms.filter(item => item.id !== mechanismId)
+            await saveRejected("agents", broken, "共享机制引用|反向引用|不存在|目标共享机制")
+        }
+        assert.deepEqual(await readDiskAgent("pan_yinhu"), panAgentBefore)
+
+        const caesarGroupBefore = await readDiskGroup("caesar_king")
+        await removeRejected(`/api/maintenance/teammate-buffs/caesar_king/${encodeURIComponent("caesar.core_radiant_aegis_atk")}`, "共享机制引用|反向引用|cannot resolve")
+        assert.deepEqual(await readDiskGroup("caesar_king"), caesarGroupBefore)
+        const caesarAgentBefore = await readDiskAgent("caesar_king")
+        const caesarBroken = structuredClone(caesarAgentBefore)
+        caesarBroken.combatBuffs.sharedMechanisms = caesarBroken.combatBuffs.sharedMechanisms.filter(item => item.id !== "radiant_aegis_atk")
+        await saveRejected("agents", caesarBroken, "共享机制引用|反向引用|不存在|目标共享机制")
+        assert.deepEqual(await readDiskAgent("caesar_king"), caesarAgentBefore)
+
+        // Deleting the dependent C6 itself is allowed and does not get falsely rejected.
+        await remove(`/api/maintenance/teammate-buffs/pan_yinhu/${encodeURIComponent("pan_yinhu.cinema_6_open_meridians_amplify")}`)
+        await save("teammate-buffs", { teammate: panGroupBefore, buff: panGroupBefore.buffs.find(item => item.id === "pan_yinhu.cinema_6_open_meridians_amplify") })
+    }
+
+    // 4C qianxia / youye shared mechanisms: sandbox round-trip, template edit, reverse references.
+    {
+        const readDiskAgent = async id => JSON.parse(await readFile(path.join(tempDataDir, "agents.json"), "utf8")).agents.find(item => item.id === id)
+        const readDiskGroup = async id => JSON.parse(await readFile(path.join(tempDataDir, "combat_buffs.json"), "utf8")).teammates.find(item => item.id === id)
+        const expandedNow = async () => {
+            await request("/api/maintenance/refresh-catalog", { method: "POST", headers: { Origin: baseUrl } })
+            return request("/api/catalog")
+        }
+        const stripCinDefault = list => list.map(({ defaultChecked, ...rest }) => rest)
+        const stripSourceLabel = item => { const { sourceLabel, ...rest } = item; return rest }
+
+        const expanded0 = await expandedNow()
+        for (const agentId of ["qianxia", "youye"]) {
+            const beforeAgent = await readDiskAgent(agentId)
+            await save("agents", expanded0.agents.find(item => item.id === agentId))
+            const afterAgent = await readDiskAgent(agentId)
+            assert.deepEqual(afterAgent.combatBuffs.sharedMechanisms, beforeAgent.combatBuffs.sharedMechanisms, `${agentId} 4C sharedMechanisms exact roundtrip`)
+            assert.deepEqual(
+                { ...afterAgent.combatBuffs, cinemaBuffs: stripCinDefault(afterAgent.combatBuffs.cinemaBuffs) },
+                { ...beforeAgent.combatBuffs, cinemaBuffs: stripCinDefault(beforeAgent.combatBuffs.cinemaBuffs) },
+                `${agentId} 4C combatBuffs roundtrips with refs and IDs kept`,
+            )
+        }
+        for (const groupId of ["qianxia", "youye"]) {
+            const beforeGroup = await readDiskGroup(groupId)
+            for (const rawBuff of beforeGroup.buffs) {
+                const expandedBuff = expanded0.combatBuffs.find(item => item.id === rawBuff.id)
+                assert.ok(expandedBuff && expandedBuff.effects.length > 0, `${rawBuff.id} expanded in /api/catalog`)
+                const draft = { ...rawBuff, effects: expandedBuff.effects, buffModifiers: expandedBuff.buffModifiers }
+                await save("teammate-buffs", { teammate: beforeGroup, buff: draft })
+            }
+            const savedGroup = await readDiskGroup(groupId)
+            assert.deepEqual(savedGroup.buffs.map(stripSourceLabel), beforeGroup.buffs.map(stripSourceLabel), `${groupId} 4C teammate buffs save back as pure links with identical IDs`)
+        }
+
+        // Single template edit updates both self and team consumers; modifier template edit keeps legacy modifier IDs.
+        const origQ = await readDiskAgent("qianxia")
+        const origY = await readDiskAgent("youye")
+        const qDraft = structuredClone(origQ)
+        qDraft.combatBuffs.sharedMechanisms.find(item => item.id === "daydream_stun_dmg").effects[0].value = 34
+        await save("agents", qDraft)
+        const yDraft = structuredClone(origY)
+        yDraft.combatBuffs.sharedMechanisms.find(item => item.id === "sweet_scare_c1").buffModifiers.find(m => m.id === "c1_amp_anomaly").factor = 1.4
+        await save("agents", yDraft)
+        const afterEdit = await expandedNow()
+        assert.equal(afterEdit.agents.find(item => item.id === "qianxia").combatBuffs.additionalAbility.effects[0].value, 34)
+        assert.equal(afterEdit.combatBuffs.find(item => item.id === "buff_23620b7000").effects[0].value, 34)
+        assert.equal(afterEdit.combatBuffs.find(item => item.id === "buff_23620b7000").effects[0].id, "effect_3e2511fe0a")
+        const selfYC1 = afterEdit.agents.find(item => item.id === "youye").combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 1)
+        const teamYC1 = afterEdit.combatBuffs.find(item => item.id === "youye.cinema_1.amplify_additional_ability")
+        assert.equal(selfYC1.buffModifiers.find(m => m.id === "youye-c1-amplify-additional-anomaly").factor, 1.4)
+        assert.equal(teamYC1.buffModifiers.find(m => m.id === "youye_cinema1_amplify_additional").factor, 1.4)
+        assert.deepEqual((await readDiskAgent("youye")).combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 1).effects, [])
+
+        // Reverse-reference protection: deleting team additional target while team C1 links it -> HTTP 400, disk unchanged.
+        const yGroupBefore = await readDiskGroup("youye")
+        await removeRejected(`/api/maintenance/teammate-buffs/youye/${encodeURIComponent("youye.additional_ability.anomaly_damage_bonus")}`, "共享机制引用|反向引用|cannot resolve")
+        assert.deepEqual(await readDiskGroup("youye"), yGroupBefore)
+
+        // Deleting self additionalAbility while self C1 amplify modifier remains -> HTTP 400, disk unchanged.
+        const currentDiskY = await readDiskAgent("youye")
+        const brokenSelfY = structuredClone(currentDiskY)
+        brokenSelfY.combatBuffs.additionalAbility = null
+        await saveRejected("agents", brokenSelfY, "共享机制引用|反向引用|cannot resolve|目标")
+        assert.deepEqual(await readDiskAgent("youye"), currentDiskY)
+
+        // Deleting shared mechanism template while linked consumers still reference it -> HTTP 400, disk unchanged.
+        const brokenTemplateY = structuredClone(origY)
+        brokenTemplateY.combatBuffs.sharedMechanisms = brokenTemplateY.combatBuffs.sharedMechanisms.filter(item => item.id !== "tanuki_wish_anomaly_bonus")
+        await saveRejected("agents", brokenTemplateY, "共享机制引用|反向引用|不存在|目标|机制")
+        const diskYAfterRejected = await readDiskAgent("youye")
+        assert.equal(diskYAfterRejected.combatBuffs.sharedMechanisms.length, 5)
+        assert.ok(diskYAfterRejected.combatBuffs.sharedMechanisms.some(item => item.id === "tanuki_wish_anomaly_bonus"))
+
+        // Unlinking team additional target (removing mechanismRef) while C1 modifier references that mechanism is rejected.
+        const unlinkedTarget = { ...structuredClone(yGroupBefore.buffs.find(b => b.id === "youye.additional_ability.anomaly_damage_bonus")), mechanismRef: undefined, effectIds: undefined, effects: [] }
+        delete unlinkedTarget.mechanismRef
+        delete unlinkedTarget.effectIds
+        await saveRejected("teammate-buffs", { teammate: yGroupBefore, buff: unlinkedTarget }, "共享机制|mechanismRef|effects|引用|规则")
+
+        // Deleting the dependent C1 buff itself is allowed and restores cleanly.
+        await remove(`/api/maintenance/teammate-buffs/youye/${encodeURIComponent("youye.cinema_1.amplify_additional_ability")}`)
+        assert.equal((await readDiskGroup("youye")).buffs.some(b => b.id === "youye.cinema_1.amplify_additional_ability"), false)
+        await save("teammate-buffs", { teammate: yGroupBefore, buff: yGroupBefore.buffs.find(b => b.id === "youye.cinema_1.amplify_additional_ability") })
+        const byId = (a, b) => String(a.id).localeCompare(String(b.id))
+        assert.deepEqual(
+            (await readDiskGroup("youye")).buffs.map(stripSourceLabel).sort(byId),
+            yGroupBefore.buffs.map(stripSourceLabel).sort(byId),
+        )
+    }
 
     const { buffs: astraBuffs, ...astraBase } = teammateData.combatBuffs.teammates.find(item => item.id === "yaojiayin")
     const astraCopy = { ...astraBase, id: "yaojiayin__maintenance_api_copy" }
-    const astraSkill = cloneWithId(astraBuffs.find(item => item.id === "yaojiayin.special_aria_buff"), "maintenance_api_copy")
+    const astraSkill = cloneWithId(astraBuffs.find(item => item.id === "yaojiayin.cinema_1.enemy_res_reduction"), "maintenance_api_copy")
+    delete astraSkill.mechanismRef
+    delete astraSkill.effectIds
+    astraSkill.effects = [{
+        id: "maintenance_api_inline_aria_damage",
+        type: "fixed",
+        stat: "dmgBonus",
+        mode: "flat",
+        value: 20,
+        target: { kind: "default" },
+        valueSource: { kind: "teammateSkillScaling", field: "damage", level14: 22, level16: 24 },
+        coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+        requirement: { excludedAgentIds: ["yaojiayin"] },
+    }]
     astraSkill.effects[0].valueSource.level16 = 23
     await save("teammate-buffs", { teammate: astraCopy, buff: astraSkill })
     const savedSkill = (await catalog()).combatBuffs.teammates.find(item => item.id === astraCopy.id).buffs[0]
     assert.deepEqual(savedSkill.effects.map(rule => rule.valueSource), astraSkill.effects.map(rule => rule.valueSource))
-    delete astraSkill.effects[1].valueSource.level14
+    astraSkill.effects[0].valueSource.level14 = null
+    delete astraSkill.effects[0].valueSource.level14
     await saveRejected("teammate-buffs", { teammate: astraCopy, buff: astraSkill }, "12、14、16")
     await remove(`/api/maintenance/teammate-buffs/${astraCopy.id}`)
 

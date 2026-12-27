@@ -1,0 +1,515 @@
+{
+  "agentId": "qianxia",
+  "gameId": "1491",
+  "officialEntryPageId": "1791",
+  "officialEntryVersion": "1793885991",
+  "officialEntrySha256": "ebb68315d276ce40a68bd0ef8dc81a4d6a9b66cd296c74947537234e8d8b2439",
+  "weaponOfficialEntryPageId": "1826",
+  "weaponOfficialEntryVersion": "1795620000",
+  "weaponOfficialEntrySha256": "3a148ced363b1bc18029435d07641706be11b906ab99e51546178c0aaebb964f",
+  "weaponNanokaSha256": "5cc9a415a250eaa0d4e8b627b4dbd9fac1c2f64983e6084fe1ecdca912ad8cf9",
+  "nanokaVersion": "3.4",
+  "nanokaSha256": "e1b23942a2f79319ee66d8d02d57321413e075d5b8cffa68be9cf83e30ee52a4",
+  "acquiredAt": "2026-12-19",
+  "level60BaseStats": {
+    "hpBase": 8477,
+    "atkBase": 675,
+    "defBase": 600,
+    "critRate": 5,
+    "critDmg": 50,
+    "impact": 98,
+    "anomalyProficiency": 95,
+    "anomalyMastery": 96,
+    "penRatio": 0,
+    "energyRegen": 100
+  },
+  "coreSkillFStats": {
+    "atkBase": 750,
+    "atkPct": 21
+  },
+  "corePassiveScaling": [
+    {
+      "level": 1,
+      "angelicAtkCap": 525,
+      "catGazeAttackMultiplierPct": 150,
+      "catGazeAnomalyMultiplierPct": 240,
+      "catGazeAnomalyCritDmgPct": 80
+    },
+    {
+      "level": 2,
+      "angelicAtkCap": 615,
+      "catGazeAttackMultiplierPct": 175,
+      "catGazeAnomalyMultiplierPct": 280,
+      "catGazeAnomalyCritDmgPct": 90
+    },
+    {
+      "level": 3,
+      "angelicAtkCap": 705,
+      "catGazeAttackMultiplierPct": 200,
+      "catGazeAnomalyMultiplierPct": 320,
+      "catGazeAnomalyCritDmgPct": 100
+    },
+    {
+      "level": 4,
+      "angelicAtkCap": 795,
+      "catGazeAttackMultiplierPct": 225,
+      "catGazeAnomalyMultiplierPct": 360,
+      "catGazeAnomalyCritDmgPct": 120
+    },
+    {
+      "level": 5,
+      "angelicAtkCap": 885,
+      "catGazeAttackMultiplierPct": 250,
+      "catGazeAnomalyMultiplierPct": 400,
+      "catGazeAnomalyCritDmgPct": 130
+    },
+    {
+      "level": 6,
+      "angelicAtkCap": 975,
+      "catGazeAttackMultiplierPct": 275,
+      "catGazeAnomalyMultiplierPct": 440,
+      "catGazeAnomalyCritDmgPct": 140
+    },
+    {
+      "level": 7,
+      "angelicAtkCap": 1050,
+      "catGazeAttackMultiplierPct": 300,
+      "catGazeAnomalyMultiplierPct": 480,
+      "catGazeAnomalyCritDmgPct": 150
+    }
+  ],
+  "hoYoWikiKnownTypos": [
+    {
+      "moveId": "basic_mischievous_morningstar",
+      "rowId": "hit_3",
+      "sourceRow": "三段伤害倍率",
+      "level": 9,
+      "hoYoWiki": 313.7,
+      "nanokaClient": 313.2,
+      "note": "实质差异（百科 313.7% vs Nanoka 313.2%）"
+    },
+    {
+      "moveId": "basic_mischievous_morningstar",
+      "rowId": "daze_3",
+      "sourceRow": "三段失衡倍率",
+      "level": 15,
+      "hoYoWiki": 203.3,
+      "nanokaClient": 203.4,
+      "note": "实质差异（百科 203.3% vs Nanoka 203.4%）"
+    },
+    {
+      "moveId": "dodge_sky_breaker_hammer",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 13,
+      "hoYoWiki": 77.3,
+      "nanokaClient": 77.5,
+      "note": "实质差异（百科 77.3% vs Nanoka 77.5%）"
+    },
+    {
+      "moveId": "dodge_counter_delusion_strikeout",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 11,
+      "hoYoWiki": 401.32,
+      "nanokaClient": 401.3,
+      "note": "实质差异（百科 401.32% vs Nanoka 401.3%）"
+    },
+    {
+      "moveId": "assist_quick_wild_beat",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 6,
+      "hoYoWiki": 59.7,
+      "nanokaClient": 89.7,
+      "note": "实质差异（百科 59.7% vs Nanoka 89.7%）"
+    },
+    {
+      "moveId": "assist_followup_bounce_practice",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 14,
+      "hoYoWiki": 1168.7,
+      "nanokaClient": 1168.8,
+      "note": "实质差异（百科 1168.7% vs Nanoka 1168.8%）"
+    },
+    {
+      "moveId": "ex_special_bubblegum_bomb",
+      "rowId": "daze",
+      "sourceRow": "泡泡糖轰炸失衡倍率",
+      "level": 8,
+      "hoYoWiki": 809.7,
+      "nanokaClient": 809.8,
+      "note": "实质差异（百科 809.7% vs Nanoka 809.8%）"
+    },
+    {
+      "moveId": "ex_special_bubblegum_bomb",
+      "rowId": "quick_chain_damage",
+      "sourceRow": "快速衔接特别拍照技巧时，泡泡糖轰炸伤害倍率",
+      "level": 9,
+      "hoYoWiki": 1371.1,
+      "nanokaClient": 1371.7,
+      "note": "实质差异（百科 1371.1% vs Nanoka 1371.7%）"
+    },
+    {
+      "moveId": "ex_special_bubblegum_bomb",
+      "rowId": "quick_chain_daze",
+      "sourceRow": "快速衔接特别拍照技巧时，泡泡糖轰炸失衡倍率",
+      "level": 5,
+      "hoYoWiki": 584.5,
+      "nanokaClient": 584.6,
+      "note": "实质差异（百科 584.5% vs Nanoka 584.6%）"
+    },
+    {
+      "moveId": "ex_special_bubblegum_bomb",
+      "rowId": "quick_chain_daze",
+      "sourceRow": "快速衔接特别拍照技巧时，泡泡糖轰炸失衡倍率",
+      "level": 15,
+      "hoYoWiki": 809.5,
+      "nanokaClient": 809.6,
+      "note": "实质差异（百科 809.5% vs Nanoka 809.6%）"
+    },
+    {
+      "moveId": "chain_dont_mess_with_cat",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 15,
+      "hoYoWiki": 1884.5,
+      "nanokaClient": 1844.5,
+      "note": "实质差异（百科 1884.5% vs Nanoka 1844.5%）"
+    },
+    {
+      "moveId": "ultimate_smash_everything",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 7,
+      "hoYoWiki": 3231.4,
+      "nanokaClient": 3231.5,
+      "note": "实质差异（百科 3231.4% vs Nanoka 3231.5%）"
+    },
+    {
+      "moveId": "ultimate_smash_everything",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 3,
+      "hoYoWiki": 406.7,
+      "nanokaClient": 406.8,
+      "note": "实质差异（百科 406.7% vs Nanoka 406.8%）"
+    }
+  ],
+  "hoYoWikiUnalignedNotes": [
+    {
+      "moveId": "basic_bad_cat_prowl",
+      "rowId": "damage",
+      "hoYoWiki": "分类1页签下 1–16 级均显示固定 390%",
+      "nanokaClient": "1491005 线性参数 main=20800 growth=1900（1级208%、12级417%、16级493%）",
+      "note": "技能表采用 Nanoka 客户端值，已在角色文档待核实节记录，待实机对照。"
+    },
+    {
+      "moveId": "corePassive",
+      "rowId": "angelicAtkCap",
+      "level": 5,
+      "hoYoWiki": "核心 D [详情] 写最高不超过 880 点（对应阈值 2950）",
+      "nanokaClient": "1491053 写 885 点（2950 × 0.3 = 885）",
+      "note": "采用 Nanoka 客户端值 885。"
+    }
+  ],
+  "hoYoWikiDisplayTruncations": [],
+  "skills": {
+    "basic_mischievous_morningstar": {
+      "name": "普通攻击：鬼马流星锤",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "hit_1": {
+          "label": "一段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [43.4, 47.4, 51.4, 55.4, 59.4, 63.4, 67.4, 71.4, 75.4, 79.4, 83.4, 87.4, 91.4, 95.4, 99.4, 103.4]
+        },
+        "hit_2": {
+          "label": "二段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [175.9, 191.9, 207.9, 223.9, 239.9, 255.9, 271.9, 287.9, 303.9, 319.9, 335.9, 351.9, 367.9, 383.9, 399.9, 415.9]
+        },
+        "hit_3": {
+          "label": "三段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [181.2, 197.7, 214.2, 230.7, 247.2, 263.7, 280.2, 296.7, 313.2, 329.7, 346.2, 362.7, 379.2, 395.7, 412.2, 428.7]
+        },
+        "hit_4": {
+          "label": "四段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [405.3, 442.2, 479.1, 516, 552.9, 589.8, 626.7, 663.6, 700.5, 737.4, 774.3, 811.2, 848.1, 885, 921.9, 958.8]
+        },
+        "daze_1": {
+          "label": "一段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [24.8, 26, 27.2, 28.4, 29.6, 30.8, 32, 33.2, 34.4, 35.6, 36.8, 38, 39.2, 40.4, 41.6, 42.8]
+        },
+        "daze_2": {
+          "label": "二段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [109.1, 114.1, 119.1, 124.1, 129.1, 134.1, 139.1, 144.1, 149.1, 154.1, 159.1, 164.1, 169.1, 174.1, 179.1, 184.1]
+        },
+        "daze_3": {
+          "label": "三段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [123.6, 129.3, 135, 140.7, 146.4, 152.1, 157.8, 163.5, 169.2, 174.9, 180.6, 186.3, 192, 197.7, 203.4, 209.1]
+        },
+        "daze_4": {
+          "label": "四段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [251.7, 263.2, 274.7, 286.2, 297.7, 309.2, 320.7, 332.2, 343.7, 355.2, 366.7, 378.2, 389.7, 401.2, 412.7, 424.2]
+        }
+      }
+    },
+    "basic_bad_cat_prowl": {
+      "name": "普通攻击：坏猫出没",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [208, 227, 246, 265, 284, 303, 322, 341, 360, 379, 398, 417, 436, 455, 474, 493]
+        }
+      }
+    },
+    "dodge_sky_breaker_hammer": {
+      "name": "冲刺攻击：冲天锤",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": [
+        "dashAttack"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [99.7, 108.8, 117.9, 127, 136.1, 145.2, 154.3, 163.4, 172.5, 181.6, 190.7, 199.8, 208.9, 218, 227.1, 236.2]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [49.9, 52.2, 54.5, 56.8, 59.1, 61.4, 63.7, 66, 68.3, 70.6, 72.9, 75.2, 77.5, 79.8, 82.1, 84.4]
+        }
+      }
+    },
+    "dodge_counter_delusion_strikeout": {
+      "name": "闪避反击：妄想三振",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": [
+        "dodgeCounter"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [318.8, 347.8, 376.8, 405.8, 434.8, 463.8, 492.8, 521.8, 550.8, 579.8, 608.8, 637.8, 666.8, 695.8, 724.8, 753.8]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [275.3, 287.9, 300.5, 313.1, 325.7, 338.3, 350.9, 363.5, 376.1, 388.7, 401.3, 413.9, 426.5, 439.1, 451.7, 464.3]
+        }
+      }
+    },
+    "assist_quick_wild_beat": {
+      "name": "快速支援：狂音连打",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [
+        "assistAttack"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [72.7, 79.4, 86.1, 92.8, 99.5, 106.2, 112.9, 119.6, 126.3, 133, 139.7, 146.4, 153.1, 159.8, 166.5, 173.2]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [72.7, 76.1, 79.5, 82.9, 86.3, 89.7, 93.1, 96.5, 99.9, 103.3, 106.7, 110.1, 113.5, 116.9, 120.3, 123.7]
+        }
+      }
+    },
+    "assist_defensive_stage_fright": {
+      "name": "招架支援：上台恐惧症",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "daze_light": {
+          "label": "轻招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [320.7, 335.3, 349.9, 364.5, 379.1, 393.7, 408.3, 422.9, 437.5, 452.1, 466.7, 481.3, 495.9, 510.5, 525.1, 539.7]
+        },
+        "daze_heavy": {
+          "label": "重招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [405.2, 423.7, 442.2, 460.7, 479.2, 497.7, 516.2, 534.7, 553.2, 571.7, 590.2, 608.7, 627.2, 645.7, 664.2, 682.7]
+        },
+        "daze_chain": {
+          "label": "连续招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [197.2, 206.2, 215.2, 224.2, 233.2, 242.2, 251.2, 260.2, 269.2, 278.2, 287.2, 296.2, 305.2, 314.2, 323.2, 332.2]
+        }
+      }
+    },
+    "assist_followup_bounce_practice": {
+      "name": "支援突击：弹跳练习",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [
+        "assistAttack"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [535.7, 584.4, 633.1, 681.8, 730.5, 779.2, 827.9, 876.6, 925.3, 974, 1022.7, 1071.4, 1120.1, 1168.8, 1217.5, 1266.2]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [471.7, 493.2, 514.7, 536.2, 557.7, 579.2, 600.7, 622.2, 643.7, 665.2, 686.7, 708.2, 729.7, 751.2, 772.7, 794.2]
+        }
+      }
+    },
+    "special_star_shot": {
+      "name": "特殊技：星星发射",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [56.4, 61.6, 66.8, 72, 77.2, 82.4, 87.6, 92.8, 98, 103.2, 108.4, 113.6, 118.8, 124, 129.2, 134.4]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [56.4, 59, 61.6, 64.2, 66.8, 69.4, 72, 74.6, 77.2, 79.8, 82.4, 85, 87.6, 90.2, 92.8, 95.4]
+        }
+      }
+    },
+    "ex_special_bubblegum_bomb": {
+      "name": "强化特殊技：泡泡糖轰炸",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [
+        "exSpecial"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "泡泡糖轰炸伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [913.3, 996.4, 1079.5, 1162.6, 1245.7, 1328.8, 1411.9, 1495, 1578.1, 1661.2, 1744.3, 1827.4, 1910.5, 1993.6, 2076.7, 2159.8]
+        },
+        "daze": {
+          "label": "泡泡糖轰炸失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [613.8, 641.8, 669.8, 697.8, 725.8, 753.8, 781.8, 809.8, 837.8, 865.8, 893.8, 921.8, 949.8, 977.8, 1005.8, 1033.8]
+        },
+        "quick_chain_damage": {
+          "label": "快速衔接特别拍照技巧时，泡泡糖轰炸伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [794.1, 866.3, 938.5, 1010.7, 1082.9, 1155.1, 1227.3, 1299.5, 1371.7, 1443.9, 1516.1, 1588.3, 1660.5, 1732.7, 1804.9, 1877.1]
+        },
+        "quick_chain_daze": {
+          "label": "快速衔接特别拍照技巧时，泡泡糖轰炸失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [494.6, 517.1, 539.6, 562.1, 584.6, 607.1, 629.6, 652.1, 674.6, 697.1, 719.6, 742.1, 764.6, 787.1, 809.6, 832.1]
+        },
+        "energy_cost": {
+          "label": "能量消耗",
+          "kind": "energyCost",
+          "values": [70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70]
+        }
+      }
+    },
+    "ex_special_photo_trick": {
+      "name": "强化特殊技：特别拍照技巧",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [
+        "exSpecial"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [828.1, 903.4, 978.7, 1054, 1129.3, 1204.6, 1279.9, 1355.2, 1430.5, 1505.8, 1581.1, 1656.4, 1731.7, 1807, 1882.3, 1957.6]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [602.3, 629.7, 657.1, 684.5, 711.9, 739.3, 766.7, 794.1, 821.5, 848.9, 876.3, 903.7, 931.1, 958.5, 985.9, 1013.3]
+        },
+        "synergy_damage": {
+          "label": "伤害倍率（协同）",
+          "kind": "damageMultiplier",
+          "values": [952.4, 1039, 1125.6, 1212.2, 1298.8, 1385.4, 1472, 1558.6, 1645.2, 1731.8, 1818.4, 1905, 1991.6, 2078.2, 2164.8, 2251.4]
+        },
+        "synergy_daze": {
+          "label": "失衡倍率（协同）",
+          "kind": "dazeMultiplier",
+          "values": [692.7, 724.3, 755.9, 787.5, 819.1, 850.7, 882.3, 913.9, 945.5, 977.1, 1008.7, 1040.3, 1071.9, 1103.5, 1135.1, 1166.7]
+        }
+      }
+    },
+    "chain_dont_mess_with_cat": {
+      "name": "连携技：别惹猫咪",
+      "categoryId": "chain",
+      "skillType": "chain",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [811.3, 885.1, 958.9, 1032.7, 1106.5, 1180.3, 1254.1, 1327.9, 1401.7, 1475.5, 1549.3, 1623.1, 1696.9, 1770.7, 1844.5, 1918.3]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [292.6, 305.9, 319.2, 332.5, 345.8, 359.1, 372.4, 385.7, 399, 412.3, 425.6, 438.9, 452.2, 465.5, 478.8, 492.1]
+        }
+      }
+    },
+    "ultimate_smash_everything": {
+      "name": "终结技：通通砸碎！",
+      "categoryId": "chain",
+      "skillType": "ultimate",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [2090.9, 2281, 2471.1, 2661.2, 2851.3, 3041.4, 3231.5, 3421.6, 3611.7, 3801.8, 3991.9, 4182, 4372.1, 4562.2, 4752.3, 4942.4]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [372.8, 389.8, 406.8, 423.8, 440.8, 457.8, 474.8, 491.8, 508.8, 525.8, 542.8, 559.8, 576.8, 593.8, 610.8, 627.8]
+        }
+      }
+    }
+  }
+}

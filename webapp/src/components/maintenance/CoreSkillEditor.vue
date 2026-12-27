@@ -15,6 +15,12 @@ const coreStatOptions = [
   option("energyRegenBase", "基础能量回复（点/秒）"),
   option("critRate", "暴击率%"), option("critDmg", "暴击伤害%"), option("anomalyProficiency", "异常精通"),
   option("anomalyMasteryFlat", "固定异常掌控"), option("impactFlat", "固定冲击力"), option("sheerForceFlat", "固定贯穿力"),
+  // 作用位置选“基础属性”：加到初始冲击力上再乘冲击力%（凯撒核心节点）。
+  option("impact", "基础冲击力"),
+  // 模式选百分比、作用位置选“面板属性”：与驱动盘生命值%同乘基础生命值（照、知更鸟核心节点）。
+  option("hpPct", "生命值%"),
+  // 模式选百分比、作用位置选“面板属性”：与驱动盘攻击力%同乘基础攻击力（千夏核心节点）。
+  option("atkPct", "攻击力%"),
 ]
 
 const PARAM_LABELS: Record<string, string> = {
@@ -27,6 +33,11 @@ const PARAM_LABELS: Record<string, string> = {
   disorderMultiplierBonusCapPct: "紊乱倍率加算上限%", polarizedAssaultBaseAssaultDamagePct: "极性强击基础伤害%",
   disorderBaseMultiplierBonusPct: "紊乱倍率加算%", electricDmgPct: "电属性伤害加成%",
   assaultCritRatePct: "强击基础暴击率%", assaultCritRatePerAnomalyProficiencyPct: "每点异常精通增加强击暴击率%",
+  andanteAtkRatioPct: "如歌的行板加攻比例%",
+  flyTheFlagAtkRatioPct: "展旗加攻比例%", flyTheFlagVortexAtkRatio: "涡流展旗加攻系数", flyTheFlagVortexAtkRatioPct: "涡流展旗加攻比例%",
+  openMeridiansSheerForceRatioPct: "通窍贯穿力比例%",
+  shieldImpactRatioPct: "护盾冲击力倍率%", shieldFlat: "护盾基础值", aegisAtkBonus: "荣光之盾加攻",
+  angelicAtkCap: "天使协律加攻上限", tanukiWishAtkCap: "狸之愿加攻上限",
   swordMeterMax: "剑意上限", ruptureDamage: "命破伤害说明",
 }
 
@@ -134,3 +145,11 @@ function setScalar(parent: any, key: string, value: string | number | null) {
     </article>
   </div>
 </template>
+
+<style scoped>
+.core-scaling-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+</style>

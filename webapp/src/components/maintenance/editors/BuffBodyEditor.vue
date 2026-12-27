@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue"
 import { NButton, NInput, NInputNumber, NSelect, NSwitch } from "naive-ui"
 import { Plus, Trash2 } from "lucide-vue-next"
 import MaintenanceSection from "../MaintenanceSection.vue"
@@ -6,10 +7,45 @@ import EffectRulesEditor from "../EffectRulesEditor.vue"
 import BuffModifiersEditor from "../BuffModifiersEditor.vue"
 import { SCOPE_OPTIONS } from "../maintenance-options"
 import { textOf } from "../maintenance-model"
+import { usesSharedMechanism, projectTeammateMechanismBuff } from "@core/sharedMechanism.js"
+import { formatSharedMechanismPreview, isExpandedLinkedBuff } from "@/utils/sharedMechanismUi"
 
-const props = defineProps<{ model: any, catalog: any, disabled?: boolean }>()
+const props = defineProps<{ model: any, catalog: any, group?: any, disabled?: boolean }>()
 const emit = defineEmits<{ change: [] }>()
 const changed = () => emit("change")
+
+const isLinkedMechanism = computed(() => usesSharedMechanism(props.model))
+
+const linkedPreview = computed(() => {
+  if (!isLinkedMechanism.value) return { lines: [], modifiers: [], error: "", mechanismName: "", hasSkillScaling: false }
+  const agents = Array.isArray(props.catalog?.agents) ? props.catalog.agents : (props.catalog?.agents?.agents ?? [])
+  const group = props.group
+    ?? (props.catalog?.combatBuffs?.teammates ?? []).find((item: any) => (item.buffs ?? []).some((buff: any) => buff.id === props.model.id))
+    ?? { id: props.model.mechanismRef.agentId, buffs: [props.model] }
+  const ownerAgentId = props.model.mechanismRef.agentId ?? group.id
+  const owner = agents.find((item: any) => item.id === ownerAgentId)
+  const mechanism = (owner?.combatBuffs?.sharedMechanisms ?? [])
+    .find((item: any) => item.id === props.model.mechanismRef.mechanismId)
+  const mechanismName = textOf(mechanism?.name) || "关联共享机制"
+  const hasSkillScaling = Boolean(mechanism?.skillScaling)
+  try {
+    const projected = projectTeammateMechanismBuff(group, props.model, agents)
+    const formatted = formatSharedMechanismPreview(projected, {
+      side: "team",
+      meta: props.catalog?.meta ?? {},
+    })
+    return { lines: formatted.lines, modifiers: formatted.modifiers, error: "", mechanismName, hasSkillScaling }
+  } catch (error: any) {
+    if (isExpandedLinkedBuff(props.model)) {
+      const formatted = formatSharedMechanismPreview(props.model, {
+        side: "team",
+        meta: props.catalog?.meta ?? {},
+      })
+      return { lines: formatted.lines, modifiers: formatted.modifiers, error: "", mechanismName, hasSkillScaling }
+    }
+    return { lines: [], modifiers: [], error: error?.message ?? "共享机制投影失败。", mechanismName, hasSkillScaling }
+  }
+})
 function setScope(value: string) {
   props.model.scope = value
   if (value !== "inCombat") for (const rule of props.model.effects ?? []) delete rule.coverage
@@ -72,7 +108,17 @@ function setRuntimeParameterValues(parameter: any, value: string) {
       </div>
       <div v-else class="maintenance-empty">暂无 Buff 运行时参数</div>
     </MaintenanceSection>
-    <MaintenanceSection title="Buff 规则"><EffectRulesEditor :model="model" :catalog="catalog" :runtime-parameters="model.runtimeParameters ?? []" :disabled="disabled" :allow-coverage="model.scope === 'inCombat'" @change="changed" /></MaintenanceSection>
-    <MaintenanceSection title="Buff 修饰"><BuffModifiersEditor :model="model" :catalog="catalog" :disabled="disabled" @change="changed" /></MaintenanceSection>
+    <MaintenanceSection v-if="isLinkedMechanism" title="共享机制预览" description="该队友 Buff 引用主控角色的共享辅助机制，不在队友条目中重复保存公式；实际结算按满核心、队友槽位影画档位与队友面板输入计算。">
+      <p class="linked-mechanism-note">共享机制：{{ linkedPreview.mechanismName }}。下方为只读默认投影预览{{ linkedPreview.hasSkillScaling ? '（12 级默认档位；描述中的成长占位会随队友影画自动替换）' : '' }}。</p>
+      <div class="linked-mechanism-preview">
+        <p v-for="line in linkedPreview.lines" :key="line">{{ line }}</p>
+        <p v-for="line in linkedPreview.modifiers" :key="line">修饰：{{ line }}</p>
+        <p v-if="linkedPreview.error" class="linked-mechanism-error">{{ linkedPreview.error }}</p>
+      </div>
+    </MaintenanceSection>
+    <template v-else>
+      <MaintenanceSection title="Buff 规则"><EffectRulesEditor :model="model" :catalog="catalog" :runtime-parameters="model.runtimeParameters ?? []" :disabled="disabled" :allow-coverage="model.scope === 'inCombat'" @change="changed" /></MaintenanceSection>
+      <MaintenanceSection title="Buff 修饰"><BuffModifiersEditor :model="model" :catalog="catalog" :disabled="disabled" @change="changed" /></MaintenanceSection>
+    </template>
   </div>
 </template>

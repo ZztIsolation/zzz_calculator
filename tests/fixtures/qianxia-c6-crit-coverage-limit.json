@@ -1,0 +1,24 @@
+{
+  "agentId": "qianxia",
+  "buffId": "agent:qianxia.cinema.6",
+  "critRateEffectId": "qianxia-c6-guaranteed-crit",
+  "critDmgEffectId": "qianxia-c6-atk-to-crit-dmg",
+  "baseCritRatePercent": 60,
+  "limitationKind": "resolved-targeted-guaranteed-crit-state",
+  "modelingStatus": "modeled-targeted-guaranteed-crit-state",
+  "note": "千夏六影必暴已通过显式 guaranteedCrit 与 pairedCritDmgEffectIds 建模为定向必暴状态，不写入全局面板暴击率（inCombat.panel.critRate 保持基础值），也不影响普通暴击率加成、强制暴击/不暴击、异常或队友。部分覆盖 p 下，基础含其他定向暴击加成 r=60% 时有效暴击率为 r + p*(1-r)（p=0/0.5/1 依次为 60%/80%/100%）；同状态额外暴伤 B 的手填覆盖 q 保留原面板均值并按窗口重叠 min(p, q) 计算期望，在 q=1 与 p=q=0.5 下与双状态混合伤害完全一致。",
+  "cases": [
+    { "coverage": 0, "theoreticalExpectedCritRatePercent": 60, "kernelCritRatePercent": 60, "matchesTheory": true },
+    { "coverage": 0.5, "theoreticalExpectedCritRatePercent": 80, "kernelCritRatePercent": 80, "matchesTheory": true },
+    { "coverage": 1, "theoreticalExpectedCritRatePercent": 100, "kernelCritRatePercent": 100, "matchesTheory": true }
+  ],
+  "overlapCases": [
+    { "critRateCoverage": 0, "critDmgCoverage": 1, "expectedCritRatePercent": 60, "overlapCoverage": 0 },
+    { "critRateCoverage": 0.5, "critDmgCoverage": 1, "expectedCritRatePercent": 80, "overlapCoverage": 0.5 },
+    { "critRateCoverage": 0.5, "critDmgCoverage": 0.5, "expectedCritRatePercent": 80, "overlapCoverage": 0.5 },
+    { "critRateCoverage": 1, "critDmgCoverage": 1, "expectedCritRatePercent": 100, "overlapCoverage": 1 },
+    { "critRateCoverage": 0.8, "critDmgCoverage": 0.3, "expectedCritRatePercent": 92, "overlapCoverage": 0.3 },
+    { "critRateCoverage": 0.3, "critDmgCoverage": 0.8, "expectedCritRatePercent": 72, "overlapCoverage": 0.3 },
+    { "critRateCoverage": 0.5, "critDmgCoverage": 0, "expectedCritRatePercent": 80, "overlapCoverage": 0 }
+  ]
+}

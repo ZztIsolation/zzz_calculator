@@ -4,6 +4,10 @@ import { createPinia } from "pinia"
 import { createMemoryHistory, createRouter, RouterView } from "vue-router"
 import { useCatalogStore } from "@/stores/catalog"
 import MaintenanceView from "@/views/MaintenanceView.vue"
+import agentsJson from "../../../data/agents.json"
+import agentSkillsJson from "../../../data/agent_skills.json"
+import combatBuffsJson from "../../../data/combat_buffs.json"
+import driveDiscSetsJson from "../../../data/drive_disc_sets.json"
 
 enableAutoUnmount(afterEach)
 
@@ -163,8 +167,12 @@ function makeCatalog() {
   }
 }
 
-async function mountView(options: { initialField?: any, uncertain?: boolean, initialRefresh?: boolean, refreshRequired?: boolean, failCatalogAfterSave?: boolean, delayFieldSave?: boolean, dynamicCore?: boolean, dynamicMismatch?: boolean, failAgentSave?: boolean, initialAgent?: any, initialDriveDiscSet?: any, turbulenceEffect?: any, expectedText?: string } = {}) {
+async function mountView(options: { initialField?: any, uncertain?: boolean, initialRefresh?: boolean, refreshRequired?: boolean, failCatalogAfterSave?: boolean, delayFieldSave?: boolean, dynamicCore?: boolean, dynamicMismatch?: boolean, failAgentSave?: boolean, initialAgent?: any, initialDriveDiscSet?: any, turbulenceEffect?: any, expectedText?: string, initialTeammates?: any[], extraAgents?: any[], extraAgentSkills?: any[], extraDriveDiscSets?: any[] } = {}) {
   let currentCatalog = structuredClone(makeCatalog())
+  if (options.initialTeammates) currentCatalog.combatBuffs.teammates = structuredClone(options.initialTeammates)
+  if (options.extraAgents) currentCatalog.agents.agents.push(...structuredClone(options.extraAgents))
+  if (options.extraAgentSkills) currentCatalog.agentSkills.agentSkills.push(...structuredClone(options.extraAgentSkills))
+  if (options.extraDriveDiscSets) currentCatalog.driveDiscSets.sets.push(...structuredClone(options.extraDriveDiscSets))
   if (options.initialField) currentCatalog.combatBuffs.fieldBuffs = [structuredClone(options.initialField)]
   if (options.initialAgent) currentCatalog.agents.agents[0] = structuredClone(options.initialAgent)
   if (options.initialDriveDiscSet) currentCatalog.driveDiscSets.sets = [structuredClone(options.initialDriveDiscSet)]
@@ -255,6 +263,20 @@ async function mountView(options: { initialField?: any, uncertain?: boolean, ini
     }
     if (url === "/api/maintenance/teammate-buffs/teammate_a/buff_a" && init?.method === "DELETE") {
       currentCatalog.combatBuffs.teammates[0].buffs = []
+      return jsonResponse({ ok: true })
+    }
+    if (["lucy", "youye", "qianxia"].some(id => url.startsWith(`/api/maintenance/teammate-buffs/${id}/`)) && init?.method === "DELETE") {
+      const groupId = ["lucy", "youye", "qianxia"].find(id => url.startsWith(`/api/maintenance/teammate-buffs/${id}/`))!
+      const buffId = decodeURIComponent(url.slice(`/api/maintenance/teammate-buffs/${groupId}/`.length))
+      const { sharedMechanismCatalogReferenceIssues } = await import("@core/sharedMechanism.js")
+      const candidateTeammates = currentCatalog.combatBuffs.teammates.map((group: any) =>
+        group.id === groupId ? { ...group, buffs: (group.buffs ?? []).filter((b: any) => b.id !== buffId) } : group,
+      )
+      const issues = sharedMechanismCatalogReferenceIssues(currentCatalog.agents.agents, candidateTeammates)
+      if (issues.length) {
+        return jsonResponse({ ok: false, error: issues[0] }, 400)
+      }
+      currentCatalog.combatBuffs.teammates = candidateTeammates
       return jsonResponse({ ok: true })
     }
     if (url === "/api/maintenance/teammate-buffs/teammate_a" && init?.method === "DELETE") {
@@ -835,6 +857,287 @@ describe("MaintenanceView structured editor", () => {
     expect(body.teammate.buffModifiers).toBeUndefined()
     expect(wrapper.text()).not.toContain("teammate_a")
     expect(wrapper.text()).not.toContain("buff_a")
+  })
+
+  it("saves a linked modifier teammate buff whose cross-mechanism target is absent from the request teammate", async () => {
+    const robinAgent = structuredClone(agentsJson.agents.find((item: any) => item.id === "robin")!)
+    const robinGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "robin")!)
+    const { wrapper, fetchMock } = await mountView({ initialTeammates: [robinGroup], extraAgents: [robinAgent] })
+    await switchResource(wrapper, "teammate-buffs")
+    const beatItem = wrapper.findAll(".teammate-buff-item").find((item: any) => item.text().includes("重音节拍"))
+    expect(beatItem).toBeTruthy()
+    await beatItem!.find("button.teammate-buff-select").trigger("click")
+    await flushPromises()
+    expect(wrapper.text()).toContain("共享机制预览")
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")
+      expect(posts.length).toBe(1)
+    })
+    await flushPromises()
+    const call = fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")!
+    const body = JSON.parse(String(call[1]?.body ?? "{}"))
+    expect(body.teammate.buffs).toBeUndefined()
+    expect(body.buff).toMatchObject({
+      id: "robin.core_guardian_aria_beat",
+      mechanismRef: { agentId: "robin", mechanismId: "guardian_aria_beat" },
+      effects: [],
+      buffModifiers: [],
+      modifierIds: { guardian_aria_beat_amplify: "robin_core_guardian_aria_beat_amplify" },
+    })
+    expect(wrapper.text()).not.toContain("需要修正")
+    expect(wrapper.text()).not.toContain("保存失败")
+    expect(wrapper.text()).not.toContain("写入结果待核对")
+  })
+
+  it("round-trips expanded linked Astra agent and teammate entries without leaking derived copies to disk", async () => {
+    const { projectAgentSelfMechanismBuffs, projectTeammateGroupMechanismBuffs } = await import("@core/sharedMechanism.js")
+    const rawAstra = structuredClone(agentsJson.agents.find((item: any) => item.id === "yaojiayin")!)
+    const expandedAstra = projectAgentSelfMechanismBuffs(structuredClone(rawAstra))
+    const rawAstraGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "yaojiayin")!)
+    const expandedAstraGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawAstraGroup), [rawAstra])
+    const astraSkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "yaojiayin")!)
+
+    const { wrapper, fetchMock } = await mountView({
+      initialAgent: expandedAstra,
+      initialTeammates: [expandedAstraGroup],
+      extraAgentSkills: [astraSkills],
+      extraDriveDiscSets: structuredClone(driveDiscSetsJson.sets),
+    })
+    // Agent editor shows read-only linked previews on corePassive, skillBuffs, and cinemaBuffs
+    expect(wrapper.get('[data-testid="linked-self-preview-corePassive"]').text()).toContain("比例=35")
+    expect(wrapper.get('[data-testid="linked-self-preview-skill-0"]').text()).toContain("20%")
+    expect(wrapper.get('[data-testid="linked-self-preview-cinema-2"]').text()).toContain("19%")
+
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")
+      expect(posts.length).toBe(1)
+    })
+    await flushPromises()
+    const agentCall = fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")!
+    const agentBody = JSON.parse(String(agentCall[1]?.body ?? "{}"))
+    expect(agentBody.combatBuffs.corePassive.effects).toEqual([])
+    expect(agentBody.combatBuffs.corePassive.buffModifiers).toEqual([])
+    expect(agentBody.combatBuffs.skillBuffs[0].effects).toEqual([])
+    expect(agentBody.combatBuffs.skillBuffs[0].skillScaling).toBeUndefined()
+    const c2Self = agentBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 2)
+    expect(c2Self.effects).toEqual([])
+    expect(c2Self.buffModifiers).toEqual([])
+
+    // Switch to teammate buffs and save expanded Astra C2 -> stripped cleanly to raw payload
+    await switchResource(wrapper, "teammate-buffs")
+    const c2TeamItem = wrapper.findAll(".teammate-buff-item").find((item: any) => item.text().includes("影画二"))
+    expect(c2TeamItem).toBeTruthy()
+    await c2TeamItem!.find("button.teammate-buff-select").trigger("click")
+    await flushPromises()
+    expect(wrapper.text()).toContain("共享机制预览")
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")
+      expect(posts.length).toBe(1)
+    })
+    const teamCall = fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")!
+    const teamBody = JSON.parse(String(teamCall[1]?.body ?? "{}"))
+    expect(teamBody.buff.effects).toEqual([])
+    expect(teamBody.buff.buffModifiers).toEqual([])
+    expect(teamBody.buff.mechanismRef).toEqual({ agentId: "yaojiayin", mechanismId: "core_andante_c2" })
+  })
+
+  async function mountPhase4AFixture(initial: "lucy" | "lucia_elowen" = "lucy") {
+    const { projectAgentSelfMechanismBuffs, projectTeammateGroupMechanismBuffs } = await import("@core/sharedMechanism.js")
+    const rawLucy = structuredClone(agentsJson.agents.find((item: any) => item.id === "lucy")!)
+    const expandedLucy = projectAgentSelfMechanismBuffs(structuredClone(rawLucy))
+    const rawLucyGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "lucy")!)
+    const expandedLucyGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawLucyGroup), [rawLucy])
+    const lucySkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "lucy")!)
+
+    const rawLucia = structuredClone(agentsJson.agents.find((item: any) => item.id === "lucia_elowen")!)
+    const expandedLucia = projectAgentSelfMechanismBuffs(structuredClone(rawLucia))
+    const rawLuciaGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "lucia_elowen")!)
+    const expandedLuciaGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawLuciaGroup), [rawLucia])
+    const luciaSkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "lucia_elowen")!)
+
+    return mountView({
+      initialAgent: initial === "lucia_elowen" ? expandedLucia : expandedLucy,
+      extraAgents: [initial === "lucia_elowen" ? expandedLucy : expandedLucia],
+      initialTeammates: [expandedLucyGroup, expandedLuciaGroup],
+      extraAgentSkills: [lucySkills, luciaSkills],
+      extraDriveDiscSets: structuredClone(driveDiscSetsJson.sets),
+      expectedText: initial === "lucia_elowen" ? "卢西娅" : "露西",
+    })
+  }
+
+  it("round-trips expanded 4A Lucy agent entry without derived copies", async () => {
+    const { wrapper, fetchMock } = await mountPhase4AFixture("lucy")
+
+    // Save expanded Lucy -> linked skillBuff and cinema4 strip derived rules/modifiers cleanly
+    expect(wrapper.get('[data-testid="linked-self-preview-skill-0"]').text()).toContain("固定加成=88")
+    expect(wrapper.get('[data-testid="linked-self-preview-cinema-4"]').text()).toContain("加油！")
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")
+      expect(posts.length).toBe(1)
+    })
+    await flushPromises()
+    const lucyAgentBody = JSON.parse(String(fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")![1]?.body ?? "{}"))
+    expect(lucyAgentBody.combatBuffs.skillBuffs[0].effects).toEqual([])
+    expect(lucyAgentBody.combatBuffs.skillBuffs[0].skillScaling).toBeUndefined()
+    expect(lucyAgentBody.combatBuffs.cinemaBuffs[0].effects).toEqual([])
+    expect(lucyAgentBody.combatBuffs.cinemaBuffs[0].buffModifiers).toEqual([])
+  })
+
+  it("round-trips expanded 4A Lucia agent entry without derived copies", async () => {
+    const { wrapper, fetchMock } = await mountPhase4AFixture("lucia_elowen")
+
+    // Save expanded Lucia -> strips linked corePassive/additional/darkbreaker/C1 while keeping standalone C2/C6
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")
+      expect(posts.length).toBe(1)
+    })
+    await flushPromises()
+    const luciaPost = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")[0]!
+    const luciaAgentBody = JSON.parse(String(luciaPost[1]?.body ?? "{}"))
+    expect(luciaAgentBody.combatBuffs.corePassive.effects).toEqual([])
+    expect(luciaAgentBody.combatBuffs.additionalAbility.effects).toEqual([])
+    expect(luciaAgentBody.combatBuffs.skillBuffs[0].effects).toEqual([])
+    expect(luciaAgentBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 1).effects).toEqual([])
+    expect(luciaAgentBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 2).effects.length).toBe(2)
+  })
+
+  it("round-trips expanded 4A Lucy teammate C4 without derived copies and blocks deleting reverse-referenced cheer_on teammate buff", async () => {
+    const { wrapper, fetchMock } = await mountPhase4AFixture()
+
+    // Switch to Teammate Buffs -> Lucy: save expanded C4 cleanly, and deleting reverse-referenced cheer_on is rejected
+    await switchResource(wrapper, "teammate-buffs")
+    const lucyC4Item = wrapper.findAll(".teammate-buff-item").find((item: any) => item.text().includes("影画四"))!
+    await lucyC4Item.find("button.teammate-buff-select").trigger("click")
+    await flushPromises()
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")
+      expect(posts.length).toBe(1)
+    })
+    await flushPromises()
+    const lucyTeamBody = JSON.parse(String(fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")![1]?.body ?? "{}"))
+    expect(lucyTeamBody.buff.effects).toEqual([])
+    expect(lucyTeamBody.buff.buffModifiers).toEqual([])
+
+    // Attempt to delete lucy.ex_special_cheer_on -> rejected with reverse-ref error, buff remains in list
+    const lucyCheerItem = wrapper.findAll(".teammate-buff-item").find((item: any) => item.text().includes("强化特殊技"))!
+    await lucyCheerItem.find("button.teammate-buff-select").trigger("click")
+    await flushPromises()
+    await button(wrapper, "删除当前 Buff").trigger("click")
+    await flushPromises()
+    const confirmDeleteBtn = wrapper.findAll("button").filter(b => b.text() === "删除").at(-1)!
+    await confirmDeleteBtn.trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("删除失败"))
+    expect(wrapper.findAll(".teammate-buff-item").some((item: any) => item.text().includes("强化特殊技"))).toBe(true)
+  })
+
+  async function mountPhase4BFixture(initial: "caesar_king" | "pan_yinhu" = "caesar_king") {
+    const { projectAgentSelfMechanismBuffs, projectTeammateGroupMechanismBuffs } = await import("@core/sharedMechanism.js")
+    const rawSoukaku = structuredClone(agentsJson.agents.find((item: any) => item.id === "soukaku")!)
+    const expandedSoukaku = projectAgentSelfMechanismBuffs(structuredClone(rawSoukaku))
+    const rawSoukakuGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "soukaku")!)
+    const expandedSoukakuGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawSoukakuGroup), [rawSoukaku])
+    const soukakuSkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "soukaku")!)
+
+    const rawPan = structuredClone(agentsJson.agents.find((item: any) => item.id === "pan_yinhu")!)
+    const expandedPan = projectAgentSelfMechanismBuffs(structuredClone(rawPan))
+    const rawPanGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "pan_yinhu")!)
+    const expandedPanGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawPanGroup), [rawPan])
+    const panSkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "pan_yinhu")!)
+
+    const rawCaesar = structuredClone(agentsJson.agents.find((item: any) => item.id === "caesar_king")!)
+    const expandedCaesar = projectAgentSelfMechanismBuffs(structuredClone(rawCaesar))
+    const rawCaesarGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "caesar_king")!)
+    const expandedCaesarGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawCaesarGroup), [rawCaesar])
+    const caesarSkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "caesar_king")!)
+
+    return mountView({
+      initialAgent: initial === "pan_yinhu" ? expandedPan : expandedCaesar,
+      extraAgents: [initial === "pan_yinhu" ? expandedCaesar : expandedPan, expandedSoukaku],
+      initialTeammates: [expandedCaesarGroup, expandedPanGroup, expandedSoukakuGroup],
+      extraAgentSkills: [caesarSkills, panSkills, soukakuSkills],
+      extraDriveDiscSets: structuredClone(driveDiscSetsJson.sets),
+      expectedText: initial === "pan_yinhu" ? "潘引壶" : "凯撒",
+    })
+  }
+
+  it("round-trips expanded 4B Caesar agent entry preserving modifierIds", async () => {
+    const { wrapper, fetchMock } = await mountPhase4BFixture("caesar_king")
+
+    // Save expanded Caesar -> linked core/additional/C1/C2 strip derived arrays, keep modifierIds & inline C6 (5 rules)
+    expect(wrapper.get('[data-testid="linked-self-preview-corePassive"]').text()).toContain("1000")
+    expect(wrapper.get('[data-testid="linked-self-preview-cinema-2"]').text()).toContain("150%")
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")
+      expect(posts.length).toBe(1)
+    })
+    await flushPromises()
+    const caesarBody = JSON.parse(String(fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")![1]?.body ?? "{}"))
+    expect(caesarBody.combatBuffs.corePassive.effects).toEqual([])
+    expect(caesarBody.combatBuffs.additionalAbility.effects).toEqual([])
+    const caesarC2 = caesarBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 2)
+    expect(caesarC2.effects).toEqual([])
+    expect(caesarC2.buffModifiers).toEqual([])
+    expect(caesarC2.modifierIds).toEqual({ radiant_aegis_c2_amplify_modifier: "caesar-c2-amplify-core-atk" })
+    expect(caesarBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 6).effects.length).toBe(5)
+  })
+
+  it("round-trips expanded 4B Pan Yinhu agent entry without derived copies", async () => {
+    const { wrapper, fetchMock } = await mountPhase4BFixture("pan_yinhu")
+
+    // Save expanded Pan Yinhu -> corePassive stays inline empty, linked additional & C1 strip derived arrays
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")
+      expect(posts.length).toBe(1)
+    })
+    await flushPromises()
+    const panPost = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")[0]!
+    const panBody = JSON.parse(String(panPost[1]?.body ?? "{}"))
+    expect(panBody.combatBuffs.corePassive.mechanismRef).toBeUndefined()
+    expect(panBody.combatBuffs.corePassive.effects).toEqual([])
+    expect(panBody.combatBuffs.additionalAbility.effects).toEqual([])
+    expect(panBody.combatBuffs.cinemaBuffs[0].effects).toEqual([])
+    expect(panBody.combatBuffs.cinemaBuffs[0].buffModifiers).toEqual([])
+  })
+
+  it("round-trips expanded 4B Pan Yinhu teammate C6 preserving modifierIds and blocks reverse-referenced teammate deletes", async () => {
+    const { wrapper, fetchMock } = await mountPhase4BFixture()
+
+    // Switch to Teammate Buffs -> Pan Yinhu: save expanded C6 preserving modifierIds, and block deleting reverse-referenced core & additional
+    await switchResource(wrapper, "teammate-buffs")
+    await wrapper.findAll(".record-option").find((item: any) => item.text().includes("潘引壶"))!.trigger("click")
+    await flushPromises()
+    const panC6Item = wrapper.findAll(".teammate-buff-item").find((item: any) => item.text().includes("影画六"))!
+    await panC6Item.find("button.teammate-buff-select").trigger("click")
+    await flushPromises()
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")
+      expect(posts.length).toBe(1)
+    })
+    await flushPromises()
+    const panTeamBody = JSON.parse(String(fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")![1]?.body ?? "{}"))
+    expect(panTeamBody.buff.effects).toEqual([])
+    expect(panTeamBody.buff.buffModifiers).toEqual([])
+    expect(panTeamBody.buff.modifierIds).toEqual({ open_meridians_c6_amplify_modifier: "pan_yinhu_cinema_6_amplify_core_sheer_force" })
+
+    // Deleting pan_yinhu.additional_stupefaction_dmg while C1 still references it -> blocked with error and retained
+    const panAddItem = wrapper.findAll(".teammate-buff-item").find((item: any) => item.text().includes("额外能力"))!
+    await panAddItem.find("button.teammate-buff-select").trigger("click")
+    await flushPromises()
+    await button(wrapper, "删除当前 Buff").trigger("click")
+    await flushPromises()
+    const confirmDel = wrapper.findAll("button").filter(b => b.text() === "删除").at(-1)!
+    await confirmDel.trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("删除失败"))
+    expect(wrapper.findAll(".teammate-buff-item").some((item: any) => item.text().includes("额外能力"))).toBe(true)
   })
 
   it("reorders teammate buffs with buttons and drag while preserving selection and saving the complete order", async () => {
@@ -1675,5 +1978,110 @@ describe("MaintenanceView structured editor", () => {
     await vi.waitFor(() => expect(refreshCalls).toBe(1))
     // Discard confirmation opens after fetching latest agent cleanly
     await vi.waitFor(() => expect(wrapper.text()).toContain("放弃未保存修改"))
+  })
+})
+
+
+describe("MaintenanceView Phase 4C Qianxia & Youye shared mechanism roundtrip", () => {
+  async function mountPhase4CFixture(initial: "youye" | "qianxia" = "youye") {
+    const { projectAgentSelfMechanismBuffs, projectTeammateGroupMechanismBuffs } = await import("@core/sharedMechanism.js")
+    const rawY = structuredClone(agentsJson.agents.find((item: any) => item.id === "youye")!)
+    const expandedY = projectAgentSelfMechanismBuffs(structuredClone(rawY))
+    const rawYGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "youye")!)
+    const expandedYGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawYGroup), [rawY])
+    const ySkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "youye")!)
+
+    const rawQ = structuredClone(agentsJson.agents.find((item: any) => item.id === "qianxia")!)
+    const expandedQ = projectAgentSelfMechanismBuffs(structuredClone(rawQ))
+    const rawQGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "qianxia")!)
+    const expandedQGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawQGroup), [rawQ])
+    const qSkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "qianxia")!)
+
+    return mountView({
+      initialAgent: initial === "qianxia" ? expandedQ : expandedY,
+      extraAgents: [initial === "qianxia" ? expandedY : expandedQ],
+      initialTeammates: [expandedYGroup, expandedQGroup],
+      extraAgentSkills: [ySkills, qSkills],
+      extraDriveDiscSets: structuredClone(driveDiscSetsJson.sets),
+      expectedText: initial === "qianxia" ? "千夏" : "浮波柚叶",
+    })
+  }
+
+  it("round-trips expanded 4C Youye agent entry keeping legacy IDs and modifierIds", async () => {
+    const { wrapper, fetchMock } = await mountPhase4CFixture("youye")
+
+    expect(wrapper.get('[data-testid="linked-self-preview-corePassive"]').text()).toContain("上限=1200")
+    expect(wrapper.get('[data-testid="linked-self-preview-cinema-1"]').text()).toContain("130%")
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      expect(fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST").length).toBe(1)
+    })
+    await flushPromises()
+    const yBody = JSON.parse(String(fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")![1]?.body ?? "{}"))
+    expect(yBody.combatBuffs.corePassive.effects).toEqual([])
+    expect(yBody.combatBuffs.additionalAbility.effects).toEqual([])
+    const yC1 = yBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 1)
+    expect(yC1.effects).toEqual([])
+    expect(yC1.buffModifiers).toEqual([])
+    expect(yC1.modifierIds).toEqual({
+      c1_amp_anomaly: "youye-c1-amplify-additional-anomaly",
+      c1_amp_disorder: "youye-c1-amplify-additional-disorder",
+    })
+    expect(yBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 4).mechanismRef).toBeUndefined()
+  })
+
+  it("round-trips expanded 4C Qianxia agent entry keeping refs and inline C6", async () => {
+    const { wrapper, fetchMock } = await mountPhase4CFixture("qianxia")
+
+    // Qianxia linked core/skill/veil/cinema save back with refs; inline C6 stays inline with 2 rules.
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      expect(fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST").length).toBe(1)
+    })
+    await flushPromises()
+    const qBody = JSON.parse(String(fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST").at(-1)![1]?.body ?? "{}"))
+    expect(qBody.combatBuffs.corePassive.mechanismRef).toEqual({ mechanismId: "angelic_harmony_atk" })
+    expect(qBody.combatBuffs.corePassive.effects).toEqual([])
+    expect(qBody.combatBuffs.skillBuffs[0].mechanismRef).toEqual({ mechanismId: "ether_veil_atk" })
+    expect(qBody.combatBuffs.skillBuffs[0].effects).toEqual([])
+    const qC6 = qBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 6)
+    expect(qC6.mechanismRef).toBeUndefined()
+    expect(qC6.effects).toHaveLength(2)
+  })
+
+  it("round-trips expanded 4C Youye teammate C1 keeping modifierIds and blocks reverse-referenced teammate deletes with 400", async () => {
+    const { wrapper, fetchMock } = await mountPhase4CFixture()
+
+    // Teammate Buffs -> Youye: save expanded C1 with modifierIds; attempt deleting YT_ADD blocked by real reference issues -> 400.
+    await switchResource(wrapper, "teammate-buffs")
+    await wrapper.findAll(".record-option").find((item: any) => item.text().includes("浮波柚叶"))!.trigger("click")
+    await flushPromises()
+    const yC1Item = wrapper.findAll(".teammate-buff-item").find((item: any) => item.text().includes("影画一"))!
+    await yC1Item.find("button.teammate-buff-select").trigger("click")
+    await flushPromises()
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      expect(fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST").length).toBe(1)
+    })
+    await flushPromises()
+    const yTeamBody = JSON.parse(String(fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")![1]?.body ?? "{}"))
+    expect(yTeamBody.buff.effects).toEqual([])
+    expect(yTeamBody.buff.buffModifiers).toEqual([])
+    expect(yTeamBody.buff.modifierIds).toEqual({
+      c1_amp_anomaly: "youye_cinema1_amplify_additional",
+      c1_amp_disorder: "youye_cinema_1_amplify_additional_ability.modify_youye_additional_disorder_damage_bonus",
+    })
+
+    const yAddItem = wrapper.findAll(".teammate-buff-item").find((item: any) => item.text().includes("额外能力"))!
+    await yAddItem.find("button.teammate-buff-select").trigger("click")
+    await flushPromises()
+    await button(wrapper, "删除当前 Buff").trigger("click")
+    await flushPromises()
+    const confirmDel = wrapper.findAll("button").filter(b => b.text() === "删除").at(-1)!
+    await confirmDel.trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("删除失败"))
+    expect(wrapper.findAll(".teammate-buff-item").some((item: any) => item.text().includes("额外能力"))).toBe(true)
+    const deleteCalls = fetchMock.mock.calls.filter(([url, init]) => String(url).startsWith("/api/maintenance/teammate-buffs/youye/") && init?.method === "DELETE")
+    expect(deleteCalls.length).toBe(1)
   })
 })

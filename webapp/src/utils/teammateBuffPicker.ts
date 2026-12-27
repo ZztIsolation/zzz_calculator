@@ -80,6 +80,7 @@ export function shouldAutoSelectTeammateBuff(
   teamSpecialties: Iterable<unknown> = [],
 ): boolean {
   if (teammateCinemaLevel(buff) !== null) return false
+  if (buff?.defaultChecked === false) return false
   if (buff?.id === ZHAO_ADDITIONAL_BUFF_ID) {
     return zhaoAdditionalAbilityConditionMet(teamSpecialties)
   }

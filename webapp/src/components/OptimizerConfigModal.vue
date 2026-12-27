@@ -2,16 +2,32 @@
 import { computed, nextTick, ref, watch } from "vue"
 import { NButton, NInputNumber, NModal, NPopover } from "naive-ui"
 import { AlertCircle, Plus, RotateCcw, X } from "lucide-vue-next"
+import {
+  defaultObjectiveModeForAgent,
+  findUnresolvedPriorityRules,
+  normalizeOptimizationPriorities,
+  recommendedPrioritiesForAgent,
+  resolveOptimizationPriorities,
+  sameOptimizationPriorities,
+  type OptimizationPriorityRule,
+  type OptimizerObjectiveMode,
+  type PriorityResolutionContext,
+} from "@core/optimizer-objectives.js"
 import { formatPanelValue } from "@/utils/panelStats"
 import { cleanMinimumExtras, minimumByKey, minimumChoices } from "@/utils/optimizerMinimums"
+import { outOfCombatPriorityStatLabel } from "@/utils/optimizerObjectives"
+import OptimizationPriorityEditor from "./OptimizationPriorityEditor.vue"
 import OptimizerSetEffects from "./OptimizerSetEffects.vue"
 
 const props = defineProps<{
   show: boolean
   optimizerConfig?: any
+  initialObjectiveMode?: OptimizerObjectiveMode | null
   mainStatOptionsBySlot?: Record<string, Array<{ label: string, value: string }>>
   availableMainStats?: Record<string, Set<string>> | null
-  agent?: { specialty?: string, importantPanelStats?: string[] }
+  agent?: { specialty?: string, importantPanelStats?: string[], preferredDriveDiscs?: any }
+  meta?: any
+  priorityContext?: PriorityResolutionContext
   minimumExtras?: string[]
   currentPanel?: Record<string, number> | null
   recommendations?: { mainStatLimits: Record<string, string[]>, fourPieceBuffRuntimeInputs: Record<string, any> }
@@ -33,7 +49,26 @@ function copyLimits(source: Record<string, string[]> = {}) {
 }
 
 function makeDraft(value: any = {}) {
+  const recommended = recommendedPrioritiesForAgent(props.agent)
+  const defaultMode = defaultObjectiveModeForAgent(props.agent)
+  const rawMode = value.objectiveMode
+  const objectiveMode: OptimizerObjectiveMode = rawMode === "priority"
+    ? "priority"
+    : rawMode === "damage"
+      ? "damage"
+      : defaultMode
+  const rawPriorities = Array.isArray(value.optimizationPriorities)
+    ? normalizeOptimizationPriorities(value.optimizationPriorities, {
+        agent: props.agent,
+        ensureOutputTail: true,
+        preserveUnknownSources: true,
+      })
+    : (objectiveMode === "priority" ? recommended : [])
   return {
+    objectiveMode,
+    objectiveModeSource: value.objectiveModeSource === "manual" ? "manual" : "preferred",
+    optimizationPriorities: rawPriorities,
+    prioritiesSource: value.prioritiesSource === "manual" ? "manual" : "preferred",
     mainStatLimits: copyLimits(value.mainStatLimits),
     minimums: { ...value.minimums } as Record<string, number | null>,
     minimumExtras: cleanMinimumExtras(value.minimumExtras),
@@ -42,7 +77,72 @@ function makeDraft(value: any = {}) {
   }
 }
 
+const defaultAgentMode = computed(() => defaultObjectiveModeForAgent(props.agent))
+const recommendedAgentPriorities = computed(() => recommendedPrioritiesForAgent(props.agent))
+const hasRecommendedPriorities = computed(() => recommendedAgentPriorities.value.length > 0)
 const draft = ref(makeDraft())
+const effectivePriorityContext = computed<PriorityResolutionContext>(() => ({
+  ...(props.priorityContext ?? {}),
+  agent: props.priorityContext?.agent ?? props.agent,
+  percentUnit: "percent",
+}))
+const unresolvedDynamicRules = computed(() =>
+  draft.value.objectiveMode === "priority"
+    ? findUnresolvedPriorityRules(draft.value.optimizationPriorities, effectivePriorityContext.value)
+    : [],
+)
+const priorityModeHasUnresolved = computed(() => unresolvedDynamicRules.value.length > 0)
+const hasValidResolvedStatRule = computed(() =>
+  draft.value.objectiveMode !== "priority"
+  || resolveOptimizationPriorities(draft.value.optimizationPriorities, effectivePriorityContext.value)
+    .some(rule => rule.type !== "output"),
+)
+const priorityModeMissingRules = computed(() =>
+  draft.value.objectiveMode === "priority"
+  && !priorityModeHasUnresolved.value
+  && !hasValidResolvedStatRule.value,
+)
+const priorityModeSaveBlocked = computed(() =>
+  priorityModeHasUnresolved.value || priorityModeMissingRules.value,
+)
+
+const minimumPriorityOverlapWarnings = computed(() => {
+  if (draft.value.objectiveMode !== "priority") return []
+  const resolved = resolveOptimizationPriorities(draft.value.optimizationPriorities, effectivePriorityContext.value)
+  const warnings: string[] = []
+  for (const rule of resolved) {
+    if (rule.type !== "reach" || !rule.stat || rule.value == null) continue
+    const hardMin = draft.value.minimums[rule.stat]
+    if (hardMin != null && Number.isFinite(Number(hardMin)) && Number(hardMin) >= Number(rule.value)) {
+      warnings.push(`「${outOfCombatPriorityStatLabel(rule.stat, props.meta)}」硬性下限（${hardMin}）已不低于优先目标（${rule.value}），该优先达标项不再产生额外区分。`)
+    }
+  }
+  return warnings
+})
+
+function selectObjectiveMode(mode: OptimizerObjectiveMode) {
+  draft.value.objectiveMode = mode
+  draft.value.objectiveModeSource = mode === defaultAgentMode.value ? "preferred" : "manual"
+  if (mode === "priority" && !draft.value.optimizationPriorities.length && recommendedAgentPriorities.value.length) {
+    draft.value.optimizationPriorities = JSON.parse(JSON.stringify(recommendedAgentPriorities.value))
+    draft.value.prioritiesSource = "preferred"
+  }
+}
+
+function updatePriorities(next: OptimizationPriorityRule[]) {
+  draft.value.optimizationPriorities = next
+  draft.value.prioritiesSource = hasRecommendedPriorities.value
+    && sameOptimizationPriorities(next, recommendedAgentPriorities.value)
+    ? "preferred"
+    : "manual"
+}
+
+function restoreObjectiveRecommendation() {
+  draft.value.objectiveMode = defaultAgentMode.value
+  draft.value.objectiveModeSource = "preferred"
+  draft.value.optimizationPriorities = JSON.parse(JSON.stringify(recommendedAgentPriorities.value))
+  draft.value.prioritiesSource = "preferred"
+}
 const revision = ref(0)
 const adding = ref(false)
 const addButton = ref<HTMLButtonElement>()
@@ -52,6 +152,9 @@ watch(() => props.show, show => {
   adding.value = false
   if (show) {
     draft.value = makeDraft(props.optimizerConfig)
+    if (props.initialObjectiveMode === "priority" || props.initialObjectiveMode === "damage") {
+      selectObjectiveMode(props.initialObjectiveMode)
+    }
     // Saved limits stay visible even when the catalog's priority order changes.
     const active = Object.keys(draft.value.minimums).filter(key => draft.value.minimums[key] != null)
     draft.value.minimumExtras = cleanMinimumExtras([...(props.minimumExtras ?? []), ...active])
@@ -59,6 +162,11 @@ watch(() => props.show, show => {
     revision.value++
   }
 }, { immediate: true })
+
+function saveConfig() {
+  if (priorityModeSaveBlocked.value) return
+  emit("save", makeDraft(draft.value))
+}
 
 const setGroups = computed(() => {
   const groups = new Map<string, any[]>()
@@ -133,6 +241,7 @@ function editRuntime(id: string, runtime: any) {
 }
 
 function restoreRecommendations() {
+  restoreObjectiveRecommendation()
   restoreMainStats()
   draft.value.minimums = {}
   draft.value.minimumExtras = []
@@ -160,6 +269,80 @@ function restoreRecommendations() {
     @update:show="emit('update:show', $event)"
   >
     <div class="calculation-modal-body optimizer-config-panel" data-layout-surface="optimizer-config">
+      <section
+        class="objective-section"
+        :class="{ 'is-compact': draft.objectiveMode === 'damage' }"
+        data-layout-surface="optimizer-objective"
+      >
+        <div class="objective-section-head">
+          <h3>优化目标</h3>
+          <div class="objective-mode-switch" role="radiogroup" aria-label="优化模式">
+            <button
+              type="button"
+              class="objective-mode-option"
+              role="radio"
+              data-testid="modal-objective-mode-damage"
+              :aria-checked="draft.objectiveMode === 'damage'"
+              :class="{ active: draft.objectiveMode === 'damage' }"
+              @click="selectObjectiveMode('damage')"
+            >
+              <span>伤害优先</span>
+              <em v-if="defaultAgentMode === 'damage'" class="mode-rec-tag">荐</em>
+            </button>
+            <button
+              type="button"
+              class="objective-mode-option"
+              role="radio"
+              data-testid="modal-objective-mode-priority"
+              :aria-checked="draft.objectiveMode === 'priority'"
+              :class="{ active: draft.objectiveMode === 'priority' }"
+              @click="selectObjectiveMode('priority')"
+            >
+              <span>属性优先</span>
+              <em v-if="defaultAgentMode === 'priority'" class="mode-rec-tag">荐</em>
+            </button>
+          </div>
+          <span class="objective-damage-note" data-testid="modal-objective-scope-note">
+            {{ draft.objectiveMode === 'damage' ? '按当前技能循环最大化输出伤害' : '按局外面板比较，不计入局内增益' }}
+          </span>
+          <button
+            v-if="hasRecommendedPriorities && (draft.objectiveMode !== defaultAgentMode || draft.prioritiesSource === 'manual')"
+            type="button"
+            class="objective-reset-btn"
+            data-testid="modal-objective-restore"
+            @click="restoreObjectiveRecommendation"
+          >
+            恢复推荐
+          </button>
+        </div>
+        <OptimizationPriorityEditor
+          v-if="draft.objectiveMode === 'priority'"
+          :model-value="draft.optimizationPriorities"
+          :agent="props.agent"
+          :meta="props.meta"
+          :priority-context="props.priorityContext"
+          @update:model-value="updatePriorities"
+        />
+        <p
+          v-if="priorityModeHasUnresolved"
+          class="priority-empty-error"
+          role="alert"
+          data-testid="priority-unresolved-error"
+        >
+          <AlertCircle :size="14" aria-hidden="true" />
+          <span>存在已失效的动态机制目标，请修改数值、更换机制或点击「恢复推荐」后再保存。</span>
+        </p>
+        <p
+          v-else-if="priorityModeMissingRules"
+          class="priority-empty-error"
+          role="alert"
+          data-testid="priority-empty-error"
+        >
+          <AlertCircle :size="14" aria-hidden="true" />
+          <span>属性优先模式至少需要 1 条局外属性目标，请添加目标或切换为「伤害优先」。</span>
+        </p>
+      </section>
+
       <section data-layout-surface="optimizer-main-stats">
         <div class="section-title">
           <h3>主词条限制</h3>
@@ -195,7 +378,7 @@ function restoreRecommendations() {
       <section data-layout-surface="optimizer-minimums">
         <div class="section-title">
           <h3>局外面板最低值</h3>
-          <span>不计入局内增益</span>
+          <span>不计入局内增益 · 未达到最低值的配装将被排除</span>
           <NPopover
             v-if="availableGroups.length"
             v-model:show="adding"
@@ -243,6 +426,16 @@ function restoreRecommendations() {
             </NInputNumber>
           </div>
         </div>
+        <p
+          v-for="warning in minimumPriorityOverlapWarnings"
+          :key="warning"
+          class="minimum-overlap-warning"
+          role="status"
+          data-testid="minimum-priority-overlap-warning"
+        >
+          <AlertCircle :size="14" aria-hidden="true" />
+          <span>{{ warning }}</span>
+        </p>
       </section>
 
       <section v-if="setGroups.length" class="set-section">
@@ -263,7 +456,7 @@ function restoreRecommendations() {
           <template #icon><RotateCcw :size="14" /></template>恢复推荐配置
         </NButton>
         <NButton @click="emit('update:show', false)">取消</NButton>
-        <NButton type="primary" @click="emit('save', makeDraft(draft))">保存配置</NButton>
+        <NButton type="primary" :disabled="priorityModeSaveBlocked" @click="saveConfig">保存配置</NButton>
       </div>
     </template>
   </NModal>
@@ -274,9 +467,123 @@ function restoreRecommendations() {
   color: var(--app-text);
   font-size: 13px;
 }
+.objective-section {
+  padding: 10px 12px;
+  border: 1px solid var(--app-accent-surface-border);
+  border-radius: 10px;
+  background: var(--app-accent-surface);
+}
+.objective-section.is-compact {
+  padding: 6px 10px;
+}
+.objective-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: 8px;
+}
+.objective-section.is-compact .objective-section-head {
+  margin-bottom: 0;
+}
+.objective-section + section {
+  margin-top: 10px;
+  padding-top: 0;
+  border-top: 0;
+}
+.objective-mode-switch {
+  display: inline-grid;
+  grid-template-columns: repeat(2, auto);
+  padding: 2px;
+  border: 1px solid var(--app-seg-track-border);
+  border-radius: 8px;
+  background: var(--app-seg-track-bg);
+}
+.objective-mode-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.objective-mode-option.active {
+  border-color: var(--app-seg-thumb-border);
+  background: var(--app-seg-thumb-bg);
+  box-shadow: var(--app-seg-thumb-shadow);
+  color: var(--app-seg-thumb-ink);
+  font-weight: 750;
+}
+.objective-mode-option:focus-visible,
+.objective-reset-btn:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
+}
+.mode-rec-tag {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--app-accent);
+  color: var(--app-accent-on);
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+.objective-reset-btn {
+  margin-left: auto;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--app-blue-strong);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.objective-damage-note {
+  margin: 0;
+  color: var(--app-muted);
+  font-size: 12px;
+}
+.minimum-overlap-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 7px 10px;
+  border: 1px solid var(--app-amber-line);
+  border-radius: 7px;
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.priority-empty-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border: 1px solid var(--app-red-line);
+  border-radius: 7px;
+  background: var(--app-red-soft);
+  color: var(--app-red-strong);
+  font-size: 12px;
+  line-height: 1.4;
+}
 section + section {
-  margin-top: 16px;
-  padding-top: 14px;
+  margin-top: 12px;
+  padding-top: 11px;
   border-top: 1px solid var(--app-border);
 }
 .section-title, .field-label, .optimizer-footer, .slot-warning {

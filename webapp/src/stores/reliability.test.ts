@@ -136,7 +136,7 @@ describe("context and persistence safety", () => {
       data: {
         type: "complete",
         runId,
-        result: { results: [{ rank: 1, score: 12345, fourPieceSetId: "woodpecker_electro", driveDiscs: discsA }] },
+        result: { settings: worker.messages[0].input.settings, results: [{ rank: 1, score: 12345, fourPieceSetId: "woodpecker_electro", driveDiscs: discsA }] },
       },
     })
     await pending

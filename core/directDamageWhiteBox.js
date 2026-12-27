@@ -2,6 +2,7 @@ import {
     defenseWhiteBoxRow, finalDamageWhiteBoxRow, formatDamageNumber, formatDamagePercent,
     imbuementWhiteBoxRow, resistanceWhiteBoxRow, stunWhiteBoxRow,
 } from "./damageWhiteBox.js"
+import { directCritWhiteBoxFormula } from "./guaranteedCrit.js"
 import { PANEL_STAT_ROUNDING_EPSILON } from "./panelNumbers.js"
 
 const DAMAGE_ELEMENT_LABELS = {
@@ -31,7 +32,7 @@ export function critRateBonusWhiteBoxText(skillTargetedCritRateBonus) {
         : ""
 }
 
-export function directDamageWhiteBoxRows({ event, damageBasisValue, outOfCombatPanel = null, rawOutOfCombatPanel = null, critMultiplier, critRateForDamage, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, directDamageBonus, dmgMultiplier, imbuementMultiplier = 1, finalDamageMultiplier = 1, targetBreakdown, skillMultiplierBonus, skillMultiplierScaleBonus = 0, effectiveSkillMultiplier, finalDamage, singleDamage }) {
+export function directDamageWhiteBoxRows({ event, damageBasisValue, outOfCombatPanel = null, rawOutOfCombatPanel = null, critMultiplier, critRateForDamage, baseCritRateForDamage = critRateForDamage, guaranteedCritCoverage = 0, overlapCritDmgContribution = 0, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, directDamageBonus, dmgMultiplier, imbuementMultiplier = 1, finalDamageMultiplier = 1, targetBreakdown, skillMultiplierBonus, skillMultiplierScaleBonus = 0, effectiveSkillMultiplier, hp = 0, hpDamageMultiplier = 0, additionalHpDamage = 0, finalDamage, singleDamage }) {
     const critModeLabel = {
         expected: "期望",
         crit: "暴击",
@@ -48,6 +49,18 @@ export function directDamageWhiteBoxRows({ event, damageBasisValue, outOfCombatP
     const atkFormula = hasOutAtkRounding || hasInCombatAtkDelta
         ? `局外攻击力 ${hasOutAtkRounding ? `${formatDamageNumber(rawOutAtk, 4)} → ${formatDamageNumber(outAtk, 0)}（向下取整）` : formatDamageNumber(outAtk, 0)}${hasInCombatAtkDelta ? ` ${inCombatAtkDelta >= 0 ? "+" : "-"} 局内增量 ${formatDamageNumber(Math.abs(inCombatAtkDelta), 4)}` : ""}`
         : "来自局内面板攻击力"
+    const outHp = Number(outOfCombatPanel?.hp ?? hp)
+    const rawOutHp = Number(rawOutOfCombatPanel?.hp ?? outHp)
+    const inCombatHpDelta = Number(hp) - outHp
+    const hasOutHpRounding = Math.abs(rawOutHp - outHp) > PANEL_STAT_ROUNDING_EPSILON
+    const hasInCombatHpDelta = Math.abs(inCombatHpDelta) > PANEL_STAT_ROUNDING_EPSILON
+    const hpFormula = hasOutHpRounding || hasInCombatHpDelta
+        ? `局外生命值 ${hasOutHpRounding ? `${formatDamageNumber(rawOutHp, 4)} → ${formatDamageNumber(outHp, 0)}（向上取整）` : formatDamageNumber(outHp, 0)}${hasInCombatHpDelta ? ` ${inCombatHpDelta >= 0 ? "+" : "-"} 局内生命增量 ${formatDamageNumber(Math.abs(inCombatHpDelta), 4)}` : ""}`
+        : "局内生命值"
+    const hasHpAdditional = Number(hpDamageMultiplier) !== 0
+    const baseDamageFormula = hasHpAdditional
+        ? `(${formatDamageNumber(damageBasisValue)} × ${formatDamagePercent(effectiveSkillMultiplier)} + ${formatDamageNumber(hp)} × ${formatDamagePercent(hpDamageMultiplier)})`
+        : `${formatDamageNumber(damageBasisValue)} × ${formatDamagePercent(effectiveSkillMultiplier)}`
     const rows = [
         {
             label: event.damageBasis === "anomalyProficiency" ? "局内异常精通" : "局内攻击力",
@@ -65,13 +78,35 @@ export function directDamageWhiteBoxRows({ event, damageBasisValue, outOfCombatP
             value: effectiveSkillMultiplier,
             displayValue: formatDamagePercent(effectiveSkillMultiplier),
         },
+        ...(hasHpAdditional
+            ? [{
+                label: "生命附加伤害",
+                formula: `${hpFormula} ${formatDamageNumber(hp, 4)} × 生命附加倍率 ${formatDamagePercent(hpDamageMultiplier)}（不受技能倍率加算/乘算影响）`,
+                value: additionalHpDamage,
+                displayValue: formatDamageNumber(additionalHpDamage),
+            }, {
+                label: "直伤基础伤害",
+                formula: baseDamageFormula,
+                value: damageBasisValue * effectiveSkillMultiplier + additionalHpDamage,
+                displayValue: formatDamageNumber(damageBasisValue * effectiveSkillMultiplier + additionalHpDamage),
+            }]
+            : []),
         {
             label: "暴击乘区",
-            formula: event.critMode === "expected"
-                ? `${formatDamagePercent(critRateForDamage)}${critRateBonusText ? `（${critRateBonusText}）` : ""} × (1 + ${formatDamagePercent(baseCritDmg)}${critDmgBonusText ? ` + ${critDmgBonusText}` : ""}) + (1 - ${formatDamagePercent(critRateForDamage)})`
-                : critDmgBonusText
-                    ? `${critModeLabel}（面板暴击伤害 ${formatDamagePercent(baseCritDmg)} + ${critDmgBonusText}）`
-                    : critModeLabel,
+            formula: directCritWhiteBoxFormula({
+                critMode: event.critMode,
+                critModeLabel,
+                baseCritRate: baseCritRateForDamage,
+                critRateForDamage,
+                baseCritDmg,
+                critDmg,
+                critRateBonusText,
+                critDmgBonusText,
+                guaranteedCritCoverage,
+                overlapCritDmgContribution,
+                formatDamagePercent,
+                formatDamageNumber,
+            }),
             value: critMultiplier,
             displayValue: formatDamageNumber(critMultiplier, 4),
         },
@@ -112,7 +147,7 @@ export function directDamageWhiteBoxRows({ event, damageBasisValue, outOfCombatP
     rows.push({
         label: "最终伤害",
         formula: event.count === 1
-            ? `${formatDamageNumber(damageBasisValue)} × ${formatDamagePercent(effectiveSkillMultiplier)} × ${formatDamageNumber(critMultiplier, 4)} × ${formatDamageNumber(dmgMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.defenseMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.resistanceMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.activeStunMultiplier, 4)} × ${formatDamageNumber(imbuementMultiplier, 4)}${finalDamageMultiplier !== 1 ? ` × ${formatDamageNumber(finalDamageMultiplier, 4)}` : ""}${event.damageScale !== 1 ? ` × ${formatDamagePercent(event.damageScale)}` : ""}`
+            ? `${baseDamageFormula} × ${formatDamageNumber(critMultiplier, 4)} × ${formatDamageNumber(dmgMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.defenseMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.resistanceMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.activeStunMultiplier, 4)} × ${formatDamageNumber(imbuementMultiplier, 4)}${finalDamageMultiplier !== 1 ? ` × ${formatDamageNumber(finalDamageMultiplier, 4)}` : ""}${event.damageScale !== 1 ? ` × ${formatDamagePercent(event.damageScale)}` : ""}`
             : `${formatDamageNumber(singleDamage)} × ${formatDamageNumber(event.count)}`,
         value: finalDamage,
         displayValue: formatDamageNumber(finalDamage),

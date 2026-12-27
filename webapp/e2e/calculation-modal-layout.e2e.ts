@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import { APPLIED_DEFAULT_AGENT_STORAGE_KEY, appliedDefaultAgentDocument } from "./default-agent-helper"
 
 async function expectPinnedActions(page: Page) {
   const modal = page.getByRole("dialog")
@@ -549,4 +550,253 @@ test("Step 4 custom rotation Plan X+ full-width table, Chinese catalog search, p
   await expect(reopened.getByTestId("custom-right-pane")).toHaveCount(0)
   await reopened.getByRole("button", { name: "取消", exact: true }).click()
   await expect(reopened).toHaveCount(0)
+})
+
+async function expectPriorityModalLayout(page: Page, modal: Locator) {
+  await expectPinnedActions(page)
+  const body = modal.locator(".calculation-modal-body")
+  if (await body.evaluate(el => el.scrollHeight > el.clientHeight + 2)) {
+    await scrollWithoutMovingActions(page, body)
+  }
+
+  const issues = await modal.evaluate(root => {
+    const tolerance = 2
+    const messages: string[] = []
+    const checkOverflow = (el: Element | null, name: string) => {
+      if (!el) return
+      const htmlEl = el as HTMLElement
+      if (htmlEl.scrollWidth > htmlEl.clientWidth + tolerance) {
+        messages.push(`${name} overflows horizontally by ${htmlEl.scrollWidth - htmlEl.clientWidth}px`)
+      }
+    }
+    checkOverflow(root, "dialog")
+    checkOverflow(root.querySelector(".calculation-modal-body"), "calculation-modal-body")
+    checkOverflow(root.querySelector(".objective-section"), "objective-section")
+    checkOverflow(root.querySelector(".priority-editor"), "priority-editor")
+
+    const editor = root.querySelector<HTMLElement>('[data-layout-surface="optimizer-priorities"]')
+    if (editor) {
+      const editorRect = editor.getBoundingClientRect()
+      for (const field of editor.querySelectorAll<HTMLElement>("[data-layout-field]")) {
+        const rect = field.getBoundingClientRect()
+        if (rect.width === 0 || rect.height === 0) continue
+        if (rect.left < editorRect.left - tolerance || rect.right > editorRect.right + tolerance) {
+          messages.push(`priority field ${field.getAttribute("data-testid") || field.className} escapes optimizer-priorities`)
+        }
+        for (const control of field.querySelectorAll<HTMLElement>("select, input, button")) {
+          const cRect = control.getBoundingClientRect()
+          if (cRect.width === 0 || cRect.height === 0) continue
+          if (cRect.left < rect.left - tolerance || cRect.right > rect.right + tolerance) {
+            messages.push(`control ${control.getAttribute("aria-label") || control.tagName} escapes priority field`)
+          }
+        }
+      }
+    }
+
+    if (document.documentElement.scrollWidth > window.innerWidth + tolerance) {
+      messages.push(`document overflows horizontally by ${document.documentElement.scrollWidth - window.innerWidth}px`)
+    }
+    return messages
+  })
+  expect(issues, issues.join("\n")).toEqual([])
+}
+
+test("optimizer conditions modal in priority mode shows out-of-combat labels, mechanism tag and stays within viewport", async ({ page }) => {
+  // 1. 耀嘉音：默认属性优先，含「随机制」标签与「局外攻击力」下拉文案
+  const modal = await openAgentOptimizer(page, "yaojiayin")
+  const priorityModeBtn = modal.getByTestId("modal-objective-mode-priority")
+  await expect(priorityModeBtn).toHaveAttribute("aria-checked", "true")
+  await expect(priorityModeBtn).toContainText("荐")
+  await expect(modal.getByTestId("modal-objective-scope-note")).toHaveText("按局外面板比较，不计入局内增益")
+
+  const yaoStatSelect = modal.getByTestId("priority-row-0").locator("select").first()
+  await expect(yaoStatSelect).toHaveValue("atk")
+  await expect(yaoStatSelect).toContainText("局外攻击力")
+  await expect(yaoStatSelect).toContainText("局外生命值")
+  await expect(modal.getByTestId("priority-dynamic-tag")).toBeVisible()
+  await expect(modal.getByTestId("priority-dynamic-tag")).toHaveText("随机制")
+  await expectPriorityModalLayout(page, modal)
+  await modal.getByRole("button", { name: "取消", exact: true }).click()
+  await expect(modal).toHaveCount(0)
+
+  // 2. 知更鸟：默认属性优先，固定目标使用「局外生命值」文案且无「随机制」标签
+  await page.getByTestId("agent-select-trigger").click()
+  await page.getByTestId("agent-picker-grid").locator('[data-agent-id="robin"]').click()
+  await page.getByTestId("open-optimizer-config").click()
+  await expect(modal.getByRole("heading", { name: "驱动盘优化条件", exact: true })).toBeVisible()
+  await expect(modal.getByTestId("modal-objective-mode-priority")).toHaveAttribute("aria-checked", "true")
+  await expect(modal.getByTestId("modal-objective-scope-note")).toHaveText("按局外面板比较，不计入局内增益")
+
+  const robinStatSelect = modal.getByTestId("priority-row-0").locator("select").first()
+  await expect(robinStatSelect).toHaveValue("hp")
+  await expect(robinStatSelect).toContainText("局外生命值")
+  await expect(robinStatSelect).toContainText("局外攻击力")
+  await expect(modal.getByTestId("priority-dynamic-tag")).toHaveCount(0)
+  await expectPriorityModalLayout(page, modal)
+  await modal.getByRole("button", { name: "取消", exact: true }).click()
+  await expect(modal).toHaveCount(0)
+})
+
+test("custom optimization priority survives reopening modal, saving unchanged, and reloading", async ({ page }) => {
+  const modal = await openAgentOptimizer(page, "yaojiayin")
+  const priorityModeBtn = modal.getByTestId("modal-objective-mode-priority")
+  await expect(priorityModeBtn).toHaveAttribute("aria-checked", "true")
+  await expect(modal.getByTestId("priority-dynamic-tag")).toBeVisible()
+
+  const valueInput = modal.getByTestId("priority-row-0").locator('input[type="number"]')
+  await expect(valueInput).toHaveValue("3429")
+  await valueInput.fill("2100")
+  await valueInput.blur()
+  await expect(modal.getByTestId("priority-dynamic-tag")).toHaveCount(0)
+  await modal.getByRole("button", { name: "保存配置", exact: true }).click()
+  await expect(modal).toHaveCount(0)
+
+  const summaryLine = page.getByTestId("optimizer-priority-summary-line")
+  await expect(summaryLine).toContainText("2,100")
+  await expect(summaryLine).toContainText("已自定义")
+
+  // Reopen without making any edits and save again; custom value must not revert to dynamic target.
+  await page.getByTestId("open-optimizer-config").click()
+  await expect(modal.getByRole("heading", { name: "驱动盘优化条件", exact: true })).toBeVisible()
+  await expect(valueInput).toHaveValue("2100")
+  await expect(modal.getByTestId("priority-dynamic-tag")).toHaveCount(0)
+  await modal.getByRole("button", { name: "保存配置", exact: true }).click()
+  await expect(modal).toHaveCount(0)
+  await expect(summaryLine).toContainText("2,100")
+  await expect(summaryLine).toContainText("已自定义")
+
+  // Reload page and confirm persistence on Yao Jiayin.
+  await page.reload()
+  await expect(page.getByTestId("agent-select-trigger")).toContainText("耀嘉音")
+  await expect(summaryLine).toContainText("2,100")
+  await expect(summaryLine).toContainText("已自定义")
+
+  await page.getByTestId("open-optimizer-config").click()
+  await expect(modal.getByRole("heading", { name: "驱动盘优化条件", exact: true })).toBeVisible()
+  await expect(valueInput).toHaveValue("2100")
+  await expect(modal.getByTestId("priority-dynamic-tag")).toHaveCount(0)
+  await modal.getByRole("button", { name: "取消", exact: true }).click()
+  await expect(modal).toHaveCount(0)
+})
+
+test("unresolved dynamic targets stay preserved without modal edits, block optimization & cache writes, and allow damage mode switch", async ({ page }) => {
+  const yaoSevenDiscsStore = {
+    version: 1,
+    currentOwnerId: "default",
+    owners: [{ id: "default", label: "默认用户" }],
+    imports: [],
+    driveDiscLoadouts: [],
+    driveDiscs: [
+      { id: "d1", ownerId: "default", setId: "zzz_wiki_1001", setName: "静听嘉音", partition: 1, rarity: "S", level: 15, maxLevel: 15, mainStat: { stat: "hpFlat", value: 2200 }, subStats: [{ stat: "atkPct", value: 9 }, { stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }, { stat: "atkFlat", value: 38 }] },
+      { id: "d2", ownerId: "default", setId: "zzz_wiki_1001", setName: "静听嘉音", partition: 2, rarity: "S", level: 15, maxLevel: 15, mainStat: { stat: "atkFlat", value: 316 }, subStats: [{ stat: "atkPct", value: 9 }, { stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }, { stat: "hpPct", value: 3 }] },
+      { id: "d3", ownerId: "default", setId: "zzz_wiki_1001", setName: "静听嘉音", partition: 3, rarity: "S", level: 15, maxLevel: 15, mainStat: { stat: "defFlat", value: 184 }, subStats: [{ stat: "atkPct", value: 6 }, { stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }, { stat: "atkFlat", value: 38 }] },
+      { id: "d4", ownerId: "default", setId: "zzz_wiki_1001", setName: "静听嘉音", partition: 4, rarity: "S", level: 15, maxLevel: 15, mainStat: { stat: "atkPct", value: 30, mode: "pct" }, subStats: [{ stat: "atkFlat", value: 38 }, { stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }, { stat: "hpFlat", value: 112 }] },
+      { id: "d5", ownerId: "default", setId: "swing_jazz", setName: "摇摆爵士", partition: 5, rarity: "S", level: 15, maxLevel: 15, mainStat: { stat: "atkPct", value: 30, mode: "pct" }, subStats: [{ stat: "atkFlat", value: 38 }, { stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }, { stat: "defPct", value: 4.8 }] },
+      { id: "d6a", ownerId: "default", setId: "swing_jazz", setName: "摇摆爵士", partition: 6, rarity: "S", level: 15, maxLevel: 15, mainStat: { stat: "energyRegen", value: 60, mode: "pct" }, subStats: [{ stat: "atkPct", value: 9 }, { stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }, { stat: "atkFlat", value: 19 }] },
+      { id: "d6b", ownerId: "default", setId: "swing_jazz", setName: "摇摆爵士", partition: 6, rarity: "S", level: 15, maxLevel: 15, mainStat: { stat: "atkPct", value: 30, mode: "pct" }, subStats: [{ stat: "critRate", value: 7.2 }, { stat: "critDmg", value: 14.4 }, { stat: "atkFlat", value: 38 }, { stat: "hpFlat", value: 112 }] },
+    ],
+  }
+
+  // Path A: deleted_mech loaded on Yaojiayin without touching modal must stay intact across reload and block optimization
+  const deletedPriorities = [
+    { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "deleted_mech" } },
+    { type: "maximize", stat: "energyRegen" },
+    { type: "output" },
+  ]
+  await page.addInitScript(({ storeData, priorities, defaultAppliedKey, defaultAppliedDoc }) => {
+    Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined })
+    if (sessionStorage.getItem("__e2e_unresolved_seeded")) return
+    sessionStorage.setItem("__e2e_unresolved_seeded", "1")
+    if (defaultAppliedDoc) {
+      localStorage.setItem(defaultAppliedKey, defaultAppliedDoc)
+    }
+    localStorage.setItem("zzz-calculator.userStore.v1", JSON.stringify(storeData))
+    localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({
+      version: 2,
+      currentOwnerId: "default",
+      byOwner: { default: { currentAgentId: "yaojiayin", byAgent: {} } },
+    }))
+    localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
+      version: 4,
+      currentAgentId: "yaojiayin",
+      byAgent: {
+        yaojiayin: {
+          objectiveMode: "priority",
+          objectiveModeSource: "manual",
+          prioritiesSource: "manual",
+          optimizationPriorities: priorities,
+        },
+      },
+    }))
+    localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+  }, {
+    storeData: yaoSevenDiscsStore,
+    priorities: deletedPriorities,
+    defaultAppliedKey: APPLIED_DEFAULT_AGENT_STORAGE_KEY,
+    defaultAppliedDoc: appliedDefaultAgentDocument(),
+  })
+
+  await page.goto("/")
+  await expect(page.getByTestId("agent-select-trigger")).toContainText("耀嘉音")
+  await expect(page.getByTestId("workbench-objective-mode-priority")).toHaveAttribute("aria-checked", "true")
+  await expect(page.getByTestId("optimizer-priority-summary-line")).toContainText("动态目标已失效")
+  await expect(page.getByTestId("optimizer-blocked-notice")).toContainText("动态优化目标已失效")
+  await expect(page.getByTestId("start-optimization-btn")).toBeDisabled()
+
+  // Reload without ever opening modal or clicking save: deleted_mech reference must still be preserved intact
+  await page.reload()
+  await expect(page.getByTestId("agent-select-trigger")).toContainText("耀嘉音")
+  await expect(page.getByTestId("workbench-objective-mode-priority")).toHaveAttribute("aria-checked", "true")
+  await expect(page.getByTestId("start-optimization-btn")).toBeDisabled()
+  const persistedAfterReload = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("zzz-calculator.webapp.optimizer.v1") || "{}"),
+  )
+  expect(persistedAfterReload.byAgent?.yaojiayin?.objectiveMode).toBe("priority")
+  expect(persistedAfterReload.byAgent?.yaojiayin?.optimizationPriorities).toEqual(deletedPriorities)
+
+  // Path B: stale effectId blocks modal save AND blocks Start Optimization after closing modal, with zero cache written;
+  // switching explicitly to damage mode unlocks Start Optimization and runs cleanly.
+  await page.evaluate(() => {
+    localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
+      version: 4,
+      currentAgentId: "yaojiayin",
+      byAgent: {
+        yaojiayin: {
+          objectiveMode: "priority",
+          objectiveModeSource: "manual",
+          prioritiesSource: "manual",
+          optimizationPriorities: [
+            { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "core_andante_atk", effectId: "stale_id" } },
+            { type: "output" },
+          ],
+        },
+      },
+    }))
+    localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+  })
+  await page.reload()
+  await expect(page.getByTestId("agent-select-trigger")).toContainText("耀嘉音")
+  await expect(page.getByTestId("start-optimization-btn")).toBeDisabled()
+
+  await page.getByTestId("open-optimizer-config").click()
+  const modal = page.getByRole("dialog")
+  await expect(modal.getByTestId("priority-unresolved-tag")).toHaveText("机制已失效")
+  await expect(modal.getByRole("button", { name: "保存配置", exact: true })).toBeDisabled()
+  await modal.getByRole("button", { name: "取消", exact: true }).click()
+  await expect(modal).toHaveCount(0)
+
+  await expect(page.getByTestId("start-optimization-btn")).toBeDisabled()
+  const cacheBeforeSwitch = await page.evaluate(() => localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1"))
+  expect(cacheBeforeSwitch).toBeNull()
+
+  // User actively switches to damage mode -> Start Optimization becomes enabled and runs cleanly
+  await page.getByTestId("workbench-objective-mode-damage").click()
+  await expect(page.getByTestId("workbench-objective-mode-damage")).toHaveAttribute("aria-checked", "true")
+  await expect(page.getByTestId("start-optimization-btn")).toBeEnabled()
+  await page.getByTestId("start-optimization-btn").click()
+  const soloContinueBtn = page.getByRole("button", { name: /仍要继续|继续优化/ })
+  if (await soloContinueBtn.waitFor({ state: "visible", timeout: 1500 }).then(() => true).catch(() => false)) {
+    await soloContinueBtn.click()
+  }
+  await expect(page.getByTestId("optimizer-status-slot")).toHaveAttribute("data-status", "done", { timeout: 15000 })
 })

@@ -679,4 +679,103 @@ describe('Enka synchronization operations and calculation regressions', () => {
     const manualOffRefreshed = syncEnkaTeammates(manualOff, importedSources, meta, 'yixuan', { kind: 'refresh' }).payload
     expect(manualOffRefreshed.selectedBuffIds).not.toContain(zhaoCohesionId)
   })
+
+  it('syncs Phase 4B Soukaku (formula core) and Pan Yinhu (derived core + C6 modifier + C1 follow) while preserving manual source values and coverage', () => {
+    const importedSources: TeammateSources = {
+      ownerId: 'phase4b-owner',
+      uid: '99887766',
+      history: {
+        soukaku: {
+          agentId: 'soukaku',
+          agentName: '苍角',
+          uid: '99887766',
+          completeness: 'full',
+          snapshot: { agentLevel: 60, coreSkillLevel: 6, cinemaLevel: 4, wEngine: null, selectedLoadoutId: '' },
+        },
+        pan_yinhu: {
+          agentId: 'pan_yinhu',
+          agentName: '潘引壶',
+          uid: '99887766',
+          completeness: 'full',
+          snapshot: { agentLevel: 60, coreSkillLevel: 6, cinemaLevel: 6, wEngine: null, selectedLoadoutId: '' },
+        },
+      },
+      configs: {},
+      loadouts: [],
+      discs: [],
+    }
+    const initial = {
+      selectedBuffIds: [],
+      addedBuffs: [],
+      runtimeInputs: {
+        'soukaku.core_fly_the_flag_atk': { effects: { soukaku_core_fly_the_flag_atk: { sourceValue: 2499, coverage: 1 } } },
+        'pan_yinhu.core_open_meridians_sheer_force': { effects: { pan_yinhu_core_sheer_force: { sourceValue: 2800, coverage: 1 } } },
+      },
+      buffPickerState: {
+        origin: 'adminDefault',
+        teammateSlots: [{ teammateId: 'soukaku', cinemaLevel: 4 }, { teammateId: 'pan_yinhu', cinemaLevel: 6 }],
+      },
+    }
+    const { payload, notices } = syncEnkaTeammates(initial, importedSources, meta, 'yixuan', { kind: 'resync' })
+    expect(payload.selectedBuffIds).toContain('soukaku.core_fly_the_flag_atk')
+    expect(payload.selectedBuffIds).toContain('soukaku.cinema_4.fly_the_flag_ice_res_reduction')
+    expect(payload.selectedBuffIds).toContain('pan_yinhu.core_open_meridians_sheer_force')
+    expect(payload.selectedBuffIds).toContain('pan_yinhu.cinema_6_open_meridians_amplify')
+    expect(notices.some(text => text.includes('苍角初始攻击力') && text.includes('请核对'))).toBe(true)
+    expect(notices.some(text => text.includes('潘引壶初始攻击力') && text.includes('请核对'))).toBe(true)
+    expect(payload.runtimeInputs['soukaku.core_fly_the_flag_atk'].effects.soukaku_core_fly_the_flag_atk.sourceValue).toBe(2499)
+    expect(payload.runtimeInputs['pan_yinhu.core_open_meridians_sheer_force'].effects.pan_yinhu_core_sheer_force.sourceValue).toBe(2800)
+  })
+})
+
+
+describe('Enka teammate sync with Phase 4C Qianxia/Youye linked buffs', () => {
+  it('keeps manual sourceValue for linked Qianxia/Youye formula cores and selects correct buff IDs', () => {
+    const importedSources: TeammateSources = {
+      ownerId: 'phase4c-owner',
+      uid: '77889900',
+      history: {
+        qianxia: {
+          agentId: 'qianxia',
+          agentName: '千夏',
+          uid: '77889900',
+          completeness: 'full',
+          snapshot: { agentLevel: 60, coreSkillLevel: 6, cinemaLevel: 2, wEngine: null, selectedLoadoutId: '' },
+        },
+        youye: {
+          agentId: 'youye',
+          agentName: '浮波柚叶',
+          uid: '77889900',
+          completeness: 'full',
+          snapshot: { agentLevel: 60, coreSkillLevel: 6, cinemaLevel: 1, wEngine: null, selectedLoadoutId: '' },
+        },
+      },
+      configs: {},
+      loadouts: [],
+      discs: [],
+    }
+    const initial = {
+      selectedBuffIds: [],
+      addedBuffs: [],
+      runtimeInputs: {
+        buff_j8kf2r9m4q: { effects: { effect_d4n8q2lm: { sourceValue: 3499, sourceManual: true, coverage: 1 } } },
+        buff_883a921c63: { effects: { effect_105516c8a1: { sourceValue: 2999, sourceManual: true, coverage: 1 }, effect_68de5894c8: { coverage: 1 } } },
+      },
+      buffPickerState: {
+        origin: 'adminDefault',
+        teammateSlots: [{ teammateId: 'qianxia', cinemaLevel: 2 }, { teammateId: 'youye', cinemaLevel: 1 }],
+      },
+    }
+    const { payload } = syncEnkaTeammates(initial, importedSources, meta, 'zhu_yuan', { kind: 'resync' })
+    expect(payload.selectedBuffIds).toContain('buff_j8kf2r9m4q')
+    expect(payload.selectedBuffIds).toContain('qianxia.cinema_2.aether_curtain_atk_pct')
+    expect(payload.selectedBuffIds).toContain('buff_883a921c63')
+    expect(payload.selectedBuffIds).toContain('youye.cinema_1.amplify_additional_ability')
+    const qRt = payload.runtimeInputs.buff_j8kf2r9m4q?.effects?.effect_d4n8q2lm
+      ?? Object.values(payload.runtimeInputs.buff_j8kf2r9m4q?.effects ?? {}).find((v: any) => v?.sourceValue === 3499) as any
+    expect(qRt?.sourceValue).toBe(3499)
+    const yRt = payload.runtimeInputs.buff_883a921c63?.effects?.effect_105516c8a1
+      ?? Object.values(payload.runtimeInputs.buff_883a921c63?.effects ?? {}).find((v: any) => v?.sourceValue === 2999) as any
+    expect(yRt?.sourceValue).toBe(2999)
+  })
 })

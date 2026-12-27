@@ -41,7 +41,18 @@ it.each(["exact-legacy", "exact-super-bound-parallel", "heuristic-potential", ""
       expect(messages().at(-1)).toMatchObject({ type: "error", runId: type, error: expect.stringContaining("not initialized") })
     }
     const catalog = { agents: [] }
-    const input = { settings: { algorithm, disableParallel: false, topN: 7 } }
+    const injected = {
+      _optimizerShard: { index: 0, total: 2 },
+      _optimizerTask: { superPlanIndex: 0 },
+      _optimizerFourPieceBranch: true,
+      _globalCutoffScore: 999999,
+      _globalCutoffRankingValues: [999999],
+    }
+    const input = {
+      agentId: "robin",
+      ...injected,
+      settings: { algorithm, disableParallel: false, enableUpperBoundPruning: false, topN: 7 },
+    }
     const result = { results: [], metrics: {} }
     const preview = { metrics: { estimatedCombinationCount: 12 } }
     createJob.mockReturnValue({ preview: () => preview, run: async (options: any) => {
@@ -54,7 +65,14 @@ it.each(["exact-legacy", "exact-super-bound-parallel", "heuristic-potential", ""
     expect(createJob).toHaveBeenCalledTimes(2)
     for (const [source, , request] of createJob.mock.calls) {
       expect(source).toBe(catalog)
-      expect(request.settings).toEqual({ algorithm: "exact-super-bound", disableParallel: true, topN: 7 })
+      expect(request.agentId).toBe("robin")
+      for (const field of Object.keys(injected)) expect(request).not.toHaveProperty(field)
+      expect(request.settings).toEqual({
+        algorithm: "exact-super-bound",
+        disableParallel: true,
+        enableUpperBoundPruning: true,
+        topN: 7,
+      })
     }
     expect(messages().slice(2).map(m => m.type)).toEqual(["catalog-ready", "preview", "started", "preview", "progress", "complete"])
     expect(messages()[3].preview).toEqual(preview)

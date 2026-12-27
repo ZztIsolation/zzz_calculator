@@ -291,6 +291,12 @@ const displayMultiplierEntries = computed<WhiteboxDisplayEntry[]>(() => {
     row => /局内攻击力|basis\.atk$|紊乱倍率|skill\.disorderMultiplier|极性紊乱附加伤害|skill\.polarizedAdditionalDamage/i.test(`${row?.key ?? ""} ${row?.label ?? ""}`),
   )
 
+  // 生命附伤和招式本体先相加，基础伤害合计才参与后续乘算。
+  foldIntoTotal(
+    row => row?.key === "basis.directBaseDamage",
+    row => ["basis.atk", "basis.anomalyProficiency", "skill.multiplier", "skill.additionalHpDamage"].includes(row?.key),
+  )
+
   return list
 })
 
@@ -562,6 +568,7 @@ const TILE_SHORT_LABELS: Record<string, string> = {
   "原异常单次倍率": "原异常倍率",
   "极性紊乱附加伤害": "极性附加伤",
   "极性紊乱基础伤害": "极性基础伤",
+  "直伤基础伤害": "直伤基础伤",
   "属性异常增伤区": "异常增伤区",
   "锐化增伤乘区": "锐化增伤区",
   "最终伤害乘区": "最终伤乘区",

@@ -340,4 +340,448 @@ describe("OptimizerConfigModal", () => {
     expect(reopenedEnabledControls.map(checkbox => checkbox.props("checked"))).toEqual([false, true])
     expect((document.body.querySelector(".optimizer-rule-coverage-control input") as HTMLInputElement).disabled).toBe(true)
   })
+
+  it("supports single-page priority objective editing, overlap warning, and recommendation restore for Robin", async () => {
+    const robinAgent = {
+      id: "robin",
+      specialty: "defense",
+      importantPanelStats: ["hp", "energyRegen", "critRate", "critDmg"],
+      preferredDriveDiscs: {
+        optimizationPriorities: [
+          { type: "reach", stat: "hp", value: 26000 },
+          { type: "maximize", stat: "energyRegen" },
+          { type: "output" },
+        ],
+      },
+    }
+    const wrapper = mountModal({
+      agent: robinAgent,
+      optimizerConfig: {
+        objectiveMode: "priority",
+        objectiveModeSource: "preferred",
+        optimizationPriorities: robinAgent.preferredDriveDiscs.optimizationPriorities,
+        prioritiesSource: "preferred",
+        mainStatLimits: { "4": ["hpPct"], "5": ["hpPct"], "6": ["energyRegen"] },
+        minimums: { hp: 27000 },
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+      },
+    })
+    await openModal(wrapper)
+
+    expect(document.body.querySelector('[data-testid="priority-preview"]')?.textContent)
+      .toContain("生命 26,000 → 回能最高 → 伤害最高")
+    expect(document.body.querySelector('[data-testid="minimum-priority-overlap-warning"]')?.textContent)
+      .toContain("27000")
+
+    // Move energyRegen up to #1 priority
+    const row2Up = document.body.querySelector<HTMLButtonElement>('[data-testid="priority-row-1"] button[aria-label="上移第 2 项"]')
+    expect(row2Up).toBeTruthy()
+    row2Up!.click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="priority-preview"]')?.textContent)
+      .toContain("回能最高 → 生命 26,000 → 伤害最高")
+
+    const saved = await saveModal(wrapper)
+    expect(saved.objectiveMode).toBe("priority")
+    expect(saved.prioritiesSource).toBe("manual")
+    expect(saved.optimizationPriorities[0]).toEqual({ type: "maximize", stat: "energyRegen" })
+
+    // Restore recommendation resets back to HP 26,000 -> ER max -> output
+    document.body.querySelector<HTMLButtonElement>('[data-testid="modal-objective-restore"]')!.click()
+    await nextTick()
+    const restored = await saveModal(wrapper)
+    expect(restored.prioritiesSource).toBe("preferred")
+    expect(restored.optimizationPriorities[0]).toEqual({ type: "reach", stat: "hp", value: 26000 })
+  })
+
+  it("displays out-of-combat stat labels, resolves dynamic mechanismCap targets, and detaches on manual numeric edit", async () => {
+    const yaojiayinAgent = {
+      id: "yaojiayin",
+      specialty: "support",
+      importantPanelStats: ["atk", "energyRegen", "critRate", "critDmg"],
+      coreSkill: {
+        defaultLevel: "F",
+        levels: ["A", "B", "C", "D", "E", "F"].map(level => ({ level, stats: [] })),
+        corePassiveScaling: {
+          levels: [
+            { level: 1, andanteAtkRatioPct: 22 },
+            { level: 2, andanteAtkRatioPct: 24 },
+            { level: 3, andanteAtkRatioPct: 26 },
+            { level: 4, andanteAtkRatioPct: 28 },
+            { level: 5, andanteAtkRatioPct: 30 },
+            { level: 6, andanteAtkRatioPct: 32 },
+            { level: 7, andanteAtkRatioPct: 35 },
+          ],
+        },
+      },
+      combatBuffs: {
+        sharedMechanisms: [
+          {
+            id: "core_andante_atk",
+            name: { zhCN: "《如歌的行板》核心加攻" },
+            effects: [{
+              id: "core_andante_atk_flat",
+              type: "formula",
+              stat: "atkFlat",
+              source: { kind: "outOfCombatStat", stat: "atk", unit: "storedValue", variable: "x" },
+              formula: {
+                expression: "clamp(x * rate / 100, 0, cap)",
+                parameters: { rate: 22, cap: 1200 },
+                parameterSources: { rate: { kind: "corePassiveScaling", field: "andanteAtkRatioPct" } },
+              },
+            }],
+          },
+          {
+            id: "core_andante_c2",
+            name: { zhCN: "影画二" },
+            effects: [],
+            buffModifiers: [{
+              id: "c2_boost",
+              operation: "addFormulaParameters",
+              parameterDeltas: { rate: 19, cap: 400 },
+              targetMechanismId: "core_andante_atk",
+              targetEffectIds: ["core_andante_atk_flat"],
+            }],
+          },
+        ],
+        corePassive: { defaultChecked: true, mechanismRef: { mechanismId: "core_andante_atk" } },
+        cinemaBuffs: [{ cinemaLevel: 2, mechanismRef: { mechanismId: "core_andante_c2" } }],
+      },
+      preferredDriveDiscs: {
+        optimizationPriorities: [
+          { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "core_andante_atk" } },
+          { type: "maximize", stat: "energyRegen" },
+          { type: "output" },
+        ],
+      },
+    }
+
+    const wrapper = mountModal({
+      agent: yaojiayinAgent,
+      priorityContext: {
+        agent: yaojiayinAgent,
+        coreSkillLevel: "F",
+        cinemaLevel: 2,
+        activeBuffIds: ["agent:yaojiayin.corePassive", "agent:yaojiayin.cinema.2"],
+      },
+      optimizerConfig: {
+        objectiveMode: "priority",
+        objectiveModeSource: "preferred",
+        optimizationPriorities: yaojiayinAgent.preferredDriveDiscs.optimizationPriorities,
+        prioritiesSource: "preferred",
+        mainStatLimits: { "4": ["atkPct"], "5": ["atkPct"], "6": ["atkPct", "energyRegen"] },
+        minimums: { atk: 3000 },
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+      },
+    })
+    await openModal(wrapper)
+
+    expect(document.body.querySelector('[data-testid="modal-objective-scope-note"]')?.textContent)
+      .toContain("按局外面板比较，不计入局内增益")
+    const statSelect = document.body.querySelector<HTMLSelectElement>('[data-testid="priority-row-0"] select')
+    const optionTexts = [...(statSelect?.options ?? [])].map(o => o.textContent)
+    expect(optionTexts).toContain("局外生命值")
+    expect(optionTexts).toContain("局外攻击力")
+    expect(optionTexts).toContain("局外能量自动回复")
+
+    const numInput = document.body.querySelector<HTMLInputElement>('[data-testid="priority-row-0"] input[type="number"]')
+    expect(numInput?.value).toBe("2963")
+    expect(document.body.querySelector('[data-testid="priority-dynamic-tag"]')?.textContent).toBe("随机制")
+    expect(document.body.querySelector('[data-testid="priority-preview"]')?.textContent)
+      .toContain("攻击 2,963 → 回能最高 → 伤害最高")
+    // Hard minimum 3000 >= resolved dynamic target 2963 triggers overlap warning
+    expect(document.body.querySelector('[data-testid="minimum-priority-overlap-warning"]')?.textContent)
+      .toContain("局外攻击力")
+
+    // Manually editing value detaches targetSource into a fixed rule
+    numInput!.value = "3200"
+    numInput!.dispatchEvent(new Event("change"))
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="priority-dynamic-tag"]')).toBeNull()
+    const savedManual = await saveModal(wrapper)
+    expect(savedManual.prioritiesSource).toBe("manual")
+    expect(savedManual.optimizationPriorities[0]).toEqual({ type: "reach", stat: "atk", value: 3200 })
+
+    // Restoring recommendation brings back dynamic targetSource
+    document.body.querySelector<HTMLButtonElement>('[data-testid="modal-objective-restore"]')!.click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="priority-dynamic-tag"]')?.textContent).toBe("随机制")
+    const restored = await saveModal(wrapper)
+    expect(restored.prioritiesSource).toBe("preferred")
+    expect(restored.optimizationPriorities[0]).toEqual({
+      type: "reach",
+      stat: "atk",
+      targetSource: { kind: "mechanismCap", mechanismId: "core_andante_atk" },
+    })
+  })
+
+  it("keeps manual objectiveModeSource and prioritiesSource when saving without edits", async () => {
+    const yaojiayinAgent = {
+      id: "yaojiayin",
+      specialty: "support",
+      importantPanelStats: ["atk", "energyRegen", "critRate", "critDmg"],
+      preferredDriveDiscs: {
+        optimizationPriorities: [
+          { type: "reach", stat: "atk", value: 3429 },
+          { type: "maximize", stat: "energyRegen" },
+          { type: "output" },
+        ],
+      },
+    }
+    const wrapper = mountModal({
+      agent: yaojiayinAgent,
+      optimizerConfig: {
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        optimizationPriorities: [
+          { type: "reach", stat: "atk", value: 2100 },
+          { type: "maximize", stat: "energyRegen" },
+          { type: "output" },
+        ],
+        prioritiesSource: "manual",
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+      },
+    })
+    await openModal(wrapper)
+    const saved = await saveModal(wrapper)
+    expect(saved.objectiveMode).toBe("priority")
+    expect(saved.objectiveModeSource).toBe("manual")
+    expect(saved.prioritiesSource).toBe("manual")
+    expect(saved.optimizationPriorities[0]).toEqual({ type: "reach", stat: "atk", value: 2100 })
+  })
+
+  it("blocks saving and displays an error when priority mode has no stat rules", async () => {
+    const noRecAgent = {
+      id: "miyabi",
+      specialty: "anomaly",
+      importantPanelStats: ["atk", "anomalyProficiency", "critRate", "critDmg"],
+    }
+    const wrapper = mountModal({
+      agent: noRecAgent,
+      initialObjectiveMode: "priority",
+      optimizerConfig: {
+        objectiveMode: "damage",
+        objectiveModeSource: "preferred",
+        optimizationPriorities: [],
+        prioritiesSource: "preferred",
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+      },
+    })
+    await openModal(wrapper)
+
+    const errorBanner = document.body.querySelector('[data-testid="priority-empty-error"]')
+    expect(errorBanner?.textContent).toContain("至少需要 1 条局外属性目标")
+    const saveButton = Array.from(document.body.querySelectorAll("button"))
+      .find(button => button.textContent?.trim() === "保存配置") as HTMLButtonElement | undefined
+    expect(saveButton?.disabled).toBe(true)
+
+    // Adding a rule clears the error and re-enables save
+    document.body.querySelector<HTMLButtonElement>('[data-testid="priority-add-btn"]')!.click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="priority-empty-error"]')).toBeNull()
+    expect(saveButton?.disabled).toBe(false)
+
+    // Removing the last rule brings back the error and disables save again
+    document.body.querySelector<HTMLButtonElement>('[data-testid="priority-row-0"] button[aria-label="删除第 1 项"]')!.click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="priority-empty-error"]')).toBeTruthy()
+    expect(saveButton?.disabled).toBe(true)
+  })
+
+  it("keeps dynamic mechanismCap source and restores display value when clearing input and blurring", async () => {
+    const yaojiayinAgent = {
+      id: "yaojiayin",
+      specialty: "support",
+      importantPanelStats: ["atk", "energyRegen", "critRate", "critDmg"],
+      coreSkill: {
+        defaultLevel: "F",
+        levels: ["A", "B", "C", "D", "E", "F"].map(level => ({ level, stats: [] })),
+        corePassiveScaling: {
+          levels: [
+            { level: 1, andanteAtkRatioPct: 22 },
+            { level: 2, andanteAtkRatioPct: 24 },
+            { level: 3, andanteAtkRatioPct: 26 },
+            { level: 4, andanteAtkRatioPct: 28 },
+            { level: 5, andanteAtkRatioPct: 30 },
+            { level: 6, andanteAtkRatioPct: 32 },
+            { level: 7, andanteAtkRatioPct: 35 },
+          ],
+        },
+      },
+      combatBuffs: {
+        sharedMechanisms: [{
+          id: "core_andante_atk",
+          name: { zhCN: "《如歌的行板》核心加攻" },
+          effects: [{
+            id: "core_andante_atk_flat",
+            type: "formula",
+            stat: "atkFlat",
+            source: { kind: "outOfCombatStat", stat: "atk", unit: "storedValue", variable: "x" },
+            formula: {
+              expression: "clamp(x * rate / 100, 0, cap)",
+              parameters: { rate: 22, cap: 1200 },
+              parameterSources: { rate: { kind: "corePassiveScaling", field: "andanteAtkRatioPct" } },
+            },
+          }],
+        }],
+        corePassive: { defaultChecked: true, mechanismRef: { mechanismId: "core_andante_atk" } },
+      },
+      preferredDriveDiscs: {
+        optimizationPriorities: [
+          { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "core_andante_atk" } },
+          { type: "maximize", stat: "energyRegen" },
+          { type: "output" },
+        ],
+      },
+    }
+    const wrapper = mountModal({
+      agent: yaojiayinAgent,
+      priorityContext: {
+        agent: yaojiayinAgent,
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        activeBuffIds: ["agent:yaojiayin.corePassive"],
+      },
+      optimizerConfig: {
+        objectiveMode: "priority",
+        objectiveModeSource: "preferred",
+        optimizationPriorities: yaojiayinAgent.preferredDriveDiscs.optimizationPriorities,
+        prioritiesSource: "preferred",
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+      },
+    })
+    await openModal(wrapper)
+
+    document.body.querySelector<HTMLButtonElement>(".reset-action")!.click()
+    await nextTick()
+    const numInput = document.body.querySelector<HTMLInputElement>('[data-testid="priority-row-0"] input[type="number"]')!
+    expect(numInput.value).toBe("3429")
+    expect(document.body.querySelector('[data-testid="priority-dynamic-tag"]')?.textContent).toBe("随机制")
+
+    numInput.value = ""
+    numInput.dispatchEvent(new Event("change"))
+    await nextTick()
+
+    expect(numInput.value).toBe("3429")
+    expect(document.body.querySelector('[data-testid="priority-dynamic-tag"]')?.textContent).toBe("随机制")
+    const saved = await saveModal(wrapper)
+    expect(saved.optimizationPriorities[0]).toEqual({
+      type: "reach",
+      stat: "atk",
+      targetSource: { kind: "mechanismCap", mechanismId: "core_andante_atk" },
+    })
+  })
+
+  it("blocks saving and displays unresolved error when a dynamic mechanismCap reference is stale", async () => {
+    const staleAgent = {
+      id: "yaojiayin",
+      specialty: "support",
+      importantPanelStats: ["atk", "energyRegen"],
+      combatBuffs: {
+        sharedMechanisms: [{
+          id: "core_andante_atk",
+          name: { zhCN: "《如歌的行板》核心加攻" },
+          effects: [{
+            id: "real_effect",
+            type: "formula",
+            stat: "atkFlat",
+            source: { kind: "outOfCombatStat", stat: "atk", unit: "storedValue", variable: "x" },
+            formula: { expression: "clamp(x * 0.35, 0, 1200)", parameters: {} },
+          }],
+        }],
+      },
+    }
+    const wrapper = mountModal({
+      agent: staleAgent,
+      optimizerConfig: {
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        optimizationPriorities: [
+          { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "core_andante_atk", effectId: "stale_id" } },
+          { type: "output" },
+        ],
+        prioritiesSource: "manual",
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+      },
+    })
+    await openModal(wrapper)
+
+    expect(document.body.querySelector('[data-testid="priority-unresolved-tag"]')?.textContent).toBe("机制已失效")
+    expect(document.body.querySelector('[data-testid="priority-unresolved-error"]')?.textContent)
+      .toContain("存在已失效的动态机制目标")
+    const saveButton = Array.from(document.body.querySelectorAll("button"))
+      .find(button => button.textContent?.trim() === "保存配置") as HTMLButtonElement | undefined
+    expect(saveButton?.disabled).toBe(true)
+    saveButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    await nextTick()
+    expect(wrapper.emitted("save")).toBeUndefined()
+  })
+
+  it("preserves unknown deleted_mech reference in draft, blocks priority save, and lets user switch to damage", async () => {
+    const yaojiayinAgent = {
+      id: "yaojiayin",
+      specialty: "support",
+      importantPanelStats: ["atk", "energyRegen"],
+      combatBuffs: {
+        sharedMechanisms: [{
+          id: "core_andante_atk",
+          name: { zhCN: "《如歌的行板》核心加攻" },
+          effects: [{
+            id: "core_andante_atk_flat",
+            type: "formula",
+            stat: "atkFlat",
+            source: { kind: "outOfCombatStat", stat: "atk", unit: "storedValue", variable: "x" },
+            formula: { expression: "clamp(x * 0.35, 0, 1200)", parameters: {} },
+          }],
+        }],
+      },
+    }
+    const wrapper = mountModal({
+      agent: yaojiayinAgent,
+      optimizerConfig: {
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        optimizationPriorities: [
+          { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "deleted_mech" } },
+          { type: "maximize", stat: "energyRegen" },
+          { type: "output" },
+        ],
+        prioritiesSource: "manual",
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+      },
+    })
+    await openModal(wrapper)
+
+    expect(document.body.querySelectorAll('[data-testid^="priority-row-"]')).toHaveLength(2)
+    expect(document.body.querySelector('[data-testid="priority-unresolved-tag"]')?.textContent).toBe("机制已失效")
+    expect(document.body.querySelector('[data-testid="priority-unresolved-error"]')?.textContent)
+      .toContain("存在已失效的动态机制目标")
+    const saveButton = Array.from(document.body.querySelectorAll("button"))
+      .find(button => button.textContent?.trim() === "保存配置") as HTMLButtonElement | undefined
+    expect(saveButton?.disabled).toBe(true)
+
+    // Switching explicitly to damage mode unlocks saving cleanly
+    document.body.querySelector<HTMLButtonElement>('[data-testid="modal-objective-mode-damage"]')!.click()
+    await nextTick()
+    expect(saveButton?.disabled).toBe(false)
+    const saved = await saveModal(wrapper)
+    expect(saved.objectiveMode).toBe("damage")
+  })
 })

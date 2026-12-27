@@ -1053,6 +1053,11 @@ for (const optionList of [CUSTOM_BUFF_STAT_OPTIONS, CUSTOM_BUFF_SKILL_STAT_OPTIO
         false,
         "Player Custom Buff options should not expose captured stun-vulnerability caps",
     )
+    assert.equal(
+        optionList.some(option => option[0] === "stunDmgMultiplierBonusFloorAlways"),
+        false,
+        "Player Custom Buff options should not expose disorder stun-vulnerability floor",
+    )
 }
 assert.equal(
     CUSTOM_BUFF_STAT_OPTIONS.some(option => option[1] === "指定技能伤害增伤%"),

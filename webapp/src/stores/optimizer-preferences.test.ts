@@ -14,6 +14,21 @@ beforeEach(() => { localStorage.clear(); setActivePinia(createPinia()) })
 
 describe("player optimizer preferences", () => {
   it.each([
+    ["yaojiayin", [], []],
+    ["youye", [], ["anomalyMastery"]],
+    ["rina", ["penRatio"], []],
+  ] as const)("applies %s support defaults only to slots without saved choices", (id, five, six) => {
+    const agent = agents.find(item => item.id === id)!
+    const store = useOptimizerStore()
+    store.initialize(catalog, agent)
+    expect(store.mainStatLimits).toEqual({ 4: [], 5: five, 6: six })
+    const manual = { 4: ["defPct"], 5: [], 6: [] }
+    store.setMainStatLimits(manual)
+    store.loadAgentSettings(agent, catalog)
+    expect(store.mainStatLimits).toEqual(manual)
+  })
+
+  it.each([
     { mainStatLimits: { "4": "critRate" } },
     { mainStats: { "4": "critRate" } },
     { "4": "critRate" },

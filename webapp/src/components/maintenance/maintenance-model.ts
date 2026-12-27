@@ -1,11 +1,14 @@
 import {
   applySystemManagedMaintenanceFields,
+  FIELD_BUFF_GAME_VERSIONS,
   SYSTEM_MANAGED_SKILL_GROUP_COUNTS,
 } from "@core/maintenanceValidation.js"
 import { legacySkillTypeForMove, normalizeSkillTargetsInValue } from "@core/skillTargets.js"
 import { anomalySettlementTypes, normalizeLegacyEffectAppliesToInValue } from "@core/effectRuleTargets.js"
 import { isAllowedInCombatFormulaOutput, migrateLegacyBloodMarrowWEngine } from "@core/effectFormula.js"
 import { isReleaseSettlement, isVelinaReleaseAgent, normalizeAnomalyReleaseEventForAgent } from "@core/anomalyRelease.js"
+import { isPercentPanelStat } from "@core/panelStats.js"
+import { outOfCombatPriorityStatLabel } from "@/utils/optimizerObjectives"
 
 export type ResourceValue =
   | "agents"
@@ -58,6 +61,7 @@ const FIELD_LABELS: Record<string, string> = {
   atkBase: "基础攻击力",
   defBase: "基础防御力",
   critRate: "暴击率",
+  guaranteedCrit: "覆盖期间必定暴击",
   critDmg: "暴击伤害",
   lacerationDmg: "锐暴伤害",
   sharpDmgBonus: "锐化伤害加成",
@@ -68,6 +72,18 @@ const FIELD_LABELS: Record<string, string> = {
   energyRegen: "能量自动回复",
   penRatio: "穿透率",
   combatBuffs: "角色 Buff",
+  sharedMechanisms: "共享辅助机制",
+  mechanismRef: "共享机制引用",
+  mechanismId: "共享机制",
+  effectIds: "效果映射",
+  modifierIds: "修饰映射",
+  teamValue: "队友数值",
+  skillScaling: "技能等级成长",
+  skillScalingField: "技能成长字段",
+  parameterDeltas: "公式参数增量",
+  targetMechanismId: "目标共享机制",
+  legacyEffectId: "旧主控效果映射",
+  legacyTeamEffectId: "旧队友效果映射",
   corePassive: "核心被动",
   additionalAbility: "额外能力",
   skillBuffs: "技能来源 Buff",
@@ -132,6 +148,10 @@ const FIELD_LABELS: Record<string, string> = {
   rowId: "倍率行",
   factor: "倍率",
   operation: "处理方式",
+  parameter: "目标公式参数",
+  baseValue: "参数基准值",
+  sourceBuffId: "来源 Buff",
+  sourceEffectId: "来源效果",
   targetBuffIds: "目标 Buff",
   targetEffectIds: "目标效果",
   preferredDriveDiscs: "推荐驱动盘",
@@ -139,6 +159,9 @@ const FIELD_LABELS: Record<string, string> = {
   defaultSetIds: "默认 4 件套",
   defaultTwoPieceSetIds: "默认 2 件套",
   defaultFourPieceBuffRuntimeInputs: "推荐 4 件套默认触发参数",
+  defaultObjectiveMode: "默认优化模式",
+  optimizationPriorities: "推荐优化优先级",
+  targetSource: "动态目标来源",
   mainStatLimits: "主词条限制",
   importantSubStats: "重要副词条",
   importantPanelStats: "重要面板属性",
@@ -210,7 +233,7 @@ function options(...entries: Array<[string | number, string]>): SelectOption[] {
   return entries.map(([value, label]) => ({ value, label }))
 }
 
-const ENUM_OPTIONS: Record<string, SelectOption[]> = {
+export const ENUM_OPTIONS: Record<string, SelectOption[]> = {
   rarity: options(["S", "S"], ["A", "A"], ["B", "B"]),
   attribute: options(
     ["physical", "物理"], ["fire", "火"], ["ice", "冰"], ["electric", "电"], ["ether", "以太"],
@@ -227,9 +250,15 @@ const ENUM_OPTIONS: Record<string, SelectOption[]> = {
   damageBasis: options(["atk", "攻击力"], ["def", "防御力"], ["sheerForce", "贯穿力"], ["anomalyProficiency", "异常精通"]),
   anomalyVariant: options(["normal", "普通异常"], ["polarizedAssault", "极性强击"]),
   modeId: options(["defense_v5", "式舆防卫战"], ["critical_assault", "危局强袭战"]),
-  gameVersion: options(["3.0", "3.0 版本"], ["3.1", "3.1 版本"], ["3.2", "3.2 版本"], ["3.3", "3.3 版本"]),
+  gameVersion: FIELD_BUFF_GAME_VERSIONS.map(version => ({ label: `${version} 版本`, value: version })),
   phaseNo: options([1, "第 1 期"], [2, "第 2 期"], [3, "第 3 期"], [4, "第 4 期"]),
-  operation: options(["multiplyResolvedValue", "乘算已解析效果"], ["addValue", "加算基础数值"]),
+  operation: options(
+    ["multiplyResolvedValue", "乘算已解析效果"],
+    ["addValue", "加算基础数值"],
+    ["addFormulaParameters", "叠加公式参数"],
+    ["followBuffCoverage", "覆盖率随目标状态折算"],
+    ["scaleFormulaParameterByCoverage", "按规则覆盖率缩放公式参数"],
+  ),
   valueUnit: options(["storedValue", "普通数值"], ["storedPercent", "百分比数值"]),
   attackTypes: options(["slash", "斩击"], ["pierce", "穿刺"], ["strike", "打击"]),
 }
@@ -447,6 +476,9 @@ export function prepareDraft(resource: ResourceValue, input: any): any {
     item.combatBuffs.cinemaBuffs ??= []
     ensureEffectIds(item.combatBuffs.corePassive)
     ensureEffectIds(item.combatBuffs.additionalAbility)
+    if (Array.isArray(item.combatBuffs.sharedMechanisms)) {
+      item.combatBuffs.sharedMechanisms.forEach(ensureEffectIds)
+    }
     item.combatBuffs.skillBuffs.forEach((buff: any) => {
       ensureId(buff, "skill_buff")
       buff.name ??= { zhCN: "" }
@@ -786,8 +818,13 @@ export function cloneForCreate(resource: ResourceValue, input: any): any {
   const item = deepClone(input)
   const replacements = new Map<string, string>()
   const ownedKeys = new Set(["id"])
-  const internalReferenceKeys = new Set(["selectedEventId", "skillGroupId"])
-  const internalReferenceListKeys = new Set(["targetBuffIds", "targetEffectIds"])
+  const internalReferenceKeys = new Set(["selectedEventId", "skillGroupId", "sourceEffectId"])
+  const internalReferenceListKeys = new Set(["targetBuffIds", "targetEffectIds", "pairedCritDmgEffectIds"])
+  if (resource === "agents") {
+    internalReferenceKeys.add("mechanismId")
+    internalReferenceKeys.add("targetMechanismId")
+    internalReferenceKeys.add("effectId")
+  }
   function remap(value: any, path = "") {
     if (Array.isArray(value)) {
       value.forEach((entry, index) => remap(entry, `${path}[${index}]`))
@@ -804,6 +841,12 @@ export function cloneForCreate(resource: ResourceValue, input: any): any {
         const next = replacements.get(child) ?? internalId("stack")
         replacements.set(child, next)
         value[key] = next
+      } else if (resource === "agents" && (key === "effectIds" || key === "modifierIds") && child && typeof child === "object") {
+        for (const oldId of Object.values(child)) {
+          if (typeof oldId === "string" && !replacements.has(oldId)) {
+            replacements.set(oldId, internalId(key === "effectIds" ? "effect" : "modifier"))
+          }
+        }
       } else {
         remap(child, path ? `${path}.${key}` : key)
       }
@@ -818,7 +861,11 @@ export function cloneForCreate(resource: ResourceValue, input: any): any {
       }
     } else if (value && typeof value === "object") {
       for (const [key, child] of Object.entries(value)) {
-        if (internalReferenceKeys.has(key) && typeof child === "string" && replacements.has(child)) value[key] = replacements.get(child)
+        if (resource === "agents" && (key === "effectIds" || key === "modifierIds") && child && typeof child === "object") {
+          // A template's IDs are regenerated. Keep each mapping attached to its new definition.
+          value[key] = Object.fromEntries(Object.entries(child).map(([templateId, oldId]) =>
+            [replacements.get(templateId) ?? templateId, replacements.get(String(oldId)) ?? oldId]))
+        } else if (internalReferenceKeys.has(key) && typeof child === "string" && replacements.has(child)) value[key] = replacements.get(child)
         else rewrite(child, key)
       }
     }
@@ -864,9 +911,45 @@ export function searchableText(resource: ResourceValue, item: any): string {
   return visible.filter(Boolean).join(" ").toLowerCase()
 }
 
-export function maskedPreview(value: any, driveDiscSets: any[] = []): any {
-  if (Array.isArray(value)) return value.map(item => maskedPreview(item, driveDiscSets))
+function formatPreviewPriorityRule(rule: any, sharedMechanisms: any[]): string {
+  if (!rule || typeof rule !== "object") return ""
+  if (rule.type === "output") return "当前计算目标输出最高"
+  const statText = outOfCombatPriorityStatLabel(rule.stat)
+  if (rule.type === "maximize") return `${statText} 越高越好`
+  if (rule.type === "reach") {
+    if (rule.targetSource?.kind === "mechanismCap") {
+      const mechId = String(rule.targetSource.mechanismId ?? "")
+      const found = sharedMechanisms.find((item: any) => item?.id === mechId)
+      const mechName = textOf(found?.name) || "未知共享机制"
+      return `${statText} 优先达到（随机制：${mechName}）`
+    }
+    const value = Number(rule.value)
+    if (Number.isFinite(value)) {
+      const unit = isPercentPanelStat(String(rule.stat ?? "")) ? "%" : ""
+      return `${statText} 优先达到 ${value}${unit}`
+    }
+    return `${statText} 优先达到`
+  }
+  return ""
+}
+
+function formatPreviewObjectiveMode(mode: unknown): string {
+  if (mode === "damage") return "伤害优先"
+  if (mode === "priority") return "属性优先"
+  return String(mode ?? "")
+}
+
+export function maskedPreview(value: any, driveDiscSets: any[] = [], sharedMechanisms?: any[]): any {
+  const mechanisms = Array.isArray(sharedMechanisms)
+    ? sharedMechanisms
+    : (value && typeof value === "object" && !Array.isArray(value) && Array.isArray(value.combatBuffs?.sharedMechanisms)
+        ? value.combatBuffs.sharedMechanisms
+        : [])
+  if (Array.isArray(value)) return value.map(item => maskedPreview(item, driveDiscSets, mechanisms))
   if (!value || typeof value !== "object") return value
+  const nextMechanisms = Array.isArray(value.combatBuffs?.sharedMechanisms)
+    ? value.combatBuffs.sharedMechanisms
+    : mechanisms
   const discPreferenceFields = ["defaultSetIds", "defaultTwoPieceSetIds", "defaultFourPieceBuffRuntimeInputs"]
   return Object.fromEntries(Object.entries(value)
     .filter(([key]) => discPreferenceFields.includes(key) || (!key.startsWith("_")
@@ -874,6 +957,7 @@ export function maskedPreview(value: any, driveDiscSets: any[] = []): any {
       && !key.endsWith("Id")
       && !key.endsWith("Ids")
       && key !== "moveIdPrefixes"
+      && key !== "mechanismRef"
       && key !== "stackGroup"
       && key !== "defaultCount"
       && key !== "minCount"
@@ -881,11 +965,15 @@ export function maskedPreview(value: any, driveDiscSets: any[] = []): any {
       && key !== "step"
       && key !== "authoredCountRange"
       && key !== "maintenanceType"))
-    .map(([key, child]) => key === "defaultFourPieceBuffRuntimeInputs"
-      ? [fieldLabel(key), maskedPreview(child, driveDiscSets)]
+    .map(([key, child]) => key === "defaultObjectiveMode"
+      ? [fieldLabel(key), formatPreviewObjectiveMode(child)]
+      : key === "optimizationPriorities"
+        ? [fieldLabel(key), (Array.isArray(child) ? child : []).map(rule => formatPreviewPriorityRule(rule, nextMechanisms)).filter(Boolean)]
+      : key === "defaultFourPieceBuffRuntimeInputs"
+      ? [fieldLabel(key), maskedPreview(child, driveDiscSets, nextMechanisms)]
       : discPreferenceFields.includes(key)
         ? [fieldLabel(key), (Array.isArray(child) ? child : []).map(id => textOf(driveDiscSets.find(set => set.id === id)?.name) || "未知套装")]
       : key === "coverage" && child && typeof child === "object"
       ? [key, { default: `${Number((Number((child as any).default ?? 1) * 100).toFixed(2))}%` }]
-      : [key, maskedPreview(child, driveDiscSets)]))
+      : [key, maskedPreview(child, driveDiscSets, nextMechanisms)]))
 }

@@ -1035,6 +1035,47 @@ assert.equal(cleanedCurtainCapBuff.effects[0].stat, "stunDmgMultiplierBonusCapAl
 assert.equal(cleanedCurtainCapBuff.effects[0].value, 110)
 assert.equal(cleanedCurtainCapBuff.buffModifiers[0].factor, 20 / 11)
 assert.deepEqual(cleanedCurtainCapBuff.buffModifiers[0].targetEffectIds, ["curtain-cap"])
+const disorderStunFloorBuff = {
+    ...validBuff,
+    effects: [{
+        id: "disorder-stun-floor",
+        type: "fixed",
+        stat: "stunDmgMultiplierBonusFloorAlways",
+        value: 35,
+        mode: "flat",
+        target: { kind: "anomaly", settlementType: "disorder" },
+        coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+    }],
+}
+assertValid("combat-buffs", disorderStunFloorBuff)
+const cleanedDisorderStunFloorBuff = cleanMaintenanceItem("combat-buffs", disorderStunFloorBuff)
+assert.equal(cleanedDisorderStunFloorBuff.effects[0].stat, "stunDmgMultiplierBonusFloorAlways")
+assert.equal(cleanedDisorderStunFloorBuff.effects[0].value, 35)
+assert.deepEqual(cleanedDisorderStunFloorBuff.effects[0].target, { kind: "anomaly", settlementType: "disorder" })
+assertInvalid(
+    "combat-buffs",
+    {
+        ...disorderStunFloorBuff,
+        effects: [{ ...disorderStunFloorBuff.effects[0], target: { kind: "default" } }],
+    },
+    "只能用于紊乱结算",
+)
+assertInvalid(
+    "combat-buffs",
+    {
+        ...disorderStunFloorBuff,
+        effects: [{ ...disorderStunFloorBuff.effects[0], target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "basic" }] } }],
+    },
+    "只能用于紊乱结算",
+)
+assertInvalid(
+    "combat-buffs",
+    {
+        ...disorderStunFloorBuff,
+        effects: [{ ...disorderStunFloorBuff.effects[0], target: { kind: "anomaly", settlementType: "attribute" } }],
+    },
+    "只能用于紊乱结算",
+)
 const cleanedElementScopedBuff = cleanMaintenanceItem("combat-buffs", {
     ...validBuff,
     effects: [
@@ -3928,3 +3969,187 @@ assertInvalid("driveDiscSets", {
 }
 
 console.log("maintenance validation tests passed")
+
+
+// Guaranteed CRIT uses an explicit flag. A +100 rule without it remains an ordinary bonus.
+{
+    const source = catalog.agentsMap.get("qianxia")
+    const check = (edit, fragment) => {
+        const draft = structuredClone(source)
+        const rules = draft.combatBuffs.cinemaBuffs.find(buff => buff.cinemaLevel === 6).effects
+        const rate = rules.find(rule => rule.stat === "critRate")
+        const damage = rules.find(rule => rule.stat === "critDmg")
+        assert.equal(rate.guaranteedCrit, true)
+        assert.deepEqual(rate.pairedCritDmgEffectIds, [damage.id])
+        edit(rate, damage)
+        const result = validateMaintenanceItem("agents", draft, catalog)
+        if (fragment) {
+            assert.equal(result.ok, false)
+            assert.match(result.errors.join("\n"), fragment)
+        } else assert.deepEqual(result.errors, [])
+    }
+    check(() => {})
+    check(rate => { delete rate.guaranteedCrit; delete rate.pairedCritDmgEffectIds })
+    check(rate => { rate.guaranteedCrit = "true" }, /布尔值/)
+    check(rate => { rate.value = 50 }, /固定为 100%/)
+    check(rate => { rate.target = { kind: "default" } }, /技能定向规则/)
+    check(rate => { delete rate.guaranteedCrit }, /只有必暴规则/)
+    check(rate => { rate.pairedCritDmgEffectIds = [] }, /至少需要/)
+    check(rate => { rate.pairedCritDmgEffectIds = ["missing"] }, /同一 Buff/)
+    check(rate => { rate.pairedCritDmgEffectIds = [rate.id] }, /同一 Buff/)
+    check((rate, damage) => { rate.pairedCritDmgEffectIds.push(damage.id) }, /重复关联/)
+    check((_, damage) => { damage.stat = "dmgBonus" }, /面板暴击伤害/)
+}
+
+// 4D scaleFormulaParameterByCoverage target/source link & coverage validation.
+{
+    const agentsRaw = JSON.parse(readFileSync(path.join(rootDir, "data", "agents.json"), "utf8"))
+    const skillsRaw = JSON.parse(readFileSync(path.join(rootDir, "data", "agent_skills.json"), "utf8"))
+    const rinaRaw = agentsRaw.agents.find(item => item.id === "rina")
+    const ctx = {
+        combatBuffs: combatBuffData,
+        agentSkills: skillsRaw.agentSkills,
+        agents: agentsRaw.agents,
+    }
+    const checkInvalid = (mutate, expectedFragment, label) => {
+        const draft = structuredClone(rinaRaw)
+        mutate(draft)
+        const res = validateMaintenanceItem("agents", draft, ctx)
+        assert.equal(res.ok, false, `${label} must be rejected, got ok=true`)
+        assert.ok(res.errors.some(err => err.includes(expectedFragment)), `${label}: expected error containing "${expectedFragment}", got ${res.errors.join(" | ")}`)
+    }
+
+    // Legal self inline configuration passes (including explicit coverage omitted on source -> project default 100%).
+    assert.deepEqual(validateMaintenanceItem("agents", structuredClone(rinaRaw), ctx), { ok: true, errors: [] })
+    const defaultCovOk = structuredClone(rinaRaw)
+    delete defaultCovOk.combatBuffs.corePassive.effects.find(r => r.id === "rina-potential-pen-ratio").coverage
+    assert.deepEqual(validateMaintenanceItem("agents", defaultCovOk, ctx), { ok: true, errors: [] })
+
+    checkInvalid(draft => {
+        draft.combatBuffs.corePassive.buffModifiers[0].targetEffectIds = ["unknown_target_effect"]
+    }, "不存在目标效果", "unknown target effect ID")
+
+    checkInvalid(draft => {
+        draft.combatBuffs.corePassive.buffModifiers[0].targetEffectIds = ["rina-potential-pen-ratio"]
+    }, "必须是公式", "non-formula fixed target rule")
+
+    checkInvalid(draft => {
+        draft.combatBuffs.corePassive.buffModifiers[0].parameter = "undeclaredParameter"
+    }, "未声明参数", "parameter missing from target formula.parameters")
+
+    checkInvalid(draft => {
+        draft.combatBuffs.corePassive.buffModifiers[0].sourceEffectId = "missing_source_effect"
+    }, "不存在来源规则", "missing source rule in owner buff")
+
+    checkInvalid(draft => {
+        draft.combatBuffs.corePassive.buffModifiers[0].sourceBuffId = "agent:rina.does_not_exist"
+    }, "来源 Buff 无法解析", "unknown sourceBuffId")
+
+    checkInvalid(draft => {
+        draft.combatBuffs.corePassive.buffModifiers[0].targetBuffIds = ["agent:rina.missing_target_buff"]
+    }, "目标 Buff 无法", "unresolvable targetBuffId")
+
+    checkInvalid(draft => {
+        draft.combatBuffs.corePassive.effects.find(r => r.id === "rina-potential-pen-ratio").coverage = { default: "bad", min: 0, max: 1 }
+    }, "覆盖率", "invalid source rule coverage default")
+
+    // Resolvable explicit sourceBuffId (same agent's inline corePassive) also works.
+    const explicitSameSource = structuredClone(rinaRaw)
+    explicitSameSource.combatBuffs.corePassive.buffModifiers[0].sourceBuffId = "agent:rina.corePassive"
+    assert.deepEqual(validateMaintenanceItem("agents", explicitSameSource, ctx), { ok: true, errors: [] })
+
+    // Shared mechanism template branch checks.
+    const buildTemplateAgent = () => {
+        const draft = structuredClone(rinaRaw)
+        const formulaTarget = {
+            id: "tpl_formula",
+            type: "formula",
+            stat: "atkFlat",
+            mode: "flat",
+            target: { kind: "default" },
+            source: { kind: "outOfCombatStat", stat: "atk", unit: "storedValue", variable: "x", label: { zhCN: "测试攻击" } },
+            formula: { expression: "clamp(x * 0.3 + offset, 0, cap)", valueUnit: "storedValue", parameters: { offset: 0, cap: 1000 } },
+            coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+        }
+        const fixedTarget = {
+            id: "tpl_fixed",
+            type: "fixed",
+            stat: "atkFlat",
+            mode: "flat",
+            value: 10,
+            target: { kind: "default" },
+            coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+        }
+        draft.combatBuffs.sharedMechanisms.push(
+            {
+                id: "fixture_scale_target",
+                name: { zhCN: "测试缩放目标机制" },
+                effects: [formulaTarget, fixedTarget],
+                buffModifiers: [],
+            },
+            {
+                id: "fixture_scale_modifier",
+                name: { zhCN: "测试缩放修饰机制" },
+                effects: [{
+                    id: "src_rate_rule",
+                    type: "fixed",
+                    stat: "atkFlat",
+                    mode: "flat",
+                    value: 5,
+                    target: { kind: "default" },
+                    coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+                }],
+                buffModifiers: [{
+                    id: "tpl_scale_mod",
+                    operation: "scaleFormulaParameterByCoverage",
+                    parameter: "offset",
+                    baseValue: 1.6,
+                    sourceEffectId: "src_rate_rule",
+                    targetMechanismId: "fixture_scale_target",
+                    targetEffectIds: ["tpl_formula"],
+                    label: { zhCN: "测试参数缩放" },
+                }],
+            },
+        )
+        return draft
+    }
+    const tplOk = buildTemplateAgent()
+    assert.deepEqual(validateMaintenanceItem("agents", tplOk, ctx), { ok: true, errors: [] })
+
+    // On disk, both consumers have empty effects and map different IDs on each side.
+    const lucy = structuredClone(agentsRaw.agents.find(agent => agent.id === "lucy"))
+    const cheerC4 = lucy.combatBuffs.sharedMechanisms.find(template => template.id === "cheer_on_crit_dmg")
+    cheerC4.buffModifiers.push({
+        id: "scale_cheer_bonus",
+        operation: "scaleFormulaParameterByCoverage",
+        parameter: "bonus",
+        baseValue: 0,
+        sourceEffectId: "cheer_on_crit_dmg_bonus",
+        targetMechanismId: "cheer_on",
+        targetEffectIds: ["cheer_on_atk"],
+    })
+    assert.deepEqual(validateMaintenanceItem("agents", lucy, ctx), { ok: true, errors: [] })
+    const teammate = combatBuffData.teammates.find(group => group.id === "lucy")
+    const buff = teammate.buffs.find(item => item.mechanismRef?.mechanismId === cheerC4.id)
+    const teamContext = { ...ctx, agents: [lucy], teammates: [teammate], currentBuffId: buff.id }
+    assert.deepEqual(validateMaintenanceItem("teammate-buffs", { teammate, buff }, teamContext), { ok: true, errors: [] })
+    cheerC4.buffModifiers.at(-1).parameter = "unknown"
+    assert.equal(validateMaintenanceItem("teammate-buffs", { teammate, buff }, teamContext).ok, false)
+
+    const tplNoCovOk = buildTemplateAgent()
+    delete tplNoCovOk.combatBuffs.sharedMechanisms.find(m => m.id === "fixture_scale_modifier").effects[0].coverage
+    assert.deepEqual(validateMaintenanceItem("agents", tplNoCovOk, ctx), { ok: true, errors: [] })
+
+    const checkTplInvalid = (mutate, fragment, label) => {
+        const draft = buildTemplateAgent()
+        mutate(draft.combatBuffs.sharedMechanisms.find(m => m.id === "fixture_scale_modifier").buffModifiers[0])
+        const res = validateMaintenanceItem("agents", draft, ctx)
+        assert.equal(res.ok, false, `${label} template must be rejected`)
+        assert.ok(res.errors.some(e => e.includes(fragment)), `${label}: expected "${fragment}" in ${res.errors.join(" | ")}`)
+    }
+    checkTplInvalid(m => { m.targetEffectIds = ["missing_template_rule"] }, "不存在效果模板 ID", "template unknown target effect")
+    checkTplInvalid(m => { m.targetEffectIds = ["tpl_fixed"] }, "只能修饰公式", "template non-formula target")
+    checkTplInvalid(m => { m.parameter = "unknown_param" }, "目标公式不存在参数", "template unknown parameter")
+    checkTplInvalid(m => { m.sourceEffectId = "missing_src_template" }, "不存在来源规则模板", "template missing source rule")
+    checkTplInvalid(m => { m.sourceBuffId = "agent:some.buff" }, "暂不支持跨 Buff sourceBuffId", "template cross-Buff sourceBuffId rejected explicitly")
+}

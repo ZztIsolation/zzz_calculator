@@ -1021,7 +1021,7 @@ const teammateCapturePayload = {
   ],
   agents: [
     {
-      agentId: 1311, // 耀嘉音 (teammate-only, not in agents.json)
+      agentId: 1251, // 青衣 (teammate-only, not in agents.json)
       level: 60,
       mindscape: 2,
       coreSkill: "F",
@@ -1048,19 +1048,19 @@ const teammatePlan = buildAccountSnapshotImportPlan({
 assert.equal(teammatePlan.hasChanges, true)
 assert.equal(teammatePlan.preview.skippedAgents.length, 0, "teammate-only agent must not be skipped")
 assert.equal(teammatePlan.preview.agents.length, 1)
-assert.equal(teammatePlan.preview.agents[0].agentId, "yaojiayin")
+assert.equal(teammatePlan.preview.agents[0].agentId, "qingyi")
 assert.equal(teammatePlan.preview.agents[0].teammateOnly, true)
 assert.equal(teammatePlan.preview.agents[0].hasChanges, true)
 assert.equal(teammatePlan.preview.allMappedAgents[0].teammateOnly, true)
-assert.equal(teammatePlan.nextBuildSelection.byOwner.default.byAgent.yaojiayin, undefined, "teammate-only agent must not pollute buildSelection")
-assert.equal(teammatePlan.nextLegacySelection.byOwner.default.byAgent.yaojiayin, undefined)
+assert.equal(teammatePlan.nextBuildSelection.byOwner.default.byAgent.qingyi, undefined, "teammate-only agent must not pollute buildSelection")
+assert.equal(teammatePlan.nextLegacySelection.byOwner.default.byAgent.qingyi, undefined)
 
-const yaoLoadout = teammatePlan.nextStore.driveDiscLoadouts.find(l => l.id === snapshotLoadoutId("default", "yaojiayin"))
+const yaoLoadout = teammatePlan.nextStore.driveDiscLoadouts.find(l => l.id === snapshotLoadoutId("default", "qingyi"))
 assert.ok(yaoLoadout, "must create snapshot loadout for teammate-only agent")
 assert.equal(Object.keys(yaoLoadout.driveDiscIdsBySlot).length, 4)
-assert.equal(teammatePlan.nextStore.driveDiscs.every(d => d.equippedBy === "yaojiayin"), true)
+assert.equal(teammatePlan.nextStore.driveDiscs.every(d => d.equippedBy === "qingyi"), true)
 
-const yaoHistory = accountSnapshotImportHistoryForOwner(teammatePlan.nextStore, "default").byAgent.yaojiayin
+const yaoHistory = accountSnapshotImportHistoryForOwner(teammatePlan.nextStore, "default").byAgent.qingyi
 assert.ok(yaoHistory, "must record teammate history for packet-capture import")
 assert.equal(yaoHistory.sourceType, "account-snapshot")
 assert.equal(yaoHistory.sourceKind, "packet-capture")
@@ -1074,7 +1074,7 @@ assert.deepEqual(yaoHistory.snapshot.wEngine, {
   level: 60,
   modificationLevel: 2,
 })
-assert.equal(yaoHistory.snapshot.selectedLoadoutId, snapshotLoadoutId("default", "yaojiayin"))
+assert.equal(yaoHistory.snapshot.selectedLoadoutId, snapshotLoadoutId("default", "qingyi"))
 assert.equal(yaoHistory.snapshot.driveDiscCount, 4)
 
 // Re-importing the exact same teammate snapshot is idempotent
@@ -1100,7 +1100,7 @@ const discsOnlyAfterTeammate = buildAccountSnapshotImportPlan({
   selectedAgentIds: [],
   importedAt: "2026-12-06T14:03:00.000Z",
 })
-assert.ok(accountSnapshotImportHistoryForOwner(discsOnlyAfterTeammate.nextStore, "default").byAgent.yaojiayin)
+assert.ok(accountSnapshotImportHistoryForOwner(discsOnlyAfterTeammate.nextStore, "default").byAgent.qingyi)
 
 // deleteAccount removes accountSnapshotImportState for the deleted owner only
 const withSecondOwner = createAccount(teammatePlan.nextStore, { id: "alt", label: "小号" }).nextStore
@@ -1113,10 +1113,10 @@ const altTeammatePlan = buildAccountSnapshotImportPlan({
   catalog,
   importedAt: "2026-12-06T14:04:00.000Z",
 })
-assert.ok(accountSnapshotImportHistoryForOwner(altTeammatePlan.nextStore, "alt").byAgent.yaojiayin)
+assert.ok(accountSnapshotImportHistoryForOwner(altTeammatePlan.nextStore, "alt").byAgent.qingyi)
 const afterDeleteAlt = deleteAccount(altTeammatePlan.nextStore, "alt").nextStore
 assert.deepEqual(accountSnapshotImportHistoryForOwner(afterDeleteAlt, "alt").byAgent, {})
-assert.ok(accountSnapshotImportHistoryForOwner(afterDeleteAlt, "default").byAgent.yaojiayin)
+assert.ok(accountSnapshotImportHistoryForOwner(afterDeleteAlt, "default").byAgent.qingyi)
 
 // 12. Class-A teammate export & lossless round-trip (packet-capture + Enka merge + disc dedup + partial/unknown filtering)
 const storeForTeammateExport = {
@@ -1129,10 +1129,10 @@ const storeForTeammateExport = {
         history: {
           version: 1,
           byAgent: {
-            // Older Enka record for yaojiayin -> packet-capture (14:01) must win over Enka (10:00)
-            yaojiayin: {
-              agentId: "yaojiayin",
-              agentName: "耀嘉音",
+            // Older Enka record for qingyi -> packet-capture (14:01) must win over Enka (10:00)
+            qingyi: {
+              agentId: "qingyi",
+              agentName: "青衣",
               uid: "1302309616",
               completeness: "full",
               lastImportedAt: "2026-12-06T10:00:00.000Z",
@@ -1180,7 +1180,7 @@ const storeForTeammateExport = {
   },
 }
 
-// Simulate a playable DPS claiming yaojiayin's slot-1 disc manually -> playable DPS keeps it, teammate skips conflicting slot
+// Simulate a playable DPS claiming qingyi's slot-1 disc manually -> playable DPS keeps it, teammate skips conflicting slot
 const sharedDiscId = yaoLoadout.driveDiscIdsBySlot["1"]
 const buildWithSharedDisc = {
   version: 2,
@@ -1211,10 +1211,10 @@ const exportedWithTeammates = createAccountSnapshotExport({
 
 // Must parse cleanly without duplicate driveDiscRefs error
 const reparsedExport = parseAccountSnapshot(exportedWithTeammates, { gameIdIndex: index, statRules: catalog.statRules })
-assert.equal(reparsedExport.agents.length, 3, "must export configured DPS + full Class-A teammates only (soldier_11, nicole, yaojiayin)")
+assert.equal(reparsedExport.agents.length, 3, "must export configured DPS + full Class-A teammates only (soldier_11, nicole, qingyi)")
 
-const exportedYao = exportedWithTeammates.agents.find(a => a.agentId === 1311)
-assert.ok(exportedYao, "yaojiayin must be exported with numeric game agentId 1311")
+const exportedYao = exportedWithTeammates.agents.find(a => a.agentId === 1251)
+assert.ok(exportedYao, "qingyi must be exported with numeric game agentId 1251")
 assert.equal(exportedYao.level, 60)
 assert.equal(exportedYao.mindscape, 2, "newer packet-capture mindscape must win over older Enka record")
 assert.equal(exportedYao.coreSkill, "F")
@@ -1249,14 +1249,14 @@ const roundTripTeammatePlan = buildAccountSnapshotImportPlan({
   catalog,
   importedAt: "2026-12-06T15:06:00.000Z",
 })
-const restoredYao = accountSnapshotImportHistoryForOwner(roundTripTeammatePlan.nextStore, "default").byAgent.yaojiayin
+const restoredYao = accountSnapshotImportHistoryForOwner(roundTripTeammatePlan.nextStore, "default").byAgent.qingyi
 assert.ok(restoredYao, "round-tripped snapshot must restore teammate-only history")
 assert.equal(restoredYao.snapshot.cinemaLevel, 2)
 assert.equal(restoredYao.snapshot.coreSkillLevel, 6)
 assert.equal(restoredYao.snapshot.skillLevels.special, 12)
 assert.deepEqual(restoredYao.snapshot.wEngine, { id: "zzz_wiki_1107", name: "玲珑妆匣", level: 60, modificationLevel: 2 })
 assert.equal(restoredYao.snapshot.driveDiscCount, 4)
-assert.equal(roundTripTeammatePlan.nextBuildSelection.byOwner.default.byAgent.yaojiayin, undefined)
+assert.equal(roundTripTeammatePlan.nextBuildSelection.byOwner.default.byAgent.qingyi, undefined)
 
 // 13. Unequipping all drive discs clears stale snapshot-loadout and equippedBy (both explicit {} and packet-capture omitted equipped)
 const unequipSoldierPayload = {
@@ -1341,7 +1341,7 @@ const teammateUnequippedCapture = buildAccountSnapshotImportPlan({
     ...teammateCapturePayload,
     agents: [
       {
-        agentId: 1311,
+        agentId: 1251,
         level: 60,
         mindscape: 2,
         coreSkill: "F",
@@ -1352,10 +1352,10 @@ const teammateUnequippedCapture = buildAccountSnapshotImportPlan({
   catalog,
   importedAt: "2026-12-06T16:04:00.000Z",
 })
-assert.equal(teammateUnequippedCapture.nextStore.driveDiscLoadouts.some(l => l.id === snapshotLoadoutId("default", "yaojiayin")), false, "packet-capture unequipped teammate must delete stale snapshot-loadout")
+assert.equal(teammateUnequippedCapture.nextStore.driveDiscLoadouts.some(l => l.id === snapshotLoadoutId("default", "qingyi")), false, "packet-capture unequipped teammate must delete stale snapshot-loadout")
 assert.equal(teammateUnequippedCapture.nextStore.driveDiscs.every(d => d.equippedBy === null), true, "packet-capture unequipped teammate must clear equippedBy on all discs")
-assert.equal(accountSnapshotImportHistoryForOwner(teammateUnequippedCapture.nextStore, "default").byAgent.yaojiayin.snapshot.selectedLoadoutId, null)
-assert.equal(accountSnapshotImportHistoryForOwner(teammateUnequippedCapture.nextStore, "default").byAgent.yaojiayin.snapshot.driveDiscCount, 0)
+assert.equal(accountSnapshotImportHistoryForOwner(teammateUnequippedCapture.nextStore, "default").byAgent.qingyi.snapshot.selectedLoadoutId, null)
+assert.equal(accountSnapshotImportHistoryForOwner(teammateUnequippedCapture.nextStore, "default").byAgent.qingyi.snapshot.driveDiscCount, 0)
 
 // Twin disc isolation: incoming snapshot disc with a different strong game UID must NOT hijack
 // an existing Enka or snapshot disc that happens to share the exact same visible stats.
@@ -1971,5 +1971,231 @@ assert.equal(sunbringerCandlelitPlan.preview.warnings.length, 0, "Sunbringer equ
 assert.equal(sunbringerCandlelitPlan.nextBuildSelection.byOwner.default.byAgent.sunbringer.wEngineId, "zzz_wiki_2291")
 assert.equal(sunbringerCandlelitPlan.nextBuildSelection.byOwner.default.byAgent.sunbringer.wEngineLevel, 60)
 assert.equal(sunbringerCandlelitPlan.nextBuildSelection.byOwner.default.byAgent.sunbringer.wEngineModificationLevel, 5)
+
+// 27. PR #173: all 13 new playable agents import/export/re-import round-trip (13 x 6 = 78 discs, numeric IDs, potential, base->effective skill levels)
+{
+  const slot4Atk = { propertyId: 12102, value: 30 }
+  const slot4Crit = { propertyId: 20103, value: 24 }
+  const slot5Atk = { propertyId: 12102, value: 30 }
+  const slot5Pen = { propertyId: 23103, value: 24 }
+  const slot6Er = { propertyId: 30502, value: 60 }
+  const slot6Am = { propertyId: 31402, value: 30 }
+  const slot6Impact = { propertyId: 12202, value: 18 }
+  const pr173Agents = [
+    { id: "nicole", agentId: 1031, wEngineId: 13103, wEngineKey: "zzz_wiki_217", setGameId: 33400, setKey: "moonlight_lullaby", twoPieceGameId: 31600, twoPieceKey: "swing_jazz", slot4: slot4Crit, slot5: slot5Atk, slot6: slot6Er },
+    { id: "soukaku", agentId: 1131, wEngineId: 13113, wEngineKey: "zzz_wiki_215", setGameId: 33400, setKey: "moonlight_lullaby", twoPieceGameId: 31600, twoPieceKey: "swing_jazz", slot4: slot4Atk, slot5: slot5Atk, slot6: slot6Er },
+    { id: "lucy", agentId: 1151, wEngineId: 13115, wEngineKey: "zzz_wiki_486", setGameId: 33400, setKey: "moonlight_lullaby", twoPieceGameId: 31600, twoPieceKey: "swing_jazz", slot4: slot4Atk, slot5: slot5Atk, slot6: slot6Er, mindscape: 6, baseSkills: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 } },
+    { id: "pan_yinhu", agentId: 1421, wEngineId: 13142, wEngineKey: "zzz_wiki_1345", setGameId: 33700, setKey: "zzz_wiki_1907", twoPieceGameId: 31400, twoPieceKey: "hormone_punk", slot4: slot4Atk, slot5: slot5Atk, slot6: slot6Er, coreSkill: "D" },
+    { id: "zhao", agentId: 1341, wEngineId: 14134, wEngineKey: "zzz_wiki_1753", setGameId: 33700, setKey: "zzz_wiki_1907", twoPieceGameId: 31200, twoPieceKey: "shockstar_disco", slot4: slot4Crit, slot5: slot5Pen, slot6: slot6Impact },
+    { id: "caesar_king", agentId: 1071, wEngineId: 14107, wEngineKey: "zzz_wiki_799", setGameId: 33700, setKey: "zzz_wiki_1907", twoPieceGameId: 31200, twoPieceKey: "shockstar_disco", slot4: slot4Crit, slot5: slot5Atk, slot6: slot6Impact },
+    { id: "robin", agentId: 1661, wEngineId: 14166, wEngineKey: "zzz_wiki_2333", setGameId: 33700, setKey: "zzz_wiki_1907", twoPieceGameId: 31200, twoPieceKey: "shockstar_disco", slot4: slot4Crit, slot5: slot5Pen, slot6: slot6Impact },
+    { id: "lucia_elowen", agentId: 1451, wEngineId: 14145, wEngineKey: "zzz_wiki_1611", setGameId: 33400, setKey: "moonlight_lullaby", twoPieceGameId: 31600, twoPieceKey: "swing_jazz", slot4: slot4Atk, slot5: slot5Atk, slot6: slot6Er },
+    { id: "qianxia", agentId: 1491, wEngineId: 14149, wEngineKey: "zzz_wiki_1826", setGameId: 33400, setKey: "moonlight_lullaby", twoPieceGameId: 33000, twoPieceKey: "phaethons_melody", slot4: slot4Crit, slot5: slot5Pen, slot6: slot6Am },
+    { id: "yaojiayin", agentId: 1311, wEngineId: 14131, wEngineKey: "zzz_wiki_1107", setGameId: 32800, setKey: "zzz_wiki_1001", twoPieceGameId: 31600, twoPieceKey: "swing_jazz", slot4: slot4Atk, slot5: slot5Atk, slot6: slot6Er },
+    { id: "youye", agentId: 1411, wEngineId: 14141, wEngineKey: "zzz_wiki_1463", setGameId: 33400, setKey: "moonlight_lullaby", twoPieceGameId: 31600, twoPieceKey: "swing_jazz", slot4: slot4Atk, slot5: slot5Pen, slot6: slot6Er },
+    { id: "rina", agentId: 1211, wEngineId: 14121, wEngineKey: "zzz_wiki_218", setGameId: 33400, setKey: "moonlight_lullaby", twoPieceGameId: 31100, twoPieceKey: "puffer_electro", slot4: slot4Crit, slot5: slot5Pen, slot6: slot6Er, potential: 5 },
+    { id: "kafka", agentId: 1651, wEngineId: 14165, wEngineKey: "zzz_wiki_14165", setGameId: 31800, setKey: "chaos_jazz", twoPieceGameId: 33000, twoPieceKey: "phaethons_melody", slot4: slot4Atk, slot5: slot5Pen, slot6: slot6Am },
+  ]
+  const pr173Discs = pr173Agents.flatMap((entry, idx) => {
+    const mainBySlot = {
+      1: { propertyId: 11103, value: 2200 },
+      2: { propertyId: 12103, value: 316 },
+      3: { propertyId: 13103, value: 184 },
+      4: entry.slot4,
+      5: entry.slot5,
+      6: entry.slot6,
+    }
+    return [1, 2, 3, 4, 5, 6].map(slot => {
+      const setGameId = slot <= 4 ? entry.setGameId : entry.twoPieceGameId
+      const mainStat = mainBySlot[slot]
+      const subStats = [
+        { propertyId: 20103, value: slot === 4 && mainStat.propertyId === 20103 ? 4.8 : 7.2 },
+        ...(mainStat.propertyId === 12102 ? [{ propertyId: 21103, value: 9.6 }] : [{ propertyId: 12102, value: 6 }]),
+        { propertyId: 12103, value: 19 + idx },
+      ]
+      return {
+        id: `pr173-disc-${entry.id}-${slot}`,
+        uid: `88${String(idx + 1).padStart(2, "0")}${slot}`,
+        equipmentId: setGameId + 40 + slot, // S-rank slot 1..6
+        level: 15,
+        locked: true,
+        mainStat,
+        subStats,
+      }
+    })
+  })
+  assert.equal(pr173Discs.length, 78, "PR #173 fixture must contain 13 x 6 = 78 discs")
+
+  const pr173Payload = {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    exportedAt: "2026-12-25T12:00:00.000Z",
+    source: { name: "zzz-packet-capture", version: "1.5.0", kind: "packet-capture" },
+    account: { uid: "1302309699" },
+    skillLevelMode: "base",
+    driveDiscs: pr173Discs,
+    wEngines: pr173Agents.map((entry, idx) => ({
+      id: `pr173-we-${entry.id}`,
+      uid: `7700${idx + 1}`,
+      wEngineId: entry.wEngineId,
+      level: 60,
+      modification: 5,
+      phase: 1,
+    })),
+    agents: pr173Agents.map(entry => ({
+      agentId: entry.agentId,
+      level: 60,
+      promotion: 5,
+      mindscape: entry.mindscape ?? 0,
+      coreSkill: entry.coreSkill ?? "F",
+      ...(entry.potential !== undefined ? { potential: entry.potential } : {}),
+      skills: entry.baseSkills ?? { basic: 10, dodge: 10, assist: 10, special: 10, chain: 10 },
+      equipped: {
+        wEngineRef: `pr173-we-${entry.id}`,
+        driveDiscRefs: Object.fromEntries([1, 2, 3, 4, 5, 6].map(slot => [String(slot), `pr173-disc-${entry.id}-${slot}`])),
+      },
+    })),
+  }
+
+  const pr173Plan = buildAccountSnapshotImportPlan({
+    store: createEmptyInventoryStore(),
+    buildSelection: { version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "nicole", byAgent: {} } } },
+    legacySelection: { version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "nicole", byAgent: {} } } },
+    ownerId: "default",
+    input: pr173Payload,
+    catalog,
+    importedAt: "2026-12-25T12:01:00.000Z",
+    importId: "pr173-import-1",
+  })
+
+  assert.deepEqual(pr173Plan.preview.warnings, [], `PR #173 13-agent 78-disc import must produce 0 warnings, got: ${JSON.stringify(pr173Plan.preview.warnings)}`)
+  assert.deepEqual(pr173Plan.preview.skippedAgents, [], "PR #173 13-agent import must produce 0 skipped agents")
+  assert.equal(pr173Plan.nextStore.driveDiscs.length, 78, "all 78 discs must be imported into inventory store")
+
+  const pr173BuildAgents = pr173Plan.nextBuildSelection.byOwner.default.byAgent
+  const pr173History = accountSnapshotImportHistoryForOwner(pr173Plan.nextStore, "default").byAgent
+  for (const entry of pr173Agents) {
+    assert.ok(!catalog.agentsMap.get(entry.id)?.teammateOnly, `${entry.id} must not be teammateOnly`)
+    assert.ok(pr173BuildAgents[entry.id], `${entry.id} must be written into nextBuildSelection`)
+    assert.equal(pr173BuildAgents[entry.id].wEngineId, entry.wEngineKey, `${entry.id} W-Engine resolved`)
+    assert.ok(pr173History[entry.id], `${entry.id} must also be written into accountSnapshotImportState history`)
+    const expectedLoadoutId = snapshotLoadoutId("default", entry.id)
+    assert.equal(pr173BuildAgents[entry.id].selectedLoadoutId, expectedLoadoutId, `${entry.id} selectedLoadoutId must point to auto-generated snapshot loadout`)
+    const loadout = pr173Plan.nextStore.driveDiscLoadouts.find(l => l.id === expectedLoadoutId)
+    assert.ok(loadout, `${entry.id} auto-generated driveDiscLoadouts entry must exist`)
+    assert.equal(Object.keys(loadout.driveDiscIdsBySlot).length, 6, `${entry.id} loadout must bind all 6 slots`)
+    for (const slot of [1, 2, 3, 4, 5, 6]) {
+      const slotKey = String(slot)
+      const discId = pr173BuildAgents[entry.id].manualDriveDiscIdsBySlot?.[slotKey]
+      assert.ok(discId, `${entry.id} slot ${slot} disc id must be bound in manualDriveDiscIdsBySlot`)
+      assert.equal(loadout.driveDiscIdsBySlot[slotKey], discId, `${entry.id} slot ${slot} loadout binding must match manualDriveDiscIdsBySlot`)
+      const disc = pr173Plan.nextStore.driveDiscs.find(d => d.id === discId)
+      assert.ok(disc, `${entry.id} equipped slot ${slot} disc must exist`)
+      assert.equal(disc.partition, slot, `${entry.id} slot ${slot} partition must match`)
+      assert.equal(disc.equippedBy, entry.id, `${entry.id} slot ${slot} disc must belong to ${entry.id}`)
+      const expectedSetKey = slot <= 4 ? entry.setKey : entry.twoPieceKey
+      assert.equal(disc.setId, expectedSetKey, `${entry.id} slot ${slot} drive disc set resolved`)
+    }
+  }
+  assert.equal(pr173BuildAgents.rina.potentialLevel, 5, "Rina potentialLevel must be 5")
+  assert.deepEqual(pr173BuildAgents.lucy.skillLevels, { basic: 16, dodge: 16, assist: 16, special: 16, chain: 16 }, "Lucy M6 base 12 skills must boost to 16")
+  assert.equal(pr173BuildAgents.pan_yinhu.coreSkillLevel, "D", "Pan Yinhu coreSkill D must be preserved")
+
+  const pr173Export = createAccountSnapshotExport({
+    store: pr173Plan.nextStore,
+    buildSelection: pr173Plan.nextBuildSelection,
+    catalog,
+    ownerId: "default",
+    exportedAt: "2026-12-25T12:05:00.000Z",
+  })
+  assert.equal(pr173Export.skillLevelMode, "effective")
+  assert.equal(pr173Export.agents.length, 13, "must export exactly 13 agents without duplicates")
+  assert.equal(new Set(pr173Export.agents.map(a => a.agentId)).size, 13, "exported agentIds must be unique")
+  assert.equal(pr173Export.driveDiscs.length, 78, "must export all 78 drive discs without duplicates")
+  assert.equal(new Set(pr173Export.driveDiscs.map(d => d.id)).size, 78, "exported disc ids must be unique")
+  const exportedDiscsById = new Map(pr173Export.driveDiscs.map(d => [d.id, d]))
+  for (const disc of pr173Export.driveDiscs) {
+    assert.equal(typeof disc.equipmentId, "number", `exported equipmentId must be numeric: ${disc.equipmentId}`)
+  }
+  const seenExportedRefs = new Set()
+  for (const agent of pr173Export.agents) {
+    assert.equal(typeof agent.agentId, "number", `exported agentId must be numeric: ${agent.agentId}`)
+    assert.equal(typeof agent.equipped?.wEngine?.wEngineId, "number", `exported wEngineId must be numeric for agent ${agent.agentId}`)
+    const refs = agent.equipped?.driveDiscRefs ?? {}
+    assert.deepEqual(Object.keys(refs).sort(), ["1", "2", "3", "4", "5", "6"], `exported agent ${agent.agentId} must carry complete 6-slot driveDiscRefs`)
+    for (const [slotKey, refId] of Object.entries(refs)) {
+      assert.ok(!seenExportedRefs.has(refId), `exported disc ref ${refId} must not be duplicated across agents`)
+      seenExportedRefs.add(refId)
+      const exportedDisc = exportedDiscsById.get(refId)
+      assert.ok(exportedDisc, `exported ref ${refId} must exist in exported driveDiscs`)
+      assert.equal(String(exportedDisc.slot), slotKey, `exported ref ${refId} slot must match key ${slotKey}`)
+    }
+  }
+  assert.equal(seenExportedRefs.size, 78, "all 78 exported discs must be referenced exactly once")
+  const exportedRina = pr173Export.agents.find(a => a.agentId === 1211)
+  assert.equal(exportedRina.potential, 5, "exported Rina must keep potential 5")
+  const exportedLucy = pr173Export.agents.find(a => a.agentId === 1151)
+  assert.deepEqual(exportedLucy.skills, { basic: 16, dodge: 16, assist: 16, special: 16, chain: 16 }, "exported Lucy must carry effective level 16 skills")
+  const exportedPan = pr173Export.agents.find(a => a.agentId === 1421)
+  assert.equal(exportedPan.coreSkill, "D", "exported Pan Yinhu must keep coreSkill D")
+
+  const pr173ReimportPlan = buildAccountSnapshotImportPlan({
+    store: createEmptyInventoryStore(),
+    buildSelection: { version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "nicole", byAgent: {} } } },
+    legacySelection: { version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "nicole", byAgent: {} } } },
+    ownerId: "default",
+    input: pr173Export,
+    catalog,
+    importedAt: "2026-12-25T12:10:00.000Z",
+    importId: "pr173-reimport-1",
+  })
+  assert.deepEqual(pr173ReimportPlan.preview.warnings, [], `PR #173 re-import must produce 0 warnings, got: ${JSON.stringify(pr173ReimportPlan.preview.warnings)}`)
+  assert.deepEqual(pr173ReimportPlan.preview.skippedAgents, [])
+  assert.equal(pr173ReimportPlan.nextStore.driveDiscs.length, 78, "re-import must preserve all 78 drive discs")
+  const reimportedAgents = pr173ReimportPlan.nextBuildSelection.byOwner.default.byAgent
+  assert.equal(Object.keys(reimportedAgents).length, 13)
+  for (const entry of pr173Agents) {
+    assert.deepEqual(
+      Object.keys(reimportedAgents[entry.id].manualDriveDiscIdsBySlot ?? {}).sort(),
+      ["1", "2", "3", "4", "5", "6"],
+      `re-imported ${entry.id} must retain all 6 slots`,
+    )
+    const reimportedLoadout = pr173ReimportPlan.nextStore.driveDiscLoadouts.find(l => l.id === snapshotLoadoutId("default", entry.id))
+    assert.ok(reimportedLoadout, `re-imported ${entry.id} loadout must exist`)
+    assert.equal(Object.keys(reimportedLoadout.driveDiscIdsBySlot).length, 6, `re-imported ${entry.id} loadout must bind all 6 slots`)
+  }
+  assert.equal(reimportedAgents.rina.potentialLevel, 5, "re-imported Rina potentialLevel must remain 5")
+  assert.deepEqual(reimportedAgents.lucy.skillLevels, { basic: 16, dodge: 16, assist: 16, special: 16, chain: 16 }, "re-imported Lucy skills must stay 16 without double-boosting")
+  assert.equal(reimportedAgents.pan_yinhu.coreSkillLevel, "D", "re-imported Pan Yinhu coreSkillLevel must stay D")
+
+  // Negative assertion: sharing the same disc across two PR #173 agents' driveDiscRefs must be rejected
+  const duplicateRefPayload = {
+    ...pr173Payload,
+    agents: [
+      {
+        agentId: 1031,
+        equipped: { driveDiscRefs: { "1": "pr173-disc-nicole-1" } },
+      },
+      {
+        agentId: 1131,
+        equipped: { driveDiscRefs: { "1": "pr173-disc-nicole-1" } },
+      },
+    ],
+  }
+  assert.throws(
+    () => buildAccountSnapshotImportPlan({
+      store: createEmptyInventoryStore(),
+      buildSelection: { version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "nicole", byAgent: {} } } },
+      legacySelection: { version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "nicole", byAgent: {} } } },
+      ownerId: "default",
+      input: duplicateRefPayload,
+      catalog,
+      importedAt: "2026-12-25T12:15:00.000Z",
+      importId: "pr173-dup-ref-reject",
+    }),
+    /同时被角色/,
+    "cross-agent duplicate driveDiscRefs must be rejected",
+  )
+}
 
 console.log(`account-snapshot-import.test.js: all assertions passed (2000-disc reconcile: ${perfElapsedMs.toFixed(1)}ms)`)

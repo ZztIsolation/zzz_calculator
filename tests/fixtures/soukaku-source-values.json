@@ -1,0 +1,352 @@
+{
+  "agentId": "soukaku",
+  "gameId": "1131",
+  "officialEntryPageId": "227",
+  "officialEntryVersion": "1793886502",
+  "officialEntrySha256": "90ef006b84a426d31070621ebfc159b6bcea7c8e8c83b5007ba29e6258e89fa6",
+  "weaponOfficialEntryPageId": "215",
+  "weaponOfficialEntryVersion": "1749174226",
+  "weaponOfficialEntrySha256": "504f32a45c39f9523cca0a97a23b258e0e68180a11070ae61ef411b65a0f93ac",
+  "weaponNanokaSha256": "543344abb57839f165287bd0edefc3a0c54cce56eb7907e26657b5aef4c1ad89",
+  "nanokaVersion": "3.4",
+  "nanokaSha256": "306bbac5e994bb7864176c4322d51ffb62aa095af79abd04122bccb2a8a4306c",
+  "acquiredAt": "2026-12-19",
+  "level60BaseStats": {
+    "hpBase": 8025,
+    "atkBase": 590,
+    "defBase": 597,
+    "critRate": 5,
+    "critDmg": 50,
+    "impact": 86,
+    "anomalyProficiency": 96,
+    "anomalyMastery": 93,
+    "penRatio": 0,
+    "energyRegen": 120
+  },
+  "coreSkillFStats": {
+    "atkBase": 665,
+    "energyRegen": 156
+  },
+  "corePassiveScaling": [
+    {
+      "level": 1,
+      "flyTheFlagAtkRatioPct": 10,
+      "flyTheFlagVortexAtkRatio": 0.2,
+      "flyTheFlagVortexAtkRatioPct": 20
+    },
+    {
+      "level": 2,
+      "flyTheFlagAtkRatioPct": 12.5,
+      "flyTheFlagVortexAtkRatio": 0.25,
+      "flyTheFlagVortexAtkRatioPct": 25
+    },
+    {
+      "level": 3,
+      "flyTheFlagAtkRatioPct": 15,
+      "flyTheFlagVortexAtkRatio": 0.3,
+      "flyTheFlagVortexAtkRatioPct": 30
+    },
+    {
+      "level": 4,
+      "flyTheFlagAtkRatioPct": 17,
+      "flyTheFlagVortexAtkRatio": 0.34,
+      "flyTheFlagVortexAtkRatioPct": 34
+    },
+    {
+      "level": 5,
+      "flyTheFlagAtkRatioPct": 18,
+      "flyTheFlagVortexAtkRatio": 0.36,
+      "flyTheFlagVortexAtkRatioPct": 36
+    },
+    {
+      "level": 6,
+      "flyTheFlagAtkRatioPct": 19,
+      "flyTheFlagVortexAtkRatio": 0.38,
+      "flyTheFlagVortexAtkRatioPct": 38
+    },
+    {
+      "level": 7,
+      "flyTheFlagAtkRatioPct": 20,
+      "flyTheFlagVortexAtkRatio": 0.4,
+      "flyTheFlagVortexAtkRatioPct": 40
+    }
+  ],
+  "hoYoWikiKnownTypos": [
+    {
+      "moveId": "dodge_counter_hands_off_my_snacks",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 8,
+      "hoYoWiki": 404.7,
+      "nanokaClient": 404.8,
+      "note": "实质差异（百科 404.7% vs Nanoka 404.8%）"
+    },
+    {
+      "moveId": "assist_defensive_guarding_tactic",
+      "rowId": "daze_light",
+      "sourceRow": "轻招架失衡倍率",
+      "level": 15,
+      "hoYoWiki": 404.8,
+      "nanokaClient": 404.9,
+      "note": "实质差异（百科 404.8% vs Nanoka 404.9%）"
+    },
+    {
+      "moveId": "ex_special_fanning_mosquitoes",
+      "rowId": "wind_field",
+      "sourceRow": "风场伤害倍率",
+      "level": 12,
+      "hoYoWiki": 204.3,
+      "nanokaClient": 204.4,
+      "note": "实质差异（百科 204.3% vs Nanoka 204.4%）"
+    },
+    {
+      "moveId": "ex_special_fanning_mosquitoes",
+      "rowId": "wind_field",
+      "sourceRow": "风场伤害倍率",
+      "level": 13,
+      "hoYoWiki": 213.5,
+      "nanokaClient": 213.7,
+      "note": "实质差异（百科 213.5% vs Nanoka 213.7%）"
+    },
+    {
+      "moveId": "ex_special_fanning_mosquitoes",
+      "rowId": "wind_field",
+      "sourceRow": "风场伤害倍率",
+      "level": 16,
+      "hoYoWiki": 241.1,
+      "nanokaClient": 241.6,
+      "note": "实质差异（百科 241.1% vs Nanoka 241.6%）"
+    },
+    {
+      "moveId": "special_gather_round",
+      "rowId": "quick_flag_plant",
+      "sourceRow": "快速展旗伤害倍率",
+      "level": 6,
+      "hoYoWiki": 204,
+      "nanokaClient": 204.1,
+      "note": "实质差异（百科 204.0% vs Nanoka 204.1%）"
+    },
+    {
+      "moveId": "chain_geese_and_duck",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 2,
+      "hoYoWiki": 813.5,
+      "nanokaClient": 813.6,
+      "note": "实质差异（百科 813.5% vs Nanoka 813.6%）"
+    }
+  ],
+  "hoYoWikiDisplayTruncations": [
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "combo", "sourceRow": "连续攻击伤害倍率", "level": 2, "hoYoWiki": 143.1, "nanokaClient": 143.15 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "combo", "sourceRow": "连续攻击伤害倍率", "level": 4, "hoYoWiki": 167, "nanokaClient": 167.05 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "combo", "sourceRow": "连续攻击伤害倍率", "level": 6, "hoYoWiki": 190.9, "nanokaClient": 190.95 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "combo", "sourceRow": "连续攻击伤害倍率", "level": 8, "hoYoWiki": 214.8, "nanokaClient": 214.85 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "combo", "sourceRow": "连续攻击伤害倍率", "level": 10, "hoYoWiki": 238.7, "nanokaClient": 238.75 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "combo", "sourceRow": "连续攻击伤害倍率", "level": 12, "hoYoWiki": 262.6, "nanokaClient": 262.65 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "combo", "sourceRow": "连续攻击伤害倍率", "level": 14, "hoYoWiki": 286.5, "nanokaClient": 286.55 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "combo", "sourceRow": "连续攻击伤害倍率", "level": 16, "hoYoWiki": 310.4, "nanokaClient": 310.45 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "daze_combo", "sourceRow": "连续攻击失衡倍率", "level": 2, "hoYoWiki": 118, "nanokaClient": 118.05 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "daze_combo", "sourceRow": "连续攻击失衡倍率", "level": 4, "hoYoWiki": 128.3, "nanokaClient": 128.35 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "daze_combo", "sourceRow": "连续攻击失衡倍率", "level": 6, "hoYoWiki": 138.6, "nanokaClient": 138.65 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "daze_combo", "sourceRow": "连续攻击失衡倍率", "level": 8, "hoYoWiki": 148.9, "nanokaClient": 148.95 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "daze_combo", "sourceRow": "连续攻击失衡倍率", "level": 10, "hoYoWiki": 159.2, "nanokaClient": 159.25 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "daze_combo", "sourceRow": "连续攻击失衡倍率", "level": 12, "hoYoWiki": 169.5, "nanokaClient": 169.55 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "daze_combo", "sourceRow": "连续攻击失衡倍率", "level": 14, "hoYoWiki": 179.8, "nanokaClient": 179.85 },
+    { "moveId": "ex_special_fanning_mosquitoes", "rowId": "daze_combo", "sourceRow": "连续攻击失衡倍率", "level": 16, "hoYoWiki": 190.1, "nanokaClient": 190.15 }
+  ],
+  "hoYoWikiOnlyMissingRows": [
+    {
+      "moveId": "special_gather_round",
+      "rowId": "flag_recall",
+      "sourceRow": "收旗攻击伤害倍率",
+      "nanokaSkillId": "1131014",
+      "note": "仅 Nanoka 存在，官方百科 227 漏录"
+    },
+    {
+      "moveId": "special_gather_round",
+      "rowId": "daze_flag_recall",
+      "sourceRow": "收旗攻击失衡倍率",
+      "nanokaSkillId": "1131014",
+      "note": "仅 Nanoka 存在，官方百科 227 漏录"
+    }
+  ],
+  "elementConflicts": [
+    {
+      "moveId": "basic_making_rice_cakes_frosted_banner",
+      "nanokaSkillId": "1131002",
+      "skillListElementType": 200,
+      "adoptedElement": "ice",
+      "note": "skill_list 标物理(200)，但描述明确冰属性伤害且 param 含非零冰异常积蓄(4657/12743/26321)"
+    },
+    {
+      "moveId": "dodge_50_50_split_frosted_banner",
+      "nanokaSkillId": "1131007",
+      "skillListElementType": 200,
+      "adoptedElement": "ice",
+      "note": "skill_list 标物理(200)，但描述明确冰属性伤害且 param 含非零冰异常积蓄(8003)"
+    }
+  ],
+  "skills": {
+    "basic_making_rice_cakes": {
+      "name": "普通攻击：打年糕",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "hit_1": { "label": "一段伤害倍率", "kind": "damageMultiplier", "values": [66.2, 72.3, 78.4, 84.5, 90.6, 96.7, 102.8, 108.9, 115, 121.1, 127.2, 133.3, 139.4, 145.5, 151.6, 157.7] },
+        "hit_2": { "label": "二段伤害倍率", "kind": "damageMultiplier", "values": [216.3, 236, 255.7, 275.4, 295.1, 314.8, 334.5, 354.2, 373.9, 393.6, 413.3, 433, 452.7, 472.4, 492.1, 511.8] },
+        "hit_3": { "label": "三段伤害倍率", "kind": "damageMultiplier", "values": [293.1, 319.8, 346.5, 373.2, 399.9, 426.6, 453.3, 480, 506.7, 533.4, 560.1, 586.8, 613.5, 640.2, 666.9, 693.6] },
+        "daze_1": { "label": "一段失衡倍率", "kind": "dazeMultiplier", "values": [33.1, 34.7, 36.3, 37.9, 39.5, 41.1, 42.7, 44.3, 45.9, 47.5, 49.1, 50.7, 52.3, 53.9, 55.5, 57.1] },
+        "daze_2": { "label": "二段失衡倍率", "kind": "dazeMultiplier", "values": [188, 196.6, 205.2, 213.8, 222.4, 231, 239.6, 248.2, 256.8, 265.4, 274, 282.6, 291.2, 299.8, 308.4, 317] },
+        "daze_3": { "label": "三段失衡倍率", "kind": "dazeMultiplier", "values": [221.7, 231.8, 241.9, 252, 262.1, 272.2, 282.3, 292.4, 302.5, 312.6, 322.7, 332.8, 342.9, 353, 363.1, 373.2] }
+      }
+    },
+    "basic_making_rice_cakes_frosted_banner": {
+      "name": "普通攻击：打年糕（霜染刃旗）",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "ice",
+      "rows": {
+        "hit_1": { "label": "一段伤害倍率", "kind": "damageMultiplier", "values": [76.6, 83.6, 90.6, 97.6, 104.6, 111.6, 118.6, 125.6, 132.6, 139.6, 146.6, 153.6, 160.6, 167.6, 174.6, 181.6] },
+        "hit_2": { "label": "二段伤害倍率", "kind": "damageMultiplier", "values": [228.5, 249.3, 270.1, 290.9, 311.7, 332.5, 353.3, 374.1, 394.9, 415.7, 436.5, 457.3, 478.1, 498.9, 519.7, 540.5] },
+        "hit_3": { "label": "三段伤害倍率", "kind": "damageMultiplier", "values": [511.4, 557.9, 604.4, 650.9, 697.4, 743.9, 790.4, 836.9, 883.4, 929.9, 976.4, 1022.9, 1069.4, 1115.9, 1162.4, 1208.9] },
+        "daze_1": { "label": "一段失衡倍率", "kind": "dazeMultiplier", "values": [46.6, 48.8, 51, 53.2, 55.4, 57.6, 59.8, 62, 64.2, 66.4, 68.6, 70.8, 73, 75.2, 77.4, 79.6] },
+        "daze_2": { "label": "二段失衡倍率", "kind": "dazeMultiplier", "values": [127.5, 133.3, 139.1, 144.9, 150.7, 156.5, 162.3, 168.1, 173.9, 179.7, 185.5, 191.3, 197.1, 202.9, 208.7, 214.5] },
+        "daze_3": { "label": "三段失衡倍率", "kind": "dazeMultiplier", "values": [263.3, 275.3, 287.3, 299.3, 311.3, 323.3, 335.3, 347.3, 359.3, 371.3, 383.3, 395.3, 407.3, 419.3, 431.3, 443.3] }
+      }
+    },
+    "dodge_50_50_split": {
+      "name": "冲刺攻击：对半分",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": ["dashAttack"],
+      "damageElement": "physical",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [76.7, 83.7, 90.7, 97.7, 104.7, 111.7, 118.7, 125.7, 132.7, 139.7, 146.7, 153.7, 160.7, 167.7, 174.7, 181.7] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [38.4, 40.2, 42, 43.8, 45.6, 47.4, 49.2, 51, 52.8, 54.6, 56.4, 58.2, 60, 61.8, 63.6, 65.4] }
+      }
+    },
+    "dodge_50_50_split_frosted_banner": {
+      "name": "冲刺攻击：对半分（霜染刃旗）",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": ["dashAttack"],
+      "damageElement": "ice",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [131.5, 143.5, 155.5, 167.5, 179.5, 191.5, 203.5, 215.5, 227.5, 239.5, 251.5, 263.5, 275.5, 287.5, 299.5, 311.5] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [80.1, 83.8, 87.5, 91.2, 94.9, 98.6, 102.3, 106, 109.7, 113.4, 117.1, 120.8, 124.5, 128.2, 131.9, 135.6] }
+      }
+    },
+    "dodge_counter_hands_off_my_snacks": {
+      "name": "闪避反击：别抢零食",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": ["dodgeCounter"],
+      "damageElement": "ice",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [247.3, 269.8, 292.3, 314.8, 337.3, 359.8, 382.3, 404.8, 427.3, 449.8, 472.3, 494.8, 517.3, 539.8, 562.3, 584.8] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [213.4, 223.1, 232.8, 242.5, 252.2, 261.9, 271.6, 281.3, 291, 300.7, 310.4, 320.1, 329.8, 339.5, 349.2, 358.9] }
+      }
+    },
+    "assist_quick_a_set_for_two": {
+      "name": "快速支援：双人套餐",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": ["assistAttack"],
+      "damageElement": "ice",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [113.4, 123.8, 134.2, 144.6, 155, 165.4, 175.8, 186.2, 196.6, 207, 217.4, 227.8, 238.2, 248.6, 259, 269.4] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [113.4, 118.6, 123.8, 129, 134.2, 139.4, 144.6, 149.8, 155, 160.2, 165.4, 170.6, 175.8, 181, 186.2, 191.4] }
+      }
+    },
+    "assist_defensive_guarding_tactic": {
+      "name": "招架支援：防守战术",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [],
+      "damageElement": "ice",
+      "rows": {
+        "daze_light": { "label": "轻招架失衡倍率", "kind": "dazeMultiplier", "values": [246.7, 258, 269.3, 280.6, 291.9, 303.2, 314.5, 325.8, 337.1, 348.4, 359.7, 371, 382.3, 393.6, 404.9, 416.2] },
+        "daze_heavy": { "label": "重招架失衡倍率", "kind": "dazeMultiplier", "values": [311.7, 325.9, 340.1, 354.3, 368.5, 382.7, 396.9, 411.1, 425.3, 439.5, 453.7, 467.9, 482.1, 496.3, 510.5, 524.7] },
+        "daze_chain": { "label": "连续招架失衡倍率", "kind": "dazeMultiplier", "values": [151.7, 158.6, 165.5, 172.4, 179.3, 186.2, 193.1, 200, 206.9, 213.8, 220.7, 227.6, 234.5, 241.4, 248.3, 255.2] }
+      }
+    },
+    "assist_followup_sweeping_strike": {
+      "name": "支援突击：席卷打击",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": ["assistAttack"],
+      "damageElement": "ice",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [377.2, 411.5, 445.8, 480.1, 514.4, 548.7, 583, 617.3, 651.6, 685.9, 720.2, 754.5, 788.8, 823.1, 857.4, 891.7] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [330.4, 345.6, 360.8, 376, 391.2, 406.4, 421.6, 436.8, 452, 467.2, 482.4, 497.6, 512.8, 528, 543.2, 558.4] }
+      }
+    },
+    "special_cooling_bento": {
+      "name": "特殊技：吹凉便当",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [],
+      "damageElement": "ice",
+      "rows": {
+        "hit_1": { "label": "一段伤害倍率", "kind": "damageMultiplier", "values": [28.4, 31, 33.6, 36.2, 38.8, 41.4, 44, 46.6, 49.2, 51.8, 54.4, 57, 59.6, 62.2, 64.8, 67.4] },
+        "finisher": { "label": "终结段伤害倍率", "kind": "damageMultiplier", "values": [100.1, 109.2, 118.3, 127.4, 136.5, 145.6, 154.7, 163.8, 172.9, 182, 191.1, 200.2, 209.3, 218.4, 227.5, 236.6] },
+        "daze_1": { "label": "一段失衡倍率", "kind": "dazeMultiplier", "values": [28.4, 29.7, 31, 32.3, 33.6, 34.9, 36.2, 37.5, 38.8, 40.1, 41.4, 42.7, 44, 45.3, 46.6, 47.9] },
+        "daze_finisher": { "label": "终结段失衡倍率", "kind": "dazeMultiplier", "values": [100.1, 104.7, 109.3, 113.9, 118.5, 123.1, 127.7, 132.3, 136.9, 141.5, 146.1, 150.7, 155.3, 159.9, 164.5, 169.1] }
+      }
+    },
+    "ex_special_fanning_mosquitoes": {
+      "name": "强化特殊技：扇走蚊虫",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": ["exSpecial"],
+      "damageElement": "ice",
+      "rows": {
+        "combo": { "label": "连续攻击伤害倍率", "kind": "damageMultiplier", "values": [131.2, 143.15, 155.1, 167.05, 179, 190.95, 202.9, 214.85, 226.8, 238.75, 250.7, 262.65, 274.6, 286.55, 298.5, 310.45] },
+        "wind_field": { "label": "风场伤害倍率", "kind": "damageMultiplier", "values": [102.1, 111.4, 120.7, 130, 139.3, 148.6, 157.9, 167.2, 176.5, 185.8, 195.1, 204.4, 213.7, 223, 232.3, 241.6] },
+        "daze_combo": { "label": "连续攻击失衡倍率", "kind": "dazeMultiplier", "values": [112.9, 118.05, 123.2, 128.35, 133.5, 138.65, 143.8, 148.95, 154.1, 159.25, 164.4, 169.55, 174.7, 179.85, 185, 190.15] },
+        "daze_wind_field": { "label": "风场失衡倍率", "kind": "dazeMultiplier", "values": [87.9, 91.9, 95.9, 99.9, 103.9, 107.9, 111.9, 115.9, 119.9, 123.9, 127.9, 131.9, 135.9, 139.9, 143.9, 147.9] },
+        "per_attack_energy_cost": { "label": "每次攻击消耗能量", "kind": "energyCost", "values": [30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30] }
+      }
+    },
+    "special_gather_round": {
+      "name": "特殊技：集合啦！",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [],
+      "damageElement": "ice",
+      "rows": {
+        "flag_plant": { "label": "展旗伤害倍率", "kind": "damageMultiplier", "values": [250.1, 272.9, 295.7, 318.5, 341.3, 364.1, 386.9, 409.7, 432.5, 455.3, 478.1, 500.9, 523.7, 546.5, 569.3, 592.1] },
+        "quick_flag_plant": { "label": "快速展旗伤害倍率", "kind": "damageMultiplier", "values": [140.1, 152.9, 165.7, 178.5, 191.3, 204.1, 216.9, 229.7, 242.5, 255.3, 268.1, 280.9, 293.7, 306.5, 319.3, 332.1] },
+        "flag_recall": { "label": "收旗攻击伤害倍率", "kind": "damageMultiplier", "values": [245, 267.3, 289.6, 311.9, 334.2, 356.5, 378.8, 401.1, 423.4, 445.7, 468, 490.3, 512.6, 534.9, 557.2, 579.5] },
+        "daze_flag_plant": { "label": "展旗失衡倍率", "kind": "dazeMultiplier", "values": [275.1, 287.7, 300.3, 312.9, 325.5, 338.1, 350.7, 363.3, 375.9, 388.5, 401.1, 413.7, 426.3, 438.9, 451.5, 464.1] },
+        "daze_quick_flag_plant": { "label": "快速展旗失衡倍率", "kind": "dazeMultiplier", "values": [140.1, 146.5, 152.9, 159.3, 165.7, 172.1, 178.5, 184.9, 191.3, 197.7, 204.1, 210.5, 216.9, 223.3, 229.7, 236.1] },
+        "daze_flag_recall": { "label": "收旗攻击失衡倍率", "kind": "dazeMultiplier", "values": [245, 256.2, 267.4, 278.6, 289.8, 301, 312.2, 323.4, 334.6, 345.8, 357, 368.2, 379.4, 390.6, 401.8, 413] }
+      }
+    },
+    "chain_geese_and_duck": {
+      "name": "连携技：鹅鸡斩",
+      "categoryId": "chain",
+      "skillType": "chain",
+      "skillTags": [],
+      "damageElement": "ice",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [745.8, 813.6, 881.4, 949.2, 1017, 1084.8, 1152.6, 1220.4, 1288.2, 1356, 1423.8, 1491.6, 1559.4, 1627.2, 1695, 1762.8] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [346.8, 362.6, 378.4, 394.2, 410, 425.8, 441.6, 457.4, 473.2, 489, 504.8, 520.6, 536.4, 552.2, 568, 583.8] }
+      }
+    },
+    "ultimate_jumbo_geese_and_duck": {
+      "name": "终结技：大份鹅鸡斩",
+      "categoryId": "chain",
+      "skillType": "ultimate",
+      "skillTags": [],
+      "damageElement": "ice",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [1989.8, 2170.7, 2351.6, 2532.5, 2713.4, 2894.3, 3075.2, 3256.1, 3437, 3617.9, 3798.8, 3979.7, 4160.6, 4341.5, 4522.4, 4703.3] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [376.8, 394, 411.2, 428.4, 445.6, 462.8, 480, 497.2, 514.4, 531.6, 548.8, 566, 583.2, 600.4, 617.6, 634.8] }
+      }
+    }
+  }
+}

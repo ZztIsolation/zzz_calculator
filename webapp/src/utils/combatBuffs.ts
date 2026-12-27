@@ -7,6 +7,11 @@ import {
 } from "@core/shared-combat.js"
 import { materializeCorePassiveScalingEffect } from "@core/corePassiveScaling.js"
 import { materializePotentialVisionEffect } from "@core/potentialVision.js"
+import {
+  materializeSelfMechanismSkillBuff,
+  projectAgentSelfMechanismBuffs,
+  projectTeammateGroupMechanismBuffs,
+} from "@core/sharedMechanism.js"
 import { buffDisplayName } from "@/utils/format"
 
 export type BuffCategory = "self" | "selfWEngine" | "teammate" | "teammateWEngine" | "teammateDriveDisc" | "field" | "boss" | "custom"
@@ -33,6 +38,7 @@ type CombatBuffContext = {
   wEngineId?: string
   wEngineModificationLevel?: number
   addedBuffs?: any[]
+  skillLevels?: Record<string, number>
 }
 
 function dedupeById(items: any[]): any[] {
@@ -105,11 +111,13 @@ export function currentAgentBuffCandidates(
   cinemaLevel = 0,
   coreSkillLevel?: string,
   potentialLevel = 0,
+  skillLevels?: Record<string, number>,
 ): any[] {
-  const agent = (meta?.agents ?? []).find((item: any) => item.id === agentId)
-  if (!agent) {
+  const foundAgent = (meta?.agents ?? []).find((item: any) => item.id === agentId)
+  if (!foundAgent) {
     return []
   }
+  const agent = projectAgentSelfMechanismBuffs(foundAgent)
   const combatBuffs = agent.combatBuffs ?? {}
   const fixedBuffs = [
     ["corePassive", combatBuffs.corePassive],
@@ -120,7 +128,8 @@ export function currentAgentBuffCandidates(
       const coreMaterializedBuff = key === "corePassive"
         ? materializeCorePassiveScalingEffect(buff, agent, coreSkillLevel)
         : buff
-      const materializedBuff = materializePotentialVisionEffect(coreMaterializedBuff, agent, potentialLevel)
+      const potentialMaterializedBuff = materializePotentialVisionEffect(coreMaterializedBuff, agent, potentialLevel)
+      const materializedBuff = materializeSelfMechanismSkillBuff(potentialMaterializedBuff, skillLevels)
       const source = agentBuffSourceLabel(String(key), materializedBuff)
       return {
         ...materializedBuff,
@@ -145,6 +154,7 @@ export function currentAgentBuffCandidates(
     .filter((buff: any) => inCombatEffect(buff))
     .map((buff: any) => materializeCorePassiveScalingEffect(buff, agent, coreSkillLevel))
     .map((buff: any) => materializePotentialVisionEffect(buff, agent, potentialLevel))
+    .map((buff: any) => materializeSelfMechanismSkillBuff(buff, skillLevels))
     .map((buff: any) => {
       const source = skillBuffSourceLabel(meta, buff)
       return {
@@ -174,6 +184,9 @@ export function currentAgentBuffCandidates(
         && level >= 1
         && level <= Number(cinemaLevel ?? 0)
     })
+    .map((buff: any) => materializeCorePassiveScalingEffect(buff, agent, coreSkillLevel))
+    .map((buff: any) => materializePotentialVisionEffect(buff, agent, potentialLevel))
+    .map((buff: any) => materializeSelfMechanismSkillBuff(buff, skillLevels))
     .map((buff: any) => {
       const source = cinemaBuffName(buff)
       return {
@@ -289,6 +302,14 @@ export function currentWEngineBuffCandidates(meta: any, wEngineId = "", modifica
 export function teammateBuffCandidates(meta: any): any[] {
   const groupedIds = new Set<string>()
   const groups = (meta?.displayTeammateCombatBuffGroups ?? meta?.teammateCombatBuffGroups ?? [])
+    .map((group: any) => {
+      try {
+        return projectTeammateGroupMechanismBuffs(group, meta?.agents ?? [])
+      } catch {
+        // Partial synthetic meta in callers may omit a linked mechanism's owner agent.
+        return group
+      }
+    })
     .flatMap((group: any) => (group.buffs ?? []).map((buff: any) => {
       groupedIds.add(buff.id)
       return {
@@ -408,6 +429,7 @@ export function buildCombatBuffGroups(context: CombatBuffContext): Record<BuffCa
         context.cinemaLevel,
         context.coreSkillLevel,
         context.potentialLevel,
+        context.skillLevels,
       ),
       ...catalogBuffs.filter((buff: any) => buff?.sourceType === "self"),
     ]),

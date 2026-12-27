@@ -85,7 +85,7 @@ function assertVelinaCinemaOne(candidate) {
     function rejectStunDamageBonus(value, rulePath) {
         if (typeof value === "string") {
             assert.notEqual(value, "velina-c1-vortex-stun", `${rulePath}: obsolete Velina C1 stun rule must not return`)
-            assert.doesNotMatch(value, /\bstunDmgMultiplierBonus(?:Always|CapAlways)?\b/, `${rulePath}: Velina C1 must not add stun damage amplification`)
+            assert.doesNotMatch(value, /\bstunDmgMultiplierBonus(?:Always|CapAlways|FloorAlways)?\b/, `${rulePath}: Velina C1 must not add stun damage amplification`)
         } else if (value && typeof value === "object") {
             for (const [key, child] of Object.entries(value)) {
                 rejectStunDamageBonus(key, `${rulePath}.${key}`)
@@ -124,7 +124,7 @@ function rejectsCinemaOneMutation(mutate, message) {
     assert.throws(() => assertVelinaCinemaOne(candidate), message)
 }
 rejectsCinemaOneMutation(c1 => c1.effects.push(oldStunRule), /obsolete Velina C1 stun rule/)
-for (const stat of ["stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways"]) {
+for (const stat of ["stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "stunDmgMultiplierBonusFloorAlways"]) {
     rejectsCinemaOneMutation(c1 => c1.effects.push({ ...oldStunRule, id: "renamed-stun-rule", stat }), /must not add stun damage amplification/)
     rejectsCinemaOneMutation(c1 => c1.buffModifiers.push({ id: "nested-stun-modifier", target: { stat } }), /must not add stun damage amplification/)
 }

@@ -515,6 +515,10 @@ export function evaluateReleaseExpressionInterval(node, context = {}) {
             const stat = String(node.stat ?? "").trim()
             if (!stat) throw new Error("异放公式的触发者属性不能为空。")
             raw = intervalOf(context?.trigger?.[`${panelKind}Panel`]?.[stat] ?? 0, `触发者属性 ${stat}`)
+            if (context?.conservativeBound === true) {
+                const delta = Math.max(1e-12, Math.max(Math.abs(raw.min), Math.abs(raw.max)) * 1e-13)
+                raw = { min: raw.min - delta, max: raw.max + delta }
+            }
         } else if (node.kind === "coreSkillScaling") {
             const field = String(node.field ?? "").trim()
             if (!field) throw new Error("异放公式的核心技倍率字段不能为空。")
@@ -588,6 +592,14 @@ export function evaluateReleaseExpressionInterval(node, context = {}) {
             }
         }
         return { min: Math.min(...values), max: Math.max(...values) }
+    }
+    if (context?.conservativeBound === true) {
+        const minDelta = Math.max(1e-12, Math.abs(intervals[0].min) * 1e-13)
+        const maxDelta = Math.max(1e-12, Math.abs(intervals[0].max) * 1e-13)
+        return {
+            min: Math.floor(intervals[0].min - minDelta),
+            max: Math.floor(intervals[0].max + maxDelta),
+        }
     }
     return { min: Math.floor(intervals[0].min), max: Math.floor(intervals[0].max) }
 }

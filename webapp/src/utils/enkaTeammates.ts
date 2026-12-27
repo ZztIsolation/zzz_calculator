@@ -1,5 +1,6 @@
 import { buffModifiers, defaultRuntimeForBuff, effectRules, localizedText, normalizeRuntimeForBuff, runtimeParameterDefinitions, runtimeSourceGroups } from '@core/shared-combat.js'
 import { teammateBuffCandidates, teammateDriveDiscBuffCandidates, teamWEngineBuffCandidates } from './combatBuffs'
+import { resolveSharedMechanismRuntimeInputs } from './sharedMechanismUi'
 import {
   clearLegacyTeammateSkillLevels,
   clearManualTeammateKeys,
@@ -179,6 +180,9 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
   payload.runtimeInputs ??= {}
   payload.addedBuffs ??= []
   clearLegacyTeammateSkillLevels(characterBuffs, payload.runtimeInputs, previous)
+  const migratedRuntimeView = resolveSharedMechanismRuntimeInputs(payload.runtimeInputs, characterBuffs, {
+    buffPickerState: picker,
+  }).runtimeInputs
   const overrides: Record<string, any> = scopeMatches ? clone(previous?.overrides ?? {}) : {}
   const activeOwners = new Set(picker.teammateSlots.filter(Boolean).map(slot => slot!.teammateId))
   const targetOwner = 'slotIndex' in operation ? picker.teammateSlots[operation.slotIndex]?.teammateId : undefined
@@ -259,7 +263,9 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
     const key = `runtime:${buff.id}`
     put(owner, `enabled:${buff.id}`, enabled)
     const sameOwner = scopeMatches && previous?.owners[key] === owner
-    const native = !previous?.owners[key] || sameOwner ? payload.runtimeInputs[buff.id] ?? {} : {}
+    const native = !previous?.owners[key] || sameOwner
+      ? migratedRuntimeView[buff.id] ?? payload.runtimeInputs[buff.id] ?? {}
+      : {}
     const runtime = normalizeRuntimeForBuff(buff, native)
     if (!previous?.owners[key] && !hasManual(key)) {
       const contextual = changedFields(runtime, defaultRuntimeForBuff(buff))

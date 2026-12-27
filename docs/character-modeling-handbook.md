@@ -71,7 +71,7 @@
 | 影画 N 的效果 | `cinemaBuffs[]`，只为有建模效果的影画建条目；不写 `defaultChecked: true` | 见下 |
 | 属性异常、异放、乱流 | `target.kind: anomaly` 的规则；异放表达式写在 `anomalyReleaseProfiles`，影画门槛用 `minimumCinemaLevel`，影画成长用 `cinemaValues` | `nangongyu`、`fioni`，语义见[建模说明](modeling.md#伤害与评分域) |
 | 能量、喧响、动画时间、异常积蓄等资源 | 不建模：只留在描述，并写进 `verification.unsupportedMechanics` | 见 `sigrid` 的 `verification` |
-| 全队、队伍中任意角色获得的效果 | 除写进本角色 Buff 外，还必须在 `teammates` 建条目，只放对队友生效的部分 | `fioni`、`vivian`、`jane_doe`、`velina` 的队友条目 |
+| 全队、队伍中任意角色获得的效果 | 除写进本角色 Buff 外，还必须在 `teammates` 建条目；公式、来源与成长共享的机制用 `sharedMechanisms` + `mechanismRef` 引用投影（只建模队友侧且无共享机制的仍写内联 `effects`），队友侧只放对队友生效的语义 | `robin`（`guardian_aria` 共享机制）、`fioni`、`vivian`、`jane_doe`、`velina` 的队友条目 |
 | 依赖队友自身面板数值的效果（队友条目内） | `type: formula`，`source: { variable, label, defaultValue, min, max }`，默认取使效果达到上限的值，用户可改 | `jane_doe`（375）、`fioni`（255） |
 | 只对某类定位的主控生效 | 效果规则加 `requirement.specialty`（或 `excludedSpecialties`） | `claret` / `claret_additional_remnant_edge_laceration` |
 
@@ -98,11 +98,17 @@
 
 火力镇压（`fireSuppression`）、追加攻击（`followUp`）是人工标注的专属标签：没有原文依据不得添加，原文已说明才标。一个招式同时属于两种机制时标两个标签（例如简的强化特殊技同时是 `exSpecial` 和 `dashAttack`）。
 
-**队友条目**：`teammates[]` 的 `id` 与角色 ID 相同，同时带 `name`、`attribute`、`specialty`、`images`（`images.icon` 指向与角色立绘相同的本地文件）；队友影画 Buff 的档位由 `source` 文本“影画N”或 ID 里的 `cinema_N` 识别，二者至少写一个；描述只保留机制说明，不加“选中本 Buff 表示……已满足”一类冗余提示；`buffs[]` 只保留对队友生效的效果，每条有 `id`、`source`、`description`、`scope`、`effects`、`buffModifiers`。角色自身 Buff 与队友条目里的效果必须口径一致，修改一处要同步另一处。
+**队友条目**：`teammates[]` 的 `id` 与角色 ID 相同，同时带 `name`、`attribute`、`specialty`、`images`（`images.icon` 指向与角色立绘相同的本地文件）；队友影画 Buff 的档位由 `source` 文本“影画N”或 ID 里的 `cinema_N` 识别，二者至少写一个；描述只保留机制说明，不加“选中本 Buff 表示……已满足”一类冗余提示；`buffs[]` 只保留对队友生效的效果。每条常规 Buff 有 `id`、`source`、`description`、`scope`、`effects`、`buffModifiers`。主控与队友共享同一机制时**必须口径一致，且用[共享辅助机制](modeling.md#效果来源与目标) `combatBuffs.sharedMechanisms` 定义一次、两侧 `mechanismRef` 引用投影**，不再手工在两侧各录一遍公式；受益对象、来源输入方式、等级来源与 `excludedAgentIds` 防双吃由投影按 `self`/`team` 分别处理。只有不做共享的内联条目（如未迁移机制、仅队友或仅主控效果）才手工保持口径一致，修改一侧时同步核对另一侧。已保存的 Buff ID 与效果 ID 不随链接迁移改名。
 
-[队友技能成长](modeling.md#效果来源与目标)使用 `kind: "teammateSkillScaling"`，来源只写技能类别。固定值规则用 `value` 保存 12 级数值，`valueSource` 填写成长类型、`field`、`level14` 和 `level16`。依赖队友面板的公式用 `parameters` 保存 12 级数值，`parameterSources` 按参数名填写成长类型和两档高等级数值。每个名称在该 Buff 内唯一，中文说明可用 `{damage}` 或 `{rate}` 等引用当前值。参见[耀嘉音](characters/teammates.md#耀嘉音yaojiayin)和[知更鸟](characters/teammates.md#知更鸟robin)。
+共享定义中的效果和修饰器使用机制内的模板标识。用 `effectIds`、`modifierIds` 保留两侧旧标识，链接条目落盘时 `effects`、`buffModifiers` 都为空数组。固定值可用 `teamValue` 指定其他受益人的数值，或用 `skillScalingField` 关联本机制的技能成长表。成长表每个参数按 1–16 级填写，12 级与基础值一致。只修改目标公式参数的影画用 `addFormulaParameters`，增量单位沿用原参数，旧来源可通过 `legacyEffectId` 和 `legacyTeamEffectId` 对应回原配置。示例见[耀嘉音](characters/yaojiayin.md)和[照](characters/zhao.md)。
+
+[队友技能成长](modeling.md#效果来源与目标)在独立队友 Buff 上使用 `kind: "teammateSkillScaling"`，来源只写技能类别。固定值规则用 `value` 保存 12 级数值，`valueSource` 填写成长类型、`field`、`level14` 和 `level16`。依赖队友面板的公式用 `parameters` 保存 12 级数值，`parameterSources` 按参数名填写成长类型和两档高等级数值。每个名称在该 Buff 内唯一，中文说明可用 `{damage}` 或 `{rate}` 等引用当前值。链接共享机制的队友 Buff 不手写 `teammateSkillScaling`：投影会从机制 `skillScaling.parameters` 的 1–16 级表自动生成它，主控侧则用同一成长表按实际特殊技等级物化。参见[耀嘉音](characters/teammates.md#耀嘉音yaojiayin)和[知更鸟](characters/teammates.md#知更鸟robin)。
 
 ## 五、技能表
+
+若技能在攻击倍率之外按最大生命值追加伤害，保留技能表原倍率，新增局内技能定向固定值规则 `hpDamageMultiplier`，以百分点存储并绑定实际受益行。技能等级成长沿用 `skillScalingField`。结算和多段规则见[直伤的生命附加伤害](modeling.md#直伤的生命附加伤害)。
+
+同一共享机制中的个人专属规则勾选「仅本人」后，队友侧不会生成这条规则，不能再填写该规则的队友数值。参见[卡芙卡一影](characters/kafka.md#专属机制与建模)。
 
 - 每个角色在 `agent_skills.json` 里一条：`id` 与 `agentId` 都是角色 ID，名称写 `<角色>技能倍率`。
 - 大类 `categories[].id` 取 `basic`、`dodge`、`assist`、`special`、`chain`；核心技、额外能力、影画里有独立伤害的招式才另加 `core_skill`、`additional_ability`、`cinema`。
@@ -157,6 +163,16 @@
 击破、命破、锋御没有统一模板：4、5、6 号位和重要属性跟随倍率基础（命破 `hpPct`、锋御 `defPct`），可参考仪玄、克拉蕾、南宫羽。
 
 推荐 4 件套需要手动触发参数时，写 `defaultFourPieceBuffRuntimeInputs`，只保存明确维护的层数和覆盖率。
+
+**推荐优化目标**（`preferredDriveDiscs.defaultObjectiveMode` 与 `optimizationPriorities`）：
+
+- **默认模式取舍**：核心团队增益、护盾或循环收益未完整计入自身伤害的辅助/防护角色，默认使用 `priority`（省略 `defaultObjectiveMode` 且配有 `optimizationPriorities` 时，优化器默认按 `priority` 进入）；纯主 C 或面板转化已完整计入自身伤害的副 C 保持 `defaultObjectiveMode: "damage"`，可按需附带可选 `optimizationPriorities` 模板供用户手动切换（例如卡芙卡保持 `damage`，并附带局外能量自动回复达标模板）。
+- **规则写法**（最多 5 项，`output` 至多 1 项，同一属性不得先 `maximize` 再重复配置）：
+  - 固定数值达标：`{ type: "reach", stat, value }`（`value > 0`），适用于无共享机制模板或固定阈值场景（如知更鸟 `hp: 26000`、丽娜 `penRatio: 72`、卡芙卡模板 `energyRegen: 2.88`）。
+  - 动态机制封顶：`{ type: "reach", stat, targetSource: { kind: "mechanismCap", mechanismId } }`（可选 `effectId`），运行时随核心技/技能等级、影画与潜能自动反推阈值。当前支持单调增的线性或阶梯 `clamp(expr, min, cap)` 公式（`formula` 规则），以及带 `ratio`、`cap`、`sourceStat`（或 `source: { kind: "outOfCombatStat", stat }`）并可选 `ratioSource: { kind: "corePassiveScaling", field }` 的 `derived` 规则；仅队友侧生效的共享机制按机制模板直接反推，不自动叠入队友侧影画修饰器。
+  - 属性最大化：`{ type: "maximize", stat }`（例如 `energyRegen`、`impact`）。
+  - 自身输出：`{ type: "output" }`，通常作为末尾兜底项。
+- **口径与校验**：所有属性目标均为**局外面板**口径（百分比属性直接写百分数值，如 `penRatio: 72` 表示 `72%`），不得把局内加成直接当成门槛。字段枚举、条目上限、局外属性合法性、`derived` 规则的 `sourceStat`/`ratioSource` 与动态门槛可解性由 [`core/maintenanceValidation.js`](../core/maintenanceValidation.js) 校验；维护页侧对应 [`AgentEditor.vue`](../webapp/src/components/maintenance/editors/AgentEditor.vue) 与 [`SharedMechanismEditor.vue`](../webapp/src/components/maintenance/editors/SharedMechanismEditor.vue) 保持配置与共享机制引用一致。
 
 ## 九、来源与 verification
 

@@ -4,6 +4,7 @@ import { Plus, Trash2 } from "lucide-vue-next"
 import { isAllowedInCombatFormulaOutput } from "@core/effectFormula.js"
 import { createSystemManagedCoverage } from "@core/maintenanceValidation.js"
 import { statLabel } from "@/utils/format"
+import { sharedParameterLabel } from "@/utils/sharedMechanismUi"
 import SkillTargetEditor from "./SkillTargetEditor.vue"
 import TeammateSkillFields from "./TeammateSkillFields.vue"
 import {
@@ -18,13 +19,16 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   simple?: boolean
   allowCoverage?: boolean
+  allowGuaranteedCrit?: boolean
   allowModificationValues?: boolean
   preferredSkillId?: string
   corePassiveScaling?: any
   potentialVisionScaling?: any
   runtimeParameters?: any[]
   sharedStackRules?: any[]
-}>(), { simple: false, allowCoverage: false, allowModificationValues: false, preferredSkillId: "", corePassiveScaling: null, potentialVisionScaling: null, runtimeParameters: () => [], sharedStackRules: () => [] })
+  sharedMechanismMode?: boolean
+  skillScalingParameters?: Record<string, number[]> | null
+}>(), { simple: false, allowCoverage: false, allowModificationValues: false, preferredSkillId: "", corePassiveScaling: null, potentialVisionScaling: null, runtimeParameters: () => [], sharedStackRules: () => [], sharedMechanismMode: false, skillScalingParameters: null })
 const emit = defineEmits<{ change: [] }>()
 
 function rules() {
@@ -39,6 +43,35 @@ function addRule() {
 
 function removeRule(index: number) {
   props.model.effects?.splice(index, 1)
+  emit("change")
+}
+
+function canMarkGuaranteedCrit(rule: any) {
+  return props.allowGuaranteedCrit && (rule.guaranteedCrit || (
+    rule.type === "fixed" && rule.stat === "critRate" && !rule.valueSource
+    && rule.target?.kind === "skill" && ruleScope(rule) === "inCombat" && rule.value === 100
+  ))
+}
+
+function setGuaranteedCrit(rule: any, enabled: boolean) {
+  if (enabled) rule.guaranteedCrit = true
+  else {
+    delete rule.guaranteedCrit
+    delete rule.pairedCritDmgEffectIds
+  }
+  emit("change")
+}
+
+function pairedCritDmgOptions() {
+  return rules().flatMap((rule, i) => rule.stat === "critDmg" && ruleScope(rule) === "inCombat"
+    && (rule.target?.kind ?? "default") === "default" && rule.id
+    ? [{ value: rule.id, label: `增幅 ${i + 1} · ${textOf(rule.label) || "暴击伤害"}` }]
+    : [])
+}
+
+function setPairedCritDmg(rule: any, ids: string[]) {
+  if (ids.length) rule.pairedCritDmgEffectIds = ids
+  else delete rule.pairedCritDmgEffectIds
   emit("change")
 }
 
@@ -235,7 +268,7 @@ function settlementTypesForRule(rule: any): string[] {
 function settlementOptionsForRule(rule: any) {
   if (rule.stat === "releaseProficiencyYieldBonus" || rule.stat === "releaseMultiplierBonus" || rule.stat === "anomalyCritRatePerInitialMasteryAbove100") return ANOMALY_SETTLEMENT_OPTIONS.filter(option => option.value === "release")
   if (["turbulenceDamageBonus", "turbulenceBaseMultiplierBonus"].includes(rule.stat)) return ANOMALY_SETTLEMENT_OPTIONS.filter(option => option.value === "turbulence")
-  if (["disorderDamageBonus", "disorderBaseMultiplierBonus"].includes(rule.stat)) return ANOMALY_SETTLEMENT_OPTIONS.filter(option => option.value === "disorder")
+  if (["disorderDamageBonus", "disorderBaseMultiplierBonus", "stunDmgMultiplierBonusFloorAlways"].includes(rule.stat)) return ANOMALY_SETTLEMENT_OPTIONS.filter(option => option.value === "disorder")
   if (rule.stat === "anomalyDurationBonusSeconds") return ANOMALY_SETTLEMENT_OPTIONS.filter(option => ["attribute", "turbulence", "disorder"].includes(String(option.value)))
   return ANOMALY_SETTLEMENT_OPTIONS
 }
@@ -262,7 +295,7 @@ function statOptionsForRule(rule: any) {
     }, "self"))
   }
   if (rule.target?.kind !== "anomaly" || settlementTypesForRule(rule).length === 1) return options
-  return options.filter(item => !["anomalyCritRatePerInitialMasteryAbove100", "releaseProficiencyYieldBonus", "releaseMultiplierBonus", "anomalyDurationBonusSeconds", "turbulenceDamageBonus", "turbulenceBaseMultiplierBonus", "disorderDamageBonus", "disorderBaseMultiplierBonus"].includes(String(item.value)))
+  return options.filter(item => !["anomalyCritRatePerInitialMasteryAbove100", "releaseProficiencyYieldBonus", "releaseMultiplierBonus", "anomalyDurationBonusSeconds", "turbulenceDamageBonus", "turbulenceBaseMultiplierBonus", "disorderDamageBonus", "disorderBaseMultiplierBonus", "stunDmgMultiplierBonusFloorAlways"].includes(String(item.value)))
 }
 
 function changeAnomalySettlements(rule: any, values: unknown) {
@@ -351,7 +384,25 @@ function corePassiveScalingFieldOptions() {
   return [
     option("", "固定值"),
     ...fields.map(field => {
-      return option(field, `核心被动倍率 · ${({ critDmgPct: "核心暴击伤害%", dmgBonusPct: "核心伤害加成%", windTeammateDmgBonusPct: "同风队友条件伤害加成%", searAnomalyCritDmgPct: "灼蚀异常暴伤%", anomalyProficiencyFlat: "异常精通", assaultCritRatePct: "强击基础暴击率%", assaultCritRatePerAnomalyProficiencyPct: "每点精通增加强击暴击率%" } as Record<string, string>)[field] ?? statLabel(field, props.catalog?.meta)}`)
+      return option(field, `核心被动倍率 · ${({
+        critDmgPct: "核心暴击伤害%",
+        dmgBonusPct: "核心伤害加成%",
+        windTeammateDmgBonusPct: "同风队友条件伤害加成%",
+        searAnomalyCritDmgPct: "灼蚀异常暴伤%",
+        anomalyProficiencyFlat: "异常精通",
+        assaultCritRatePct: "强击基础暴击率%",
+        assaultCritRatePerAnomalyProficiencyPct: "每点精通增加强击暴击率%",
+        andanteAtkRatioPct: "如歌的行板加攻比例%",
+        flyTheFlagAtkRatioPct: "展旗加攻比例%",
+        flyTheFlagVortexAtkRatio: "涡流展旗加攻系数",
+        flyTheFlagVortexAtkRatioPct: "涡流展旗加攻比例%",
+        openMeridiansSheerForceRatioPct: "通窍贯穿力比例%",
+        shieldImpactRatioPct: "护盾冲击力倍率%",
+        shieldFlat: "护盾基础值",
+        aegisAtkBonus: "荣光之盾加攻",
+        angelicAtkCap: "天使协律加攻上限",
+        tanukiWishAtkCap: "狸之愿加攻上限",
+      } as Record<string, string>)[field] ?? statLabel(field, props.catalog?.meta)}`)
     }),
   ]
 }
@@ -852,6 +903,65 @@ function setRuleLabel(rule: any, value: string) {
   emit("change")
 }
 
+function showSharedTeamValueField(rule: any): boolean {
+  return (rule.type ?? "fixed") === "fixed"
+    && (props.sharedMechanismMode || Object.prototype.hasOwnProperty.call(rule, "teamValue"))
+}
+
+function setSharedTeamValue(rule: any, value: number | null) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) {
+    delete rule.teamValue
+  } else {
+    rule.teamValue = Number(value)
+  }
+  emit("change")
+}
+
+function setSharedSelfOnly(rule: any, value: boolean) {
+  if (value) {
+    rule.selfOnly = true
+    delete rule.teamValue
+  } else {
+    delete rule.selfOnly
+  }
+  emit("change")
+}
+
+function sharedSkillScalingFieldOptions(rule: any) {
+  const keys = Object.keys(props.skillScalingParameters ?? {})
+  if (rule.skillScalingField && !keys.includes(rule.skillScalingField)) {
+    keys.push(String(rule.skillScalingField))
+  }
+  return [
+    option("", "不使用技能成长"),
+    ...keys.map(key => option(key, sharedParameterLabel(key))),
+  ]
+}
+
+function setSharedSkillScalingField(rule: any, field: string | null) {
+  const normalized = String(field ?? "").trim()
+  if (!normalized) {
+    delete rule.skillScalingField
+  } else {
+    rule.skillScalingField = normalized
+    const list = props.skillScalingParameters?.[normalized]
+    if (Array.isArray(list) && Number.isFinite(Number(list[11]))) {
+      rule.value = Number(list[11])
+    }
+  }
+  emit("change")
+}
+
+function setFormulaSourceNumber(rule: any, key: "defaultValue" | "min" | "max" | "step", value: number | null) {
+  rule.source ??= {}
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) {
+    delete rule.source[key]
+  } else {
+    rule.source[key] = Number(value)
+  }
+  emit("change")
+}
+
 </script>
 
 <template>
@@ -870,14 +980,17 @@ function setRuleLabel(rule: any, value: string) {
         <label v-if="valueSourceOptions().length > 1 && ['fixed', 'stacked'].includes(rule.type ?? 'fixed')" class="maintenance-field"><span>数值来源</span><NSelect :value="valueSourceOptionValue(rule)" :options="valueSourceOptions()" :disabled="disabled" @update:value="setValueSourceField(rule, $event ? String($event) : null)" /></label>
         <TeammateSkillFields v-if="rule.type === 'fixed' && rule.valueSource?.kind === 'teammateSkillScaling'"
           v-model="rule.value" :source="rule.valueSource" :disabled="disabled" @change="emit('change')" />
-        <label v-else-if="!['derived', 'formula'].includes(rule.type)" class="maintenance-field"><span>{{ stackedUsesActivationValue(rule) ? '激活数值' : rule.type === 'stacked' ? '每层数值' : '数值' }}</span><NInputNumber :value="rule[editableValueKey(rule)]" :disabled="disabled || Boolean(rule.valueSource)" :step="0.01" @update:value="rule[editableValueKey(rule)] = $event; emit('change')" /></label>
+        <label v-else-if="!['derived', 'formula'].includes(rule.type)" class="maintenance-field"><span>{{ stackedUsesActivationValue(rule) ? '激活数值' : rule.type === 'stacked' ? '每层数值' : sharedMechanismMode ? '本人数值' : '数值' }}</span><NInputNumber :value="rule[editableValueKey(rule)]" :disabled="disabled || Boolean(rule.valueSource) || Boolean(rule.skillScalingField)" :step="0.01" @update:value="rule[editableValueKey(rule)] = $event; emit('change')" /></label>
+        <label v-if="showSharedTeamValueField(rule) && rule.selfOnly !== true" class="maintenance-field"><span>队友数值（留空同本人）</span><NInputNumber :value="rule.teamValue ?? null" :disabled="disabled || Boolean(rule.skillScalingField)" :step="0.01" clearable placeholder="同本人数值" @update:value="setSharedTeamValue(rule, $event)" /></label>
+        <label v-if="sharedMechanismMode || rule.selfOnly === true" class="maintenance-switch-field" data-field-key="selfOnly"><span>仅本人</span><NSwitch :value="rule.selfOnly === true" :disabled="disabled" @update:value="setSharedSelfOnly(rule, $event)" /></label>
+        <label v-if="(rule.type ?? 'fixed') === 'fixed' && (Object.keys(skillScalingParameters ?? {}).length > 0 || rule.skillScalingField)" class="maintenance-field"><span>技能成长字段</span><NSelect :value="rule.skillScalingField ?? ''" :options="sharedSkillScalingFieldOptions(rule)" :disabled="disabled" @update:value="setSharedSkillScalingField(rule, $event ? String($event) : null)" /></label>
         <label v-if="rule.target?.kind !== 'skill' && !EVENT_STAT_KEYS.has(rule.stat) && !isInCombatFormulaRule(rule)" class="maintenance-field"><span>计算方式</span><NSelect v-model:value="rule.mode" :options="EFFECT_MODE_OPTIONS" :disabled="disabled" @update:value="emit('change')" /></label>
         <label v-if="rule.target?.kind !== 'skill' && !EVENT_STAT_KEYS.has(rule.stat) && !isInCombatFormulaRule(rule)" class="maintenance-field"><span>基准</span><NSelect v-model:value="rule.basis" :options="BASIS_OPTIONS" :disabled="disabled" clearable @update:value="emit('change')" /></label>
       </div>
 
       <div v-if="rule.target?.kind === 'skill'" class="maintenance-nested-panel">
         <strong>{{ targetMode(rule) === 'skillType' ? '通用技能大类' : targetMode(rule) === 'skillTag' ? '通用招式标签' : targetMode(rule) === 'mixed' ? '混合技能目标' : '指定角色招式' }}</strong>
-        <SkillTargetEditor :targets="ensureSkillTargets(rule)" :mode="targetMode(rule) === 'skillType' ? 'skillType' : targetMode(rule) === 'skillTag' ? 'skillTag' : targetMode(rule) === 'mixed' ? 'mixed' : 'specific'" :catalog="catalog" :disabled="disabled" :preferred-skill-id="preferredSkillId" @change="emit('change')" />
+        <SkillTargetEditor :stat="rule.stat" :targets="ensureSkillTargets(rule)" :mode="targetMode(rule) === 'skillType' ? 'skillType' : targetMode(rule) === 'skillTag' ? 'skillTag' : targetMode(rule) === 'mixed' ? 'mixed' : 'specific'" :catalog="catalog" :disabled="disabled" :preferred-skill-id="preferredSkillId" @change="emit('change')" />
       </div>
 
       <div v-if="rule.target?.kind === 'anomaly'" class="maintenance-nested-panel maintenance-grid">
@@ -909,6 +1022,12 @@ function setRuleLabel(rule: any, value: string) {
         <label v-if="formulaSourceKind(rule) === 'runtime'" class="maintenance-field"><span>默认来源数值</span><NInputNumber v-model:value="rule.source.defaultValue" :disabled="disabled" @update:value="emit('change')" /></label>
         <label v-if="formulaSourceKind(rule) === 'runtime'" class="maintenance-field"><span>来源下限</span><NInputNumber v-model:value="rule.source.min" :disabled="disabled" clearable @update:value="emit('change')" /></label>
         <label v-if="formulaSourceKind(rule) === 'runtime'" class="maintenance-field"><span>来源上限</span><NInputNumber v-model:value="rule.source.max" :disabled="disabled" clearable @update:value="emit('change')" /></label>
+        <template v-if="sharedMechanismMode && formulaSourceKind(rule) === 'outOfCombatStat'">
+          <label class="maintenance-field"><span>队友默认来源数值</span><NInputNumber :value="rule.source?.defaultValue ?? null" :disabled="disabled" clearable @update:value="setFormulaSourceNumber(rule, 'defaultValue', $event)" /></label>
+          <label class="maintenance-field"><span>队友输入步长</span><NInputNumber :value="rule.source?.step ?? null" :disabled="disabled" :min="0" clearable @update:value="setFormulaSourceNumber(rule, 'step', $event)" /></label>
+          <label class="maintenance-field"><span>队友输入下限</span><NInputNumber :value="rule.source?.min ?? null" :disabled="disabled" clearable @update:value="setFormulaSourceNumber(rule, 'min', $event)" /></label>
+          <label class="maintenance-field"><span>队友输入上限</span><NInputNumber :value="rule.source?.max ?? null" :disabled="disabled" clearable @update:value="setFormulaSourceNumber(rule, 'max', $event)" /></label>
+        </template>
         <label class="maintenance-field"><span>公式结果单位</span><NSelect v-model:value="rule.formula.valueUnit" :options="FORMULA_VALUE_UNIT_OPTIONS" :disabled="disabled" @update:value="emit('change')" /></label>
         <label class="maintenance-field maintenance-field-wide"><span>公式</span><NInput v-model:value="rule.formula.expression" :disabled="disabled" placeholder="clamp(floor((x - 15000) / 400) + 10, 10, 40)" @update:value="emit('change')" /></label>
         <template v-for="name in formulaParameterNames(rule)" :key="name">
@@ -956,6 +1075,18 @@ function setRuleLabel(rule: any, value: string) {
         <label v-if="rule.requirement?.outOfCombatStat?.stat" class="maintenance-field"><span>最大值</span><NInputNumber v-model:value="rule.requirement.outOfCombatStat.max" :disabled="disabled" clearable @update:value="emit('change')" /></label>
         <label v-if="runtimeParameterOptions().length" class="maintenance-field"><span>Buff 运行时参数条件</span><NSelect :value="rule.requirement?.runtimeParameter?.id ?? null" :options="runtimeParameterOptions()" :disabled="disabled" clearable @update:value="setRuleRuntimeParameter(rule, $event ? String($event) : null)" /></label>
         <label v-if="rule.requirement?.runtimeParameter?.id" class="maintenance-field"><span>允许值</span><NSelect multiple :value="rule.requirement.runtimeParameter.oneOf ?? []" :options="runtimeParameterValueOptions(rule)" :disabled="disabled" @update:value="setRuleRuntimeParameterValues(rule, $event)" /></label>
+      </div>
+
+      <div v-if="canMarkGuaranteedCrit(rule)" class="maintenance-grid rule-detail-grid" data-field-key="guaranteedCrit">
+        <label class="maintenance-switch-field"><span>覆盖期间必定暴击</span>
+          <NSwitch :value="rule.guaranteedCrit === true" :disabled="disabled" @update:value="setGuaranteedCrit(rule, $event)" />
+        </label>
+        <label v-if="rule.guaranteedCrit" class="maintenance-field"><span>同一状态下的暴击伤害</span>
+          <NSelect multiple :options="pairedCritDmgOptions()" :disabled="disabled"
+            :value="rule.pairedCritDmgEffectIds ?? []" placeholder="无关联增幅"
+            :fallback-option="() => ({ label: '关联增幅已失效', value: '' })"
+            @update:value="setPairedCritDmg(rule, $event)" />
+        </label>
       </div>
 
       <div v-if="allowModificationValues && ['fixed', 'stacked'].includes(rule.type)" class="maintenance-grid rule-detail-grid">

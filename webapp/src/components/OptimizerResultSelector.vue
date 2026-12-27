@@ -3,6 +3,7 @@ import { computed, watch } from "vue"
 import { NInputNumber, NSlider } from "naive-ui"
 import { formatNumber } from "@/utils/format"
 import type { EffectiveDriveDiscSubstatCounts } from "@/utils/driveDiscSubstats"
+import type { WorkbenchObjectiveDisplay } from "@/utils/optimizerObjectives"
 import { evaluateScoreComparison } from "@/utils/optimalComparison"
 
 interface OptimizerResultOption {
@@ -17,6 +18,8 @@ const props = withDefaults(defineProps<{
   referenceScore?: number | null
   sameAsReference?: boolean
   effectiveSubstatCounts?: EffectiveDriveDiscSubstatCounts | null
+  objectiveDisplay?: WorkbenchObjectiveDisplay | null
+  canOpenComparison?: boolean
   stale?: boolean
   showRank?: boolean
   showControls?: boolean
@@ -35,10 +38,12 @@ const props = withDefaults(defineProps<{
   showScore: true,
   showPercentage: true,
   barMode: false,
+  canOpenComparison: false,
 })
 
 const emit = defineEmits<{
   "update:modelValue": [rank: number]
+  openComparison: []
 }>()
 
 const normalizedResults = computed(() => [...(props.results ?? [])]
@@ -69,7 +74,11 @@ const showRank = computed(() => props.showRank !== false)
 const showControls = computed(() => props.showControls !== false)
 const showScore = computed(() => props.showScore !== false)
 const showPercentage = computed(() => props.showPercentage !== false)
+const isPriorityDisplayMode = computed(() => Boolean(props.objectiveDisplay?.active && !showScore.value))
 const hasValidResults = computed(() => {
+  if (isPriorityDisplayMode.value) {
+    return true
+  }
   if (!showScore.value && !showControls.value) {
     return Boolean(props.effectiveSubstatCounts) || (showPercentage.value && scorePercentage.value !== null)
   }
@@ -254,6 +263,51 @@ function rankTooltip(value: number) {
         'optimizer-result-metrics--substat-first': !showScore,
       }"
     >
+      <template v-if="isPriorityDisplayMode && props.objectiveDisplay">
+        <div
+          class="optimizer-result-effective-substats optimizer-result-effective-substats--primary optimizer-result-priority-strip"
+          data-testid="optimizer-priority-metrics-strip"
+        >
+          <div class="optimizer-priority-chips">
+            <span
+              v-for="chip in props.objectiveDisplay.chips"
+              :key="chip.key"
+              class="optimizer-priority-chip num"
+              :class="`is-${chip.status}`"
+              :title="chip.title"
+            >
+              <span>{{ chip.label }}</span>
+              <b>{{ chip.valueText }}</b>
+            </span>
+          </div>
+          <span
+            v-if="effectiveSubstatSummary"
+            class="optimizer-priority-substats"
+            :title="effectiveSubstatSummary.title"
+          >
+            词条 <b class="num">{{ effectiveSubstatSummary.total }}</b>
+          </span>
+        </div>
+
+        <component
+          :is="props.canOpenComparison ? 'button' : 'div'"
+          v-if="props.objectiveDisplay.badge.visible"
+          :type="props.canOpenComparison ? 'button' : undefined"
+          class="optimizer-result-optimal-pill optimizer-result-priority-badge"
+          :class="{
+            'is-best': props.objectiveDisplay.badge.tone === 'ok',
+            'is-stale': props.objectiveDisplay.badge.tone === 'warn',
+            'is-clickable': props.canOpenComparison,
+          }"
+          data-testid="optimizer-priority-status-badge"
+          :title="props.objectiveDisplay.badge.title"
+          @click="props.canOpenComparison && emit('openComparison')"
+        >
+          <span class="optimizer-result-optimal-pill-text num">{{ props.objectiveDisplay.badge.text }}</span>
+        </component>
+      </template>
+
+      <template v-else>
       <div
         v-if="showScore"
         class="optimizer-result-score"
@@ -330,6 +384,7 @@ function rankTooltip(value: number) {
           <span class="optimizer-result-optimal-pill-fill"></span>
         </span>
       </div>
+      </template>
     </div>
   </div>
 </template>
@@ -608,6 +663,76 @@ function rankTooltip(value: number) {
   border-color: var(--app-amber-line);
   background: var(--app-amber-soft);
   color: var(--app-amber-strong);
+}
+
+.optimizer-result-priority-badge.is-clickable {
+  cursor: pointer;
+}
+
+.optimizer-result-priority-badge.is-clickable:hover {
+  border-color: var(--app-blue);
+}
+
+.optimizer-priority-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.optimizer-priority-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: var(--app-panel);
+  color: var(--app-text-secondary);
+  font-size: 11.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.optimizer-priority-chip.is-met {
+  border-color: color-mix(in srgb, var(--app-green) 42%, transparent);
+  background: var(--app-green-soft);
+  color: var(--app-green-strong);
+}
+
+.optimizer-priority-chip.is-unmet {
+  border-color: var(--app-amber-line);
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+}
+
+.optimizer-priority-chip.is-max {
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+}
+
+.optimizer-priority-substats {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.optimizer-priority-substats b {
+  color: var(--app-highlight);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+@container effective-substats-strip (max-width: 245px) {
+  .optimizer-priority-substats {
+    display: none;
+  }
 }
 
 .optimizer-result-optimal-pill-text {

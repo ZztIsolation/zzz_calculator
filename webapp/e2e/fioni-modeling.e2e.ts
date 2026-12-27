@@ -100,7 +100,7 @@ test("built Worker matches the Fioni optimizer oracle", async ({ page }) => {
         if (event.data.type === "error") { clearTimeout(timer); reject(new Error(event.data.error)) }
       }
       worker.postMessage({ type: "init-catalog", catalog, catalogKey: "fioni-e2e" })
-      worker.postMessage({ type: "start", runId: "fioni-worker", input, store, settings: { yieldIntervalMs: 0, progressIntervalMs: 0 } })
+      worker.postMessage({ type: "start", runId: "fioni-worker", input, store })
     })
     worker.terminate()
     return result

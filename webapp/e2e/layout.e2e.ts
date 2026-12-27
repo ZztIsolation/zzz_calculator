@@ -1067,3 +1067,222 @@ test("workbench drive disc cards show a subtle tooltip icon only for slots diffe
   await page.getByRole("radio", { name: "自选", exact: true }).click()
   await expect(page.getByTestId("disc-manual-diff-indicator")).toHaveCount(0)
 })
+
+test("workbench objective mode toggle keeps zero vertical bounce, zero overflow, and supports comparison and goal analysis", async ({ page }) => {
+  const seededStore = {
+    version: 1,
+    currentOwnerId: "default",
+    owners: [{ id: "default", label: "默认用户" }],
+    imports: [],
+    driveDiscLoadouts: [],
+    driveDiscs: [
+      {
+        id: "prio-disc-1",
+        ownerId: "default",
+        setId: "zzz_wiki_1001",
+        setName: "静听嘉音",
+        partition: 1,
+        rarity: "S",
+        level: 15,
+        maxLevel: 15,
+        mainStat: { stat: "hpFlat", value: 2200 },
+        subStats: [{ stat: "atkPct", value: 9 }, { stat: "atkFlat", value: 38 }, { stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }],
+      },
+      {
+        id: "prio-disc-2",
+        ownerId: "default",
+        setId: "zzz_wiki_1001",
+        setName: "静听嘉音",
+        partition: 2,
+        rarity: "S",
+        level: 15,
+        maxLevel: 15,
+        mainStat: { stat: "atkFlat", value: 316 },
+        subStats: [{ stat: "atkPct", value: 9 }, { stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }, { stat: "hpPct", value: 3 }],
+      },
+      {
+        id: "prio-disc-3",
+        ownerId: "default",
+        setId: "zzz_wiki_1001",
+        setName: "静听嘉音",
+        partition: 3,
+        rarity: "S",
+        level: 15,
+        maxLevel: 15,
+        mainStat: { stat: "defFlat", value: 184 },
+        subStats: [{ stat: "atkPct", value: 6 }, { stat: "atkFlat", value: 38 }, { stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }],
+      },
+      {
+        id: "prio-disc-4",
+        ownerId: "default",
+        setId: "zzz_wiki_1001",
+        setName: "静听嘉音",
+        partition: 4,
+        rarity: "S",
+        level: 15,
+        maxLevel: 15,
+        mainStat: { stat: "atkPct", value: 30, mode: "pct" },
+        subStats: [{ stat: "atkFlat", value: 38 }, { stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }, { stat: "hpFlat", value: 112 }],
+      },
+      {
+        id: "prio-disc-5",
+        ownerId: "default",
+        setId: "swing_jazz",
+        setName: "摇摆爵士",
+        partition: 5,
+        rarity: "S",
+        level: 15,
+        maxLevel: 15,
+        mainStat: { stat: "atkPct", value: 30, mode: "pct" },
+        subStats: [{ stat: "atkFlat", value: 38 }, { stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }, { stat: "defPct", value: 4.8 }],
+      },
+      {
+        id: "prio-disc-6a",
+        ownerId: "default",
+        setId: "swing_jazz",
+        setName: "摇摆爵士",
+        partition: 6,
+        rarity: "S",
+        level: 15,
+        maxLevel: 15,
+        mainStat: { stat: "energyRegen", value: 60, mode: "pct" },
+        subStats: [{ stat: "atkPct", value: 9 }, { stat: "atkFlat", value: 19 }, { stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }],
+      },
+      {
+        id: "prio-disc-6b",
+        ownerId: "default",
+        setId: "swing_jazz",
+        setName: "摇摆爵士",
+        partition: 6,
+        rarity: "S",
+        level: 15,
+        maxLevel: 15,
+        mainStat: { stat: "atkPct", value: 30, mode: "pct" },
+        subStats: [{ stat: "atkFlat", value: 38 }, { stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }, { stat: "hpPct", value: 3 }],
+      },
+    ],
+  }
+
+  await page.addInitScript(store => {
+    Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined })
+    localStorage.setItem("zzz-calculator.userStore.v1", JSON.stringify(store))
+  }, seededStore)
+
+  await openApp(page)
+  await chooseWorkbenchAgent(page, "耀嘉音")
+
+  const modeSwitch = page.getByTestId("workbench-objective-mode-switch")
+  const damageBtn = page.getByTestId("workbench-objective-mode-damage")
+  const priorityBtn = page.getByTestId("workbench-objective-mode-priority")
+  await expect(modeSwitch).toBeVisible()
+  await expect(damageBtn).toBeVisible()
+  await expect(priorityBtn).toBeVisible()
+  await expect(priorityBtn).toHaveAttribute("aria-checked", "true")
+  await expect(priorityBtn).toContainText("荐")
+  await expect(page.getByTestId("optimizer-priority-summary-line")).toBeVisible()
+
+  // 记录相对 .workbench-center 顶边的 Y 坐标，避免窄屏点击自动滚动干扰跳动检测
+  const readDiscCardTops = () => page.evaluate(() => {
+    const centerTop = document.querySelector<HTMLElement>(".workbench-center")?.getBoundingClientRect().top ?? 0
+    return Array.from(document.querySelectorAll<HTMLElement>(".disc-slot-card"))
+      .map(el => el.getBoundingClientRect().top - centerTop)
+  })
+  const readOverflowMetrics = () => page.evaluate(() => {
+    const center = document.querySelector<HTMLElement>(".workbench-center")
+    return {
+      docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+      centerOverflow: center ? center.scrollWidth - center.clientWidth : 0,
+    }
+  })
+
+  const priorityTops = await readDiscCardTops()
+  expect(priorityTops).toHaveLength(6)
+  const overflowPriority = await readOverflowMetrics()
+  expect(overflowPriority.docOverflow).toBeLessThanOrEqual(2)
+  expect(overflowPriority.centerOverflow).toBeLessThanOrEqual(2)
+
+  // 切换到「伤害优先」验证下方 6 张驱动盘卡片 0 纵向跳动与 0 横向溢出
+  await damageBtn.click()
+  await expect(damageBtn).toHaveAttribute("aria-checked", "true")
+  await expect(page.getByTestId("optimizer-priority-summary-line")).toHaveCount(0)
+  const damageTops = await readDiscCardTops()
+  expect(damageTops).toHaveLength(6)
+  for (let i = 0; i < 6; i += 1) {
+    expect(Math.abs(damageTops[i] - priorityTops[i]), `slot ${i + 1} top shifted on switch to damage`).toBeLessThanOrEqual(1)
+  }
+  const overflowDamage = await readOverflowMetrics()
+  expect(overflowDamage.docOverflow).toBeLessThanOrEqual(2)
+  expect(overflowDamage.centerOverflow).toBeLessThanOrEqual(2)
+
+  // 切回「属性优先」再次校验 0 纵向跳动
+  await priorityBtn.click()
+  await expect(priorityBtn).toHaveAttribute("aria-checked", "true")
+  await expect(page.getByTestId("optimizer-priority-summary-line")).toBeVisible()
+  const restoredTops = await readDiscCardTops()
+  for (let i = 0; i < 6; i += 1) {
+    expect(Math.abs(restoredTops[i] - priorityTops[i]), `slot ${i + 1} top shifted on switch back to priority`).toBeLessThanOrEqual(1)
+  }
+
+  // 桌面视口校验三栏高度平衡与一屏约束
+  const viewport = page.viewportSize() ?? { width: 1440, height: 900 }
+  if (viewport.width >= 1280) {
+    const colMetrics = await page.evaluate(() => {
+      const h = (sel: string) => Math.round(document.querySelector(sel)?.getBoundingClientRect().height ?? 0)
+      return {
+        leftH: h(".workbench-left"),
+        centerH: h(".workbench-center"),
+        rightH: h(".workbench-right"),
+        docScrollH: document.documentElement.scrollHeight,
+        innerH: window.innerHeight,
+      }
+    })
+    if (viewport.height >= 900) {
+      expect(Math.max(colMetrics.leftH, colMetrics.centerH, colMetrics.rightH) - Math.min(colMetrics.leftH, colMetrics.centerH, colMetrics.rightH)).toBeLessThanOrEqual(16)
+      expect(colMetrics.docScrollH).toBeLessThanOrEqual(colMetrics.innerH + 2)
+    } else {
+      expect(colMetrics.leftH).toBeLessThanOrEqual(viewport.height - 20)
+      expect(colMetrics.centerH).toBeLessThanOrEqual(viewport.height - 20)
+      expect(colMetrics.rightH).toBeLessThanOrEqual(viewport.height - 20)
+    }
+  }
+
+  // 用 7 盘最小夹具（仅 2 组方案）触发一次快速优化
+  await page.getByTestId("start-optimization-btn").click()
+  const emptyTeamContinue = page.getByTestId("empty-team-continue")
+  if (await emptyTeamContinue.isVisible({ timeout: 1000 }).catch(() => false)) {
+    await emptyTeamContinue.click()
+  }
+  const compareBtn = page.getByTestId("open-optimizer-comparison")
+  await expect(compareBtn).toBeVisible({ timeout: 10_000 })
+
+  // 校验「方案对比」弹窗无横向溢出
+  await compareBtn.click()
+  const compareSurface = page.locator('[data-layout-surface="optimizer-comparison"]')
+  await expect(compareSurface).toBeVisible()
+  await expect(compareSurface.getByTestId("comparison-row-1")).toBeVisible()
+  const compareOverflow = await compareSurface.evaluate(el => ({
+    surface: el.scrollWidth - el.clientWidth,
+    dialog: (el.closest('[role="dialog"]') as HTMLElement | null)?.scrollWidth
+      ? (el.closest('[role="dialog"]')!.scrollWidth - el.closest('[role="dialog"]')!.clientWidth)
+      : 0,
+    doc: document.documentElement.scrollWidth - window.innerWidth,
+  }))
+  expect(compareOverflow.surface).toBeLessThanOrEqual(2)
+  expect(compareOverflow.dialog).toBeLessThanOrEqual(2)
+  expect(compareOverflow.doc).toBeLessThanOrEqual(2)
+  await page.keyboard.press("Escape")
+  await expect(compareSurface).toHaveCount(0)
+
+  // 校验「驱动盘词条分析」的「目标进度」页签可切换且无横向溢出
+  await page.getByTestId("open-drive-disc-analysis").click()
+  const analysisSurface = page.locator('[data-layout-surface="drive-disc-analysis"]')
+  await expect(analysisSurface).toBeVisible()
+  await expect(analysisSurface.getByTestId("analysis-goal-progress")).toBeVisible()
+  await analysisSurface.getByRole("radio", { name: "输出差异", exact: true }).click()
+  await expect(analysisSurface.getByTestId("analysis-goal-progress")).toHaveCount(0)
+  await analysisSurface.getByRole("radio", { name: "目标进度", exact: true }).click()
+  await expect(analysisSurface.getByTestId("analysis-goal-progress")).toBeVisible()
+  await expectStableLayout(page, "drive-disc-analysis")
+  await page.keyboard.press("Escape")
+  await expect(analysisSurface).toHaveCount(0)
+})

@@ -2,13 +2,16 @@
 import { computed } from "vue"
 import { NAlert, NButton, NSelect } from "naive-ui"
 import { Plus, Trash2 } from "lucide-vue-next"
+import { skillEffectTargetRows } from "@core/skillMultiplierCandidates.js"
+import { textOf } from "./maintenance-model"
 import {
   SKILL_TYPE_OPTIONS,
   SKILL_TAG_OPTIONS,
   agentSkillOptions,
   categoryForSkillType,
   defaultSkillTarget,
-  rowOptions,
+  option,
+  skillById,
   skillTypeOptionsForSkill,
   specificMoveOptions,
 } from "./maintenance-options"
@@ -19,8 +22,17 @@ const props = defineProps<{
   catalog: any
   disabled?: boolean
   preferredSkillId?: string
+  stat?: string
 }>()
 const emit = defineEmits<{ change: [] }>()
+
+function targetRows(target: any) {
+  const skill = skillById(props.catalog, target.agentSkillId)
+  const category = skill?.categories?.find((entry: any) => entry.id === target.categoryId)
+  const move = category?.moves?.find((entry: any) => entry.id === target.moveId)
+  const rows = move ? skillEffectTargetRows(category, move, props.stat) : []
+  return [option("", "整招式"), ...rows.map((row: any) => option(row.id, textOf(row.label) || "未命名倍率行"))]
+}
 
 const legacyTargets = computed(() => props.targets.filter(target => !["specific", "skillType", "skillTag"].includes(target?.kind)))
 const specificTargets = computed(() => props.targets.filter(target => target?.kind === "specific"))
@@ -125,7 +137,7 @@ function changeGeneralSkillTags(values: Array<string | number>) {
           <label class="maintenance-field" data-field-key="agentSkillId"><span>角色</span><NSelect filterable :consistent-menu-width="false" :value="target.agentSkillId" :options="agentSkillOptions(catalog)" :disabled="disabled" @update:value="changeSkill(target, String($event))" /></label>
           <label class="maintenance-field" data-field-key="skillType"><span>技能大类</span><NSelect :value="target.skillType" :options="skillTypeOptionsForSkill(catalog, target.agentSkillId)" :disabled="disabled" @update:value="changeSkillType(target, String($event))" /></label>
           <label class="maintenance-field" data-field-key="moveId"><span>招式</span><NSelect filterable :consistent-menu-width="false" :value="target.moveId ?? ''" :options="specificMoveOptions(catalog, target.agentSkillId, target.skillType)" :disabled="disabled" @update:value="changeMove(target, String($event))" /></label>
-          <label v-if="target.moveId" class="maintenance-field" data-field-key="rowId"><span>倍率行</span><NSelect filterable :consistent-menu-width="false" :value="target.rowId ?? ''" :options="rowOptions(catalog, target.agentSkillId, target.categoryId, target.moveId, true)" :disabled="disabled" @update:value="changeRow(target, String($event))" /></label>
+          <label v-if="target.moveId" class="maintenance-field" data-field-key="rowId"><span>倍率行</span><NSelect filterable :consistent-menu-width="false" :value="target.rowId ?? ''" :options="targetRows(target)" :disabled="disabled" @update:value="changeRow(target, String($event))" /></label>
           <NButton class="skill-target-remove" quaternary type="error" :disabled="disabled" title="删除技能目标" @click="removeTarget(target)"><template #icon><Trash2 :size="16" /></template></NButton>
         </div>
       </article>

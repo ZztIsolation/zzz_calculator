@@ -15,7 +15,7 @@ test(`Velina built Worker preserves exact Top 10, progress, cancellation and reu
     .filter(name => /^optimizer\.worker-.*\.js$/.test(name))
   expect(assets).toHaveLength(1)
   const catalog = await loadCalculatorContext(root)
-  const catalogData = JSON.stringify(catalog, (_key, value) => value instanceof Map ? { testMapEntries: [...value] } : value)
+  const catalogData = JSON.stringify(catalog, (_key, value) => value instanceof Map ? { mapEntries: [...value] } : value)
   const input = velinaOptimizerInput({ recommended: true, freeTwoPiece: true })
   if (useDefaults) delete input.settings.twoPieceSetIds
   input.combatBuffs.activeBuffIds.push("agent:velina.cinema.2", "agent:velina.cinema.6", "wEngine:zzz_wiki_2030.self")
@@ -30,7 +30,7 @@ test(`Velina built Worker preserves exact Top 10, progress, cancellation and reu
   await page.goto("/__velina-worker-test__")
   const result = await page.evaluate(async ({ workerUrl, catalogData, input, store, largeStore }) => {
     const worker = new Worker(workerUrl, { type: "module" })
-    const catalog = JSON.parse(catalogData, (_key, value) => value?.testMapEntries ? new Map(value.testMapEntries) : value)
+    const catalog = JSON.parse(catalogData, (_key, value) => value?.mapEntries ? new Map(value.mapEntries) : value)
     localStorage.setItem("velina-optimizer-sentinel", "preserved")
     const progress: any[] = []
     const run = (runId: string, inventory: any, cancel = false): Promise<any> => new Promise((resolve, reject) => {
@@ -46,7 +46,7 @@ test(`Velina built Worker preserves exact Top 10, progress, cancellation and reu
           else resolve(data)
         }
       }
-      worker.postMessage({ type: "start", runId, input, store: inventory, settings: { yieldIntervalMs: 0, progressIntervalMs: 0 } })
+      worker.postMessage({ type: "start", runId, input, store: inventory })
     })
     worker.postMessage({ type: "init-catalog", catalog, catalogKey: "velina-test" })
     try {

@@ -18,6 +18,12 @@ import agentSkillsData from "../../../data/agent_skills.json"
 import wEnginesData from "../../../data/w_engines.json"
 import driveDiscSetsData from "../../../data/drive_disc_sets.json"
 import combatBuffCatalog from "../../../data/combat_buffs.json"
+import { projectTeammateGroupMechanismBuffs } from "@core/sharedMechanism.js"
+
+function projectedRobinTeammateGroup() {
+  const raw = combatBuffCatalog.teammates.find(group => group.id === "robin")!
+  return projectTeammateGroupMechanismBuffs(structuredClone(raw), agentsData.agents)
+}
 
 const messageMock = vi.hoisted(() => ({
   error: vi.fn(),
@@ -803,7 +809,8 @@ describe("WorkbenchView runtime state & persistence guards", () => {
         driveDiscIdsBySlot: Object.fromEntries(discs.map(disc => [disc.partition, disc.id])),
       }]
       const entry = {
-        calculationSemanticsVersion: 4, completedSettings: { algorithm: "exact-super-bound" },
+        calculationSemanticsVersion: 7, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
+        completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
         catalogFingerprint: driveDiscImportFingerprint(catalogStore.meta),
         resultSchemes: [{ rank: 1, score: 200, driveDiscs: sampleDiscs("deleted") }, { rank: 2, score: 100, driveDiscs: discs }],
       }
@@ -958,9 +965,9 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     class WorkerStub {
       onmessage: any
       terminate() {}
-      postMessage({ runId }: any) {
+      postMessage({ runId, input }: any) {
         queueMicrotask(() => this.onmessage({ data: { type: "complete", runId, result: {
-          settings: { ownerId: "default" }, metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
+          settings: input.settings, metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
           results: [{ rank: 1, score: 200, driveDiscs: discsA }],
         } } }))
       }
@@ -1015,7 +1022,7 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     const { wrapper, buildStore, catalogStore } = await mountWorkbenchWithStores()
     const load = vi.spyOn(useCustomPanelStore(), "loadForContext").mockResolvedValue(undefined as any)
     try {
-      catalogStore.meta.teammateCombatBuffGroups = combatBuffCatalog.teammates.filter(group => group.id === "robin")
+      catalogStore.meta.teammateCombatBuffGroups = [projectedRobinTeammateGroup()]
       buildStore.selectedBuffIds = ["robin.special.guardian_aria"]
       buildStore.buffPickerState = { teammateSlots: [null, { teammateId: "robin", cinemaLevel: 2 }] }
       setWorkbenchMode("customPanel", { broadcast: false })
@@ -1035,7 +1042,7 @@ describe("WorkbenchView runtime state & persistence guards", () => {
 
   it.each([0, 1])("recalculates only for enabled teammate skills in slot %i", async slot => {
     const { wrapper, buildStore, catalogStore } = await mountWorkbenchWithStores()
-    catalogStore.meta.teammateCombatBuffGroups = combatBuffCatalog.teammates.filter(group => group.id === "robin")
+    catalogStore.meta.teammateCombatBuffGroups = [projectedRobinTeammateGroup()]
     buildStore.selectedBuffIds = ["robin.special.guardian_aria"]
     buildStore.buffPickerState = { teammateSlots: [null, null] }
     buildStore.buffPickerState.teammateSlots[slot] = { teammateId: "robin", cinemaLevel: 2 }
@@ -1336,9 +1343,9 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     class WorkerStub {
       onmessage: any
       terminate() {}
-      postMessage({ runId }: any) {
+      postMessage({ runId, input }: any) {
         queueMicrotask(() => this.onmessage({ data: { type: "complete", runId, result: {
-          settings: { ownerId: "default" }, metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
+          settings: input.settings, metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
           results: [{ rank: 1, score: 24472789.602230452, driveDiscs: bestDiscs }],
         } } }))
       }
@@ -1369,5 +1376,20 @@ describe("WorkbenchView runtime state & persistence guards", () => {
       wrapper.unmount()
       vi.unstubAllGlobals()
     }
+  })
+
+  it("closes the optimizer comparison modal when switching to custom panel mode", () => {
+    const customPanelWatchStart = viewSource.indexOf("watch(isCustomPanelMode,")
+    expect(customPanelWatchStart).toBeGreaterThan(-1)
+    const customPanelWatchBlock = viewSource.slice(customPanelWatchStart, customPanelWatchStart + 450)
+    expect(customPanelWatchBlock).toContain("showOptimizerComparison.value = false")
+  })
+
+  it("clears unresolved priority errors via structured store action without string matching", () => {
+    const switchFnStart = viewSource.indexOf("function switchWorkbenchObjectiveMode")
+    expect(switchFnStart).toBeGreaterThan(-1)
+    const switchFnBlock = viewSource.slice(switchFnStart, switchFnStart + 650)
+    expect(switchFnBlock).toContain("optimizerStore.clearUnresolvedPriorityError()")
+    expect(switchFnBlock).not.toContain('includes("动态优化目标")')
   })
 })

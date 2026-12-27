@@ -1,4 +1,5 @@
 import { evaluateFormulaExpression } from "./formulaEvaluator.js"
+import { isGuaranteedCritRule } from "./guaranteedCrit.js"
 import { cinemaSkillBonus } from "./skillLevels.js"
 import {
     SKILL_TYPES,
@@ -152,6 +153,7 @@ export const DAMAGE_MODIFIER_KIND_LABELS = {
     stunDmgMultiplierBonus: "失衡易伤倍率加算",
     stunDmgMultiplierBonusAlways: "失衡易伤倍率加算（未失衡生效）",
     stunDmgMultiplierBonusCapAlways: "捕获的失衡易伤加成上限",
+    stunDmgMultiplierBonusFloorAlways: "紊乱特殊失衡易伤（未失衡加算/失衡保底）",
     sheerDmgBonus: "贯穿增伤",
     physicalSheerDmg: "物理贯穿增伤",
     fireSheerDmg: "火贯穿增伤",
@@ -181,6 +183,7 @@ export const DAMAGE_MODIFIER_KIND_LABELS = {
     windDefIgnore: "风属性伤害无视防御",
     skillMultiplierBonus: "技能倍率加算",
     skillMultiplierScaleBonus: "直伤技能倍率乘算",
+    hpDamageMultiplier: "生命附加倍率",
 }
 export const ANOMALY_EFFECT_LABELS = {
     assault: "强击",
@@ -320,8 +323,10 @@ export const FALLBACK_LABELS = {
     stunDmgMultiplierBonus: "失衡易伤倍率加算",
     stunDmgMultiplierBonusAlways: "失衡易伤倍率加算（未失衡生效）",
     stunDmgMultiplierBonusCapAlways: "捕获的失衡易伤加成上限",
+    stunDmgMultiplierBonusFloorAlways: "紊乱特殊失衡易伤（未失衡加算/失衡保底）",
     skillMultiplierBonus: "技能倍率加算",
     skillMultiplierScaleBonus: "直伤技能倍率乘算",
+    hpDamageMultiplier: "生命附加倍率",
 }
 
 export const ENUM_LABELS = {
@@ -428,8 +433,10 @@ export const PERCENT_KEYS = new Set([
     "stunDmgMultiplierBonus",
     "stunDmgMultiplierBonusAlways",
     "stunDmgMultiplierBonusCapAlways",
+    "stunDmgMultiplierBonusFloorAlways",
     "skillMultiplierBonus",
     "skillMultiplierScaleBonus",
+    "hpDamageMultiplier",
 ])
 export const PERCENT_MODE_KEY = {
     hp: "hpPct",
@@ -503,8 +510,10 @@ export const STORED_PERCENT_STATS = new Set([
     "stunDmgMultiplierBonus",
     "stunDmgMultiplierBonusAlways",
     "stunDmgMultiplierBonusCapAlways",
+    "stunDmgMultiplierBonusFloorAlways",
     "skillMultiplierBonus",
     "skillMultiplierScaleBonus",
+    "hpDamageMultiplier",
 ])
 export const STORED_STAT_LABELS = {
     hpPct: "百分比生命值%",
@@ -587,8 +596,10 @@ export const STORED_STAT_LABELS = {
     stunDmgMultiplierBonus: "失衡易伤倍率加算%",
     stunDmgMultiplierBonusAlways: "失衡易伤倍率加算（未失衡生效）%",
     stunDmgMultiplierBonusCapAlways: "捕获的失衡易伤加成上限%",
+    stunDmgMultiplierBonusFloorAlways: "紊乱特殊失衡易伤（未失衡加算/失衡保底）%",
     skillMultiplierBonus: "技能倍率加算%",
     skillMultiplierScaleBonus: "直伤技能倍率乘算%",
+    hpDamageMultiplier: "生命附加倍率%",
 }
 
 export function nameOf(item) {
@@ -797,15 +808,22 @@ export function coreSkillSummary(agent, selectedLevel, meta) {
             const current = totals.get(stat.stat) ?? {
                 value: 0,
                 mode: stat.mode ?? "flat",
+                target: stat.target,
             }
             totals.set(stat.stat, {
                 value: current.value + Number(stat.value ?? 0),
                 mode: current.mode,
+                target: current.target,
             })
         }
     }
     const text = [...totals.entries()]
-        .map(([stat, item]) => `${statLabel(stat, meta)} +${formatStoredStatValue(stat, item.value, { percentMode: item.mode === "pct" })}`)
+        .map(([stat, item]) => {
+            // Base Energy Regen (/s) and base Impact (points) are flat additions, not percentages.
+            if (stat === "energyRegenBase") return `基础能量自动回复 +${Number(item.value.toFixed(4))}`
+            if (stat === "impact" && item.mode === "flat" && item.target === "base") return `基础冲击力 +${item.value}`
+            return `${statLabel(stat, meta)} +${formatStoredStatValue(stat, item.value, { percentMode: item.mode === "pct" })}`
+        })
         .join(" / ")
     return `${coreSkillLevelLabel(agent, selectedLevel)}${text ? ` · ${text}` : ""}`
 }
@@ -1810,6 +1828,9 @@ export function storedEffectRuleText(rule, runtime, effect, meta, displayContext
             ? `${stacks}/${rule.maxStacks ?? stacks} 层，覆盖率 ${coverageValue}`
             : `${stacks}/${rule.maxStacks ?? stacks} 层`
         return `${storedRuleStatLabel(rule, meta)} +${formatStoredStatValue(rule.stat, value, { percentMode: rule.mode === "pct" })}${ruleTargetText(rule, meta)}${requirementText}（${runtimeText}）`
+    }
+    if (isGuaranteedCritRule(rule)) {
+        return `必定暴击${ruleTargetText(rule, meta)}${requirementText}${coverageText}`
     }
     const displayValue = Number(rule.displayValue ?? rule.value ?? 0)
     const value = (Number.isFinite(displayValue) ? displayValue : Number(rule.value ?? 0)) * coverage

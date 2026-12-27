@@ -15,6 +15,11 @@ function fullSchemeDiscs(firstId: unknown = "001") {
 it("rejects wrong-direction or stale optimizer messages", () => {
   expect(isWorkerRequest({ type: "complete", runId: "new" })).toBe(false)
   expect(isWorkerRequest({ type: "start", runId: "new", input: [] })).toBe(false)
+  expect(isWorkerRequest({ type: "start", runId: "new", input: { settings: "bad" } })).toBe(false)
+  expect(isWorkerRequest({ type: "start", runId: "new", input: { settings: [] } })).toBe(false)
+  expect(isWorkerRequest({ type: "preview", runId: "new", input: { settings: 123 } })).toBe(false)
+  expect(isWorkerRequest({ type: "start", runId: "new", input: { settings: null } })).toBe(true)
+  expect(isWorkerRequest({ type: "start", runId: "new", input: { settings: {} } })).toBe(true)
   expect(isWorkerReply({ type: "start", runId: "new" }, "new")).toBe(false)
   expect(isWorkerReply({ type: "progress", runId: "old", job: {} }, "new")).toBe(false)
   expect(isWorkerReply({ type: "preview", runId: "new", job: {} }, "new", "preview")).toBe(false)
@@ -64,4 +69,33 @@ it("rejects missing, reversed and excessive final ranks, preserving the core tie
   expect(valid([1, 1 + Number.EPSILON])).toBe(true)
   expect(valid(Array.from({ length: 11 }, (_, i) => 11 - i))).toBe(false)
   expect(valid([])).toBe(true)
+})
+
+it("rejects mixed presence and mismatched lengths of rankingValues across final rows", () => {
+  const row = (rank: number, score: number, rankingValues?: number[]) => ({
+    rank,
+    score,
+    ...(rankingValues !== undefined ? { rankingValues } : {}),
+    driveDiscs: fullSchemeDiscs(`scheme-${rank}-d1`),
+  })
+  expect(classifyWorkerReply({
+    type: "complete",
+    runId: "cur",
+    result: { results: [row(1, 100, [1, 100]), row(2, 90)] },
+  }, "cur").kind).toBe("invalid-terminal")
+  expect(classifyWorkerReply({
+    type: "complete",
+    runId: "cur",
+    result: { results: [row(1, 100), row(2, 90, [1, 90])] },
+  }, "cur").kind).toBe("invalid-terminal")
+  expect(classifyWorkerReply({
+    type: "complete",
+    runId: "cur",
+    result: { results: [row(1, 100, [1, 100]), row(2, 90, [1, 0, 90])] },
+  }, "cur").kind).toBe("invalid-terminal")
+  expect(classifyWorkerReply({
+    type: "complete",
+    runId: "cur",
+    result: { results: [row(1, 100, [1, 100]), row(2, 90, [1, 90])] },
+  }, "cur").kind).toBe("reply")
 })

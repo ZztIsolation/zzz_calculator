@@ -40,6 +40,7 @@ import {
   repairDynamicValueSourceFallbacks,
   validateMaintenanceItem,
 } from "@core/maintenanceValidation.js"
+import { usesSharedMechanism } from "@core/sharedMechanism.js"
 
 interface OriginalIdentity {
   id: string
@@ -777,17 +778,31 @@ function normalizeCalculationConfig(config: any) {
 }
 
 
+function stripDerivedLinkedMechanismFields(buff: any) {
+  if (!usesSharedMechanism(buff)) return
+  buff.effects = []
+  buff.buffModifiers = []
+  delete buff.skillScaling
+}
+
 function normalizeForSave(item: any) {
   const next = deepClone(item)
   compatibilityRepairs.value = []
   stripEditorMetadata(next)
   applySystemManagedMaintenanceFields(next)
   if (resource.value === "agents") {
+    stripDerivedLinkedMechanismFields(next.combatBuffs?.corePassive)
+    stripDerivedLinkedMechanismFields(next.combatBuffs?.additionalAbility)
+    for (const buff of next.combatBuffs?.skillBuffs ?? []) stripDerivedLinkedMechanismFields(buff)
+    for (const buff of next.combatBuffs?.cinemaBuffs ?? []) stripDerivedLinkedMechanismFields(buff)
     repairDynamicValueSourceFallbacks(next, compatibilityRepairs.value)
     normalizeCalculationConfig(next.defaultCalculationConfig)
     normalizeVelinaReleaseConfig(next.defaultCalculationConfig, next)
     for (const group of next.skillGroups ?? []) normalizeVelinaReleaseConfig(group, next)
     if (!next.damageElement) delete next.damageElement
+  }
+  if (resource.value === "teammate-buffs") {
+    for (const buff of next.buffs ?? []) stripDerivedLinkedMechanismFields(buff)
   }
   if (resource.value === "w-engines") {
     if (!next.attribute) delete next.attribute
@@ -810,9 +825,12 @@ function compatibilityRepairHint(repairs = compatibilityRepairs.value) {
 
 function teammateRequest(group: any) {
   const { buffs: _buffs, ...teammate } = group
+  const selectedBuff = (group.buffs ?? []).find((buff: any) => buff.id === selectedBuffId.value)
+    ?? group.buffs?.[0]
+    ?? currentBuff.value
   return {
     teammate,
-    buff: deepClone(currentBuff.value),
+    buff: deepClone(selectedBuff),
     buffOrder: (group.buffs ?? []).map((buff: any) => String(buff.id ?? "")).filter(Boolean),
   }
 }
@@ -836,6 +854,7 @@ function validationContext(item: any) {
       items: agents, currentId: originalIdentity.value.id,
       ...skillContext,
       agents: roster,
+      teammates: catalog.value?.combatBuffs?.teammates ?? [],
       anomalyEffects: anomalyRecords().filter(candidate => anomalyMaintenanceType(candidate) === "anomaly"),
       turbulenceEffects: anomalyRecords().filter(candidate => anomalyMaintenanceType(candidate) === "turbulence"),
       disorderEffects: anomalyRecords().filter(candidate => anomalyMaintenanceType(candidate) === "disorder"),

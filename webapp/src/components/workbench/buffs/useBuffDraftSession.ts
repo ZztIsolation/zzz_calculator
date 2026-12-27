@@ -6,6 +6,16 @@ import {
   stripTrailingCoverageText,
 } from "@/utils/coveragePercent"
 import { buildCombatBuffGroups, type BuffCategory } from "@/utils/combatBuffs"
+import {
+  inspectFollowBuffCoverageStatus,
+  resolveSharedMechanismRuntimeInputs,
+  type FollowBuffCoverageStatus,
+  type SharedMechanismRuntimeConflict,
+} from "@/utils/sharedMechanismUi"
+import {
+  applySharedMechanismFormulaModifiers,
+  FOLLOW_BUFF_COVERAGE_OPERATION,
+} from "@core/sharedMechanism.js"
 import { buffSubtitle } from "@/utils/format"
 import {
   normalizeBuffPickerState,
@@ -75,6 +85,7 @@ export interface BuffDraftSession {
   saving: Ref<boolean>
   saveError: Ref<string>
   resyncNotice: Ref<string>
+  sharedMechanismConflicts: ComputedRef<SharedMechanismRuntimeConflict[]>
   hasDraftChanges: ComputedRef<boolean>
   pinnedIds: Ref<Set<string>>
   expandedBuffs: Ref<Set<string>>
@@ -96,6 +107,7 @@ export interface BuffDraftSession {
   setRuntimeParameterValue: (buff: any, definition: any, value: unknown) => void
   effectRowsFor: (buff: any) => BuffEffectRow[]
   effectSummaryFor: (buff: any) => string
+  followCoverageStatusFor: (buff: any) => FollowBuffCoverageStatus | null
   ruleCoveragePercent: (rule: any, buff: any) => number
   setRuleCoveragePercent: (buff: any, row: { rule: any, coverage: any }, rawPercent: number | null) => void
   setRuleCoverage: (buff: any, rule: any, value: number | null) => void
@@ -159,6 +171,7 @@ export function useBuffDraftSession(
       wEngineId: props.wEngineId,
       wEngineModificationLevel: props.wEngineModificationLevel,
       addedBuffs: draftAddedBuffs.value,
+      skillLevels: draftSkillLevels.value,
     })
     const existing = new Set(Object.values(groups).flat().map((buff: any) => buff?.id))
     for (const id of props.defaultIds ?? []) {
@@ -258,6 +271,22 @@ export function useBuffDraftSession(
     return index > 0 && !pinnedIds.value.has(buffs[index]?.id) && pinnedIds.value.has(buffs[index - 1]?.id)
   }
 
+  const sharedMechanismRuntimeResolution = computed(() => resolveSharedMechanismRuntimeInputs(
+    draftRuntimeInputs.value,
+    [
+      ...(groupedBuffs.value.self ?? []),
+      ...(groupedBuffs.value.teammate ?? []),
+    ],
+    {
+      buffPickerState: draftBuffPickerState.value,
+      activeBuffIds: draft.value,
+    },
+  ))
+
+  const sharedMechanismConflicts = computed<SharedMechanismRuntimeConflict[]>(() =>
+    sharedMechanismRuntimeResolution.value.conflicts,
+  )
+
   function synchronizedSelfRuntimeInputs(source: Record<string, any> = draftRuntimeInputs.value) {
     const selfBuffs = groupedBuffs.value.self ?? []
     if (!selfBuffs.length) return source
@@ -269,12 +298,13 @@ export function useBuffDraftSession(
   }
 
   function runtimeFor(buff: any) {
+    const resolvedRuntime = sharedMechanismRuntimeResolution.value.runtimeInputs
     const runtimeSource = String(buff?.id ?? "").startsWith("agent:")
-      ? synchronizedSelfRuntimeInputs(draftRuntimeInputs.value)
-      : draftRuntimeInputs.value
+      ? synchronizedSelfRuntimeInputs(resolvedRuntime)
+      : resolvedRuntime
     const ownRuntime = mergeLegacySplitBuffRuntimeInput(buff?.id, runtimeSource)
     const ownerId = teammateOwnerId(buff)
-    const legacyRuntime = ownerId ? draftRuntimeInputs.value[`teammate:${ownerId}`] ?? {} : {}
+    const legacyRuntime = ownerId ? resolvedRuntime[`teammate:${ownerId}`] ?? {} : {}
     return normalizeRuntimeForBuff(buff, {
       ...ownRuntime,
       parameters: {
@@ -348,6 +378,40 @@ export function useBuffDraftSession(
     return buffEffectSummary(effectRowsFor(buff), modifierLinesFor(buff), buffSubtitle(buff))
   }
 
+  const followCoveragePreview = computed(() => {
+    const selfBuffs = groupedBuffs.value.self ?? []
+    const teammateBuffs = groupedBuffs.value.teammate ?? []
+    const activeSelf = selfBuffs.filter(buff => draft.value.has(buff.id))
+    const activeTeammate = teammateBuffs.filter(buff => draft.value.has(buff.id))
+    const hasFollow = [...activeSelf, ...activeTeammate].some(buff =>
+      Array.isArray(buff?.buffModifiers)
+      && buff.buffModifiers.some((modifier: any) => modifier?.operation === FOLLOW_BUFF_COVERAGE_OPERATION),
+    )
+    if (!hasFollow) return null
+    const candidateBuffs = [...selfBuffs, ...teammateBuffs]
+    const baseRuntime: Record<string, any> = {}
+    for (const buff of [...activeSelf, ...activeTeammate]) {
+      baseRuntime[buff.id] = runtimeFor(buff)
+    }
+    const effectiveRuntime = applySharedMechanismFormulaModifiers({
+      activeCatalogBuffs: activeTeammate,
+      activeAgentBuffs: activeSelf.map(buff => ({ id: buff.id, buff })),
+      runtimeInputs: baseRuntime,
+    }).runtimeInputs ?? null
+    return { candidateBuffs, baseRuntime, effectiveRuntime }
+  })
+
+  function followCoverageStatusFor(buff: any): FollowBuffCoverageStatus | null {
+    const preview = followCoveragePreview.value
+    if (!preview) return null
+    return inspectFollowBuffCoverageStatus(buff, {
+      activeBuffIds: draft.value,
+      candidateBuffs: preview.candidateBuffs,
+      runtimeInputs: preview.baseRuntime,
+      precomputedEffectiveRuntime: preview.effectiveRuntime,
+    })
+  }
+
   function ruleCoveragePercent(rule: any, buff: any): number {
     return coverageToPercent(runtimeCoverageForEffectRule(rule, buff, runtimeFor(buff)))
   }
@@ -393,6 +457,7 @@ export function useBuffDraftSession(
       effects[id] = {
         ...(effects[id] ?? {}),
         sourceValue: Number(value ?? 0),
+        sourceManual: true,
       }
     }
     updateRuntime(buff, { ...runtime, effects })
@@ -573,6 +638,7 @@ export function useBuffDraftSession(
     saving,
     saveError,
     resyncNotice,
+    sharedMechanismConflicts,
     hasDraftChanges,
     pinnedIds,
     expandedBuffs,
@@ -594,6 +660,7 @@ export function useBuffDraftSession(
     setRuntimeParameterValue,
     effectRowsFor,
     effectSummaryFor,
+    followCoverageStatusFor,
     ruleCoveragePercent,
     setRuleCoveragePercent,
     setRuleCoverage,

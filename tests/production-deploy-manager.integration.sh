@@ -340,6 +340,8 @@ for evidence_fixture in \
         || fail "${evidence_fixture} evidence schema fixture failed"
 done
 
+# Unset SECONDS so Bash disables wall-clock auto-increment and only the mocked
+# sleep function advances the virtual deadline clock.
 {
     printf '%s\n' '#!/bin/bash' 'set -Eeuo pipefail' \
         'readonly SERVICE_NAME="fixture.service"' 'readonly HEALTH_URL="http://127.0.0.1/health"' \
@@ -348,6 +350,7 @@ done
         'readonly FAILURE_COUNT="${TEST_FAILURE_COUNT:?}"' \
         'readonly FAIL_AT_COUNT="${TEST_FAIL_AT_COUNT:-0}"' \
         'readonly PID_CHANGE_AFTER_COUNT="${TEST_PID_CHANGE_AFTER_COUNT:-0}"' \
+        'unset SECONDS' 'SECONDS=0' \
         'sleep() { SECONDS="$((SECONDS + ${1:-0}))"; }' \
         'systemctl() { printf "active\\n"; }' \
         'service_property() { count="$(<"$COUNTER_FILE")"; if (( PID_CHANGE_AFTER_COUNT > 0 && count >= PID_CHANGE_AFTER_COUNT )); then printf "1"; else printf "%s" "$$"; fi; }' \

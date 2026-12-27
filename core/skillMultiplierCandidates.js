@@ -160,6 +160,14 @@ export function damageSkillRowsWithGeneratedTotals(category = {}, move = {}) {
     ]
 }
 
+// A separate proficiency row identifies the source of a polarized disorder.
+// It is never a standalone hit or a target for ordinary skill bonuses.
+export function skillEffectTargetRows(category, move, stat) {
+    const direct = damageSkillRowsWithGeneratedTotals(category, move)
+    if (stat !== "allResIgnore" && stat !== "enemyDefIgnore") return direct
+    return [...direct, ...(move?.rows ?? []).filter(row => row.kind === "polarizedDisorderMultiplier")]
+}
+
 function generatedHitTotalRow(category, move, rows) {
     const block = firstValidHitBlock(category, move, rows)
     if (!block) {

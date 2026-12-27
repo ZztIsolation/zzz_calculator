@@ -7,6 +7,7 @@ import {
     skillLevelLabel,
     skillRowValue,
 } from "./skillMultiplierCandidates.js"
+import { skillTagsForMove, skillTypeForMove } from "./skillTargets.js"
 
 const DEFAULT_ELAPSED_STEP_SECONDS = 0.5
 
@@ -199,6 +200,8 @@ export function resolvePolarizedDisorderSkillRef(catalog = {}, agent = {}, skill
             categoryId,
             moveId,
             rowId,
+            skillType: skillTypeForMove(category, move),
+            skillTags: skillTagsForMove(move),
             level: requestedLevel,
             levelLabel: skillLevelLabel(category, requestedLevel),
             label: [

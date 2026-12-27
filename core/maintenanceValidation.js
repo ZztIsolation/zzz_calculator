@@ -1,6 +1,13 @@
 import { evaluateFormulaExpression, validateFormulaExpression } from "./formulaEvaluator.js"
 import { isDefaultCalculationCinemaLevel } from "./defaultCalculationConfig.js"
 import {
+    isSupportedPriorityStat,
+    MAX_OPTIMIZATION_PRIORITIES,
+    normalizePriorityTargetSource,
+    OPTIMIZER_OBJECTIVE_MODES,
+    resolveMechanismCapTarget,
+} from "./optimizer-objectives.js"
+import {
     SKILL_TAG_VALUES,
     SKILL_TYPE_LABELS,
     SKILL_TYPE_VALUES,
@@ -20,7 +27,7 @@ import {
     isSkillTargetStat,
 } from "./effectRuleTargets.js"
 import { minimumCinemaLevelForReleaseProfile, validateAnomalyReleaseProfile, VELINA_RELEASE_SOURCES } from "./anomalyRelease.js"
-import { damageSkillRowsWithGeneratedTotals, skillMoveMinimumCinemaLevel } from "./skillMultiplierCandidates.js"
+import { damageSkillRowsWithGeneratedTotals, skillEffectTargetRows, skillMoveMinimumCinemaLevel } from "./skillMultiplierCandidates.js"
 import {
     isAllowedInCombatFormulaOutput,
     IN_COMBAT_FORMULA_SOURCE_STATS,
@@ -28,6 +35,20 @@ import {
     isAllowedInCombatFormulaSourceStat,
     isAllowedInCombatFormulaSourceType,
 } from "./effectFormula.js"
+import {
+    ADD_FORMULA_PARAMETERS_OPERATION,
+    FOLLOW_BUFF_COVERAGE_OPERATION,
+    SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION,
+    SHARED_MECHANISM_SKILL_LEVEL_COUNT,
+    findSharedMechanism,
+    inspectMechanismConsumerBindings,
+    listSelfMechanismConsumers,
+    projectAgentSelfMechanismBuffs,
+    projectSelfMechanismBuff,
+    projectTeammateGroupMechanismBuffs,
+    projectTeammateMechanismBuff,
+    usesSharedMechanism,
+} from "./sharedMechanism.js"
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9_.-]*$/
 const PLACEHOLDER_NAMES = new Set(["未命名"])
@@ -237,7 +258,7 @@ const IMPLICIT_EFFECT_SCOPE_BY_SOURCE_TYPE = new Map([
 const EFFECT_TYPE_VALUES = new Set(["fixed", "derived", "formula", "stacked", "damageModifier"])
 const EFFECT_VALUE_SOURCE_KIND_VALUES = new Set(["corePassiveScaling", "potentialVisionScaling", "teammateSkillScaling"])
 const FORMULA_SOURCE_KIND_VALUES = new Set(["runtime", "inCombatStat", "outOfCombatStat"])
-const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue", "addValue", "addSkillTag"])
+const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue", "addValue", "addSkillTag", ADD_FORMULA_PARAMETERS_OPERATION, FOLLOW_BUFF_COVERAGE_OPERATION, SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION])
 const FORMULA_VALUE_UNIT_VALUES = new Set(["storedValue", "storedPercent"])
 const OUT_OF_COMBAT_EFFECT_SOURCE_KIND_VALUES = new Set(["outOfCombatStat"])
 const SKILL_ROW_KIND_VALUES = new Set(["damageMultiplier", "releaseMultiplier", "polarizedDisorderMultiplier", "dazeMultiplier", "energyCost", "statBonus"])
@@ -249,7 +270,7 @@ const CALCULATION_EVENT_KIND_VALUES = new Set([...DAMAGE_EVENT_KIND_VALUES, "ski
 const DISORDER_TYPE_VALUES = new Set(["normal", "polarized"])
 const ANOMALY_VARIANT_VALUES = new Set(["normal", "polarizedAssault"])
 const CALCULATION_MODE_VALUES = new Set(["single", "sheer", "sharp", "anomaly", "custom"])
-const DAMAGE_MODIFIER_KIND_VALUES = new Set(["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "directDamageBonus", "skillMultiplierBonus", "skillMultiplierScaleBonus", "sharpDmgBonus", "lacerationDmg", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
+const DAMAGE_MODIFIER_KIND_VALUES = new Set(["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "stunDmgMultiplierBonusFloorAlways", "directDamageBonus", "skillMultiplierBonus", "skillMultiplierScaleBonus", "sharpDmgBonus", "lacerationDmg", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
 const SKILL_TARGET_DAMAGE_MODIFIER_KIND_VALUES = new Set(["directDamageBonus", "skillMultiplierBonus", "skillMultiplierScaleBonus"])
 const DAMAGE_MODIFIER_VALUE_UNIT_VALUES = new Set(["decimal"])
 const RULE_TARGET_KIND_VALUES = new Set(["default", "skill", "anomaly"])
@@ -293,6 +314,7 @@ const ANOMALY_TARGET_STAT_VALUES = new Set([
     "stunDmgMultiplierBonus",
     "stunDmgMultiplierBonusAlways",
     "stunDmgMultiplierBonusCapAlways",
+    "stunDmgMultiplierBonusFloorAlways",
     ...ELEMENT_DEF_IGNORE_STATS,
 ])
 const ANOMALY_EFFECT_VALUES = new Set(["assault", "shatter", "burn", "shock", "corruption", "frozen", "frost_frozen", "flinch", "wind_corrosion", "turbulence"])
@@ -365,7 +387,7 @@ const IMPORTANT_PANEL_STAT_VALUES = new Set([
     "dmgBonus",
     "sheerForce",
 ])
-const RULE_STAT_VALUES = new Set([...STAT_VALUES, ...DEFAULT_EVENT_MODIFIER_STAT_VALUES, ...SKILL_TARGET_STAT_KEYS])
+const RULE_STAT_VALUES = new Set([...STAT_VALUES, ...DEFAULT_EVENT_MODIFIER_STAT_VALUES, ...SKILL_TARGET_STAT_KEYS, ...ANOMALY_TARGET_STAT_VALUES])
 const TARGET_STAT_VALUES = new Set([
     "enemyDefReduction",
     "enemyDefIgnore",
@@ -814,7 +836,7 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
         if (!Array.isArray(target.skillTargets) || !target.skillTargets.length) {
             add(errors, `${path}.target.skillTargets`, "技能增幅必须至少选择一个技能目标。")
         } else {
-            target.skillTargets.forEach((skillTarget, index) => validateSkillTarget(errors, skillTarget, `${path}.target.skillTargets[${index}]`, context))
+            target.skillTargets.forEach((skillTarget, index) => validateSkillTarget(errors, skillTarget, `${path}.target.skillTargets[${index}]`, context, rule.stat))
             validateSkillTargetModes(errors, target.skillTargets, `${path}.target.skillTargets`)
         }
         if (!isSkillTargetStat(rule.stat)) {
@@ -924,6 +946,10 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
         && (targetKind !== "anomaly" || JSON.stringify(anomalySettlementTypes(target)) !== JSON.stringify(["release"]))) {
         add(errors, `${path}.stat`, "异放精通收益提升只能用于异放结算。")
     }
+    if (rule.stat === "stunDmgMultiplierBonusFloorAlways"
+        && (targetKind !== "anomaly" || JSON.stringify(anomalySettlementTypes(target)) !== JSON.stringify(["disorder"]))) {
+        add(errors, `${path}.stat`, "紊乱特殊失衡易伤（未失衡加算/失衡保底）只能用于紊乱结算。")
+    }
     if (rule.stat === "releaseMultiplierBonus"
         && (targetKind !== "anomaly" || JSON.stringify(anomalySettlementTypes(target)) !== JSON.stringify(["release"]))) {
         add(errors, `${path}.stat`, "异放倍率提升只能用于异放结算。")
@@ -939,6 +965,20 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
 
     const mode = rule.mode ?? "flat"
     requireEnum(errors, mode, MODE_VALUES, `${path}.mode`)
+    if (rule.stat === "hpDamageMultiplier") {
+        if (type !== "fixed") {
+            add(errors, `${path}.type`, "生命附加倍率仅支持固定值规则。")
+        }
+        if (targetKind !== "skill") {
+            add(errors, `${path}.stat`, "生命附加倍率必须指定技能增幅对象。")
+        }
+        if (mode !== "flat") {
+            add(errors, `${path}.mode`, "生命附加倍率仅支持 flat 模式（百分点数值）。")
+        }
+        if (Array.isArray(target.damageKinds) && target.damageKinds.some(kind => kind !== "direct")) {
+            add(errors, `${path}.target.damageKinds`, "生命附加倍率只能作用于直伤。")
+        }
+    }
 
     if (rule.basis != null && rule.basis !== "") {
         requireEnum(errors, rule.basis, BASIS_VALUES, `${path}.basis`)
@@ -956,6 +996,12 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
         if (rule.modificationValues) {
             add(errors, `${path}.modificationValues`, "改装等级实际值只支持固定值或叠层规则。")
         }
+        if (rule.sourceStat !== undefined) {
+            const sourceStat = String(rule.sourceStat ?? "").trim()
+            if (!OUT_OF_COMBAT_REQUIREMENT_STAT_VALUES.has(sourceStat)) {
+                add(errors, `${path}.sourceStat`, "不是允许的局外来源属性。")
+            }
+        }
         const source = rule.source ?? {}
         if (source.kind === "outOfCombatStat") {
             requireEnum(errors, source.kind, OUT_OF_COMBAT_EFFECT_SOURCE_KIND_VALUES, `${path}.source.kind`)
@@ -971,6 +1017,35 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
         const ratio = requireFinite(errors, rule.ratio ?? rule.ratioPct, `${path}.ratio`)
         if (Number.isFinite(ratio) && ratio === 0) {
             add(errors, `${path}.ratio`, "转换比例不能为 0。")
+        }
+        if (rule.ratioSource !== undefined) {
+            const ratioSource = rule.ratioSource
+            if (!ratioSource || typeof ratioSource !== "object" || Array.isArray(ratioSource)) {
+                add(errors, `${path}.ratioSource`, "转换比例来源必须是对象。")
+            } else if (ratioSource.kind !== "corePassiveScaling") {
+                add(errors, `${path}.ratioSource.kind`, "转换比例来源目前仅支持 corePassiveScaling。")
+            } else {
+                if (!context.allowCorePassiveScalingSource) {
+                    add(errors, `${path}.ratioSource`, "核心被动倍率来源只能用于角色核心被动或技能来源 Buff。")
+                }
+                const field = String(ratioSource.field ?? "").trim()
+                const scalingLevels = context.agent?.coreSkill?.corePassiveScaling?.levels
+                const coreSkillLevels = context.agent?.coreSkill?.levels ?? []
+                if (!/^[A-Za-z][A-Za-z0-9]*$/.test(field)) {
+                    add(errors, `${path}.ratioSource.field`, "转换比例字段必须是有效的字段名。")
+                } else if (!Array.isArray(scalingLevels) || scalingLevels.length !== coreSkillLevels.length + 1) {
+                    add(errors, `${path}.ratioSource.field`, "核心被动倍率必须包含基础1级和每个核心技等级对应的完整档位。")
+                } else {
+                    scalingLevels.forEach((level, index) => requireFinite(errors, level?.[field], `${path}.ratioSource.field[${index}]`))
+                    const firstValue = Number(scalingLevels[0]?.[field])
+                    const lastValue = Number(scalingLevels.at(-1)?.[field])
+                    if (Number.isFinite(ratio)
+                        && (!Number.isFinite(firstValue) || Math.abs(ratio - firstValue) > 1e-9)
+                        && (!Number.isFinite(lastValue) || Math.abs(ratio - lastValue) > 1e-9)) {
+                        add(errors, `${path}.ratio`, "兼容转换比例必须与核心被动倍率基础档或最高档一致。")
+                    }
+                }
+            }
         }
         if (rule.cap !== undefined && rule.cap !== null && rule.cap !== "") {
             const cap = requireFinite(errors, rule.cap, `${path}.cap`)
@@ -1362,8 +1437,41 @@ function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat"
         if (Number.isFinite(value) && value === 0) {
             add(errors, `${path}.value`, "追加数值不能为 0。")
         }
+    } else if (operation === ADD_FORMULA_PARAMETERS_OPERATION) {
+        const deltas = modifier.parameterDeltas
+        if (!deltas || typeof deltas !== "object" || Array.isArray(deltas) || !Object.keys(deltas).length) {
+            add(errors, `${path}.parameterDeltas`, "公式参数增量必须是非空数值对象。")
+        } else {
+            for (const [key, rawValue] of Object.entries(deltas)) {
+                const deltaPath = `${path}.parameterDeltas.${key}`
+                if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(key) || key === "x") {
+                    add(errors, deltaPath, "参数名必须是有效标识符且不能使用 x。")
+                    continue
+                }
+                requireFinite(errors, rawValue, deltaPath)
+            }
+        }
     } else if (operation === "addSkillTag") {
         requireEnum(errors, modifier.skillTag, SKILL_TAG_VALUES, `${path}.skillTag`)
+    } else if (operation === FOLLOW_BUFF_COVERAGE_OPERATION) {
+        if (modifier.factor !== undefined || modifier.value !== undefined || modifier.parameterDeltas !== undefined) {
+            add(errors, `${path}.operation`, "followBuffCoverage 不使用 factor、value 或 parameterDeltas。")
+        }
+    } else if (operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) {
+        if (modifier.factor !== undefined || modifier.value !== undefined || modifier.parameterDeltas !== undefined) {
+            add(errors, `${path}.operation`, "scaleFormulaParameterByCoverage 不使用 factor、value 或 parameterDeltas。")
+        }
+        const parameter = String(modifier.parameter ?? "").trim()
+        if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(parameter) || parameter === "x") {
+            add(errors, `${path}.parameter`, "目标公式参数名必须是有效标识符且不能使用 x。")
+        }
+        requireFinite(errors, modifier.baseValue, `${path}.baseValue`)
+        if (!String(modifier.sourceEffectId ?? "").trim()) {
+            add(errors, `${path}.sourceEffectId`, "必须指定读取覆盖率的来源效果 ID。")
+        }
+        if (modifier.sourceBuffId !== undefined && !String(modifier.sourceBuffId ?? "").trim()) {
+            add(errors, `${path}.sourceBuffId`, "来源 Buff ID 不能为空字符串。")
+        }
     } else {
         const factor = requireFinite(errors, modifier.factor, `${path}.factor`)
         if (Number.isFinite(factor) && factor <= 0) {
@@ -1372,13 +1480,19 @@ function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat"
     }
 
     validateRequiredStringList(errors, modifier.targetBuffIds, `${path}.targetBuffIds`, "目标 Buff ID")
-    if (operation === "addValue" && Array.isArray(modifier.targetBuffIds)) {
+    if ((operation === "addValue" || operation === ADD_FORMULA_PARAMETERS_OPERATION || operation === FOLLOW_BUFF_COVERAGE_OPERATION || operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) && Array.isArray(modifier.targetBuffIds)) {
         modifier.targetBuffIds.forEach((targetId, index) => {
             if (String(targetId ?? "").trim().startsWith("skill:")) {
                 add(
                     errors,
                     `${path}.targetBuffIds[${index}]`,
-                    "加算基础数值仅支持修饰 Buff 效果，不支持技能倍率行；技能倍率加算请改用技能倍率加算规则。",
+                    operation === "addValue"
+                        ? "加算基础数值仅支持修饰 Buff 效果，不支持技能倍率行；技能倍率加算请改用技能倍率加算规则。"
+                        : operation === ADD_FORMULA_PARAMETERS_OPERATION
+                            ? "公式参数增量只能修饰 Buff 公式规则，不支持技能倍率行。"
+                            : operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION
+                                ? "按覆盖率缩放公式参数只能修饰 Buff 公式规则，不支持技能倍率行。"
+                                : "覆盖率联动只能修饰 Buff 效果，不支持技能倍率行。",
                 )
             }
         })
@@ -1428,7 +1542,7 @@ function validateSkillTargetModes(errors, targets = [], path) {
     }
 }
 
-function validateSkillTarget(errors, target = {}, path, context = {}) {
+function validateSkillTarget(errors, target = {}, path, context = {}, stat) {
     if (!target || typeof target !== "object" || Array.isArray(target)) {
         add(errors, path, "必须是技能目标对象。")
         return
@@ -1466,7 +1580,7 @@ function validateSkillTarget(errors, target = {}, path, context = {}) {
         if (Array.isArray(target.moveIdPrefixes) && target.moveIdPrefixes.length) {
             add(errors, `${path}.moveIdPrefixes`, "新技能目标不能包含旧版招式前缀。")
         }
-        validateSpecificSkillTargetReference(errors, target, path, context)
+        validateSpecificSkillTargetReference(errors, target, path, context, stat)
         return
     }
 
@@ -1503,7 +1617,7 @@ function validateSkillTarget(errors, target = {}, path, context = {}) {
     }
 }
 
-function validateSpecificSkillTargetReference(errors, target, path, context = {}) {
+function validateSpecificSkillTargetReference(errors, target, path, context = {}, stat) {
     const agentSkills = Array.isArray(context.agentSkills) ? context.agentSkills : []
     if (!agentSkills.length) {
         return
@@ -1531,9 +1645,46 @@ function validateSpecificSkillTargetReference(errors, target, path, context = {}
         add(errors, `${path}.moveId`, "招式不存在或不属于所选技能大类。")
         return
     }
-    if (target.rowId && !damageSkillRowsWithGeneratedTotals(category, move).some(row => row.id === target.rowId)) {
+    if (target.rowId && !skillEffectTargetRows(category, move, stat).some(row => row.id === target.rowId)) {
         add(errors, `${path}.rowId`, "倍率行不存在。")
     }
+}
+
+function validateGuaranteedCritLinks(errors, rules, path, scope, options) {
+    const paired = new Set()
+    rules.forEach((rule, index) => {
+        if (rule?.guaranteedCrit === undefined && rule?.pairedCritDmgEffectIds === undefined) return
+        const field = `${path}.effects[${index}]`
+        if (rule.guaranteedCrit !== undefined && typeof rule.guaranteedCrit !== "boolean") {
+            add(errors, `${field}.guaranteedCrit`, "必暴标记必须为布尔值。")
+        }
+        const ids = rule.pairedCritDmgEffectIds
+        const links = `${field}.pairedCritDmgEffectIds`
+        if (rule.guaranteedCrit !== true) {
+            if (ids !== undefined) add(errors, links, "只有必暴规则可以关联同状态暴击伤害。")
+            return
+        }
+        if (options.sourceType !== "self" || options.sharedTemplate || (rule.scope ?? scope) !== "inCombat"
+            || rule.target?.kind !== "skill" || rule.type !== "fixed" || rule.stat !== "critRate"
+            || rule.mode !== "flat" || rule.value !== 100 || rule.valueSource) {
+            add(errors, `${field}.guaranteedCrit`, "必暴仅支持主控独立 Buff 内的局内技能定向规则，暴击率须固定为 100%。")
+        }
+        if (ids === undefined) return
+        validateRequiredStringList(errors, ids, links, "同状态暴击伤害")
+        if (!Array.isArray(ids)) return
+        for (const id of ids) {
+            const matches = rules.filter(other => other?.id === id)
+            const other = matches[0]
+            if (typeof id !== "string" || matches.length !== 1 || other === rule
+                || other.stat !== "critDmg" || (other.scope ?? scope) !== "inCombat"
+                || (other.target?.kind ?? "default") !== "default") {
+                add(errors, links, "关联效果必须是同一 Buff 内唯一可识别的局内面板暴击伤害规则。")
+            } else if (paired.has(id)) {
+                add(errors, links, "同一条暴击伤害规则不能重复关联必暴状态。")
+            }
+            paired.add(id)
+        }
+    })
 }
 
 function validateEffectSet(errors, effect, path, options = {}) {
@@ -1570,6 +1721,7 @@ function validateEffectSet(errors, effect, path, options = {}) {
         effectiveScope,
         options.context,
     ))
+    validateGuaranteedCritLinks(errors, rules, path, effectiveScope, options)
     validateStackRuleGroups(errors, rules, path)
     buffModifiers.forEach((modifier, index) => validateBuffModifier(
         errors,
@@ -1579,6 +1731,124 @@ function validateEffectSet(errors, effect, path, options = {}) {
         options.context ?? {},
         options.sourceType ?? "manual",
     ))
+    if (buffModifiers.some(modifier => modifier?.operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION)) {
+        validateScaleFormulaParameterLinks(errors, buffModifiers, effect, path, options)
+    }
+}
+
+function collectModifierBuffLookup(context = {}, ownerBuff = null, ownerBuffId = "") {
+    const byId = new Map()
+    const agent = context.agent
+    const agentId = String(agent?.id ?? "").trim()
+    if (agent && agentId && agent.combatBuffs && typeof agent.combatBuffs === "object") {
+        // Linked drafts store empty effects, while the modifier already uses consumer IDs.
+        const cb = projectAgentSelfMechanismBuffs(agent).combatBuffs
+        if (cb.corePassive && typeof cb.corePassive === "object") byId.set(`agent:${agentId}.corePassive`, cb.corePassive)
+        if (cb.additionalAbility && typeof cb.additionalAbility === "object") byId.set(`agent:${agentId}.additionalAbility`, cb.additionalAbility)
+        for (const buff of Array.isArray(cb.skillBuffs) ? cb.skillBuffs : []) {
+            if (buff?.id) byId.set(`agent:${agentId}.skill.${buff.id}`, buff)
+        }
+        for (const buff of Array.isArray(cb.cinemaBuffs) ? cb.cinemaBuffs : []) {
+            if (buff && buff.cinemaLevel !== undefined && buff.cinemaLevel !== null && buff.cinemaLevel !== "") {
+                byId.set(`agent:${agentId}.cinema.${buff.cinemaLevel}`, buff)
+            }
+        }
+    }
+    const combatBuffs = context.combatBuffs
+    const catalogArrays = Array.isArray(combatBuffs)
+        ? [combatBuffs]
+        : [combatBuffs?.buffs, combatBuffs?.combatBuffs, combatBuffs?.fieldBuffs, combatBuffs?.bossBuffs].filter(Array.isArray)
+    for (const list of catalogArrays) {
+        for (const buff of list) {
+            if (buff?.id && !byId.has(buff.id)) byId.set(buff.id, buff)
+        }
+    }
+    const groups = [
+        ...(Array.isArray(context.teammates) ? context.teammates : []),
+        ...(Array.isArray(combatBuffs?.teammates) ? combatBuffs.teammates : []),
+    ]
+    for (const group of groups) {
+        for (const buff of Array.isArray(group?.buffs) ? group.buffs : []) {
+            if (buff?.id && !byId.has(buff.id)) byId.set(buff.id, buff)
+        }
+    }
+    if (context.modifierGroup) {
+        const group = projectTeammateGroupMechanismBuffs(context.modifierGroup, context.agents)
+        for (const buff of group.buffs) byId.set(buff.id, buff)
+    }
+    if (ownerBuff && String(ownerBuffId ?? "").trim()) {
+        byId.set(String(ownerBuffId).trim(), ownerBuff)
+    }
+    if (ownerBuff && ownerBuff.id && typeof ownerBuff.id === "string") {
+        byId.set(ownerBuff.id, ownerBuff)
+    }
+    return byId
+}
+
+function hasValidSourceCoverageConfig(sourceRule, sourceBuff) {
+    const coverage = sourceRule?.coverage ?? sourceBuff?.coverage
+    if (coverage === undefined || coverage === null) return true
+    if (typeof coverage !== "object" || Array.isArray(coverage)) return false
+    const value = Number(coverage.default)
+    return Number.isFinite(value) && value >= 0 && value <= 1
+}
+
+function validateScaleFormulaParameterLinks(errors, buffModifiers, ownerBuff, path, options = {}) {
+    const context = options.context ?? {}
+    const ownerBuffId = String(options.ownerBuffId ?? ownerBuff?.id ?? "").trim()
+    let buffById
+    try {
+        buffById = collectModifierBuffLookup(context, ownerBuff, ownerBuffId)
+    } catch (error) {
+        add(errors, `${path}.buffModifiers`, error?.message ?? "无法解析修饰器引用的共享机制。")
+        return
+    }
+    buffModifiers.forEach((modifier, index) => {
+        if (modifier?.operation !== SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) return
+        const modPath = `${path}.buffModifiers[${index}]`
+        const targetIds = Array.isArray(modifier.targetBuffIds) ? modifier.targetBuffIds : []
+        const targetEffectIds = Array.isArray(modifier.targetEffectIds) ? modifier.targetEffectIds : []
+        const parameter = String(modifier.parameter ?? "").trim()
+        for (const rawTargetBuffId of targetIds) {
+            const targetBuffId = String(rawTargetBuffId ?? "").trim()
+            const targetBuff = buffById.get(targetBuffId)
+            if (!targetBuff) {
+                add(errors, `${modPath}.targetBuffIds`, `scaleFormulaParameterByCoverage 的目标 Buff 无法在当前角色或校验上下文中解析：${targetBuffId}。`)
+                continue
+            }
+            const targetRules = Array.isArray(targetBuff.effects) ? targetBuff.effects : []
+            for (const rawEffectId of targetEffectIds) {
+                const effectId = String(rawEffectId ?? "").trim()
+                const targetRule = targetRules.find(rule => String(rule?.id ?? rule?.stat ?? "") === effectId)
+                if (!targetRule) {
+                    add(errors, `${modPath}.targetEffectIds`, `目标 Buff（${targetBuffId}）中不存在目标效果：${effectId}。`)
+                    continue
+                }
+                if ((targetRule.type ?? "fixed") !== "formula") {
+                    add(errors, `${modPath}.targetEffectIds`, `scaleFormulaParameterByCoverage 的目标规则必须是公式（formula）类型：${effectId}。`)
+                    continue
+                }
+                if (!Object.prototype.hasOwnProperty.call(targetRule.formula?.parameters ?? {}, parameter)) {
+                    add(errors, `${modPath}.parameter`, `目标公式（${effectId}）未声明参数：${parameter}。`)
+                }
+            }
+        }
+
+        const sourceBuffId = String(modifier.sourceBuffId ?? "").trim()
+        const sourceBuff = sourceBuffId ? buffById.get(sourceBuffId) : (ownerBuff ?? buffById.get(ownerBuffId))
+        if (!sourceBuff) {
+            add(errors, `${modPath}.sourceBuffId`, `scaleFormulaParameterByCoverage 的来源 Buff 无法解析：${sourceBuffId || ownerBuffId}。`)
+            return
+        }
+        const sourceEffectId = String(modifier.sourceEffectId ?? "").trim()
+        const sourceRule = (Array.isArray(sourceBuff.effects) ? sourceBuff.effects : [])
+            .find(rule => String(rule?.id ?? rule?.stat ?? "") === sourceEffectId)
+        if (!sourceRule) {
+            add(errors, `${modPath}.sourceEffectId`, `来源 Buff 中不存在来源规则：${sourceEffectId}。`)
+        } else if (!hasValidSourceCoverageConfig(sourceRule, sourceBuff)) {
+            add(errors, `${modPath}.sourceEffectId`, "来源规则覆盖率声明不合法，无法作为参数缩放依据。")
+        }
+    })
 }
 
 function validatePreferredDriveDiscs(errors, preferredDriveDiscs, context = {}) {
@@ -1628,6 +1898,98 @@ function validatePreferredDriveDiscs(errors, preferredDriveDiscs, context = {}) 
                 add(errors, `preferredDriveDiscs.mainStatLimits.${slot}[${index}]`, "不是支持的属性。")
             }
         }
+    }
+
+    const defaultObjectiveMode = preferredDriveDiscs.defaultObjectiveMode !== undefined
+        ? String(preferredDriveDiscs.defaultObjectiveMode ?? "").trim()
+        : ""
+    if (preferredDriveDiscs.defaultObjectiveMode !== undefined && !OPTIMIZER_OBJECTIVE_MODES.includes(defaultObjectiveMode)) {
+        add(errors, "preferredDriveDiscs.defaultObjectiveMode", "默认优化模式必须是 damage 或 priority。")
+    }
+
+    let hasValidStatPriorityRule = false
+    const priorities = preferredDriveDiscs.optimizationPriorities
+    if (priorities !== undefined) {
+        if (!Array.isArray(priorities)) {
+            add(errors, "preferredDriveDiscs.optimizationPriorities", "推荐优化优先级必须是数组。")
+        } else {
+            if (priorities.length > MAX_OPTIMIZATION_PRIORITIES) {
+                add(errors, "preferredDriveDiscs.optimizationPriorities", `推荐优化优先级最多配置 ${MAX_OPTIMIZATION_PRIORITIES} 项。`)
+            }
+            const maximized = new Set()
+            let outputCount = 0
+            let statRuleCount = 0
+            priorities.forEach((rule, index) => {
+                const path = `preferredDriveDiscs.optimizationPriorities[${index}]`
+                if (!rule || typeof rule !== "object" || Array.isArray(rule)) {
+                    add(errors, path, "优化优先级项必须是对象。")
+                    return
+                }
+                const type = String(rule.type ?? "").trim()
+                if (type === "output") {
+                    outputCount += 1
+                    if (outputCount > 1) {
+                        add(errors, path, "输出最大化目标不能重复配置。")
+                    } else if (index !== priorities.length - 1) {
+                        add(errors, path, "输出最大化目标必须放在优先级列表最后一位。")
+                    }
+                    return
+                }
+                if (type !== "reach" && type !== "maximize") {
+                    add(errors, `${path}.type`, "不支持的优化优先级类型。")
+                    return
+                }
+                statRuleCount += 1
+                const stat = String(rule.stat ?? "").trim()
+                const statValid = isSupportedPriorityStat(stat, context.agent ?? null)
+                if (!statValid) {
+                    add(errors, `${path}.stat`, "不是支持的局外面板优化属性。")
+                }
+                if (maximized.has(stat)) {
+                    add(errors, path, "该属性已在前面设为最大化，后续重复规则不会生效。")
+                }
+                if (type === "reach") {
+                    if (rule.targetSource !== undefined) {
+                        const source = normalizePriorityTargetSource(rule.targetSource)
+                        if (!source) {
+                            add(errors, `${path}.targetSource`, "动态目标来源格式无效，目前仅支持 mechanismCap 并提供 mechanismId。")
+                        } else if (context.agent) {
+                            const mechanism = findSharedMechanism(context.agent, source.mechanismId)
+                            if (!mechanism) {
+                                add(errors, `${path}.targetSource.mechanismId`, `引用的共享机制「${source.mechanismId}」不存在。`)
+                            } else {
+                                const resolved = resolveMechanismCapTarget(context.agent, source, { stat })
+                                if (!resolved) {
+                                    add(errors, `${path}.targetSource`, `无法从共享机制「${source.mechanismId}」反推出有效的「${stat}」封顶门槛。`)
+                                } else if (statValid) {
+                                    hasValidStatPriorityRule = true
+                                }
+                            }
+                        } else if (statValid) {
+                            hasValidStatPriorityRule = true
+                        }
+                    } else {
+                        if (typeof rule.value !== "number" || !Number.isFinite(rule.value) || rule.value <= 0) {
+                            add(errors, `${path}.value`, "目标数值必须是大于 0 的有限数字。")
+                        } else if (statValid) {
+                            hasValidStatPriorityRule = true
+                        }
+                    }
+                } else if (stat) {
+                    maximized.add(stat)
+                    if (statValid) {
+                        hasValidStatPriorityRule = true
+                    }
+                }
+            })
+            if (statRuleCount > MAX_OPTIMIZATION_PRIORITIES - 1) {
+                add(errors, "preferredDriveDiscs.optimizationPriorities", `推荐优化优先级最多配置 ${MAX_OPTIMIZATION_PRIORITIES - 1} 项局外属性目标（第 ${MAX_OPTIMIZATION_PRIORITIES} 项保留给输出最大化）。`)
+            }
+        }
+    }
+
+    if (defaultObjectiveMode === "priority" && (priorities === undefined || (Array.isArray(priorities) && !hasValidStatPriorityRule))) {
+        add(errors, "preferredDriveDiscs.optimizationPriorities", "默认优化模式为属性优先时，至少需要配置 1 项局外属性目标。")
     }
 
     const runtimeDefaults = preferredDriveDiscs.defaultFourPieceBuffRuntimeInputs
@@ -2831,8 +3193,282 @@ function validateCinemaBuffs(errors, cinemaBuffs, context = {}) {
         if (buff?.defaultChecked !== undefined && buff.defaultChecked !== false) {
             add(errors, `${path}.defaultChecked`, "影画 Buff 由所选影画等级决定是否生效，不能设为默认启用。")
         }
-        validateEffectSet(errors, buff, path, { requireRule: false, sourceType: "self", context })
+        if (usesSharedMechanism(buff)) {
+            validateLinkedSelfBuff(errors, buff, context, path)
+        } else {
+            validateEffectSet(errors, buff, path, { requireRule: false, sourceType: "self", context })
+        }
     })
+}
+
+function validateSharedMechanisms(errors, item, context = {}) {
+    const mechanisms = item?.combatBuffs?.sharedMechanisms
+    if (mechanisms === undefined || mechanisms === null) return
+    if (!Array.isArray(mechanisms)) {
+        add(errors, "combatBuffs.sharedMechanisms", "必须是数组。")
+        return
+    }
+    const mechanismById = new Map()
+    for (const mechanism of mechanisms) {
+        if (mechanism?.id) {
+            mechanismById.set(mechanism.id, mechanism)
+        }
+    }
+
+    mechanisms.forEach((mechanism, index) => {
+        const path = `combatBuffs.sharedMechanisms[${index}]`
+        if (!mechanism || typeof mechanism !== "object" || Array.isArray(mechanism)) {
+            add(errors, path, "共享机制必须是对象。")
+            return
+        }
+        const mechanismId = mechanism.id
+        requireId(errors, mechanism, `${path}.id`)
+        if (mechanismId) {
+            if (mechanisms.filter(entry => entry?.id === mechanismId).length > 1) {
+                add(errors, `${path}.id`, "同一角色的共享机制 ID 不能重复。")
+            }
+        }
+        requireName(errors, mechanism.name, `${path}.name.zhCN`)
+
+        const scaling = mechanism.skillScaling
+        const scalingParameterNames = []
+        if (scaling !== undefined) {
+            if (!scaling || typeof scaling !== "object" || Array.isArray(scaling)) {
+                add(errors, `${path}.skillScaling`, "技能成长必须是对象。")
+            } else {
+                if (typeof scaling.categoryId !== "string" || !scaling.categoryId.trim()) {
+                    add(errors, `${path}.skillScaling.categoryId`, "技能成长必须指定技能类别 ID。")
+                }
+                const parameters = scaling.parameters
+                if (!parameters || typeof parameters !== "object" || Array.isArray(parameters) || !Object.keys(parameters).length) {
+                    add(errors, `${path}.skillScaling.parameters`, "技能成长参数必须是非空对象。")
+                } else {
+                    for (const [name, values] of Object.entries(parameters)) {
+                        const paramPath = `${path}.skillScaling.parameters.${name}`
+                        if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name) || name === "x") {
+                            add(errors, paramPath, "成长参数名必须是有效标识符且不能使用 x。")
+                            continue
+                        }
+                        scalingParameterNames.push(name)
+                        if (!Array.isArray(values) || values.length !== SHARED_MECHANISM_SKILL_LEVEL_COUNT
+                            || !values.every(value => Number.isFinite(value))) {
+                            add(errors, paramPath, `必须填写 1–${SHARED_MECHANISM_SKILL_LEVEL_COUNT} 级共 ${SHARED_MECHANISM_SKILL_LEVEL_COUNT} 个有限数值。`)
+                        }
+                    }
+                }
+            }
+        }
+
+        const rules = Array.isArray(mechanism.effects) ? mechanism.effects : []
+        const ruleIds = new Set()
+        rules.forEach((rule, ruleIndex) => {
+            const rulePath = `${path}.effects[${ruleIndex}]`
+            const ruleId = String(rule?.id ?? "").trim()
+            if (!ruleId) add(errors, `${rulePath}.id`, "共享机制规则必须填写模板 ID。")
+            else if (ruleIds.has(ruleId)) add(errors, `${rulePath}.id`, "共享机制内的规则模板 ID 不能重复。")
+            ruleIds.add(ruleId)
+
+            const parameterSources = rule?.formula?.parameterSources
+            if (parameterSources !== undefined) {
+                if (rule?.type !== "formula" || !parameterSources || typeof parameterSources !== "object" || Array.isArray(parameterSources)) {
+                    add(errors, `${rulePath}.formula.parameterSources`, "公式参数来源必须是非空对象且仅用于公式规则。")
+                } else {
+                    for (const [paramName, source] of Object.entries(parameterSources)) {
+                        if (source?.kind !== "corePassiveScaling") {
+                            add(errors, `${rulePath}.formula.parameterSources.${paramName}`, "共享机制参数来源仅支持 corePassiveScaling；技能成长请统一写在 skillScaling.parameters。")
+                        } else if (scalingParameterNames.includes(paramName)) {
+                            add(errors, `${rulePath}.formula.parameterSources.${paramName}`, "同一参数不能同时绑定 skillScaling 与 corePassiveScaling。")
+                        }
+                    }
+                }
+            }
+
+            if (rule?.valueSource) {
+                if (rule.valueSource.kind !== "corePassiveScaling" || rule.type !== "fixed") {
+                    add(errors, `${rulePath}.valueSource`, "共享机制固定规则 valueSource 仅支持 corePassiveScaling；技能成长请使用 skillScalingField。")
+                }
+                if (rule?.skillScalingField !== undefined) {
+                    add(errors, `${rulePath}.valueSource`, "同一固定规则不能同时使用 valueSource 与 skillScalingField。")
+                }
+            }
+
+            if (rule?.skillScalingField !== undefined) {
+                const field = typeof rule.skillScalingField === "string" ? rule.skillScalingField.trim() : ""
+                const values = field ? scaling.parameters?.[field] : undefined
+                if (rule.type !== "fixed") {
+                    add(errors, `${rulePath}.skillScalingField`, "skillScalingField 仅支持固定值规则。")
+                }
+                if (!field || !Array.isArray(values) || values.length !== SHARED_MECHANISM_SKILL_LEVEL_COUNT) {
+                    add(errors, `${rulePath}.skillScalingField`, "skillScalingField 必须指向 skillScaling.parameters 中完整的 16 级成长参数。")
+                } else if (Number.isFinite(rule.value) && Number(rule.value) !== Number(values[11])) {
+                    add(errors, `${rulePath}.value`, "固定规则 12 级基础值必须与 skillScaling.parameters 的 12 级数值一致。")
+                }
+            }
+            if (rule?.teamValue !== undefined) {
+                if (rule.type !== "fixed") add(errors, `${rulePath}.teamValue`, "teamValue 仅支持固定值规则。")
+                requireFinite(errors, rule.teamValue, `${rulePath}.teamValue`)
+            }
+            if (rule?.selfOnly !== undefined && typeof rule.selfOnly !== "boolean") {
+                add(errors, `${rulePath}.selfOnly`, "selfOnly 必须是布尔值。")
+            }
+            if (rule?.selfOnly === true && rule?.teamValue !== undefined) {
+                add(errors, `${rulePath}.teamValue`, "仅主控生效的规则不能配置队友数值 teamValue。")
+            }
+        })
+        for (const name of scalingParameterNames) {
+            const formulaRules = rules.filter(rule => rule?.type === "formula"
+                && Object.prototype.hasOwnProperty.call(rule.formula?.parameters ?? {}, name))
+            const fixedRules = rules.filter(rule => rule?.type === "fixed" && rule.skillScalingField === name)
+            if (!formulaRules.length && !fixedRules.length) {
+                add(errors, `${path}.skillScaling.parameters.${name}`, "成长参数未被任何公式参数或固定规则 skillScalingField 声明。")
+            }
+            for (const rule of formulaRules) {
+                if (Array.isArray(scaling.parameters[name])
+                    && Number(rule.formula.parameters[name]) !== Number(scaling.parameters[name][11])) {
+                    add(errors, `${path}.skillScaling.parameters.${name}`, "公式初始参数值必须与技能成长表 12 级数值一致。")
+                }
+            }
+        }
+
+        const mechanismModifiers = Array.isArray(mechanism.buffModifiers) ? mechanism.buffModifiers : []
+        validateEffectSet(errors, { scope: "inCombat", effects: rules, buffModifiers: [] }, path, {
+            sharedTemplate: true,
+            requireRule: !(rules.length || mechanismModifiers.length),
+            sourceType: "self",
+            context: {
+                ...context,
+                agent: item,
+                allowCorePassiveScalingSource: true,
+                allowPotentialVisionScalingSource: false,
+            },
+        })
+
+        if (mechanism.buffModifiers !== undefined && !Array.isArray(mechanism.buffModifiers)) {
+            add(errors, `${path}.buffModifiers`, "必须是数组。")
+        }
+        const seenModifierIds = new Set()
+        mechanismModifiers.forEach((modifier, modIndex) => {
+            const modPath = `${path}.buffModifiers[${modIndex}]`
+            const modifierId = String(modifier?.id ?? "").trim()
+            if (!modifierId) add(errors, `${modPath}.id`, "共享机制修饰器必须填写模板 ID。")
+            else if (seenModifierIds.has(modifierId)) add(errors, `${modPath}.id`, "共享机制内的修饰器模板 ID 不能重复。")
+            seenModifierIds.add(modifierId)
+            const targetMechanismId = String(modifier?.targetMechanismId ?? "").trim()
+            const targetMechanism = mechanismById.get(targetMechanismId)
+            validateBuffModifier(errors, {
+                ...modifier,
+                targetBuffIds: targetMechanismId ? [`mechanism:${targetMechanismId}`] : [],
+            }, modPath, "inCombat", context, "self")
+            for (const key of ["legacyEffectId", "legacyTeamEffectId"]) {
+                if (modifier?.[key] !== undefined && (typeof modifier[key] !== "string" || !modifier[key].trim())) {
+                    add(errors, `${modPath}.${key}`, "旧效果 ID 必须是非空字符串。")
+                }
+            }
+            if (!targetMechanismId || !targetMechanism) {
+                add(errors, `${modPath}.targetMechanismId`, "修饰器引用的目标共享机制不存在。")
+                return
+            }
+            const targetRules = Array.isArray(targetMechanism.effects) ? targetMechanism.effects : []
+            const targetRuleIds = new Set(targetRules.map(rule => rule?.id))
+            for (const effectId of Array.isArray(modifier?.targetEffectIds) ? modifier.targetEffectIds : []) {
+                const targetRule = targetRules.find(rule => rule?.id === effectId)
+                if (!targetRuleIds.has(effectId) || !targetRule) {
+                    add(errors, `${modPath}.targetEffectIds`, `目标共享机制中不存在效果模板 ID：${effectId}。`)
+                    continue
+                }
+                if (modifier?.operation === ADD_FORMULA_PARAMETERS_OPERATION) {
+                    if (targetRule.type !== "formula") {
+                        add(errors, `${modPath}.targetEffectIds`, "addFormulaParameters 只能修饰公式规则。")
+                    }
+                    const parameterNames = new Set(Object.keys(targetRule.formula?.parameters ?? {}))
+                    for (const paramName of Object.keys(modifier.parameterDeltas ?? {})) {
+                        if (!parameterNames.has(paramName)) {
+                            add(errors, `${modPath}.parameterDeltas.${paramName}`, `目标公式不存在参数：${paramName}。`)
+                        }
+                    }
+                } else if (modifier?.operation === FOLLOW_BUFF_COVERAGE_OPERATION
+                    && targetRule.coverage === undefined && targetMechanism.coverage === undefined) {
+                    add(errors, `${modPath}.targetEffectIds`, `followBuffCoverage 的目标规则未配置覆盖率：${effectId}。`)
+                } else if (modifier?.operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) {
+                    if ((targetRule.type ?? "fixed") !== "formula") {
+                        add(errors, `${modPath}.targetEffectIds`, `scaleFormulaParameterByCoverage 只能修饰公式（formula）规则：${effectId}。`)
+                    } else if (!Object.prototype.hasOwnProperty.call(targetRule.formula?.parameters ?? {}, String(modifier.parameter ?? "").trim())) {
+                        add(errors, `${modPath}.parameter`, `目标公式不存在参数：${modifier.parameter}。`)
+                    }
+                }
+            }
+            if (modifier?.operation === SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION) {
+                if (modifier.sourceBuffId !== undefined && String(modifier.sourceBuffId ?? "").trim()) {
+                    add(errors, `${modPath}.sourceBuffId`, "共享机制模板中的 scaleFormulaParameterByCoverage 暂不支持跨 Buff sourceBuffId，请省略以读取本机制模板规则。")
+                }
+                const sourceTemplateRule = rules.find(rule => rule?.id === String(modifier?.sourceEffectId ?? "").trim())
+                if (!sourceTemplateRule) {
+                    add(errors, `${modPath}.sourceEffectId`, `共享机制中不存在来源规则模板：${modifier.sourceEffectId}。`)
+                } else if (!hasValidSourceCoverageConfig(sourceTemplateRule, mechanism)) {
+                    add(errors, `${modPath}.sourceEffectId`, "来源规则模板覆盖率声明不合法，无法作为参数缩放依据。")
+                }
+            }
+            if (mechanismModifiers.length && modifier.targetMechanismId) {
+                const allSelfConsumers = listSelfMechanismConsumers(item)
+                const ownSelfCount = allSelfConsumers.filter(entry => entry.buff.mechanismRef.mechanismId === mechanism.id).length
+                const targetSelfCount = allSelfConsumers.filter(entry => entry.buff.mechanismRef.mechanismId === targetMechanismId).length
+                if (ownSelfCount > 0 && targetSelfCount === 0) {
+                    add(errors, `${modPath}.targetMechanismId`, "修饰目标共享机制在主控侧缺少对应的链接 Buff。")
+                }
+            }
+        })
+
+        const selfConsumers = listSelfMechanismConsumers(item)
+            .filter(entry => entry.buff.mechanismRef.mechanismId === mechanism.id)
+        if (selfConsumers.length > 1) {
+            add(errors, `${path}.id`, "同一共享机制在同一角色自身 Buff（核心、额外能力、影画、技能）中只能链接一次。")
+        }
+    })
+}
+
+function validateLinkedSelfBuff(errors, buff, context, path) {
+    const agent = context?.agent ?? {}
+    if (buff.mechanismRef.agentId !== undefined
+        && String(buff.mechanismRef.agentId).trim() !== String(agent.id ?? "")) {
+        add(errors, `${path}.mechanismRef.agentId`, "自身 Buff 的共享机制不能指向其他角色。")
+    }
+    const mechanism = findSharedMechanism(agent, buff.mechanismRef.mechanismId)
+    if (!mechanism) {
+        add(errors, `${path}.mechanismRef.mechanismId`, "引用的共享机制不存在于 combatBuffs.sharedMechanisms。")
+        return
+    }
+    for (const issue of inspectMechanismConsumerBindings(mechanism, buff)) {
+        add(errors, `${path}.effectIds`, issue)
+    }
+    const allSelfConsumers = listSelfMechanismConsumers(agent)
+    const resolveConsumer = targetMechanismId => {
+        const targets = allSelfConsumers.filter(entry => entry.buff.mechanismRef.mechanismId === targetMechanismId)
+        return targets.length === 1 ? { buffId: targets[0].buffId, effectIds: targets[0].buff.effectIds ?? {} } : null
+    }
+    let projected
+    try {
+        projected = projectSelfMechanismBuff(agent, buff, mechanism, resolveConsumer)
+    } catch (error) {
+        add(errors, `${path}.mechanismRef`, error?.message ?? "共享机制投影失败。")
+        return
+    }
+    const projectionContext = {
+        ...context,
+        agent,
+        allowCorePassiveScalingSource: true,
+        allowPotentialVisionScalingSource: false,
+    }
+    validateEffectSet(errors, projected, path, { requireRule: true, sourceType: "self", context: projectionContext })
+    if (Array.isArray(buff.effects) && buff.effects.length > 0) {
+        validateEffectSet(errors, buff, path, { requireRule: true, sourceType: "self", context: projectionContext })
+        if (JSON.stringify(buff.effects) !== JSON.stringify(projected.effects)) {
+            add(errors, `${path}.effects`, "引用共享机制后不在 Buff 内单独维护派生规则，请修改 combatBuffs.sharedMechanisms。")
+        }
+    }
+    if (Array.isArray(buff.buffModifiers) && buff.buffModifiers.length > 0
+        && JSON.stringify(buff.buffModifiers) !== JSON.stringify(projected.buffModifiers)) {
+        add(errors, `${path}.buffModifiers`, "引用共享机制后不在 Buff 内单独维护派生修饰器，请修改 combatBuffs.sharedMechanisms。")
+    }
 }
 
 function validateSkillBuffs(errors, skillBuffs, context = {}, agentId = "") {
@@ -2870,7 +3506,11 @@ function validateSkillBuffs(errors, skillBuffs, context = {}, agentId = "") {
         if (hasSourceRef || !hasText(buff?.source)) {
             validateSkillBuffSourceRef(errors, sourceRef, `${path}.sourceSkillRef`, context, agentId)
         }
-        validateEffectSet(errors, buff, path, { requireRule: true, sourceType: "self", context })
+        if (usesSharedMechanism(buff)) {
+            validateLinkedSelfBuff(errors, buff, context, path)
+        } else {
+            validateEffectSet(errors, buff, path, { requireRule: true, sourceType: "self", context })
+        }
     })
 }
 
@@ -3090,22 +3730,33 @@ function validateAgent(item, context) {
         add(errors, "sharpProfile", "锋御角色必须填写伤害档案。")
     }
 
-    validateEffectSet(errors, item?.combatBuffs?.corePassive, "combatBuffs.corePassive", {
-        sourceType: "self",
-        context: { ...context, agent: item, allowCorePassiveScalingSource: true, allowPotentialVisionScalingSource: true },
-    })
+    if (usesSharedMechanism(item?.combatBuffs?.corePassive)) {
+        validateLinkedSelfBuff(errors, item.combatBuffs.corePassive, { ...context, agent: item }, "combatBuffs.corePassive")
+    } else {
+        validateEffectSet(errors, item?.combatBuffs?.corePassive, "combatBuffs.corePassive", {
+            sourceType: "self",
+            ownerBuffId: item?.id ? `agent:${item.id}.corePassive` : undefined,
+            context: { ...context, agent: item, allowCorePassiveScalingSource: true, allowPotentialVisionScalingSource: true },
+        })
+    }
     validatePotentialVision(errors, item?.potentialVision)
-    validateEffectSet(errors, item?.combatBuffs?.additionalAbility, "combatBuffs.additionalAbility", {
-        sourceType: "self",
-        context: { ...context, agent: item, allowPotentialVisionScalingSource: true },
-    })
+    if (usesSharedMechanism(item?.combatBuffs?.additionalAbility)) {
+        validateLinkedSelfBuff(errors, item.combatBuffs.additionalAbility, { ...context, agent: item }, "combatBuffs.additionalAbility")
+    } else {
+        validateEffectSet(errors, item?.combatBuffs?.additionalAbility, "combatBuffs.additionalAbility", {
+            sourceType: "self",
+            ownerBuffId: item?.id ? `agent:${item.id}.additionalAbility` : undefined,
+            context: { ...context, agent: item, allowPotentialVisionScalingSource: true },
+        })
+    }
+    validateSharedMechanisms(errors, item, context)
     validateSkillBuffs(errors, item?.combatBuffs?.skillBuffs, {
         ...context, agent: item, allowCorePassiveScalingSource: true,
     }, item?.id)
-    validateCinemaBuffs(errors, item?.combatBuffs?.cinemaBuffs, context)
+    validateCinemaBuffs(errors, item?.combatBuffs?.cinemaBuffs, { ...context, agent: item })
     validateCrossBuffAgentStackGroups(errors, item?.combatBuffs)
     validateAnomalyReleaseProfiles(errors, item?.anomalyReleaseProfiles, context, item?.id)
-    validatePreferredDriveDiscs(errors, item?.preferredDriveDiscs, context)
+    validatePreferredDriveDiscs(errors, item?.preferredDriveDiscs, { ...context, agent: item })
     validateImportantSubStats(errors, item?.importantSubStats)
     validateImportantPanelStats(errors, item?.importantPanelStats)
     const agentContext = { ...context, currentAgent: item }
@@ -3347,21 +3998,82 @@ function validateTeammateBuff(item, context) {
     requireEnum(errors, item?.buff?.scope, EFFECT_SCOPE_VALUES, "buff.scope")
     validateCoverage(errors, item?.buff?.coverage, "buff.coverage")
     validateRuntimeParameters(errors, item?.buff?.runtimeParameters, "buff.runtimeParameters")
-    validateEffectSet(errors, item?.buff, "buff", {
-        requireRule: true,
-        sourceType: "teammate",
-        context: {
+
+    const linked = usesSharedMechanism(item?.buff)
+    let rulesForScalingCheck = item?.buff
+    if (linked) {
+        const ref = item.buff.mechanismRef
+        const ownerAgentId = String(ref.agentId ?? item.teammate.id ?? "").trim()
+        const agents = Array.isArray(context?.agents) ? context.agents : []
+        const ownerAgent = agents.find(agent => agent?.id === ownerAgentId)
+        const mechanism = findSharedMechanism(ownerAgent, ref.mechanismId)
+        if (!ownerAgent || !mechanism) {
+            add(errors, "buff.mechanismRef", `找不到共享机制所属角色或定义：${ownerAgentId} / ${ref.mechanismId}。`)
+            return errors
+        }
+        for (const issue of inspectMechanismConsumerBindings(mechanism, item.buff)) {
+            add(errors, "buff.effectIds", issue)
+        }
+        const persistedGroup = (Array.isArray(context?.teammates) ? context.teammates : [])
+            .find(group => String(group?.id ?? "") === String(item.teammate?.id ?? ""))
+        const baseSiblings = Array.isArray(item.teammate?.buffs)
+            ? item.teammate.buffs
+            : (Array.isArray(persistedGroup?.buffs) ? persistedGroup.buffs : [])
+        const siblingById = new Map()
+        for (const entry of baseSiblings) {
+            if (entry?.id) siblingById.set(entry.id, entry)
+        }
+        if (item.buff?.id) siblingById.set(item.buff.id, item.buff)
+        const groupForProjection = { ...item.teammate, buffs: [...siblingById.values()] }
+        let projected
+        try {
+            projected = projectTeammateMechanismBuff(groupForProjection, item.buff, agents)
+        } catch (error) {
+            add(errors, "buff.mechanismRef", error?.message ?? "共享机制投影失败。")
+            return errors
+        }
+        rulesForScalingCheck = projected
+        const ruleValidationContext = {
             ...context,
+            modifierGroup: groupForProjection,
             runtimeParameters: item?.buff?.runtimeParameters ?? [],
-        },
-    })
+        }
+        validateEffectSet(errors, projected, "buff", {
+            requireRule: true,
+            sourceType: "teammate",
+            context: ruleValidationContext,
+        })
+        if (Array.isArray(item.buff.effects) && item.buff.effects.length > 0) {
+            validateEffectSet(errors, item.buff, "buff", {
+                requireRule: true,
+                sourceType: "teammate",
+                context: ruleValidationContext,
+            })
+            if (JSON.stringify(item.buff.effects) !== JSON.stringify(projected.effects)) {
+                add(errors, "buff.effects", "引用共享机制后不在队友 Buff 内单独维护派生规则，请修改主控角色的 sharedMechanisms。")
+            }
+        }
+        if (Array.isArray(item.buff.buffModifiers) && item.buff.buffModifiers.length > 0
+            && JSON.stringify(item.buff.buffModifiers) !== JSON.stringify(projected.buffModifiers)) {
+            add(errors, "buff.buffModifiers", "引用共享机制后不在队友 Buff 内单独维护派生修饰器，请修改主控角色的 sharedMechanisms。")
+        }
+    } else {
+        validateEffectSet(errors, item?.buff, "buff", {
+            requireRule: true,
+            sourceType: "teammate",
+            context: {
+                ...context,
+                runtimeParameters: item?.buff?.runtimeParameters ?? [],
+            },
+        })
+    }
 
     const skillParameters = new Set()
     const registerParameter = name => {
         if (skillParameters.has(name)) add(errors, "buff.effects", `队友技能成长参数 ${name} 重复。`)
         skillParameters.add(name)
     }
-    for (const rule of rulesOf(item?.buff)) {
+    for (const rule of rulesOf(rulesForScalingCheck)) {
         if (rule.type === "fixed" && rule.valueSource?.kind === "teammateSkillScaling") {
             registerParameter(rule.valueSource.field)
         }

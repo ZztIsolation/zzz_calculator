@@ -1,0 +1,258 @@
+{
+  "agentId": "pan_yinhu",
+  "gameId": "1421",
+  "officialEntryPageId": "1300",
+  "officialEntryVersion": "1793199168",
+  "officialEntrySha256": "5ea7918f7ffb7cd54b406c693175637b075a2624670f05a2da34ae74048a9113",
+  "weaponOfficialEntryPageId": "1345",
+  "weaponOfficialEntryVersion": "1749220700",
+  "weaponOfficialEntrySha256": "e18997a42bec614bf8377550b0a1aff3094d44dcbcb425fcc0b6d17f6f2a20d6",
+  "weaponNanokaSha256": "10e6bdca80bea4bfb04ccb0aec6eac81d5f284a6c836b06d07b8eb35ebe3a50e",
+  "nanokaVersion": "3.4",
+  "nanokaSha256": "1f3191bda2a4f7e11fc69cf6c4bd7a2ea8a179b433feb1285bb7b1cc39ba2fdd",
+  "acquiredAt": "2026-12-19",
+  "level60BaseStats": {
+    "hpBase": 8453,
+    "atkBase": 586,
+    "defBase": 712,
+    "critRate": 5,
+    "critDmg": 50,
+    "impact": 94,
+    "anomalyProficiency": 90,
+    "anomalyMastery": 91,
+    "penRatio": 0,
+    "energyRegen": 120
+  },
+  "coreSkillFStats": {
+    "atkBase": 661,
+    "energyRegen": 156
+  },
+  "corePassiveScaling": [
+    { "level": 1, "openMeridiansSheerForceRatioPct": 9 },
+    { "level": 2, "openMeridiansSheerForceRatioPct": 10.5 },
+    { "level": 3, "openMeridiansSheerForceRatioPct": 12 },
+    { "level": 4, "openMeridiansSheerForceRatioPct": 13.5 },
+    { "level": 5, "openMeridiansSheerForceRatioPct": 15 },
+    { "level": 6, "openMeridiansSheerForceRatioPct": 16.5 },
+    { "level": 7, "openMeridiansSheerForceRatioPct": 18 }
+  ],
+  "hoYoWikiKnownTypos": [
+    {
+      "moveId": "basic_supreme_flurry",
+      "rowId": "hit_2",
+      "sourceRow": "二段伤害倍率",
+      "level": 12,
+      "hoYoWiki": 100.3,
+      "nanokaClient": 100.4,
+      "note": "实质差异（百科 100.3% = 100.3% vs Nanoka 100.4%）"
+    },
+    {
+      "moveId": "dodge_scorching_wok",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 5,
+      "hoYoWiki": 113.9,
+      "nanokaClient": 113.8,
+      "note": "实质差异（百科 113.9% = 113.9% vs Nanoka 113.8%）"
+    },
+    {
+      "moveId": "dodge_counter_mountain_shaker",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 7,
+      "hoYoWiki": null,
+      "nanokaClient": 244.5,
+      "note": "官方百科错将 L7 失衡倍率文本重复写成「伤害倍率：339.2%」，缺失失衡值"
+    },
+    {
+      "moveId": "special_meridian_break",
+      "rowId": "hit_1",
+      "sourceRow": "一段伤害倍率",
+      "level": 13,
+      "hoYoWiki": 204,
+      "nanokaClient": 204.1,
+      "note": "实质差异（百科 204% = 204% vs Nanoka 204.1%）"
+    },
+    {
+      "moveId": "special_meridian_break",
+      "rowId": "hit_2",
+      "sourceRow": "二段伤害倍率",
+      "level": 13,
+      "hoYoWiki": 204,
+      "nanokaClient": 204.1,
+      "note": "实质差异（百科 204% = 204% vs Nanoka 204.1%）"
+    },
+    {
+      "moveId": "special_meridian_break",
+      "rowId": "hit_3",
+      "sourceRow": "三段伤害倍率",
+      "level": 13,
+      "hoYoWiki": 204,
+      "nanokaClient": 204.1,
+      "note": "实质差异（百科 204% = 204% vs Nanoka 204.1%）"
+    },
+    {
+      "moveId": "ex_special_mountain_palm",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 14,
+      "hoYoWiki": 409.3,
+      "nanokaClient": 409.4,
+      "note": "实质差异（百科 409.3% = 409.3% vs Nanoka 409.4%）"
+    },
+    {
+      "moveId": "ultimate_feast_fit_for_an_emperor",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 1,
+      "hoYoWiki": 1627.8,
+      "nanokaClient": 1627.9,
+      "note": "实质差异（百科 1627.8% = 1627.8% vs Nanoka 1627.9%）"
+    },
+    {
+      "moveId": "ultimate_feast_fit_for_an_emperor",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 12,
+      "hoYoWiki": 3255.8,
+      "nanokaClient": 3255.9,
+      "note": "实质差异（百科 3255.8% = 3255.8% vs Nanoka 3255.9%）"
+    }
+  ],
+  "hoYoWikiDisplayTruncations": [],
+  "skills": {
+    "basic_supreme_flurry": {
+      "name": "普通攻击：极意连打",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "hit_1": { "label": "一段伤害倍率", "kind": "damageMultiplier", "values": [49.7, 54.3, 58.9, 63.5, 68.1, 72.7, 77.3, 81.9, 86.5, 91.1, 95.7, 100.3, 104.9, 109.5, 114.1, 118.7] },
+        "hit_2": { "label": "二段伤害倍率", "kind": "damageMultiplier", "values": [49.8, 54.4, 59, 63.6, 68.2, 72.8, 77.4, 82, 86.6, 91.2, 95.8, 100.4, 105, 109.6, 114.2, 118.8] },
+        "hit_3": { "label": "三段伤害倍率", "kind": "damageMultiplier", "values": [109.4, 119.4, 129.4, 139.4, 149.4, 159.4, 169.4, 179.4, 189.4, 199.4, 209.4, 219.4, 229.4, 239.4, 249.4, 259.4] },
+        "hit_4": { "label": "四段伤害倍率", "kind": "damageMultiplier", "values": [211.3, 230.6, 249.9, 269.2, 288.5, 307.8, 327.1, 346.4, 365.7, 385, 404.3, 423.6, 442.9, 462.2, 481.5, 500.8] },
+        "daze_1": { "label": "一段失衡倍率", "kind": "dazeMultiplier", "values": [24.9, 26.1, 27.3, 28.5, 29.7, 30.9, 32.1, 33.3, 34.5, 35.7, 36.9, 38.1, 39.3, 40.5, 41.7, 42.9] },
+        "daze_2": { "label": "二段失衡倍率", "kind": "dazeMultiplier", "values": [47.5, 49.7, 51.9, 54.1, 56.3, 58.5, 60.7, 62.9, 65.1, 67.3, 69.5, 71.7, 73.9, 76.1, 78.3, 80.5] },
+        "daze_3": { "label": "三段失衡倍率", "kind": "dazeMultiplier", "values": [84.3, 88.2, 92.1, 96, 99.9, 103.8, 107.7, 111.6, 115.5, 119.4, 123.3, 127.2, 131.1, 135, 138.9, 142.8] },
+        "daze_4": { "label": "四段失衡倍率", "kind": "dazeMultiplier", "values": [166.5, 174.1, 181.7, 189.3, 196.9, 204.5, 212.1, 219.7, 227.3, 234.9, 242.5, 250.1, 257.7, 265.3, 272.9, 280.5] }
+      }
+    },
+    "dodge_scorching_wok": {
+      "name": "冲刺攻击：热油鼎盛",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": ["dashAttack"],
+      "damageElement": "physical",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [83.4, 91, 98.6, 106.2, 113.8, 121.4, 129, 136.6, 144.2, 151.8, 159.4, 167, 174.6, 182.2, 189.8, 197.4] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [41.7, 43.6, 45.5, 47.4, 49.3, 51.2, 53.1, 55, 56.9, 58.8, 60.7, 62.6, 64.5, 66.4, 68.3, 70.2] }
+      }
+    },
+    "dodge_counter_mountain_shaker": {
+      "name": "闪避反击：移峰倒海",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": ["dodgeCounter"],
+      "damageElement": "physical",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [219.2, 239.2, 259.2, 279.2, 299.2, 319.2, 339.2, 359.2, 379.2, 399.2, 419.2, 439.2, 459.2, 479.2, 499.2, 519.2] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [191.7, 200.5, 209.3, 218.1, 226.9, 235.7, 244.5, 253.3, 262.1, 270.9, 279.7, 288.5, 297.3, 306.1, 314.9, 323.7] }
+      }
+    },
+    "assist_quick_welcome_dish": {
+      "name": "快速支援：抬头见喜",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": ["assistAttack"],
+      "damageElement": "physical",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [91.7, 100.1, 108.5, 116.9, 125.3, 133.7, 142.1, 150.5, 158.9, 167.3, 175.7, 184.1, 192.5, 200.9, 209.3, 217.7] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [45.9, 48, 50.1, 52.2, 54.3, 56.4, 58.5, 60.6, 62.7, 64.8, 66.9, 69, 71.1, 73.2, 75.3, 77.4] }
+      }
+    },
+    "assist_defensive_disarm": {
+      "name": "招架支援：见敌卸甲",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "daze_light": { "label": "轻招架失衡倍率", "kind": "dazeMultiplier", "values": [225.1, 235.4, 245.7, 256, 266.3, 276.6, 286.9, 297.2, 307.5, 317.8, 328.1, 338.4, 348.7, 359, 369.3, 379.6] },
+        "daze_heavy": { "label": "重招架失衡倍率", "kind": "dazeMultiplier", "values": [268.4, 280.6, 292.8, 305, 317.2, 329.4, 341.6, 353.8, 366, 378.2, 390.4, 402.6, 414.8, 427, 439.2, 451.4] },
+        "daze_chain": { "label": "连续招架失衡倍率", "kind": "dazeMultiplier", "values": [108.4, 113.4, 118.4, 123.4, 128.4, 133.4, 138.4, 143.4, 148.4, 153.4, 158.4, 163.4, 168.4, 173.4, 178.4, 183.4] }
+      }
+    },
+    "assist_followup_turn_the_tide": {
+      "name": "支援突击：借势打势",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": ["assistAttack"],
+      "damageElement": "physical",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [337.4, 368.1, 398.8, 429.5, 460.2, 490.9, 521.6, 552.3, 583, 613.7, 644.4, 675.1, 705.8, 736.5, 767.2, 797.9] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [293.5, 306.9, 320.3, 333.7, 347.1, 360.5, 373.9, 387.3, 400.7, 414.1, 427.5, 440.9, 454.3, 467.7, 481.1, 494.5] }
+      }
+    },
+    "special_explosive_acupoint_finger": {
+      "name": "特殊技：爆音点穴指",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [62.5, 68.2, 73.9, 79.6, 85.3, 91, 96.7, 102.4, 108.1, 113.8, 119.5, 125.2, 130.9, 136.6, 142.3, 148] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [62.5, 65.4, 68.3, 71.2, 74.1, 77, 79.9, 82.8, 85.7, 88.6, 91.5, 94.4, 97.3, 100.2, 103.1, 106] }
+      }
+    },
+    "special_meridian_break": {
+      "name": "特殊技：断脉破穴手",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "hit_1": { "label": "一段伤害倍率", "kind": "damageMultiplier", "values": [97.3, 106.2, 115.1, 124, 132.9, 141.8, 150.7, 159.6, 168.5, 177.4, 186.3, 195.2, 204.1, 213, 221.9, 230.8] },
+        "daze_1": { "label": "一段失衡倍率", "kind": "dazeMultiplier", "values": [41.7, 43.6, 45.5, 47.4, 49.3, 51.2, 53.1, 55, 56.9, 58.8, 60.7, 62.6, 64.5, 66.4, 68.3, 70.2] },
+        "hit_2": { "label": "二段伤害倍率", "kind": "damageMultiplier", "values": [97.3, 106.2, 115.1, 124, 132.9, 141.8, 150.7, 159.6, 168.5, 177.4, 186.3, 195.2, 204.1, 213, 221.9, 230.8] },
+        "daze_2": { "label": "二段失衡倍率", "kind": "dazeMultiplier", "values": [41.7, 43.6, 45.5, 47.4, 49.3, 51.2, 53.1, 55, 56.9, 58.8, 60.7, 62.6, 64.5, 66.4, 68.3, 70.2] },
+        "hit_3": { "label": "三段伤害倍率", "kind": "damageMultiplier", "values": [97.3, 106.2, 115.1, 124, 132.9, 141.8, 150.7, 159.6, 168.5, 177.4, 186.3, 195.2, 204.1, 213, 221.9, 230.8] },
+        "daze_3": { "label": "三段失衡倍率", "kind": "dazeMultiplier", "values": [41.7, 43.6, 45.5, 47.4, 49.3, 51.2, 53.1, 55, 56.9, 58.8, 60.7, 62.6, 64.5, 66.4, 68.3, 70.2] }
+      }
+    },
+    "ex_special_mountain_palm": {
+      "name": "强化特殊技：贴山震脉靠",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": ["exSpecial"],
+      "damageElement": "physical",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [384.1, 419.1, 454.1, 489.1, 524.1, 559.1, 594.1, 629.1, 664.1, 699.1, 734.1, 769.1, 804.1, 839.1, 874.1, 909.1] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [257.3, 269, 280.7, 292.4, 304.1, 315.8, 327.5, 339.2, 350.9, 362.6, 374.3, 386, 397.7, 409.4, 421.1, 432.8] },
+        "energy_cost": { "label": "能量消耗", "kind": "energyCost", "values": [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60] }
+      }
+    },
+    "chain_wok_hei_impact": {
+      "name": "连携技：锅气灌顶",
+      "categoryId": "chain",
+      "skillType": "chain",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [632.3, 689.8, 747.3, 804.8, 862.3, 919.8, 977.3, 1034.8, 1092.3, 1149.8, 1207.3, 1264.8, 1322.3, 1379.8, 1437.3, 1494.8] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [233.3, 244, 254.7, 265.4, 276.1, 286.8, 297.5, 308.2, 318.9, 329.6, 340.3, 351, 361.7, 372.4, 383.1, 393.8] }
+      }
+    },
+    "ultimate_feast_fit_for_an_emperor": {
+      "name": "终结技：满汉全席！",
+      "categoryId": "chain",
+      "skillType": "ultimate",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "damage": { "label": "伤害倍率", "kind": "damageMultiplier", "values": [1627.9, 1775.9, 1923.9, 2071.9, 2219.9, 2367.9, 2515.9, 2663.9, 2811.9, 2959.9, 3107.9, 3255.9, 3403.9, 3551.9, 3699.9, 3847.9] },
+        "daze": { "label": "失衡倍率", "kind": "dazeMultiplier", "values": [98.4, 102.9, 107.4, 111.9, 116.4, 120.9, 125.4, 129.9, 134.4, 138.9, 143.4, 147.9, 152.4, 156.9, 161.4, 165.9] }
+      }
+    }
+  }
+}

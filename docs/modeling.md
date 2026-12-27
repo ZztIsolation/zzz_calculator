@@ -51,6 +51,8 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 
 异常掌控的百分比与固定点数不共用累加桶：核心技固定加成属于角色白值，局外 `anomalyMastery` 百分比乘白值，局内百分比乘局外面板，`anomalyMasteryFlat` 最后相加。显示取整不代表所有依赖公式都使用取整值：各取整点由使用它的公式单独规定，复用转换前先看对应角色文件和回归条款。
 
+核心节点的基础冲击力 `{ "stat": "impact", "mode": "flat", "target": "base" }`（Nanoka 属性 `12201`，如凯撒每节点 `+6`）先加到 `level60.impact` 上，再乘冲击力%，最后加固定冲击力：面板 = (白值 + 核心) × (1 + 冲击力%) + 固定冲击力。`impactFlat` 仍是百分比之后再加的固定值，只用于原文写明固定冲击力的来源。
+
 ## 效果、来源与目标
 
 效果保留自己的归属：核心被动、额外能力、影画、招式来源 Buff、音擎、套装、队友、场地或 Boss。招式来源 Buff 使用 `combatBuffs.skillBuffs[]`：必须有名称、描述、布尔默认状态，以及引用当前角色技能目录/大类的 `sourceSkillRef`，可进一步限定到某个招式（省略 `moveId` 表示目录级来源）；不得携带倍率行或引用其他角色。来源不是技能的状态（如浸染）可不填 `sourceSkillRef`，改填 `source` 来源标签（如“异常效果”），标签显示为“来源标签｜Buff 名”；两者都缺失仍判无效，填了不完整的 `sourceSkillRef` 仍按技能来源校验。前台把它归入“自身 Buff”，以 `agent:<角色>.skill.<Buff>` 作为选择和运行时键。它不是任何提到招式的效果的通用容器。
@@ -64,12 +66,21 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 | 条件约束 | 属性、特性、排除、角色身份和事件条件只约束自己所在的规则 |
 | 覆盖率 | 按单条效果规则配置；目录/运行时用 `0..1`，维护页用百分比。缺省按 100% 计算并忽略注入的覆盖 |
 | 叠层 | 共享控件保留共享身份；同一角色跨自身 Buff 来源可共用同一 `stackGroup`（运行时、工作台与维护校验同步，旧存档冲突优先保留单边非默认手动值，双边非默认冲突按主来源顺序归并）；`activationStacks` 阈值不是额外的无条件效果 |
-| Buff 修饰器 | 支持 `multiplyResolvedValue`（乘算已解析效果，可用于 Buff 效果或既有技能倍率行）与 `addValue`（加算基础数值并随目标规则覆盖率缩放，**仅用于 Buff 效果规则、不支持技能倍率行**；技能倍率加算使用 `skillMultiplierBonus`），只修饰所引用的规则一次；来源 Buff 不存在或目标叠层未激活时，修饰器不能独立产生收益 |
+| Buff 修饰器 | 支持 `multiplyResolvedValue`（乘算已解析效果，可用于 Buff 效果或既有技能倍率行）、`addValue`（加算基础数值并随目标规则覆盖率缩放，**仅用于 Buff 效果规则、不支持技能倍率行**；技能倍率加算使用 `skillMultiplierBonus`）、`addFormulaParameters`（对目标公式参数加数值）和 `scaleFormulaParameterByCoverage`（按来源规则覆盖率缩放目标公式参数）。`followBuffCoverage` 让附加效果跟随目标状态。修饰器只应用一次，来源关闭或目标缺失时不能留下额外收益。保存时必须能解析所引用的规则 |
 | 持续时间与冷却 | 是描述或显式公式参数，不自动推导覆盖率 |
 
 **队友技能成长**　显式标记 `teammateSkillScaling` 的固定值或公式参数按技能练满计算。0～2、3～4、5～6 影分别使用 12、14、16 级。只读取队友槽位的影画，单独勾选影画增益不改变技能等级。导入资料仍提供影画，实际技能等级不参与这些队友增益。读取旧配装时会清除已取消的手填或导入等级，下次保存时写回。覆盖率、生命值、主控角色的技能配置和原始导入资料均保留。
 
 只有启用了此类增益的队友，工作台才会把对应槽位的影画按队友 ID 写入 `combatBuffs.teammateCinemaLevels`。无槽位记录的旧配置沿用队友选择器的推断规则。共享计算核心在应用修饰器和编译评分前解析技能档位，缺少对应队友影画时按 0 影处理。录入方法见[角色建模手册](character-modeling-handbook.md#四原文句式与建模写法)。
+
+**主控与队友共享辅助机制**　角色在 `combatBuffs.sharedMechanisms` 中维护公式、成长和修饰关系。核心被动、额外能力、技能或影画与同角色队友条目通过 `mechanismRef` 引用定义。加载目录时，[共享机制模块](../core/sharedMechanism.js)按受益人展开标准效果。没有主控模型的队友和未迁移的效果仍可独立维护。
+
+- 面板和等级由提供增益的角色决定。主控的属性转换读取自身局外面板，核心按所选等级、技能按对应类别的最终等级取值。缺少技能等级时沿用 12 级。队友使用独立来源输入，核心按满级，技能沿用上方的队友影画分档。固定效果和公式参数可以使用同一类 1–16 级成长表。
+- 固定值默认两侧相同。存在 `teamValue` 时其他角色取该值，零值也有效。百分比加攻的基数仍取受益人的相应面板。队友规则自动排除提供增益的角色。阵容推荐、两侧开关和覆盖率仍各自保存。
+- 同一状态触发的附加效果用 `followBuffCoverage` 声明依赖目标 Buff 的启用状态与覆盖率。它按目标覆盖率缩放一次，不改写保存的运行时覆盖率；目标关闭或为 0% 时附加效果为 0。附加项自己的开关与手动覆盖仍独立。显式手填 0 保持不变，纯修饰器条目不伪造效果覆盖输入。
+- 共享修饰器用 `targetMechanismId` 和模板效果定位同侧目标。`addFormulaParameters` 先在目标已解析的成长参数上加 `parameterDeltas`，再执行目标公式及封顶，最后只按目标规则折算一次覆盖率。`scaleFormulaParameterByCoverage` 从来源 Buff 规则读取运行时覆盖率，以 `baseValue × 来源覆盖率` 写入计算用目标公式参数，不改写持久化 `runtimeInputs`；来源和目标标识必须可解析，目标必须是声明了该参数的公式规则。共享模板内省略 `sourceBuffId` 时，从修饰器所属机制的来源规则读取覆盖率，并在投影时按来源消费者的 `effectIds` 映射来源规则 ID；共享模板暂不支持显式跨 Buff `sourceBuffId`。原效果关闭时修饰器没有收益。`multiplyResolvedValue` 和 `addValue` 保留原意。
+- 从两条独立来源迁到一个来源时，保留原 Buff 开关。旧手填数值按来源标记归并，只有旧增强项手填时可回填原效果。缺少手动标记时，将显式零值或非默认值视为手填。两边均已手填且冲突时使用原效果的值，保留旧值并提示。显式零值不视为空，旧增强项的独立覆盖率不再参与计算。
+- 维护页在角色侧编辑定义，链接条目显示对应效果预览。保存时清除派生副本。单条队友请求不含完整分组时，校验读取已保存的同组条目并合入当前草稿。字段写法见[角色建模手册](character-modeling-handbook.md#四原文句式与建模写法)。
 
 自身效果可以设置 `requirement.minPotentialLevel` / `maxPotentialLevel`。潜能物化在面板和事件编译前过滤未生效的规则，不阻止在 P0 选择已录入招式。动态 `valueSource` 支持固定和叠层规则：普通叠层的解析值是每层值；带 `activationStacks` 时是固定的激活量。结构化成长来源存在时，P0 兼容值可以是 0。
 
@@ -82,6 +93,7 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 - 精确指定属性异常的 `anomalyDamageBonus` 与防御修正作为原异常来源规则，由异放继承一次；显式异放规则是触发侧额外规则，两者不得因目录重复录入而双算；继承不得扩大到紊乱或耀变。不新增异放专属增伤字段。
 - `alienationCoefficientBonus` 是不向玩家自定义 Buff 菜单开放的内部事件修正，独立形成 `1 + 加成/100` 的异化乘区；属性异常、异放和紊乱乘入该区，异放只从原异常来源（实时数据或外部冻结快照）继承，触发者侧不得重复乘算。耀变评分使用其专用异化公式。具体角色验收见[蕾米埃尔·丹](characters/remielle_dan.md)。
 - `stunDmgMultiplierBonusCapAlways` 表示捕获的失衡易伤“加成上限”而非固定增伤：匹配事件无论是否失衡，都按 `min(目标配置失衡倍率 + 失衡倍率加算, 1 + 上限)` 计算。未失衡事件不应用普通失衡易伤，但仍应用 `stunDmgMultiplierBonusAlways`。
+- `stunDmgMultiplierBonusFloorAlways` 仅用于异常目标的紊乱结算，表示“未失衡加算、已失衡保底”的失衡易伤字段（记 `F` 为已换算小数的取值，默认 0）：`F = 0` 时现有结果保持不变；未失衡时按 `max(0, 1 + A + F)` 加算（`A` 为 `stunDmgMultiplierBonusAlways`）；已失衡时按 `max(m, 1 + F)` 保底（`m = max(0, C + B + A)`）；同时存在 `stunDmgMultiplierBonusCapAlways`（`K > 0`）时先保底再封顶：`min(max(captured, 1 + F), 1 + K)`。多个来源合并时在乘入覆盖率后取最大值而非相加；覆盖率仍先乘进 `value` 再合并（如 0.5 覆盖率下 `F = 0.175`，属已知近似）。该字段不参与异放来源继承。
 - 伤害事件的 `damageRatioPct` 同时作用于白盒、快速总伤、编译评分和固定套装优化路径；普通事件管理不显示该技术比例输入，但维护端、存量载荷和计算语义保留。`damageBasis: anomalyProficiency` 的直伤不随攻击力变化。
 - 六种 `*CritDmg` 属性暴击伤害只增加同属性直伤和贯穿伤害的暴击伤害；六种 `*DefIgnore` 只增加同属性事件的无视防御。两组类型覆盖标量、编译、稠密优化器和白盒，不影响其他属性或异常专用暴击乘区。
 
@@ -93,7 +105,25 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 
 局内自身公式可以把完成后的异常精通转换为默认目标的固定攻击力，或属性异常暴击率；也可以把全局暴击率转换为固定攻击力（来源单位 `storedPercent`，结果 `storedValue`）。这些来源在固定面板汇总后已经确定，不接受反向的攻击力转面板暴击率公式。攻击力阶段先于伤害公式运行；目标定向的暴击率保持为事件修正，不改变普通面板暴击率，也不参与攻击力转换。不支持的依赖和输出在校验时失败；固定评分在专用标量或上界不可用时使用既有的 dense 回退。角色专属规则见[简·杜](characters/jane_doe.md)和[赛维里安](characters/severian_lowell.md)。
 
+### 定向必暴与同状态暴伤
+
+主控独立 Buff 的局内技能定向规则用 `guaranteedCrit: true` 标明必暴。固定暴击率数值为 100，未标记时仍作为普通暴击率加成。必暴只作用于匹配的直伤和贯穿招式，不抬高面板暴击率，也不传给异常或锐化伤害。
+
+- 设其他加成结算后的暴击率为 `r`，必暴覆盖率为 `p`。有效暴击率为 `p + (1 − p) × r`。
+- `pairedCritDmgEffectIds` 引用同一 Buff 的面板暴伤规则。设基础暴伤为 `D`，额外暴伤满额为 `B`、覆盖率为 `q`，假设两个状态窗口重叠的比例为 `m = min(p, q)`。额外暴伤在重叠窗口必定触发，在余下的 `q − m` 中按 `r` 触发。
+- 因此期望暴击乘区为 `1 + [p + (1 − p) × r] × D + [m + (q − m) × r] × B`。暴伤面板仍按 `D + q × B` 展示。指定暴击或非暴击时按该模式结算。计算不改写已保存的覆盖率。
+
 ## 事件、技能组与默认值
+
+### 直伤的生命附加伤害
+
+当招式同时有常规倍率和按最大生命值增加的伤害时，保留原技能行的基础属性。用技能定向的 `hpDamageMultiplier` 规则表示附加部分，存储单位为百分点。技能等级取自效果所属的技能类别，和触发这次伤害的招式可以不同。
+
+每次命中的基础伤害按 `原基础属性 × 有效技能倍率 + 局内最大生命值 × 生命倍率` 计算。技能倍率的加算和乘算只改第一项。两项相加后再应用本次命中的暴击、增伤、防御、抗性、失衡、伤害比例和次数。白盒的基础伤害合计可展开查看两项。只有命中目标行的直伤才有附伤，按末击结算时不能把附伤摊到途中各段。
+
+对自动生成的多段合计行，选择整招的生命附加倍率只计算一份，按各段原倍率占比分配。若只在末击附加伤害，须明确选择末击倍率行，完整数值只给这一段。见[多段合计对照](../tests/hp-damage-multiplier.test.js)。
+
+目前按附伤与原命中共用乘区估算。技能资料给出了比例和触发条件，游戏内各乘区的实际归属仍待同面板实测。具体规则见[知更鸟](characters/robin.md)、[照](characters/zhao.md)和[卢西娅](characters/lucia_elowen.md)。
 
 ### 直伤技能倍率乘算
 
@@ -202,6 +232,8 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 - `polarizedRatioPct`：正数百分比，覆盖默认 `25%` 极性比例（如月城柳 0/2/6 影对应的 `15% / 50% / 80%`）。
 - `additionalProficiencySkillRef`（绑定技能表中的 `kind: "polarizedDisorderMultiplier"` 倍率行，随工作台对应技能等级自动更新）或 `additionalProficiencyMultiplierPct`（手动回退百分比）：在紊乱基础伤害区内叠加 `局内异常精通 × 附加倍率`，即基础区为 `局内攻击力 × 紊乱有效倍率 × 极性比例 + max(0, 异常精通) × 附加倍率`，随后再与增伤、防御、抗性、失衡、异常精通区（`异常精通 / 100`）、等级区、紊乱增伤区、异化乘区及事件比例相乘。该基础区对攻击力与异常精通单调非递减，全路径贯通普通计算、白盒（展示「极性紊乱附加伤害」与「极性紊乱基础伤害」）、编译/稠密/固定套装评分及 `exact-super-bound` 严格优化器。
 
+极性紊乱的全属性抗性无视、无视防御可以指定附加精通倍率行。只有事件的附加精通来源匹配该行才生效。整招目标、技能类别、招式标签、相同的极性比例或手填倍率都不能代替来源。普通紊乱和无来源事件仍按通用规则计算，见[卡芙卡](characters/kafka.md)。
+
 ### 异常三档结果
 
 [anomalyCrit.js](../core/anomalyCrit.js) 支持 `expected`、`crit` 和 `nonCrit`；缺省或未知模式规范化为 `expected`。支持的事件是 `kind: "anomaly"` 且结算类型缺省、`attribute`、`release` 或 `turbulence`；紊乱不支持。
@@ -213,6 +245,14 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 ## 优化与持久化
 
 严格优化使用与普通计算相同的事件语义。要保持完整的 Top 10 ID、稳定顺序和数值容差，而不只是最高分。上界需要证明和小规模穷举核对；不支持的快速路径必须安全回退。Node worker 与浏览器 Worker 有各自独立的执行适配器。
+
+- **评分精度**　按 1–6 号位逐条换算驱动盘词条，再结算套装。预热确认和正式评分每套独立累加。硬下限与属性排序使用舍入前的局外值。战斗公式读取与普通计算一致的 12 位小数局外面板，结果详情沿用此口径。不能用展示值重建排名，也不能用回溯相减后的余数判定公式门槛。
+- **候选依赖**　战斗中按局外面板派生的效果，必须等该套盘的面板算出后再求值。延迟公式沿用选中该规则时逐字段合并好的运行参数。嵌套字段优先，未给出的字段继承旧格式，显式 0 有效。
+
+- **多级优化目标**（[optimizer-objectives.js](../core/optimizer-objectives.js)）：支持「伤害优先」（`damage`）与「属性优先」（`priority`）两种模式。`priority` 模式最多 5 级（最多 4 项局外面板属性规则，`output` 仅允许位于优先级末位，末级默认补齐为自身计算目标 `output`；重复 `output` 及某属性设为 `maximize` 后的同属性规则自动丢弃）。属性规则分为软达标 `reach` 与最大化 `maximize`，支持基础、暴击与穿透、异常与能量属性，以及仅向命破/锋御开放的 `sheerForce`、`lacerationDmg`。严格按**局外面板值**逐级字典序比较（容差 `PRIORITY_REACH_EPSILON = 1e-11`）：`reach` 规则在排名向量（`rankingValues`）中采用显式达标前置位二元组 `[met ? 1 : 0, met ? 0 : actual]`，确保已达标方案永远排在未达标方案之前，不受小数舍入或容差干扰；所有候选均未满足软门槛 `reach` 时不判无解，而是按同一字典序返回最接近目标的前十套方案。排序由 [optimizer-ranking.js](../core/optimizer-ranking.js) 的 `compareRankingVectors` / `compareRankingScalar` 逐级比较 `rankingValues` 后按盘序与 ID 稳定破平。
+- **共享机制动态封顶门槛**：`reach` 规则可声明 `targetSource: { kind: "mechanismCap", mechanismId }`（可选 `effectId`）。解析时直接复用主控核心技缩放（含 `derived` 规则的 `sourceStat` 与 `ratioSource: { kind: "corePassiveScaling", field }`）、技能等级成长（`skillLevelsByCategory`）、影画/潜能修饰及共享机制公式修饰器，求解达到封顶值的最低局外面板阈值并按属性精度向上取整对齐：`derived` 规则按 `cap / (ratio / 100)` 闭式求解，顶层 `clamp(expr, min, cap)` 的 `formula` 规则同步套用公式来源的 `integer / min / max` 预处理与 `source.unit` 单位口径（`storedPercent` vs `storedValue`），经 16 点单调性核验后二分求解。仅队友侧生效、无主控消费方的共享机制直接从机制模板物化求解，不自动叠加队友侧影画修饰器。
+- **通用单调局外公式编译**：[effectFormula.js](../core/effectFormula.js) 的 `compileMonotonicFormulaExpression` 对局外公式做结构归纳，静态证明关于自变量单调不减（允许 `+`、减常量、乘非负常量、除正常量、`floor`/`ceil`/`round`、`min`/`max` 及常量边界 `clamp`；拒绝减变量表达式、负乘数、除变量与非线性乘积），并经 `wrapOutOfCombatFormulaEvaluator` 采样校验与解释器逐点一致后编译为零分配闭包。[calculator-core.js](../core/calculator-core.js) 的 `DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS` 覆盖 `defFlat`、`critRate`、`critDmg`、`sheerForceFlat`，`DENSE_SUPPORTED_OUT_OF_COMBAT_EVENT_MODIFIER_STATS` 覆盖 `anomalyDamageBonus`、`disorderDamageBonus`，使对应公式可进入 `dense` 数组评分与超级上界剪枝。
+- **属性优先多级剪枝与合法支配预筛**：[driveDiscOptimizer-core.js](../core/driveDiscOptimizer-core.js) 的 `checkPrioritySuperBoundPrune` 先在乐观局外面板上检查硬性 `minimums`，再逐级比较乐观上界向量与当前第 10 名阈值向量（`effectivePriorityCutoffVector`）；多级上界剪枝与快速淘汰统一复用最终排序键比较函数（`compareUpperBoundScalar` / `compareRankingScalar`），仅当乐观值加误差余量在分桶排序键下仍不可能领先门槛时才剪枝或进入下一级。线性/单调局外属性层级即使在末级 `output` 不可用 `safeForSuperBound` 或缺少 `releaseIntervalBound` 时仍可安全剪枝，同时关闭多套分支间的标量截断。启用 `enableObjectiveRelevantDominance` 且元数据 `strictMonotonic` 时，`relevantStatIds` 通过 `PRIORITY_PANEL_TO_DISC_STATS` 并入属性优先目标对应的驱动盘主/副词条，防止预筛误删贡献盘。
 
 保留用户选择、未知的兼容字段和账号边界。读取失败不等于空存储。新的目录默认值不得替换已保存的自定义配置。角色版本号、三方草稿合并和按角色历史保护维护数据，见[回归契约的维护条款](regression-contract.md#目录与维护)。
 

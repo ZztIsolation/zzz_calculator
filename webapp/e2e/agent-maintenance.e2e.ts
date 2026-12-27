@@ -263,3 +263,113 @@ test("maintenance refresh recovers an already written engine without resubmittin
     expect((await request.post("/api/maintenance/w-engines", { data: original })).ok()).toBe(true)
   }
 })
+
+test("Lucy optimization priorities support dynamic preview, redacted save preview, persistence, and delete protection", async ({ page, request }) => {
+  test.setTimeout(60_000)
+  const readCatalog = async () => (await (await request.get("/api/maintenance/catalog")).json()).data
+  const readLucy = async () => (await readCatalog()).agents.agents.find((agent: any) => agent.id === "lucy")
+  const original = await readLucy()
+
+  const selectLucy = async () => {
+    await page.locator(".record-option").filter({ hasText: "露西" }).click()
+    await expect(page.locator(".maintenance-editor-head")).toContainText("露西")
+  }
+  const save = async () => {
+    const responsePromise = page.waitForResponse(
+      response => response.url().endsWith("/api/maintenance/agents") && response.request().method() === "POST",
+    )
+    await page.getByRole("button", { name: "保存", exact: true }).first().click()
+    expect((await responsePromise).status()).toBe(200)
+    await expect(page.locator(".maintenance-save-strip")).toContainText("完整目录已刷新")
+  }
+  const selectObjectiveMode = async (optionText: string) => {
+    const select = page.getByTestId("agent-default-objective-mode")
+    await select.click()
+    await page.locator(".n-base-select-option:visible").filter({ hasText: optionText }).click()
+    await expect(select).toContainText(optionText)
+  }
+
+  try {
+    await page.goto("/maintenance")
+    await selectLucy()
+
+    const prioritiesCard = page.getByTestId("agent-optimization-priorities-card")
+    const dynamicPreview = page.getByTestId("agent-priority-dynamic-preview")
+    const sourceSelect = page.getByTestId("priority-target-source-0")
+    const mechanismSelect = page.getByTestId("priority-mechanism-select-0")
+    const targetValueInput = page.getByLabel("第 1 优先级目标数值")
+
+    await expect(dynamicPreview).toBeVisible()
+    await expect(dynamicPreview).toContainText("2,266")
+    await expect(dynamicPreview).toContainText("2,083")
+    await expect(dynamicPreview).toContainText("1,923")
+    await expect(sourceSelect).toHaveValue("mechanismCap")
+    await expect(mechanismSelect).toHaveValue("cheer_on")
+
+    expect(await prioritiesCard.evaluate(el => el.scrollWidth <= el.clientWidth + 2)).toBe(true)
+    expect(await dynamicPreview.evaluate(el => el.scrollWidth <= el.clientWidth + 2)).toBe(true)
+
+    const cheerOnCard = page.locator(".shared-mechanism-card").filter({
+      has: page.locator("h4", { hasText: /^加油！$/ }),
+    })
+    await expect(cheerOnCard).toContainText("优化目标 · 局外攻击力")
+    await expect(cheerOnCard.locator('button[title="删除共享机制（被引用时不可删除）"]')).toBeDisabled()
+
+    await selectObjectiveMode("伤害优先")
+    await sourceSelect.selectOption("fixed")
+    await targetValueInput.fill("2100")
+    await targetValueInput.blur()
+    await expect(dynamicPreview).toHaveCount(0)
+
+    const savePreviewSummary = page.locator(".save-preview summary")
+    const savePreviewPre = page.locator(".save-preview pre")
+    await savePreviewSummary.click()
+    await expect(savePreviewPre).toContainText("默认优化模式")
+    await expect(savePreviewPre).toContainText("伤害优先")
+    await expect(savePreviewPre).toContainText("推荐优化优先级")
+    await expect(savePreviewPre).toContainText("2100")
+    await expect(savePreviewPre).not.toContainText("cheer_on")
+
+    await save()
+
+    const savedFixed = await readLucy()
+    expect(savedFixed.preferredDriveDiscs.defaultObjectiveMode).toBe("damage")
+    expect(savedFixed.preferredDriveDiscs.optimizationPriorities[0]).toEqual({
+      type: "reach",
+      stat: "atk",
+      value: 2100,
+    })
+    expect(savedFixed.preferredDriveDiscs.optimizationPriorities[0]).not.toHaveProperty("targetSource")
+
+    await page.reload()
+    await selectLucy()
+    await expect(page.getByTestId("agent-default-objective-mode")).toContainText("伤害优先")
+    await expect(sourceSelect).toHaveValue("fixed")
+    await expect(targetValueInput).toHaveValue("2100")
+
+    await sourceSelect.selectOption("mechanismCap")
+    await mechanismSelect.selectOption("cheer_on")
+    await selectObjectiveMode("自动（有属性目标时默认属性优先）")
+    await save()
+
+    await page.reload()
+    await selectLucy()
+    await expect(dynamicPreview).toBeVisible()
+    await expect(dynamicPreview).toContainText("2,266")
+    await expect(dynamicPreview).toContainText("2,083")
+    await expect(dynamicPreview).toContainText("1,923")
+    await expect(sourceSelect).toHaveValue("mechanismCap")
+    await expect(mechanismSelect).toHaveValue("cheer_on")
+
+    const restored = await readLucy()
+    expect(restored.preferredDriveDiscs.optimizationPriorities[0].targetSource?.mechanismId).toBe("cheer_on")
+    expect(restored.preferredDriveDiscs.defaultObjectiveMode).toBeUndefined()
+  } finally {
+    const latest = await readCatalog()
+    const response = await request.post("/api/maintenance/agents", {
+      headers: { "If-Match": `"${latest.agentRevisions.lucy}"` },
+      data: original,
+    })
+    expect(response.ok()).toBe(true)
+  }
+})

@@ -110,6 +110,7 @@ const sharedSkillTargetSuffix = [
     ...ELEMENT_DEF_IGNORE_STATS,
     "skillMultiplierBonus",
     "skillMultiplierScaleBonus",
+    "hpDamageMultiplier",
 ]
 export const SHARED_SKILL_TARGET_STAT_KEYS = Object.freeze([...sharedSkillTargetPrefix, ...sharedSkillTargetSuffix])
 export const SKILL_TARGET_STAT_KEYS = Object.freeze([...sharedSkillTargetPrefix, "enemyDefIgnore", ...sharedSkillTargetSuffix])
