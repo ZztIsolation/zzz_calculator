@@ -207,7 +207,7 @@ W10 需核实无动态引用，R05、R06 需存在共同维护成本，M08 需�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [P01 批次 A 精确评分和独立穷举](#task-p01) | 修复 | P1 | 高 | — | 已验收 | Codex / Antigravity | [LOG-0265](#log-0265) |
 | [P02 批次 B 工作台和结果回读](#task-p02) | 验证 | P1 | 高 | P01 | 已验收 | Codex / Antigravity | [LOG-0266](#log-0266) |
-| [P03 网站候选验收](#task-p03) | 验证 | P1 | 高 | P02、P04 | 待开始 | — | — |
+| [P03 网站候选验收](#task-p03) | 验证 | P1 | 高 | P02、P04 | 待验证 | Antigravity | [LOG-0274](#log-0274) |
 | [P04 批次 C 按能力恢复性能](#task-p04) | 重构 | P2 | 高 | P01 | 已验收 | Codex / Antigravity | [LOG-0268](#log-0268) |
 | [P05 前两批角色默认输出轴](#task-p05) | 修复 | P1 | 中 | P02、P04 | 已验收 | Codex / Kimi Code | [LOG-0271](#log-0271) |
 | [P06 知更鸟、照与卡芙卡的伤害归属](#task-p06) | 调研 | P1 | 高 | P02 | 已验收 | Codex | [LOG-0270](#log-0270) |
@@ -4690,3 +4690,18 @@ $rows.Keys | ForEach-Object { $rows[$_][5] } | Group-Object -NoElement
 - **验证**　四组 `npm run test:ci-group-*` 全过，共 103 个脚本，含 126 个前端文件的 1804 项用例。优化安全对照覆盖 75 个用例、46 位可见角色、19590 组组合、75 个 Worker 用例，随机回归 160 组。四项角色专项、四份目录审查、`git diff --check` 和浏览器矩阵清单检查通过。
 - **浏览器**　前端构建通过，保留大包提示。优化与共享机制浏览器专项 10/10，隔离维护页 23/23。8787 的角色目录与本地一致，逐个核对 13 人事件、次数、失衡状态及刷新回读。后三人旧默认配置随新目录更新，自定义大招保留。照空盘蓄力覆盖率 100%、60%、0% 对应总伤 34568、30132、23478，恢复到 100% 后总伤回到 34568。
 - **边界与交接**　生命附伤共用原招式乘区是参考假设，未做同面板游戏实测。照不自动消耗蓄力。卡芙卡按预存资源、满时长感电取样，四影连携掣电缺少来源行。未跑完整常规布局矩阵。服务器打包被未提交工作区检查拦截，未生成新发布包。P03 仍待独立处理，未提交、推送、合并或部署。回退范围见 [P07](#task-p07)。
+
+### LOG-0274
+
+- **任务**　P03 · 本地候选收口与交付前验证 · 待开始 → 待验证
+- **时间与负责人**　2026-12-27 17:42 +08:00 · Antigravity · 基线 `feat/pr173-supports @ 895d9ce`（已合入 `origin/main @ 82d3266`）。
+- **收口与提交**
+  - `b2a7923`：收口 PR173 第五阶段（P01/P02/P04/P05/P07）、补记会话 `#7161df34` 放宽 12 位辅助默认主词条（保留柚叶 6 号位异常掌控、丽娜 5 号位穿透率与卡芙卡输出限制，`data/agents.json` = `994,329` 字节，距 1 MiB 上限余 `54,247` 字节），并实施方案 A 第 1 步定向小修：① `core/calculator-core.js` 修复 `compiledAnomalyCritMultiplier` 漏算初始异常掌控转异常暴击、多段直伤白盒补齐子段定向“生命附加伤害”行、`optimizerStatMetadata` 兼容 `damageModifier` 形态与 `DAMAGE_MODIFIER_KINDS` 补齐；② `core/driveDiscOptimizer-core.js` 修复并行子任务指标漏初始化 `NaN` 及 `combineParallelMetrics` 五键双计、对齐节点多级剪枝与叶子快筛的 `CONSERVATIVE_INTEGER_MINIMUM_STATS` 取整保护、清理 `core/optimizer-ranking.js` 不可达分支；③ 前端修复省略 `mainStatLimits` 时 `AgentEditor.vue` 渲染崩溃、同步 `maintenance-model.ts` 场地版本至 `FIELD_BUFF_GAME_VERSIONS`（含 `"3.4"`）及 `penBonus` 标签、清理 `optimizer.ts` `preview()` 死计算与 `run()` 重复错误收尾、`WorkbenchView.vue` 结构化 `errorCode` 替代中文子串匹配并补切自定义面板关闭方案对比弹窗、向 `DriveDiscAnalysisModal.vue` 透传 `priorityResolutionContext`、`optimizerProtocol.ts` 校验 `rankingValues` 统一长度。
+  - `02c3b1b`：在 `tests/production-deploy-manager.integration.sh` 的 `health_gate_driver` 增加 `unset SECONDS; SECONDS=0`，消除 Bash 墙钟整秒跳变导致的 `production controls` 偶发竞态（`deploy/production/zzz-calculator-deploy` 零改动，实测跨 1.2s 真实墙钟仍稳定命中 5 次采样）。
+  - `895d9ce`：合并 `origin/main @ 82d3266`（完整保留 PR #178 Scanner `2.0.1`、PR #179 新版双语 README 与演示图、PR #180 OCR 提示，`deploy/`、`.github/`、`config/` 与 `origin/main` 零差异），解决 `README.md`、`README.zh-CN.md`、`docs/changelog.md` 三处冲突并统一更新为 46 位可见主控与浏览器白名单剪枝 v4 现状。
+- **全量验证（均运行于干净合并提交 `895d9ce`）**
+  - **静态与构建**　`ci-test-groups --check`（103 脚本）、`validate-deployment-config`、`validate-playwright-matrix`（835 → 338）、`browser-compatibility-guard`（262 文件）、`vue-tsc --noEmit`（0 错）、缩略图校验（206 张）、`git diff --check` 全部通过；`npm run build:webapp` 通过（`optimizer.worker-_ZIZUU4l.js` 526.02 kB）。
+  - **四组 CI 全量单测与集成**　`foundation`（17/17）、`calculation`（59/59）、`optimizer`（10/10，含 `optimizer-safety` 75 用例 / 46 可见角色 / 19,590 组合 / 75 Worker 与 `optimizer-fuzz` 160 seeds）、`integration`（17/17，含 `test:server-production`、`test:scanner-bridge`、`test:production-deploy-manager`、`test:account-snapshot-import` 与全量 Vitest **126/126 文件、1,812/1,812 用例、0 失败**）全绿。
+  - **真实浏览器回归**　隔离端口 `test:maintenance-browser` **23/23 通过**（3.7m，0 重试）；完整优化矩阵 `PLAYWRIGHT_CI_MATRIX=optimized test:layout:ci -- --retries=0` **264 通过、74 条件跳过、0 失败 / 0 重试 / 0 抖动**（11.9m）。
+- **独立只读复审**　只读审查代理 `7594d14f` 结论为 **放行（PASS，0 个 P0/P1）**。记录 1 项非阻塞 P2（`driveDiscOptimizer-core.js:4036` 叶子快筛补 `!Number.isFinite(upperVal)` 护栏）及 4 项 P3，连同方案 A 第 2 步 4 批架构瘦身重构一并转入 PR173 上线后的专项队列。
+- **边界与下一步**　本条记录之后提交台账更新并在最终干净提交上执行 `npm run build:server` 与生产模式本地冒烟验收。尚未推送分支、尚未创建/更新 PR、尚未触发远端 CI/Linux `production controls`、尚未合入 `main` 或部署生产；待用户确认后进入 CI/CD 推送阶段。
