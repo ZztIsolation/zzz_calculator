@@ -677,6 +677,8 @@ describe("DiscsView", () => {
     expect(wrapper.find('[data-testid="scan-telemetry-note"]').exists()).toBe(false)
     const reminder = wrapper.get('[data-testid="scan-prerequisite-box"]')
     expect(reminder.text()).toContain("请先打开游戏背包中的「驱动盘」界面")
+    expect(reminder.text()).toContain("建议关闭 HDR")
+    expect(reminder.text()).toContain("无限制")
     expect(reminder.text()).toContain("1920 × 1080 全屏")
     expect(reminder.text()).toContain("1600 × 900 窗口")
     expect(reminder.text()).toContain("1280 × 720 窗口")
