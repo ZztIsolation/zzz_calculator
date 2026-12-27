@@ -858,14 +858,16 @@ function lastPoint(item: any) {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .analysis-main-tabs {
-  max-width: 360px;
+  max-width: min(100%, 440px);
 }
 
 .analysis-sub-tabs {
-  max-width: 240px;
+  max-width: min(100%, 240px);
 }
 
 .analysis-mode-row {
@@ -1216,6 +1218,19 @@ function lastPoint(item: any) {
 }
 
 @container ui-layout (max-width: 520px) {
+  .analysis-main-tabs {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .analysis-main-tabs :deep(.workbench-segmented-control__option) {
+    padding: 4px 4px;
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .analysis-diff-pair {
     display: inline-grid;
     justify-items: end;
