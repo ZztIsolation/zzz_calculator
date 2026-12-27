@@ -40,8 +40,10 @@ export function maintenanceBuffCleaners(randomId) {
             return null
         }
         const { sourceStat, ...rest } = effect
+        const trimmedSourceStat = String(sourceStat ?? "").trim()
         const next = normalizeEffectRuleTarget({
             ...rest,
+            ...(rest.type === "derived" && trimmedSourceStat ? { sourceStat: trimmedSourceStat } : {}),
             ...(rest.stat ? { stat: normalizeLegacyBuffStat(rest.stat) } : {}),
             ...(rest.kind ? { kind: normalizeLegacyBuffStat(rest.kind) } : {}),
             id: rest.id || randomId("effect"),
@@ -287,7 +289,12 @@ export function maintenanceBuffCleaners(randomId) {
             }
         }
         next.effects = (Array.isArray(mechanism.effects) ? mechanism.effects : [])
-            .map(rule => rule && typeof rule === "object" ? cleanEffectRule(rule) : rule)
+            .map(rule => {
+                if (!rule || typeof rule !== "object") return rule
+                const cleaned = cleanEffectRule(rule)
+                if (cleaned && cleaned.selfOnly !== true) delete cleaned.selfOnly
+                return cleaned
+            })
             .filter(Boolean)
         next.buffModifiers = (Array.isArray(mechanism.buffModifiers) ? mechanism.buffModifiers : [])
             .map(modifier => modifier && typeof modifier === "object" ? cleanTemplateBuffModifier(modifier) : modifier)

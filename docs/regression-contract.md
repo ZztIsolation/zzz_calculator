@@ -16,6 +16,8 @@
 
 ## 计算与 Buff
 
+生命附伤测试应在固定攻击力时分开改变局内生命、技能等级和影画，核对末击与非末击。紊乱定向测试应在相同基底下比较不同技能来源及手填倍率。见[知更鸟](../tests/robin-damage.test.js)、[照](../tests/zhao-damage.test.js)、[卢西娅](../tests/lucia-elowen-damage.test.js)、[卡芙卡](../tests/kafka-damage.test.js)及[优化器穷举对照](../tests/fixtures/optimizer-safety-cases.js)。
+
 验证入口：[公式](../tests/formula.test.js)、[效果目标](../tests/effect-rule-targets.test.js)、[白盒](../tests/damage-whitebox.test.js)、[自定义 Buff](../tests/custom-buffs.test.js)、[Buff 组件](../webapp/src/components/BuffPickerModal.test.ts)。
 
 - 全局暴击率转固定攻击力必须在固定面板汇总后执行，并先于读取攻击力的伤害公式；定向技能暴击率不得参与转换，反向依赖必须被拒绝。封顶由角色公式声明；非暴击伤害目标也必须保留暴击率作为优化相关属性。验证见[赛维里安算例](../tests/severian-damage.test.js)与[浏览器 Worker](../webapp/e2e/severian.e2e.ts)。
@@ -74,6 +76,7 @@
 - 技能组的 `defaultCount/minCount/step` 由系统固定为 `1/0/1`，技能组不保存也不执行最大次数；`eventCountRange.max` 只用于单条倍率行的真实机制上限，聚合后的次数不得重复套用单组上限（算例见[11号](characters/soldier_11.md)）。共享层数组通过中文显示名选择或新建，复制时重建组标识并保持范围内共享关系。
 - 音擎 `effect.description.zhCN` 是纯展示文案：数值按精炼 1→5 用 `/` 枚举全部五档并与 `modificationValues` 一一对应（百分比逐档带 `%`，点数类整组只写一次单位）；禁止 `25%-35%` 这类区间写法；固定阈值（如“暴击率超过100%”）不属于精炼档位。图片来源与 `sources[]` 分开编辑，多条来源增删和往返不得相互覆盖；音擎与驱动盘效果可维护现有条件、持续时间、分段文案、覆盖率和 Buff 修饰器。
 - 角色可维护 `importantSubStats`（取值限定为驱动盘副词条池属性标识，去重）与 `importantPanelStats`（同时作用于局外与局内面板；命破角色可选项含 `sheerForce`，锋御角色含 `lacerationDmg`）：只用于展示高亮，不得进入伤害计算、优化器、评分或排序；空数组保存时省略，旧数据缺少字段按未配置处理。
+- 角色推荐优化目标 `preferredDriveDiscs.defaultObjectiveMode`（`damage` / `priority`）与 `preferredDriveDiscs.optimizationPriorities`（固定 `value > 0` 或动态 `targetSource: { kind: "mechanismCap", mechanismId }`，语义见[建模说明](modeling.md#优化与持久化)）由 [maintenanceValidation.js](../core/maintenanceValidation.js) 校验：模式枚举合法且禁止 `defaultObjectiveMode: "priority"` 配空属性规则、最多 5 项（最多 4 条属性规则）、仅允许单次且位于末位的 `output`、特性受限的局外属性白名单、`maximize` 后禁重、`reach.value` 须为正有限数字（拒绝布尔等非数字类型），以及 `mechanismCap` 引用存在性与封顶可解性（含 `derived` 规则的 `sourceStat` / `ratioSource` 一致性，公式 `source.min / max / integer` 导致无法封顶时校验拒绝）。服务端（[backend/server.js](../backend/server.js) `cleanPreferredDriveDiscs` / `cleanOptimizationPriority`）按字段清洗并保留无效结构供校验报错，支持保存回读；维护页保存预览（`maskedPreview`）对内部 ID 脱敏并转为中文模式/目标与机制名；角色复制新建（`cloneForCreate`）同步重映射 `mechanismId`、`targetMechanismId` 与 `effectId`；共享机制被 `optimizationPriorities` 的 `mechanismCap` 引用时，前端（`SharedMechanismEditor.vue`）与后端（`sharedMechanismCatalogReferenceIssues`）均阻止删除。
 
 **队友 Buff**
 
@@ -107,7 +110,7 @@
 
 - 完整个人备份覆盖全部账号库存、套装预设、绑定、角色计算配置和应用设置，范围由统一的 `isAppStorageKey` 定义；库存 fallback 原串与无关站点键不得进入备份，恢复也不得删除或改写无关站点键。恢复先预览并核对数据指纹，确认前下载恢复前副本，经 `personalDataRestore` 事务日志写入，失败回滚、启动时恢复中断日志；存在日志时，除恢复事务自身外任何库存写入和“清除浏览器数据”必须被拒绝。坏库存 fallback 只有显式恢复且原始字符串未变时才可替换。细节见[本地数据](local-data.md#完整个人备份)。
 - 普通导入撤销只允许当前账号最近一次成功 JSON/扫描导入；预览和确认都检查导入后状态指纹，相关驱动盘、配置或套装引用变化时拒绝（仅切换当前角色不受影响）；复用导入事务，失败回滚、中断恢复和冲突提示保留，成功后清除撤销记录。细节见[本地数据](local-data.md#撤销普通导入)。
-- 优化结果刷新缓存（`zzz-calculator.webapp.optimizer-results.v1`，版本 `2`、含 `calculationSemanticsVersion: 4`，按账号+角色最多 6 组）恢复时必须核对缓存版本、计算语义版本、目录指纹与每张盘的内容指纹，任一变化时不得把旧结果标为可用，同时保留用户输入与优化配置；算法标记缺失、为空或非当前精确算法时拒绝复用。单个方案损坏或名次无效时跳过该方案，修正选中名次不得改变自选或已有套装模式。缓存损坏或写入失败只能丢弃缓存；没有可恢复缓存且界面仍处于“优化结果”模式时，必须回退到“自选”并提示、持久化该模式。细节见[本地数据](local-data.md#优化结果缓存)。
+- 优化结果刷新缓存（`zzz-calculator.webapp.optimizer-results.v1`，版本见[本地数据](local-data.md#优化结果缓存)）恢复时必须核对缓存版本、计算语义版本、目录指纹与每张盘的内容指纹，任一变化时不得把旧结果标为可用，同时保留用户输入与优化配置；算法标记缺失、为空或非当前精确算法，或未明确声明开启白名单安全上界剪枝、或约束语义版本非 4 时拒绝复用。单个方案损坏或名次无效时跳过该方案，修正选中名次不得改变自选或已有套装模式。缓存损坏或写入失败只能丢弃缓存；没有可恢复缓存且界面仍处于“优化结果”模式时，必须回退到“自选”并提示、持久化该模式。细节见[本地数据](local-data.md#优化结果缓存)。
 - 账号新建、改名、切换和删除必须防重复提交，失败时保留名称草稿或删除确认，旧账号列表加载结果不得覆盖后发操作，陈旧读取返回后必须落定加载状态。切号同步失败后不得靠迟到摘要解除错误，也不得向另一账号写入旧仓库草稿。详见[账号与优化任务隔离](local-data.md#账号与优化任务隔离)。`switchAccount` 必须在同一全局锁内同步更新库存 `currentOwnerId` 与 `CURRENT_ACCOUNT_STORAGE_KEY`，`buildStore` 持久化必须核对 `loadedOwnerId` 与单角色配置基线以拦截跨标签页切号后的迟到写入（仅同账号切角色允许已排队写入完成且不得回拨当前角色指针）。工作台优化任务与已完成结果必须绑定账号（`completedOwnerId`）、角色（`completedAgentId`）、请求代号和目录内容指纹：切换上下文、离页切号、重置、取消、错误或 Worker 终止后，旧任务的成功、错误、进度、预估消息与异账号内存结果一律丢弃，等待中的 Promise 必须结算，临时结果不得保留或写入缓存；搜索进度可携带当前 Top 10 快照但只能展示，不能保存或锁定，只有完整结果才可自动选中方案；离开工作台时仅在仍有进行中任务时终止并结算。
 
 **读取、存储与导入**
@@ -128,9 +131,12 @@
 
 条件混合循环基准使用合成角色的核心被动。计时前先检查开启公式时失衡直伤增加、非失衡异常伤害不变且两击均有伤害。性能对照使用 `npm run benchmark:optimizer` 和构建后的 `/optimizer-benchmark.html?runs=5&variants=3`。浏览器交替追加和去掉 `&kernel=0`，先核对前十盘号及分数，再比较同一场景的耗时中位数、范围、评分次数和回退原因。每页首次调用包含 Worker 启动，后续场景复用该线程。小库存复测可在单个进程设置 `OPTIMIZER_BENCHMARK_SCALE=small` 和 `OPTIMIZER_BENCHMARK_RUNS=5`。原始报告放在忽略的 `tmp/`，一并记录提交和未提交差异。关闭专用评分不能替代独立穷举。
 
-验证入口：[优化器](../tests/optimizer.test.js)、[fuzz](../tests/optimizer-fuzz.test.js)、[浏览器 Worker](../webapp/e2e/velina-optimizer.e2e.ts)。
+验证入口：[优化器](../tests/optimizer.test.js)、[多级优化目标](../tests/optimizer-objectives.test.js)、[前端目标展示与对比](../webapp/src/utils/optimizerObjectives.test.ts)、[方案对比弹窗](../webapp/src/components/OptimizerComparisonModal.test.ts)、[fuzz](../tests/optimizer-fuzz.test.js)、[浏览器 Worker](../webapp/e2e/velina-optimizer.e2e.ts)。
 
-- 浏览器固定使用 `exact-super-bound`。读取当前角色的历史配置、保存、预览和 Worker 执行均须使用该算法，不得恢复旧算法结果。Node 保留公开算法名、输入输出、进度和取消契约。
+- 多级优化目标（语义见[建模说明](modeling.md#优化与持久化)）：开启精准剪枝、关闭剪枝、`exact-legacy`、浏览器 Worker 与 Node 并行对同一 `priority` 输入必须产出严格一致的 Top 10 盘序、`rankingValues` 与 `objectiveValues`；`reach` 显式达标优先（如 `1.872000001` 临界不把未达标排在达标前）；跨越 8 位小数舍入边界时开/关剪枝与 Worker Top-10 必须一致；失效动态引用拦截保存；方案对比弹窗反向切换缺失值仅显 `—` 且缺原 `#1` 禁用最优比较；动态 `mechanismCap` 门槛须随核心技、技能等级、影画与潜能自动更新，变更上述输入须使旧结果缓存失效；背包内无候选达到软门槛 `reach` 时不得返回空列表，必须按字典序返回最接近目标的前十套；通用单调局外公式编译（含 `defFlat`、`critRate`、`critDmg`、`sheerForceFlat` 及事件 `anomalyDamageBonus`、`disorderDamageBonus`）在 `dense` 与固定标量核下必须与普通计算逐项一致，非单调或未通过采样核验的公式必须安全回退。
+
+- 浏览器固定使用 `exact-super-bound`，默认开启严格白名单安全上界剪枝（`enableUpperBoundPruning: true`）。忽略请求注入的分片、内部任务和全局截止值，未命中白名单或未证明安全的规则（未知规则类型、未知修饰器操作、未知门槛字段、带上限门槛、未知公式来源或负值增益）自动回退到精确 `map` 评分并完整枚举。Node 保留公开算法名、输入输出、进度和取消契约，`exact-legacy` 用于完整枚举对照。关闭剪枝记为 `pruning-disabled`，未通过白名单/上界判定记为 `unproven-bound`。
+- [独立穷举](../tests/optimizer-safety.test.js) 用普通计算逐套核对全目录全部可见角色（输出优先）及 13 位辅助推荐目标和合成白名单 fail-closed 反例的伤害、详情与完整排名，动态门槛使用夹具给出的独立值。回能的原始精度另用[跨舍入边界用例](../tests/optimizer-objectives.test.js)核对。构建后用[浏览器对照](../webapp/e2e/optimizer-safety.e2e.ts)及既有 Worker E2E 直接复验正式产物。
 - 排名按每个分数独立取排序值，同一排序值以盘序及 ID 决定先后。绝对值小于一万时排序保留八位小数，其余保留十三位有效数字。仅排序使用此口径，展示分数、实际伤害与剪枝保护容差不变。在现有排序键相同的极少数情况下按原始盘号逐槽区分。验证临界近分、并行任务不同完成顺序及穷举一致性，最后一个四件套分支报告进度后再检查取消。
 - Node 并行合并结果前再次核实取消状态，已取消的任务不发布完成结果。开发与生产模式按同一个原始 Store 对象识别会话，不同 Pinia 实例各自拥有浏览器 Worker，切换到预估或释放运行环境时清除临时榜与等待状态。允许优化无解时返回空列表。单个方案须有合法排名、有限分数和非空驱动盘列表，逐项核对盘 ID（含整数 ID），稀疏数组不能替代实际结果。
 - “严格精准”必须保持完整 Top 10 驱动盘 ID、稳定顺序和浮点误差契约，合法方案不足 10 套时返回全部。`exact-legacy`、`exact-super-bound`、Node 并行和浏览器 Worker 在各类合法筛选后必须保留完整候选，不得在枚举前执行未经证明的单盘 dominance 删除，`candidateCountsBySlot` 与 `estimatedCombinationCount` 以完整合法空间为基准；非精准 `heuristic-potential` 可压缩候选，但等属性盘的稳定比较与最终结果统一用“来源顺序、驱动盘 ID”字典序，不得形成互相支配或空槽。完整候选空间仍可使用已声明安全的普通上界、后缀 Top-K 上界和异放 `releaseIntervalBound` 剪枝。
@@ -139,7 +145,7 @@
 - 角色默认 2 件套使用 `preferredDriveDiscs.defaultTwoPieceSetIds`，维护支持多选、清空、名称预览及保存回读；优化请求省略两件套参数时采用角色推荐，显式空数组表示不限，缺少候选盘时不得自动放宽。前端用 `twoPieceSetSource` 区分跟随推荐与手动设置，旧版无来源标记的已存值（含单数 `twoPieceSetId` 与空数组）按用户选择保留，`twoPieceDefaultsVersion` 不再授权覆盖，手动清空跨刷新保留，其他角色及优化条件不得被串改。
 - 主词条仅在对应槽位参数缺省时采用角色推荐，显式空数组表示不限，非空数组按玩家所选过滤，不得隐式回填推荐；旧版自动保存的空数组也按不限处理（可能扩大搜索范围、增加耗时），不得推断或恢复此前被覆盖且未备份的选择；优化设置指纹包含筛选语义版本，不含该版本的旧结果指纹判为过期。
 - 四件套按角色和套装保留触发参数。切换候选或保存其他限制不得清掉暂未入选套装的数据。旧版明确保存的自动模式继续采用规则默认值。首次编辑效果或恢复推荐时，未入选套装仍按规则默认值计算，不能激活旧覆盖率。共用层数同步到组内每条规则，单独设置的启用状态和覆盖率必须分别回读。
-- “恢复推荐配置”只重置草稿中的主词条、当前所选四件套的参数、面板下限及额外添加的属性，不更改套装选择。取消不写入，写入失败必须保留草稿和原来的生效配置。验收见 [配置弹窗](../webapp/src/components/OptimizerConfigModal.test.ts)和[优化设置](../webapp/src/stores/optimizer.test.ts)。
+- “恢复推荐配置”同时重置草稿中的优化目标（默认优化模式与推荐优化优先级）、主词条、当前所选四件套的参数、面板下限及额外添加的属性，不更改套装选择。取消不写入，写入失败必须保留草稿和原来的生效配置。验收见 [配置弹窗](../webapp/src/components/OptimizerConfigModal.test.ts)和[优化设置](../webapp/src/stores/optimizer.test.ts)。
 - 新角色推荐展示的属性默认不限，添加空白项不得使已完成结果过期。已有下限即使不在当前推荐中也必须可见和可移除。移除额外项必须同时清除它的下限。贯穿力只对命破开放，锐暴伤害只对锋御开放。见[本地数据](local-data.md#驱动盘优化条件)。
 - 局外面板下限排除局内增益。浏览器百分比下限填 1 必须按 1% 过滤，支持一位小数。普通筛选、编译评分和上界判断使用相同单位及浮点容差，99.4% 暴击率应通过 99.4% 下限，未标记单位的旧调用仍兼容比例。
 - `zzz-calculator.webapp.optimizer.v1` 的兼容基础读取版本 2、3、4：版本 2 保存单选四件套时同时写旧 `fourPieceSetId` 和单元素 `fourPieceSetIds`；回滚读取版本 3 时只用首项驱动旧 UI，但保留完整数组、未知角色字段、其他角色记录、顶层元数据和原版本号；版本 4 的面板下限支持所有角色设置防御力。

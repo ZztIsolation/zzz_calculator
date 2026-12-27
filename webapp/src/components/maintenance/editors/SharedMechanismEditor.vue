@@ -7,6 +7,7 @@ import EffectRulesEditor from "../EffectRulesEditor.vue"
 import { effectSummary, option } from "../maintenance-options"
 import { internalId, textOf } from "../maintenance-model"
 import { sharedParameterLabel } from "@/utils/sharedMechanismUi"
+import { outOfCombatPriorityStatLabel } from "@/utils/optimizerObjectives"
 import {
   ADD_FORMULA_PARAMETERS_OPERATION,
   FOLLOW_BUFF_COVERAGE_OPERATION,
@@ -39,14 +40,6 @@ const MODIFIER_OPERATION_OPTIONS = [
   { label: "覆盖率随目标状态折算", value: FOLLOW_BUFF_COVERAGE_OPERATION },
   { label: "按规则覆盖率缩放公式参数", value: SCALE_FORMULA_PARAMETER_BY_COVERAGE_OPERATION },
 ]
-
-const EXTRA_PARAMETER_LABELS: Record<string, string> = {
-  penBonus: "潜能穿透增量",
-}
-
-function modifierParameterLabel(name: string): string {
-  return EXTRA_PARAMETER_LABELS[name] ?? sharedParameterLabel(name)
-}
 
 const mechanisms = computed<any[]>(() => Array.isArray(props.model.combatBuffs?.sharedMechanisms)
   ? props.model.combatBuffs.sharedMechanisms
@@ -89,6 +82,14 @@ function referencingLabels(mechanismId: string): string[] {
         const buffName = textOf(buff.source) || "增益"
         labels.push(`队友 · ${groupName} · ${buffName}`)
       }
+    }
+  }
+  for (const rule of props.model.preferredDriveDiscs?.optimizationPriorities ?? []) {
+    if (rule?.type === "reach"
+      && rule?.targetSource?.kind === "mechanismCap"
+      && rule.targetSource.mechanismId === mechanismId) {
+      const label = `优化目标 · ${outOfCombatPriorityStatLabel(rule.stat, props.catalog?.meta)}`
+      if (!labels.includes(label)) labels.push(label)
     }
   }
   return labels
@@ -247,7 +248,7 @@ function scaleParameterOptions(modifier: any) {
   if (current && !names.includes(current)) {
     names.push(current)
   }
-  return names.map(name => option(name, modifierParameterLabel(name)))
+  return names.map(name => option(name, sharedParameterLabel(name)))
 }
 
 function hasUnsupportedSourceBuffId(modifier: any): boolean {
@@ -569,7 +570,7 @@ function addParameterDeltaKey(modifier: any) {
             </div>
             <div class="maintenance-grid">
               <label v-for="paramName in targetFormulaParameterNames(modifier)" :key="paramName" class="maintenance-field">
-                <span>{{ modifierParameterLabel(paramName) }}增量</span>
+                <span>{{ sharedParameterLabel(paramName) }}增量</span>
                 <NInputNumber
                   :value="modifier.parameterDeltas?.[paramName] ?? null"
                   :disabled="disabled"

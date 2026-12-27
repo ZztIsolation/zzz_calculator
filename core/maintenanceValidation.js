@@ -1,6 +1,13 @@
 import { evaluateFormulaExpression, validateFormulaExpression } from "./formulaEvaluator.js"
 import { isDefaultCalculationCinemaLevel } from "./defaultCalculationConfig.js"
 import {
+    isSupportedPriorityStat,
+    MAX_OPTIMIZATION_PRIORITIES,
+    normalizePriorityTargetSource,
+    OPTIMIZER_OBJECTIVE_MODES,
+    resolveMechanismCapTarget,
+} from "./optimizer-objectives.js"
+import {
     SKILL_TAG_VALUES,
     SKILL_TYPE_LABELS,
     SKILL_TYPE_VALUES,
@@ -20,7 +27,7 @@ import {
     isSkillTargetStat,
 } from "./effectRuleTargets.js"
 import { minimumCinemaLevelForReleaseProfile, validateAnomalyReleaseProfile, VELINA_RELEASE_SOURCES } from "./anomalyRelease.js"
-import { damageSkillRowsWithGeneratedTotals, skillMoveMinimumCinemaLevel } from "./skillMultiplierCandidates.js"
+import { damageSkillRowsWithGeneratedTotals, skillEffectTargetRows, skillMoveMinimumCinemaLevel } from "./skillMultiplierCandidates.js"
 import {
     isAllowedInCombatFormulaOutput,
     IN_COMBAT_FORMULA_SOURCE_STATS,
@@ -829,7 +836,7 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
         if (!Array.isArray(target.skillTargets) || !target.skillTargets.length) {
             add(errors, `${path}.target.skillTargets`, "技能增幅必须至少选择一个技能目标。")
         } else {
-            target.skillTargets.forEach((skillTarget, index) => validateSkillTarget(errors, skillTarget, `${path}.target.skillTargets[${index}]`, context))
+            target.skillTargets.forEach((skillTarget, index) => validateSkillTarget(errors, skillTarget, `${path}.target.skillTargets[${index}]`, context, rule.stat))
             validateSkillTargetModes(errors, target.skillTargets, `${path}.target.skillTargets`)
         }
         if (!isSkillTargetStat(rule.stat)) {
@@ -958,6 +965,20 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
 
     const mode = rule.mode ?? "flat"
     requireEnum(errors, mode, MODE_VALUES, `${path}.mode`)
+    if (rule.stat === "hpDamageMultiplier") {
+        if (type !== "fixed") {
+            add(errors, `${path}.type`, "生命附加倍率仅支持固定值规则。")
+        }
+        if (targetKind !== "skill") {
+            add(errors, `${path}.stat`, "生命附加倍率必须指定技能增幅对象。")
+        }
+        if (mode !== "flat") {
+            add(errors, `${path}.mode`, "生命附加倍率仅支持 flat 模式（百分点数值）。")
+        }
+        if (Array.isArray(target.damageKinds) && target.damageKinds.some(kind => kind !== "direct")) {
+            add(errors, `${path}.target.damageKinds`, "生命附加倍率只能作用于直伤。")
+        }
+    }
 
     if (rule.basis != null && rule.basis !== "") {
         requireEnum(errors, rule.basis, BASIS_VALUES, `${path}.basis`)
@@ -975,6 +996,12 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
         if (rule.modificationValues) {
             add(errors, `${path}.modificationValues`, "改装等级实际值只支持固定值或叠层规则。")
         }
+        if (rule.sourceStat !== undefined) {
+            const sourceStat = String(rule.sourceStat ?? "").trim()
+            if (!OUT_OF_COMBAT_REQUIREMENT_STAT_VALUES.has(sourceStat)) {
+                add(errors, `${path}.sourceStat`, "不是允许的局外来源属性。")
+            }
+        }
         const source = rule.source ?? {}
         if (source.kind === "outOfCombatStat") {
             requireEnum(errors, source.kind, OUT_OF_COMBAT_EFFECT_SOURCE_KIND_VALUES, `${path}.source.kind`)
@@ -990,6 +1017,35 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
         const ratio = requireFinite(errors, rule.ratio ?? rule.ratioPct, `${path}.ratio`)
         if (Number.isFinite(ratio) && ratio === 0) {
             add(errors, `${path}.ratio`, "转换比例不能为 0。")
+        }
+        if (rule.ratioSource !== undefined) {
+            const ratioSource = rule.ratioSource
+            if (!ratioSource || typeof ratioSource !== "object" || Array.isArray(ratioSource)) {
+                add(errors, `${path}.ratioSource`, "转换比例来源必须是对象。")
+            } else if (ratioSource.kind !== "corePassiveScaling") {
+                add(errors, `${path}.ratioSource.kind`, "转换比例来源目前仅支持 corePassiveScaling。")
+            } else {
+                if (!context.allowCorePassiveScalingSource) {
+                    add(errors, `${path}.ratioSource`, "核心被动倍率来源只能用于角色核心被动或技能来源 Buff。")
+                }
+                const field = String(ratioSource.field ?? "").trim()
+                const scalingLevels = context.agent?.coreSkill?.corePassiveScaling?.levels
+                const coreSkillLevels = context.agent?.coreSkill?.levels ?? []
+                if (!/^[A-Za-z][A-Za-z0-9]*$/.test(field)) {
+                    add(errors, `${path}.ratioSource.field`, "转换比例字段必须是有效的字段名。")
+                } else if (!Array.isArray(scalingLevels) || scalingLevels.length !== coreSkillLevels.length + 1) {
+                    add(errors, `${path}.ratioSource.field`, "核心被动倍率必须包含基础1级和每个核心技等级对应的完整档位。")
+                } else {
+                    scalingLevels.forEach((level, index) => requireFinite(errors, level?.[field], `${path}.ratioSource.field[${index}]`))
+                    const firstValue = Number(scalingLevels[0]?.[field])
+                    const lastValue = Number(scalingLevels.at(-1)?.[field])
+                    if (Number.isFinite(ratio)
+                        && (!Number.isFinite(firstValue) || Math.abs(ratio - firstValue) > 1e-9)
+                        && (!Number.isFinite(lastValue) || Math.abs(ratio - lastValue) > 1e-9)) {
+                        add(errors, `${path}.ratio`, "兼容转换比例必须与核心被动倍率基础档或最高档一致。")
+                    }
+                }
+            }
         }
         if (rule.cap !== undefined && rule.cap !== null && rule.cap !== "") {
             const cap = requireFinite(errors, rule.cap, `${path}.cap`)
@@ -1486,7 +1542,7 @@ function validateSkillTargetModes(errors, targets = [], path) {
     }
 }
 
-function validateSkillTarget(errors, target = {}, path, context = {}) {
+function validateSkillTarget(errors, target = {}, path, context = {}, stat) {
     if (!target || typeof target !== "object" || Array.isArray(target)) {
         add(errors, path, "必须是技能目标对象。")
         return
@@ -1524,7 +1580,7 @@ function validateSkillTarget(errors, target = {}, path, context = {}) {
         if (Array.isArray(target.moveIdPrefixes) && target.moveIdPrefixes.length) {
             add(errors, `${path}.moveIdPrefixes`, "新技能目标不能包含旧版招式前缀。")
         }
-        validateSpecificSkillTargetReference(errors, target, path, context)
+        validateSpecificSkillTargetReference(errors, target, path, context, stat)
         return
     }
 
@@ -1561,7 +1617,7 @@ function validateSkillTarget(errors, target = {}, path, context = {}) {
     }
 }
 
-function validateSpecificSkillTargetReference(errors, target, path, context = {}) {
+function validateSpecificSkillTargetReference(errors, target, path, context = {}, stat) {
     const agentSkills = Array.isArray(context.agentSkills) ? context.agentSkills : []
     if (!agentSkills.length) {
         return
@@ -1589,7 +1645,7 @@ function validateSpecificSkillTargetReference(errors, target, path, context = {}
         add(errors, `${path}.moveId`, "招式不存在或不属于所选技能大类。")
         return
     }
-    if (target.rowId && !damageSkillRowsWithGeneratedTotals(category, move).some(row => row.id === target.rowId)) {
+    if (target.rowId && !skillEffectTargetRows(category, move, stat).some(row => row.id === target.rowId)) {
         add(errors, `${path}.rowId`, "倍率行不存在。")
     }
 }
@@ -1842,6 +1898,98 @@ function validatePreferredDriveDiscs(errors, preferredDriveDiscs, context = {}) 
                 add(errors, `preferredDriveDiscs.mainStatLimits.${slot}[${index}]`, "不是支持的属性。")
             }
         }
+    }
+
+    const defaultObjectiveMode = preferredDriveDiscs.defaultObjectiveMode !== undefined
+        ? String(preferredDriveDiscs.defaultObjectiveMode ?? "").trim()
+        : ""
+    if (preferredDriveDiscs.defaultObjectiveMode !== undefined && !OPTIMIZER_OBJECTIVE_MODES.includes(defaultObjectiveMode)) {
+        add(errors, "preferredDriveDiscs.defaultObjectiveMode", "默认优化模式必须是 damage 或 priority。")
+    }
+
+    let hasValidStatPriorityRule = false
+    const priorities = preferredDriveDiscs.optimizationPriorities
+    if (priorities !== undefined) {
+        if (!Array.isArray(priorities)) {
+            add(errors, "preferredDriveDiscs.optimizationPriorities", "推荐优化优先级必须是数组。")
+        } else {
+            if (priorities.length > MAX_OPTIMIZATION_PRIORITIES) {
+                add(errors, "preferredDriveDiscs.optimizationPriorities", `推荐优化优先级最多配置 ${MAX_OPTIMIZATION_PRIORITIES} 项。`)
+            }
+            const maximized = new Set()
+            let outputCount = 0
+            let statRuleCount = 0
+            priorities.forEach((rule, index) => {
+                const path = `preferredDriveDiscs.optimizationPriorities[${index}]`
+                if (!rule || typeof rule !== "object" || Array.isArray(rule)) {
+                    add(errors, path, "优化优先级项必须是对象。")
+                    return
+                }
+                const type = String(rule.type ?? "").trim()
+                if (type === "output") {
+                    outputCount += 1
+                    if (outputCount > 1) {
+                        add(errors, path, "输出最大化目标不能重复配置。")
+                    } else if (index !== priorities.length - 1) {
+                        add(errors, path, "输出最大化目标必须放在优先级列表最后一位。")
+                    }
+                    return
+                }
+                if (type !== "reach" && type !== "maximize") {
+                    add(errors, `${path}.type`, "不支持的优化优先级类型。")
+                    return
+                }
+                statRuleCount += 1
+                const stat = String(rule.stat ?? "").trim()
+                const statValid = isSupportedPriorityStat(stat, context.agent ?? null)
+                if (!statValid) {
+                    add(errors, `${path}.stat`, "不是支持的局外面板优化属性。")
+                }
+                if (maximized.has(stat)) {
+                    add(errors, path, "该属性已在前面设为最大化，后续重复规则不会生效。")
+                }
+                if (type === "reach") {
+                    if (rule.targetSource !== undefined) {
+                        const source = normalizePriorityTargetSource(rule.targetSource)
+                        if (!source) {
+                            add(errors, `${path}.targetSource`, "动态目标来源格式无效，目前仅支持 mechanismCap 并提供 mechanismId。")
+                        } else if (context.agent) {
+                            const mechanism = findSharedMechanism(context.agent, source.mechanismId)
+                            if (!mechanism) {
+                                add(errors, `${path}.targetSource.mechanismId`, `引用的共享机制「${source.mechanismId}」不存在。`)
+                            } else {
+                                const resolved = resolveMechanismCapTarget(context.agent, source, { stat })
+                                if (!resolved) {
+                                    add(errors, `${path}.targetSource`, `无法从共享机制「${source.mechanismId}」反推出有效的「${stat}」封顶门槛。`)
+                                } else if (statValid) {
+                                    hasValidStatPriorityRule = true
+                                }
+                            }
+                        } else if (statValid) {
+                            hasValidStatPriorityRule = true
+                        }
+                    } else {
+                        if (typeof rule.value !== "number" || !Number.isFinite(rule.value) || rule.value <= 0) {
+                            add(errors, `${path}.value`, "目标数值必须是大于 0 的有限数字。")
+                        } else if (statValid) {
+                            hasValidStatPriorityRule = true
+                        }
+                    }
+                } else if (stat) {
+                    maximized.add(stat)
+                    if (statValid) {
+                        hasValidStatPriorityRule = true
+                    }
+                }
+            })
+            if (statRuleCount > MAX_OPTIMIZATION_PRIORITIES - 1) {
+                add(errors, "preferredDriveDiscs.optimizationPriorities", `推荐优化优先级最多配置 ${MAX_OPTIMIZATION_PRIORITIES - 1} 项局外属性目标（第 ${MAX_OPTIMIZATION_PRIORITIES} 项保留给输出最大化）。`)
+            }
+        }
+    }
+
+    if (defaultObjectiveMode === "priority" && (priorities === undefined || (Array.isArray(priorities) && !hasValidStatPriorityRule))) {
+        add(errors, "preferredDriveDiscs.optimizationPriorities", "默认优化模式为属性优先时，至少需要配置 1 项局外属性目标。")
     }
 
     const runtimeDefaults = preferredDriveDiscs.defaultFourPieceBuffRuntimeInputs
@@ -3160,6 +3308,12 @@ function validateSharedMechanisms(errors, item, context = {}) {
                 if (rule.type !== "fixed") add(errors, `${rulePath}.teamValue`, "teamValue 仅支持固定值规则。")
                 requireFinite(errors, rule.teamValue, `${rulePath}.teamValue`)
             }
+            if (rule?.selfOnly !== undefined && typeof rule.selfOnly !== "boolean") {
+                add(errors, `${rulePath}.selfOnly`, "selfOnly 必须是布尔值。")
+            }
+            if (rule?.selfOnly === true && rule?.teamValue !== undefined) {
+                add(errors, `${rulePath}.teamValue`, "仅主控生效的规则不能配置队友数值 teamValue。")
+            }
         })
         for (const name of scalingParameterNames) {
             const formulaRules = rules.filter(rule => rule?.type === "formula"
@@ -3602,7 +3756,7 @@ function validateAgent(item, context) {
     validateCinemaBuffs(errors, item?.combatBuffs?.cinemaBuffs, { ...context, agent: item })
     validateCrossBuffAgentStackGroups(errors, item?.combatBuffs)
     validateAnomalyReleaseProfiles(errors, item?.anomalyReleaseProfiles, context, item?.id)
-    validatePreferredDriveDiscs(errors, item?.preferredDriveDiscs, context)
+    validatePreferredDriveDiscs(errors, item?.preferredDriveDiscs, { ...context, agent: item })
     validateImportantSubStats(errors, item?.importantSubStats)
     validateImportantPanelStats(errors, item?.importantPanelStats)
     const agentContext = { ...context, currentAgent: item }

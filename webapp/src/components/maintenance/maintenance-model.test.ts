@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 import combatBuffCatalog from "../../../../data/combat_buffs.json"
 import agentsCatalog from "../../../../data/agents.json"
-import { cloneForCreate, maskedPreview, prepareDraft } from "./maintenance-model"
+import { FIELD_BUFF_GAME_VERSIONS } from "@core/maintenanceValidation.js"
+import { cloneForCreate, ENUM_OPTIONS, maskedPreview, prepareDraft } from "./maintenance-model"
 import {
   agentOptions, buffCandidates, DAMAGE_ELEMENT_OPTIONS, DIRECT_DAMAGE_ELEMENT_OPTIONS, effectSummary, EVENT_STATS, PANEL_STATS, statOptions,
 } from "./maintenance-options"
@@ -619,4 +620,95 @@ it("defaults energyRegen formula source unit to storedValue while preserving exp
   })
   expect(draft.combatBuffs.corePassive.effects[0].source.unit).toBe("storedValue")
   expect(draft.combatBuffs.corePassive.effects[1].source.unit).toBe("storedPercent")
+})
+
+describe("maintenance optimization priorities support", () => {
+  it("does not inject defaultObjectiveMode or optimizationPriorities onto unconfigured agents and preserves configured ones", () => {
+    const plain = prepareDraft("agents", { id: "plain_agent", name: { zhCN: "普通角色" } })
+    expect("defaultObjectiveMode" in plain.preferredDriveDiscs).toBe(false)
+    expect("optimizationPriorities" in plain.preferredDriveDiscs).toBe(false)
+
+    const configured = prepareDraft("agents", {
+      id: "configured_agent",
+      name: { zhCN: "配置角色" },
+      preferredDriveDiscs: {
+        defaultObjectiveMode: "damage",
+        optimizationPriorities: [
+          { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "cheer_on" } },
+          { type: "reach", stat: "critRate", value: 80 },
+          { type: "maximize", stat: "energyRegen" },
+          { type: "output" },
+        ],
+      },
+    })
+    expect(configured.preferredDriveDiscs.defaultObjectiveMode).toBe("damage")
+    expect(configured.preferredDriveDiscs.optimizationPriorities).toEqual([
+      { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "cheer_on" } },
+      { type: "reach", stat: "critRate", value: 80 },
+      { type: "maximize", stat: "energyRegen" },
+      { type: "output" },
+    ])
+  })
+
+  it("remaps targetSource.mechanismId and targetSource.effectId when cloning an agent", () => {
+    const source = structuredClone(agentsCatalog.agents.find(agent => agent.id === "lucy")!)
+    const originalMechId = source.combatBuffs.sharedMechanisms[0].id
+    const originalEffectId = source.combatBuffs.sharedMechanisms[0].effects[0].id
+    ;(source.preferredDriveDiscs.optimizationPriorities[0] as any).targetSource.effectId = originalEffectId
+
+    const copy = cloneForCreate("agents", source)
+    const clonedMech = copy.combatBuffs.sharedMechanisms[0]
+    const clonedTarget = copy.preferredDriveDiscs.optimizationPriorities[0].targetSource
+
+    expect(clonedMech.id).not.toBe(originalMechId)
+    expect(clonedMech.effects[0].id).not.toBe(originalEffectId)
+    expect(clonedTarget).toEqual({
+      kind: "mechanismCap",
+      mechanismId: clonedMech.id,
+      effectId: clonedMech.effects[0].id,
+    })
+  })
+
+  it("renders Chinese previews for defaultObjectiveMode and optimizationPriorities without leaking internal IDs", () => {
+    const lucy = structuredClone(agentsCatalog.agents.find(agent => agent.id === "lucy")!)
+    const draft = {
+      ...lucy,
+      preferredDriveDiscs: {
+        ...lucy.preferredDriveDiscs,
+        defaultObjectiveMode: "priority",
+        optimizationPriorities: [
+          { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "cheer_on" } },
+          { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "missing_mech_xyz" } },
+          { type: "reach", stat: "critRate", value: 80 },
+          { type: "maximize", stat: "energyRegen" },
+          { type: "output" },
+        ],
+      },
+    }
+    const preview = maskedPreview(draft, [])
+    expect(preview.preferredDriveDiscs["默认优化模式"]).toBe("属性优先")
+    expect(preview.preferredDriveDiscs["推荐优化优先级"]).toEqual([
+      "局外攻击力 优先达到（随机制：加油！）",
+      "局外攻击力 优先达到（随机制：未知共享机制）",
+      "局外暴击率 优先达到 80%",
+      "局外能量自动回复 越高越好",
+      "当前计算目标输出最高",
+    ])
+    const serialized = JSON.stringify(preview.preferredDriveDiscs)
+    expect(serialized).not.toContain("cheer_on")
+    expect(serialized).not.toContain("missing_mech_xyz")
+    expect(serialized).not.toContain("mechanismId")
+    expect(serialized).not.toContain('"reach"')
+    expect(serialized).not.toContain('"maximize"')
+
+    const damagePreview = maskedPreview({ preferredDriveDiscs: { defaultObjectiveMode: "damage" } }, [])
+    expect(damagePreview.preferredDriveDiscs["默认优化模式"]).toBe("伤害优先")
+  })
+
+  it("derives gameVersion select options directly from FIELD_BUFF_GAME_VERSIONS including 3.4", () => {
+    expect(FIELD_BUFF_GAME_VERSIONS).toContain("3.4")
+    expect(ENUM_OPTIONS.gameVersion).toEqual(
+      FIELD_BUFF_GAME_VERSIONS.map(version => ({ label: `${version} 版本`, value: version })),
+    )
+  })
 })

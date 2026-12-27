@@ -21,12 +21,18 @@ function post(type: string, payload: object) {
 }
 
 function normalizeWorkerInput(input: CalculationRequest = {}) {
+  // Only the Node scheduler can restrict a search to an internal task or shard.
+  const { _optimizerTask, _optimizerShard, _optimizerFourPieceBranch,
+    _globalCutoffScore, _globalCutoffRankingValues, ...request } = input
   return {
-    ...input,
+    ...request,
     settings: {
       ...(input.settings ?? {}),
       algorithm: "exact-super-bound",
       disableParallel: true,
+      // Strict fail-closed whitelist bounds: proven rules use fast pruning;
+      // unproven or unknown rules fall back to exact map enumeration in core.
+      enableUpperBoundPruning: true,
     },
   }
 }

@@ -182,6 +182,7 @@ describe("sharedMechanismUi runtime migration and conflict reporting", () => {
 
   it("formats addFormulaParameters and followBuffCoverage modifiers and parameter labels in Chinese", () => {
     expect(sharedParameterLabel("bonus")).toBe("固定加成")
+    expect(sharedParameterLabel("penBonus")).toBe("潜能穿透增量")
     expect(formatSharedModifierText({
       operation: "addFormulaParameters",
       parameterDeltas: { rate: 19, cap: 400 },

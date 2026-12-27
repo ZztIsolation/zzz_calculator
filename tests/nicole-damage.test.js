@@ -92,11 +92,11 @@ assert.ok(agent.hidden !== true, "nicole must be visible in workbench and optimi
 assert.deepEqual(agent.attackTypes, ["strike"], "nicole attackTypes must use canonical strike value")
 assert.equal(agent.images.portrait, "/assets/agents/nicole-3c6e547b.webp", "nicole portrait path must match generated webp asset")
 assert.equal(agent.defaultTeammates, undefined, "nicole must not preset default teammates")
-assert.equal(agent.skillGroups, undefined, "nicole default single-Ultimate objective omits skillGroups")
+assert.equal(agent.skillGroups, undefined, "nicole default EX-tap objective omits skillGroups")
 assert.equal(agent.preferredDriveDiscs.defaultTwoPieceSetIds, undefined, "nicole should not preset extra 2pc drive disc restrictions")
 assert.deepEqual(
     agent.preferredDriveDiscs.defaultSetIds,
-    ["moonlight_lullaby", "zzz_wiki_1001", "swing_jazz"],
+    ["moonlight_lullaby"],
     "nicole recommended 4pc sets follow support毕业 priority",
 )
 assert.equal(signature.relatedAgentId, "nicole", "Treasure Box (zzz_wiki_217) must link relatedAgentId to nicole")
@@ -123,6 +123,39 @@ for (const [kind, item] of [["agents", agent], ["agentSkills", skills], ["w-engi
     assert.deepEqual(validateMaintenanceItem(kind, item, catalog), { ok: true, errors: [] }, `${kind} validation`)
     const cleaned = cleanMaintenanceItem(kind, structuredClone(item), catalog)
     assert.deepEqual(validateMaintenanceItem(kind, cleaned, catalog), { ok: true, errors: [] }, `${kind} cleaned validation`)
+}
+
+// 1b. New default axis: 0影点按强化E（炮击1＋能量场1，不含蓄力，非失衡），根方案沿用至 0–6 影；维护清洗回读不丢字段
+{
+    const expectedEvents = [
+        { id: "nicole_ex_tap_blast", rowId: "blast" },
+        { id: "nicole_ex_tap_energy_field", rowId: "energy_field" },
+    ]
+    for (let cinema = 0; cinema <= 6; cinema++) {
+        const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
+        assert.equal(resolved.mode, "custom", `C${cinema} default mode must be custom`)
+        assert.equal(resolved.name.zhCN, "0影点按夹心糖衣炮弹", `C${cinema} default name`)
+        assert.equal(resolved.selectedEventId, "nicole_ex_tap_blast", `C${cinema} selectedEventId`)
+        assert.ok(resolved.events.some(ev => ev.id === resolved.selectedEventId), `C${cinema} selectedEventId must reference an existing event`)
+        assert.equal(resolved.events.length, 2, `C${cinema} default must have only blast + energy_field (no charge)`)
+        resolved.events.forEach((ev, idx) => {
+            assert.equal(ev.id, expectedEvents[idx].id)
+            assert.equal(ev.kind, "direct")
+            assert.equal(ev.count, 1)
+            assert.equal(ev.stunned, false)
+            assert.equal(ev.critMode, "expected")
+            assert.deepEqual(ev.skillRef, {
+                agentSkillId: "nicole",
+                categoryId: "special",
+                moveId: "ex_special_stuffed_sugarcoated_bullet",
+                rowId: expectedEvents[idx].rowId,
+            })
+        })
+    }
+    const cleanedAgent = cleanMaintenanceItem("agents", structuredClone(agent), catalog)
+    assert.deepEqual(cleanedAgent.defaultCalculationConfig, agent.defaultCalculationConfig, "maintenance roundtrip preserves defaultCalculationConfig")
+    assert.equal(cleanedAgent.verification.defaultObjective, agent.verification.defaultObjective, "maintenance roundtrip preserves verification.defaultObjective")
+    assert.ok(agent.verification.defaultObjective.trim().length > 0)
 }
 
 // 2. Verify all 12 moves / 44 rows / 16 levels match pinned source fixture verbatim + 7 calibrated HoYoWiki typos
@@ -241,16 +274,31 @@ for (const [coreLevel, agentAtkBase, defReduction] of coreExpected) {
     const etherResMult = 1.2
     const physResMult = 0.8
 
-    // Default calculation config: 0影单次失衡终结技（炮击 1293.6% + 能量场 1746.6% = 3040.2% at Lv12）
+    // Default calculation config: 0影点按夹心糖衣炮弹: blast 430.6% + energy_field 774.2% = 1204.8% at Lv12, non-stunned
     const defaultRes = calc({
         target,
         damage: { target },
         includeWhiteBox: true,
     })
     assert.equal(defaultRes.damage.events.length, 2, "default objective must have blast + energy_field events")
-    approx(defaultRes.damage.events[0].finalDamage, atk * 12.936 * 1.40 * critMult * defMult * etherResMult * 1.5, "Default Ultimate blast L12")
-    approx(defaultRes.damage.events[1].finalDamage, atk * 17.466 * 1.40 * critMult * defMult * etherResMult * 1.5, "Default Ultimate energy_field L12")
-    approx(defaultRes.damage.totalFinalDamage, atk * 30.402 * 1.40 * critMult * defMult * etherResMult * 1.5, "Default Ultimate total L12")
+    assert.deepEqual(defaultRes.damage.events.map(ev => ev.id), ["nicole_ex_tap_blast", "nicole_ex_tap_energy_field"], "default objective uses tap EX Special blast + energy_field, never Ultimate or charge")
+    approx(defaultRes.damage.events[0].multipliers.stun, 1.0, "Default EX blast non-stunned stun multiplier = 1.0")
+    approx(defaultRes.damage.events[1].multipliers.stun, 1.0, "Default EX energy_field non-stunned stun multiplier = 1.0")
+    approx(defaultRes.damage.events[0].finalDamage, atk * 4.306 * 1.40 * critMult * defMult * etherResMult * 1.0, "Default EX blast L12 non-stunned")
+    approx(defaultRes.damage.events[1].finalDamage, atk * 7.742 * 1.40 * critMult * defMult * etherResMult * 1.0, "Default EX energy_field L12 non-stunned")
+    approx(defaultRes.damage.totalFinalDamage, atk * 12.048 * 1.40 * critMult * defMult * etherResMult * 1.0, "Default EX combo total L12 non-stunned")
+
+    // C1 +16% exSpecial bonus now applies to default EX events; explicit Ultimate keeps stunned hand-calc coverage
+    const defaultC1 = calc({
+        cinemaLevel: 1,
+        target,
+        combatBuffs: { activeBuffIds: [...defaultActiveBuffIds, "agent:nicole.cinema.1"] },
+        damage: { target },
+    })
+    approx(defaultC1.damage.events[0].multipliers.dmg, 1.40 + 0.16, "Default EX blast receives C1 +16% dmgBonus")
+    approx(defaultC1.damage.events[1].multipliers.dmg, 1.40 + 0.16, "Default EX energy_field receives C1 +16% dmgBonus")
+    const explicitUltBlast = calc({ target, damage: { target, events: [skillEvent("chain", "ultimate_ether_grenade", "blast", { stunned: true })] } })
+    approx(explicitUltBlast.damage.events[0].finalDamage, atk * 12.936 * 1.40 * critMult * defMult * etherResMult * 1.5, "Explicit Ultimate blast L12 stunned hand calc")
 
     // Counterexample matrix with C1 enabled: physical vs ether, exSpecial vs special/chain/ultimate
     const matrixEvents = [
@@ -390,10 +438,10 @@ for (const [coreLevel, agentAtkBase, defReduction] of coreExpected) {
 // 6. All 8 scoring paths parity across recommended support sets (teamBuff) and Dawn Journey (selfBuff)
 const statIds = ["atkPct", "atkFlat", "etherDmg", "physicalDmg", "penRatio", "penFlat", "critRate", "critDmg", "energyRegen"]
 for (const [label, cinemaLevel, extraBuffs, fourSetId, fourSetSuffix, slot5Stat, penRatioVal, etherDmgVal] of [
-    ["Ultimate C0 Moonlight Lullaby", 0, [], "moonlight_lullaby", "team", "etherDmg", 0, 30],
-    ["Ultimate C1 Astral Voice", 1, ["agent:nicole.cinema.1"], "zzz_wiki_1001", "team", "penRatio", 24, 0],
-    ["Ultimate C6 Swing Jazz", 6, ["agent:nicole.cinema.6"], "swing_jazz", "team", "etherDmg", 0, 30],
-    ["Ultimate C6 Dawn Journey", 6, ["agent:nicole.cinema.6"], "zzz_wiki_2029", "self", "penRatio", 24, 0],
+    ["Default EX tap C0 Moonlight Lullaby", 0, [], "moonlight_lullaby", "team", "etherDmg", 0, 30],
+    ["Default EX tap C1 Astral Voice", 1, ["agent:nicole.cinema.1"], "zzz_wiki_1001", "team", "penRatio", 24, 0],
+    ["Default EX tap C6 Swing Jazz", 6, ["agent:nicole.cinema.6"], "swing_jazz", "team", "etherDmg", 0, 30],
+    ["Default EX tap C6 Dawn Journey", 6, ["agent:nicole.cinema.6"], "zzz_wiki_2029", "self", "penRatio", 24, 0],
 ]) {
     const payload = buildInput({
         cinemaLevel,

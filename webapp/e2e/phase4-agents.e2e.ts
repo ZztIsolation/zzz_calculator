@@ -221,7 +221,7 @@ test("built Browser Worker matches strict Top 10 for Soldier 0 - Anby C6 and Gra
             if (e.data.type === "complete") { clearTimeout(timer); resolve(e.data.result) }
             if (e.data.type === "error") { clearTimeout(timer); reject(new Error(e.data.error)) }
           }
-          worker.postMessage({ type: "start", runId: c.label, input: c.input, store: c.store, settings: { yieldIntervalMs: 0, progressIntervalMs: 0 } })
+          worker.postMessage({ type: "start", runId: c.label, input: c.input, store: c.store })
         }))
       }
       return out

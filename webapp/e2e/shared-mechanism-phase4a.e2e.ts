@@ -272,11 +272,24 @@ test("Lucia main agent does not settle by sheerForce, scales darkbreaker 12/16, 
   const dmgWithoutDarkbreaker = (await summaryValue.textContent())?.trim()
   expect(dmgWithoutDarkbreaker).toBe(dmgAt24000)
 
-  // Changing HP from 24000 -> 11021 keeps Ultimate damage unchanged (unmodeled chorus HP scaling is not guessed)
+  // Chorus consumes HP independently of Darkbreaker. Its own toggle restores the ATK-only control.
   await hpInput.fill("11021")
   await hpInput.blur()
-  const dmgAt11021 = (await summaryValue.textContent())?.trim()
-  expect(dmgAt11021).toBe(dmgAt24000)
+  const readDamage = async () => Number((await summaryValue.innerText()).replace(/,/g, ""))
+  await expect.poll(readDamage).toBeLessThan(Number(dmgAt24000!.replace(/,/g, "")))
+  const lowHpDamage = await readDamage()
+  await openCharacterBuffModal(page)
+  const hpRow = page.locator('[data-buff-id="agent:lucia_elowen.skill.chorus_hp_final_hit"]')
+  await expect(hpRow).toHaveClass(/is-selected/)
+  await hpRow.locator(".buff-row-toggle").click()
+  await page.getByRole("button", { name: "应用选择", exact: true }).click()
+  await expect(page.getByTestId("character-master-rail")).toHaveCount(0)
+  await expect.poll(readDamage).toBeLessThan(lowHpDamage)
+  const atkOnly = await readDamage()
+  expect(atkOnly).toBeGreaterThan(0)
+  await hpInput.fill("24000")
+  await hpInput.blur()
+  expect(await readDamage()).toBe(atkOnly)
 
   // Switch back to normal workbench on Yixuan and pick Lucia teammate: 24000 -> 900/948/996, 23999 -> 892.6, 390/320px zero overflow
   await page.goto("/settings")

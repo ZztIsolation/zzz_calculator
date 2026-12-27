@@ -106,6 +106,10 @@
 
 ## 五、技能表
 
+若技能在攻击倍率之外按最大生命值追加伤害，保留技能表原倍率，新增局内技能定向固定值规则 `hpDamageMultiplier`，以百分点存储并绑定实际受益行。技能等级成长沿用 `skillScalingField`。结算和多段规则见[直伤的生命附加伤害](modeling.md#直伤的生命附加伤害)。
+
+同一共享机制中的个人专属规则勾选「仅本人」后，队友侧不会生成这条规则，不能再填写该规则的队友数值。参见[卡芙卡一影](characters/kafka.md#专属机制与建模)。
+
 - 每个角色在 `agent_skills.json` 里一条：`id` 与 `agentId` 都是角色 ID，名称写 `<角色>技能倍率`。
 - 大类 `categories[].id` 取 `basic`、`dodge`、`assist`、`special`、`chain`；核心技、额外能力、影画里有独立伤害的招式才另加 `core_skill`、`additional_ability`、`cinema`。
 - 招式名写 `<类别>：<名称>`，类别词取自上面的前缀表；`id` 用 `<类别前缀>_<英文>` 的蛇形。
@@ -159,6 +163,16 @@
 击破、命破、锋御没有统一模板：4、5、6 号位和重要属性跟随倍率基础（命破 `hpPct`、锋御 `defPct`），可参考仪玄、克拉蕾、南宫羽。
 
 推荐 4 件套需要手动触发参数时，写 `defaultFourPieceBuffRuntimeInputs`，只保存明确维护的层数和覆盖率。
+
+**推荐优化目标**（`preferredDriveDiscs.defaultObjectiveMode` 与 `optimizationPriorities`）：
+
+- **默认模式取舍**：核心团队增益、护盾或循环收益未完整计入自身伤害的辅助/防护角色，默认使用 `priority`（省略 `defaultObjectiveMode` 且配有 `optimizationPriorities` 时，优化器默认按 `priority` 进入）；纯主 C 或面板转化已完整计入自身伤害的副 C 保持 `defaultObjectiveMode: "damage"`，可按需附带可选 `optimizationPriorities` 模板供用户手动切换（例如卡芙卡保持 `damage`，并附带局外能量自动回复达标模板）。
+- **规则写法**（最多 5 项，`output` 至多 1 项，同一属性不得先 `maximize` 再重复配置）：
+  - 固定数值达标：`{ type: "reach", stat, value }`（`value > 0`），适用于无共享机制模板或固定阈值场景（如知更鸟 `hp: 26000`、丽娜 `penRatio: 72`、卡芙卡模板 `energyRegen: 2.88`）。
+  - 动态机制封顶：`{ type: "reach", stat, targetSource: { kind: "mechanismCap", mechanismId } }`（可选 `effectId`），运行时随核心技/技能等级、影画与潜能自动反推阈值。当前支持单调增的线性或阶梯 `clamp(expr, min, cap)` 公式（`formula` 规则），以及带 `ratio`、`cap`、`sourceStat`（或 `source: { kind: "outOfCombatStat", stat }`）并可选 `ratioSource: { kind: "corePassiveScaling", field }` 的 `derived` 规则；仅队友侧生效的共享机制按机制模板直接反推，不自动叠入队友侧影画修饰器。
+  - 属性最大化：`{ type: "maximize", stat }`（例如 `energyRegen`、`impact`）。
+  - 自身输出：`{ type: "output" }`，通常作为末尾兜底项。
+- **口径与校验**：所有属性目标均为**局外面板**口径（百分比属性直接写百分数值，如 `penRatio: 72` 表示 `72%`），不得把局内加成直接当成门槛。字段枚举、条目上限、局外属性合法性、`derived` 规则的 `sourceStat`/`ratioSource` 与动态门槛可解性由 [`core/maintenanceValidation.js`](../core/maintenanceValidation.js) 校验；维护页侧对应 [`AgentEditor.vue`](../webapp/src/components/maintenance/editors/AgentEditor.vue) 与 [`SharedMechanismEditor.vue`](../webapp/src/components/maintenance/editors/SharedMechanismEditor.vue) 保持配置与共享机制引用一致。
 
 ## 九、来源与 verification
 

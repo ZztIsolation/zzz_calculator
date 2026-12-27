@@ -917,6 +917,16 @@ function setSharedTeamValue(rule: any, value: number | null) {
   emit("change")
 }
 
+function setSharedSelfOnly(rule: any, value: boolean) {
+  if (value) {
+    rule.selfOnly = true
+    delete rule.teamValue
+  } else {
+    delete rule.selfOnly
+  }
+  emit("change")
+}
+
 function sharedSkillScalingFieldOptions(rule: any) {
   const keys = Object.keys(props.skillScalingParameters ?? {})
   if (rule.skillScalingField && !keys.includes(rule.skillScalingField)) {
@@ -971,7 +981,8 @@ function setFormulaSourceNumber(rule: any, key: "defaultValue" | "min" | "max" |
         <TeammateSkillFields v-if="rule.type === 'fixed' && rule.valueSource?.kind === 'teammateSkillScaling'"
           v-model="rule.value" :source="rule.valueSource" :disabled="disabled" @change="emit('change')" />
         <label v-else-if="!['derived', 'formula'].includes(rule.type)" class="maintenance-field"><span>{{ stackedUsesActivationValue(rule) ? '激活数值' : rule.type === 'stacked' ? '每层数值' : sharedMechanismMode ? '本人数值' : '数值' }}</span><NInputNumber :value="rule[editableValueKey(rule)]" :disabled="disabled || Boolean(rule.valueSource) || Boolean(rule.skillScalingField)" :step="0.01" @update:value="rule[editableValueKey(rule)] = $event; emit('change')" /></label>
-        <label v-if="showSharedTeamValueField(rule)" class="maintenance-field"><span>队友数值（留空同本人）</span><NInputNumber :value="rule.teamValue ?? null" :disabled="disabled || Boolean(rule.skillScalingField)" :step="0.01" clearable placeholder="同本人数值" @update:value="setSharedTeamValue(rule, $event)" /></label>
+        <label v-if="showSharedTeamValueField(rule) && rule.selfOnly !== true" class="maintenance-field"><span>队友数值（留空同本人）</span><NInputNumber :value="rule.teamValue ?? null" :disabled="disabled || Boolean(rule.skillScalingField)" :step="0.01" clearable placeholder="同本人数值" @update:value="setSharedTeamValue(rule, $event)" /></label>
+        <label v-if="sharedMechanismMode || rule.selfOnly === true" class="maintenance-switch-field" data-field-key="selfOnly"><span>仅本人</span><NSwitch :value="rule.selfOnly === true" :disabled="disabled" @update:value="setSharedSelfOnly(rule, $event)" /></label>
         <label v-if="(rule.type ?? 'fixed') === 'fixed' && (Object.keys(skillScalingParameters ?? {}).length > 0 || rule.skillScalingField)" class="maintenance-field"><span>技能成长字段</span><NSelect :value="rule.skillScalingField ?? ''" :options="sharedSkillScalingFieldOptions(rule)" :disabled="disabled" @update:value="setSharedSkillScalingField(rule, $event ? String($event) : null)" /></label>
         <label v-if="rule.target?.kind !== 'skill' && !EVENT_STAT_KEYS.has(rule.stat) && !isInCombatFormulaRule(rule)" class="maintenance-field"><span>计算方式</span><NSelect v-model:value="rule.mode" :options="EFFECT_MODE_OPTIONS" :disabled="disabled" @update:value="emit('change')" /></label>
         <label v-if="rule.target?.kind !== 'skill' && !EVENT_STAT_KEYS.has(rule.stat) && !isInCombatFormulaRule(rule)" class="maintenance-field"><span>基准</span><NSelect v-model:value="rule.basis" :options="BASIS_OPTIONS" :disabled="disabled" clearable @update:value="emit('change')" /></label>
@@ -979,7 +990,7 @@ function setFormulaSourceNumber(rule: any, key: "defaultValue" | "min" | "max" |
 
       <div v-if="rule.target?.kind === 'skill'" class="maintenance-nested-panel">
         <strong>{{ targetMode(rule) === 'skillType' ? '通用技能大类' : targetMode(rule) === 'skillTag' ? '通用招式标签' : targetMode(rule) === 'mixed' ? '混合技能目标' : '指定角色招式' }}</strong>
-        <SkillTargetEditor :targets="ensureSkillTargets(rule)" :mode="targetMode(rule) === 'skillType' ? 'skillType' : targetMode(rule) === 'skillTag' ? 'skillTag' : targetMode(rule) === 'mixed' ? 'mixed' : 'specific'" :catalog="catalog" :disabled="disabled" :preferred-skill-id="preferredSkillId" @change="emit('change')" />
+        <SkillTargetEditor :stat="rule.stat" :targets="ensureSkillTargets(rule)" :mode="targetMode(rule) === 'skillType' ? 'skillType' : targetMode(rule) === 'skillTag' ? 'skillTag' : targetMode(rule) === 'mixed' ? 'mixed' : 'specific'" :catalog="catalog" :disabled="disabled" :preferred-skill-id="preferredSkillId" @change="emit('change')" />
       </div>
 
       <div v-if="rule.target?.kind === 'anomaly'" class="maintenance-nested-panel maintenance-grid">

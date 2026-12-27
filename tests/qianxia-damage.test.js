@@ -97,11 +97,11 @@ assert.equal(agent.attribute, "physical", "qianxia attribute must be physical")
 assert.equal(agent.images.portrait, "/assets/agents/qianxia-ee254274.webp", "qianxia portrait path must match generated webp asset")
 assert.equal(agent.images.icon, undefined, "qianxia agent entry must not duplicate images.icon")
 assert.equal(agent.defaultTeammates, undefined, "qianxia must not preset default teammates")
-assert.equal(agent.skillGroups, undefined, "qianxia default single-Ultimate objective omits skillGroups")
+assert.equal(agent.skillGroups, undefined, "qianxia default combo objective omits skillGroups")
 assert.equal(agent.preferredDriveDiscs.defaultTwoPieceSetIds, undefined, "qianxia should not preset extra 2pc drive disc restrictions")
 assert.deepEqual(
     agent.preferredDriveDiscs.defaultSetIds,
-    ["moonlight_lullaby", "zzz_wiki_1001", "swing_jazz"],
+    ["moonlight_lullaby"],
     "qianxia recommended 4pc sets follow support priority",
 )
 assert.equal(signature.relatedAgentId, "qianxia", "Threading Song (zzz_wiki_1826) must link relatedAgentId to qianxia")
@@ -313,7 +313,7 @@ for (const [flatBonus, expectedOutAtk, expectedAngelic, expectedC6CritDmg] of [
     )
 }
 
-// 5. Independent hand-calculated damage matrix: C0 default Ultimate (stunned vs unstunned), C1 stacks, C2/C4/C6, sig R5
+// 5. Independent hand-calculated damage matrix: new C0 default combo & explicit Ultimate (stunned vs unstunned), C1 stacks, C2/C4/C6, sig R5
 {
     const target = {
         defense: 952.8,
@@ -331,22 +331,41 @@ for (const [flatBonus, expectedOutAtk, expectedAngelic, expectedC6CritDmg] of [
     const defMultC1Three = 794 / (794 + 952.8 * 0.79)
     const resMult0 = 0.80
 
-    // Default calculation config: 0影单次失衡终结技 (4182% at Lv12)
+    const explicitUltEvents = [skillEvent("chain", "ultimate_smash_everything", "damage", { stunned: true })]
+
+    // New default combo: quick_chain_damage x1 (1588.3%) + normal photo trick damage x1 (1656.4%), non-stunned, no Cat's Gaze / synergy_damage
     const defaultRes = calc({
         target,
         damage: { target },
         includeWhiteBox: true,
     })
-    assert.equal(defaultRes.damage.events.length, 1, "default objective has exactly 1 event")
+    assert.equal(defaultRes.damage.events.length, 2, "default objective has 2 events (quick_chain + photo trick damage)")
+    assert.deepEqual(defaultRes.damage.events.map(ev => ev.id), ["qianxia_ex_bubblegum_quick_chain", "qianxia_ex_photo_trick_damage"])
+    assert.deepEqual(defaultRes.damage.events.map(ev => ev.count), [1, 1], "default combo counts are 1 and 1")
     approx(defaultRes.inCombat.panel.atk, inAtkC0, "C0 empty sig in-combat ATK = 2528")
-    approx(defaultRes.damage.events[0].multipliers.stun, 1.80, "Default stunned Ultimate gets +30% additional stun mult bonus")
+    for (let i = 0; i < 2; i++) {
+        approx(defaultRes.damage.events[i].multipliers.stun, 1.0, `default event ${i} non-stunned stun mult = 1.0 (additional +30% stun bonus inactive)`)
+        approx(defaultRes.damage.events[i].multipliers.dmg, 1.25, `default event ${i} dmg mult = 1.25 (Threading Song 2 stacks)`)
+    }
+    approx(defaultRes.damage.events[0].finalDamage, inAtkC0 * 15.883 * 1.25 * critMultC0 * defMult0 * resMult0 * 1.0, "Default quick_chain_damage L12 non-stun hand calc")
+    approx(defaultRes.damage.events[1].finalDamage, inAtkC0 * 16.564 * 1.25 * critMultC0 * defMult0 * resMult0 * 1.0, "Default photo trick damage L12 non-stun hand calc")
+    approx(defaultRes.damage.totalFinalDamage, inAtkC0 * 32.447 * 1.25 * critMultC0 * defMult0 * resMult0 * 1.0, "Default combo L12 total hand calc (3244.7% MV)")
+
+    // Explicit Ultimate coverage (original stunned Ultimate hand-calc & whitebox assertions preserved)
+    const ultRes = calc({
+        target,
+        damage: { target, events: explicitUltEvents },
+        includeWhiteBox: true,
+    })
+    assert.equal(ultRes.damage.events.length, 1, "explicit Ultimate has exactly 1 event")
+    approx(ultRes.damage.events[0].multipliers.stun, 1.80, "Explicit stunned Ultimate gets +30% additional stun mult bonus")
     approx(
-        defaultRes.damage.events[0].finalDamage,
+        ultRes.damage.events[0].finalDamage,
         inAtkC0 * 41.82 * 1.25 * critMultC0 * defMult0 * resMult0 * 1.80,
-        "Default Ultimate L12 at C0",
+        "Explicit Ultimate L12 at C0",
     )
-    assert.ok(Array.isArray(defaultRes.damage.whiteBoxRows) && defaultRes.damage.whiteBoxRows.length > 0, "defaultRes must include whiteBoxRows")
-    const whiteSkillRow = defaultRes.damage.whiteBoxRows.find(row => row.label === "技能倍率")
+    assert.ok(Array.isArray(ultRes.damage.whiteBoxRows) && ultRes.damage.whiteBoxRows.length > 0, "ultRes must include whiteBoxRows")
+    const whiteSkillRow = ultRes.damage.whiteBoxRows.find(row => row.label === "技能倍率")
     assert.ok(whiteSkillRow, "whiteBoxRows must include 技能倍率")
     assert.match(whiteSkillRow.formula ?? "", /LV12/, "技能倍率 whitebox row should reference LV12")
 
@@ -370,14 +389,14 @@ for (const [flatBonus, expectedOutAtk, expectedAngelic, expectedC6CritDmg] of [
             activeBuffIds: [...defaultActiveBuffIds, "agent:qianxia.cinema.1"],
             runtimeInputs: { "agent:qianxia.cinema.1": { effects: { "qianxia-c1-cat-gaze-def-reduction": { stacks: 1 } } } },
         },
-        damage: { target },
+        damage: { target, events: explicitUltEvents },
     })
     approx(c1One.damage.events[0].multipliers.defense, defMultC1One, "C1 1 stack DEF reduction = 7%")
     const c1Three = calc({
         cinemaLevel: 1,
         target,
         combatBuffs: { activeBuffIds: [...defaultActiveBuffIds, "agent:qianxia.cinema.1"] },
-        damage: { target },
+        damage: { target, events: explicitUltEvents },
     })
     approx(c1Three.damage.events[0].multipliers.defense, defMultC1Three, "C1 default 3 stacks DEF reduction = 21%")
 
@@ -394,7 +413,7 @@ for (const [flatBonus, expectedOutAtk, expectedAngelic, expectedC6CritDmg] of [
                 "agent:qianxia.cinema.6",
             ],
         },
-        damage: { target },
+        damage: { target, events: explicitUltEvents },
     })
     approx(c6Res.inCombat.panel.atk, inAtkC2, "C6 empty sig in-combat ATK = 2705")
     approx(c6Res.inCombat.panel.dmgBonus, 0.25 + 0.18, "C6 dmgBonus = 25% sig + 18% C4")
@@ -402,7 +421,7 @@ for (const [flatBonus, expectedOutAtk, expectedAngelic, expectedC6CritDmg] of [
     approx(
         c6Res.damage.events[0].finalDamage,
         inAtkC2 * 41.82 * 1.43 * critMultC6 * defMultC1Three * resMult0 * 1.80,
-        "Default Ultimate L12 at C6",
+        "Explicit Ultimate L12 at C6",
     )
 
     // Signature Threading Song R5: 2 stacks * 20% = +40% dmgBonus, +16% outOfCombatAtk
@@ -413,7 +432,7 @@ for (const [flatBonus, expectedOutAtk, expectedAngelic, expectedC6CritDmg] of [
             activeBuffIds: [...defaultActiveBuffIds],
             wEngineTeamModificationLevels: { "wEngine:zzz_wiki_1826.team": 5 },
         },
-        damage: { target },
+        damage: { target, events: explicitUltEvents },
     })
     approx(r5Res.damage.events[0].multipliers.dmg, 1.40, "R5 Threading Song 2-stack team dmgBonus (+40%)")
     approx(r5Res.inCombat.panel.atk, outAtk + 531 + 50 + outAtk * 0.16, "R5 Threading Song 2-stack team atkPct (+16%)")
@@ -487,20 +506,40 @@ for (const [flatBonus, expectedOutAtk, expectedAngelic, expectedC6CritDmg] of [
 }
 
 // 7. Default calculation config resolution (0/1/2/4/6) & scoring paths consistency
-for (const cinema of [0, 1, 2, 4, 6]) {
-    const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
-    assert.equal(resolved.mode, "single", `C${cinema} default mode must be single`)
-    assert.equal(resolved.name.zhCN, "0影单次失衡终结技", `C${cinema} default config name`)
-    assert.equal(resolved.events.length, 1, `C${cinema} default config has exactly 1 event`)
-    assert.equal(resolved.events[0].skillRef.moveId, "ultimate_smash_everything", `C${cinema} default event is Ultimate`)
+{
+    const expectedDefaultEvents = [
+        { id: "qianxia_ex_bubblegum_quick_chain", moveId: "ex_special_bubblegum_bomb", rowId: "quick_chain_damage" },
+        { id: "qianxia_ex_photo_trick_damage", moveId: "ex_special_photo_trick", rowId: "damage" },
+    ]
+    for (let cinema = 0; cinema <= 6; cinema++) {
+        const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
+        assert.equal(resolved.mode, "custom", `C${cinema} default mode must be custom`)
+        assert.equal(resolved.name.zhCN, "0影轰炸快接特别拍照技巧", `C${cinema} default config name`)
+        assert.equal(resolved.selectedEventId, "qianxia_ex_bubblegum_quick_chain", `C${cinema} selectedEventId`)
+        assert.ok(resolved.events.some(ev => ev.id === resolved.selectedEventId), `C${cinema} selectedEventId must reference an existing event`)
+        assert.equal(resolved.events.length, 2, `C${cinema} default config has exactly 2 events`)
+        resolved.events.forEach((ev, idx) => {
+            assert.equal(ev.id, expectedDefaultEvents[idx].id)
+            assert.equal(ev.kind, "direct")
+            assert.equal(ev.count, 1)
+            assert.equal(ev.stunned, false)
+            assert.equal(ev.critMode, "expected")
+            assert.deepEqual(ev.skillRef, { agentSkillId: "qianxia", categoryId: "special", moveId: expectedDefaultEvents[idx].moveId, rowId: expectedDefaultEvents[idx].rowId })
+        })
+        assert.ok(resolved.events.every(ev => ev.skillRef.rowId !== "synergy_damage"), `C${cinema} default excludes team synergy_damage row`)
+    }
+    const cleanedAgent = cleanMaintenanceItem("agents", structuredClone(agent), catalog)
+    assert.deepEqual(cleanedAgent.defaultCalculationConfig, agent.defaultCalculationConfig, "maintenance roundtrip preserves defaultCalculationConfig")
+    assert.equal(cleanedAgent.verification.defaultObjective, agent.verification.defaultObjective, "maintenance roundtrip preserves verification.defaultObjective")
+    assert.ok(agent.verification.defaultObjective.trim().length > 0)
 }
 
 const statIds = ["atkPct", "atkFlat", "physicalDmg", "penRatio", "penFlat", "critRate", "critDmg", "energyRegen"]
 for (const [label, cinemaLevel, extraBuffs, fourSetId, withCorePassive] of [
-    ["Ultimate C0 Moonlight Lullaby (with Core)", 0, [], "moonlight_lullaby", true],
-    ["Ultimate C4 Astral Voice (with Core)", 4, ["agent:qianxia.cinema.1", "agent:qianxia.cinema.2", "agent:qianxia.cinema.4"], "zzz_wiki_1001", true],
-    ["Ultimate C6 Swing Jazz (with Core + C6 formula)", 6, ["agent:qianxia.cinema.1", "agent:qianxia.cinema.2", "agent:qianxia.cinema.4", "agent:qianxia.cinema.6"], "swing_jazz", true],
-    ["Ultimate C0 Moonlight Lullaby (no Core, dense-ready)", 0, [], "moonlight_lullaby", false],
+    ["Default combo C0 Moonlight Lullaby (with Core)", 0, [], "moonlight_lullaby", true],
+    ["Default combo C4 Astral Voice (with Core)", 4, ["agent:qianxia.cinema.1", "agent:qianxia.cinema.2", "agent:qianxia.cinema.4"], "zzz_wiki_1001", true],
+    ["Default combo C6 Swing Jazz (with Core + C6 formula)", 6, ["agent:qianxia.cinema.1", "agent:qianxia.cinema.2", "agent:qianxia.cinema.4", "agent:qianxia.cinema.6"], "swing_jazz", true],
+    ["Default combo C0 Moonlight Lullaby (no Core, dense-ready)", 0, [], "moonlight_lullaby", false],
 ]) {
     const activeBuffIds = [
         ...(withCorePassive ? ["agent:qianxia.corePassive"] : []),
@@ -544,12 +583,11 @@ for (const [label, cinemaLevel, extraBuffs, fourSetId, withCorePassive] of [
     approx(prepared.scoreOnlyFromSummary(summary, sets).finalDamage, truth, `${label} compiled`)
     approx(prepared.scoreOnlyFromIndexedSummary(values, statIds, setCounts, setIds, setIndexById).finalDamage, truth, `${label} indexed`)
     const dense = prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
-    if (withCorePassive) {
-        // Angelic Harmony is an out-of-combat ATK -> atkFlat formula (and C6 adds ATK -> critDmg);
-        // neither is supported by the dense kernel, so dense declines and optimizer falls back to compiled scoring.
-        assert.equal(dense, null, `${label} dense compile returns null (out-of-combat ATK formula)`)
+    if (cinemaLevel === 6) {
+        // C6 pairs guaranteed crit with an out-of-combat ATK -> critDmg formula; dense safely declines paired dynamic windows.
+        assert.equal(dense, null, `${label} dense compile returns null (paired C6 guaranteed-crit + ATK->CD formula)`)
     } else {
-        assert.ok(dense, `${label} dense kernel must compile when out-of-combat ATK formulas are off`)
+        assert.ok(dense, `${label} dense kernel compiles for monotone out-of-combat ATK formula`)
         approx(dense.scoreDense(values, setCounts).finalDamage, truth, `${label} dense`)
         const fixed = dense.compileForSetCounts(setCounts)
         approx(fixed.scoreScalar(values).finalDamage, truth, `${label} fixed`)

@@ -291,14 +291,28 @@ assert.equal(signature.level60.advancedStat.stat, "impact", "Tusks of Fury advan
     const baseDmgMult = 1 + 0.25 + 0.18 // additionalAbility +25% + R1 signature team +18% = 1.43
     const baseCritMult = 1 + 0.05 * 0.5 // 1.025
 
-    // C0 default Ultimate
+    // C0 explicit Ultimate (preserves original Ultimate hand calc)
     const c0 = calc({ target, damage: { target, events: [skillEvent("chain", "ultimate_tyrant_smash")] } })
     approx(c0.inCombat.panel.atk, oocAtk + 1000, "C0 in-combat ATK = 2424")
     approx(
         c0.damage.events[0].finalDamage,
         (oocAtk + 1000) * 40.253 * baseDmgMult * baseCritMult * defMult * 0.8 * 1.5,
-        "C0 default Ultimate L12",
+        "C0 explicit stunned Ultimate L12",
     )
+
+    // New default parry combo: damage_counter x1 (774.4%) + overpowered shield bash damage x1 (851.4%), non-stunned, no normal damage row stacked
+    const defaultParry = calc({ target, damage: { target }, includeWhiteBox: true })
+    assert.equal(defaultParry.damage.events.length, 2, "default parry combo has exactly 2 events")
+    assert.deepEqual(defaultParry.damage.events.map(ev => ev.count), [1, 1], "default parry combo counts are 1 and 1")
+    assert.equal(agent.defaultCalculationConfig.events[0].skillRef.rowId, "damage_counter", "first default event uses damage_counter row, not normal damage")
+    assert.equal(agent.defaultCalculationConfig.events[0].skillRef.moveId, "ex_special_parry_counter")
+    assert.equal(agent.defaultCalculationConfig.events[1].skillRef.moveId, "ex_special_overpowered_shield_bash")
+    assert.equal(agent.defaultCalculationConfig.events[1].skillRef.rowId, "damage")
+    approx(defaultParry.damage.events[0].multipliers.stun, 1.0, "default damage_counter non-stunned stun mult = 1.0")
+    approx(defaultParry.damage.events[1].multipliers.stun, 1.0, "default overpowered shield bash non-stunned stun mult = 1.0")
+    approx(defaultParry.damage.events[0].finalDamage, (oocAtk + 1000) * 7.744 * baseDmgMult * baseCritMult * defMult * 0.8 * 1.0, "C0 default damage_counter L12 non-stun hand calc")
+    approx(defaultParry.damage.events[1].finalDamage, (oocAtk + 1000) * 8.514 * baseDmgMult * baseCritMult * defMult * 0.8 * 1.0, "C0 default overpowered shield bash L12 non-stun hand calc")
+    approx(defaultParry.damage.totalFinalDamage, (oocAtk + 1000) * 16.258 * baseDmgMult * baseCritMult * defMult * 0.8 * 1.0, "C0 default parry combo total hand calc")
 
     // C1 adds -15% all-RES -> 0.8 becomes 0.95
     const c1 = calc({
@@ -311,7 +325,7 @@ assert.equal(signature.level60.advancedStat.stat, "impact", "Tusks of Fury advan
     approx(
         c1.damage.events[0].finalDamage,
         (oocAtk + 1000) * 40.253 * baseDmgMult * baseCritMult * defMult * 0.95 * 1.5,
-        "C1 default Ultimate L12",
+        "C1 explicit Ultimate L12",
     )
 
     // C2 amplifies Radiant Aegis ATK bonus to 150% (1000 -> 1500)
@@ -325,7 +339,7 @@ assert.equal(signature.level60.advancedStat.stat, "impact", "Tusks of Fury advan
     approx(
         c2.damage.events[0].finalDamage,
         (oocAtk + 1500) * 40.253 * baseDmgMult * baseCritMult * defMult * 0.95 * 1.5,
-        "C2 default Ultimate L12",
+        "C2 explicit Ultimate L12",
     )
 
     // C6 matrix: target isolation between Overpowered Shield Bash / Aiding Blade and all other moves
@@ -357,6 +371,18 @@ assert.equal(signature.level60.advancedStat.stat, "impact", "Tusks of Fury advan
     approx(c6.damage.events[3].finalDamage, c6Atk * 8.514 * (baseDmgMult + 1.0) * forcedCritMult * defMult * 0.95 * 1.5, "3: Overpowered Shield Bash gets C6 forced crit + 50% + 50%")
     approx(c6.damage.events[4].finalDamage, c6Atk * 8.153 * (baseDmgMult + 1.0) * forcedCritMult * defMult * 0.95 * 1.5, "4: Aiding Blade gets C6 forced crit + 50% + 50%")
     approx(c6.damage.events[5].finalDamage, c6Atk * 1.072 * baseDmgMult * globalCritMult * defMult * 0.95 * 1.0, "5: Unstunned Normal Special gets C6 global only")
+
+    // C6 on new default parry combo: shield bash gets C6 bonus, damage_counter row of parry counter gets global C6 crit only, both non-stunned
+    const c6DefaultParry = calc({
+        cinemaLevel: 6,
+        target,
+        combatBuffs: {
+            activeBuffIds: [...defaultActiveBuffIds, "agent:caesar_king.cinema.1", "agent:caesar_king.cinema.2", "agent:caesar_king.cinema.6"],
+        },
+        damage: { target },
+    })
+    approx(c6DefaultParry.damage.events[0].finalDamage, c6Atk * 7.744 * baseDmgMult * globalCritMult * defMult * 0.95 * 1.0, "C6 default damage_counter gets global crit only & stun 1.0")
+    approx(c6DefaultParry.damage.events[1].finalDamage, c6Atk * 8.514 * (baseDmgMult + 1.0) * forcedCritMult * defMult * 0.95 * 1.0, "C6 default shield bash gets C6 bonus & stun 1.0")
 
     // C6 primary-target coverage 0 removes only the extra +50% dmgBonus
     const c6SecondaryTarget = calc({
@@ -445,20 +471,39 @@ assert.equal(signature.level60.advancedStat.stat, "impact", "Tusks of Fury advan
 }
 
 // 6. Default calculation config resolution (0/1/2/6) & all scoring paths parity (including explicit non-null dense kernel)
-for (const cinema of [0, 1, 2, 6]) {
-    const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
-    assert.equal(resolved.mode, "single", `C${cinema} default mode must be single`)
-    assert.equal(resolved.name.zhCN, "0影单次失衡终结技", `C${cinema} default config name`)
-    assert.equal(resolved.events.length, 1, `C${cinema} default config has 1 event`)
-    assert.equal(resolved.events[0].skillRef.moveId, "ultimate_tyrant_smash", `C${cinema} default event is Ultimate`)
+{
+    const expectedDefaultEvents = [
+        { id: "caesar_parry_counter_damage_counter", moveId: "ex_special_parry_counter", rowId: "damage_counter" },
+        { id: "caesar_overpowered_shield_bash", moveId: "ex_special_overpowered_shield_bash", rowId: "damage" },
+    ]
+    for (let cinema = 0; cinema <= 6; cinema++) {
+        const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
+        assert.equal(resolved.mode, "custom", `C${cinema} default mode must be custom`)
+        assert.equal(resolved.name.zhCN, "0影精准格挡＋超强力盾击", `C${cinema} default config name`)
+        assert.equal(resolved.selectedEventId, "caesar_parry_counter_damage_counter", `C${cinema} selectedEventId`)
+        assert.ok(resolved.events.some(ev => ev.id === resolved.selectedEventId), `C${cinema} selectedEventId must reference an existing event`)
+        assert.equal(resolved.events.length, 2, `C${cinema} default config has 2 events`)
+        resolved.events.forEach((ev, idx) => {
+            assert.equal(ev.id, expectedDefaultEvents[idx].id)
+            assert.equal(ev.kind, "direct")
+            assert.equal(ev.count, 1)
+            assert.equal(ev.stunned, false)
+            assert.equal(ev.critMode, "expected")
+            assert.deepEqual(ev.skillRef, { agentSkillId: "caesar_king", categoryId: "special", moveId: expectedDefaultEvents[idx].moveId, rowId: expectedDefaultEvents[idx].rowId })
+        })
+    }
+    const cleanedAgent = cleanMaintenanceItem("agents", structuredClone(agent), catalog)
+    assert.deepEqual(cleanedAgent.defaultCalculationConfig, agent.defaultCalculationConfig, "maintenance roundtrip preserves defaultCalculationConfig")
+    assert.equal(cleanedAgent.verification.defaultObjective, agent.verification.defaultObjective, "maintenance roundtrip preserves verification.defaultObjective")
+    assert.ok(agent.verification.defaultObjective.trim().length > 0)
 }
 
 const statIds = ["atkPct", "atkFlat", "physicalDmg", "penRatio", "penFlat", "critRate", "critDmg", "energyRegen", "impact"]
 for (const [label, cinemaLevel, extraBuffs, fourSetId, fourSetSuffix, twoSetId, slot5Stat, penRatioVal, physDmgVal] of [
-    ["Ultimate C0 Proto Punk", 0, [], "proto_punk", "team", "shockstar_disco", "physicalDmg", 0, 30],
-    ["Ultimate C1 Snow Bunny", 1, ["agent:caesar_king.cinema.1"], "zzz_wiki_1907", "team", "shockstar_disco", "penRatio", 24, 0],
-    ["Ultimate C2 Swing Jazz", 2, ["agent:caesar_king.cinema.1", "agent:caesar_king.cinema.2"], "swing_jazz", "team", "woodpecker_electro", "physicalDmg", 0, 30],
-    ["Ultimate C6 Fanged Metal", 6, ["agent:caesar_king.cinema.1", "agent:caesar_king.cinema.2", "agent:caesar_king.cinema.6"], "fanged_metal", "self", "shockstar_disco", "penRatio", 24, 0],
+    ["Parry combo C0 Proto Punk", 0, [], "proto_punk", "team", "shockstar_disco", "physicalDmg", 0, 30],
+    ["Parry combo C1 Snow Bunny", 1, ["agent:caesar_king.cinema.1"], "zzz_wiki_1907", "team", "shockstar_disco", "penRatio", 24, 0],
+    ["Parry combo C2 Swing Jazz", 2, ["agent:caesar_king.cinema.1", "agent:caesar_king.cinema.2"], "swing_jazz", "team", "woodpecker_electro", "physicalDmg", 0, 30],
+    ["Parry combo C6 Fanged Metal", 6, ["agent:caesar_king.cinema.1", "agent:caesar_king.cinema.2", "agent:caesar_king.cinema.6"], "fanged_metal", "self", "shockstar_disco", "penRatio", 24, 0],
 ]) {
     const payload = buildInput({
         cinemaLevel,
@@ -729,4 +774,4 @@ impactFilteredResult.results.forEach((entry, idx) => {
     assert.equal(expectedRes.damage.displayTotalDamage, undefined, "Expected mode must not attach deterministic displayTotalDamage")
 }
 
-console.log("Caesar King: 14 moves/49 rows source check, teammate icon & exclusions, Core none-F ATK/base Impact x Impact%, C0/C1/C2/C6 & R1/R5 & target isolation matrix, anti-double-count (Zhu Yuan receives buffs), single-Ultimate default, PR #159 rounding, all scoring paths (incl. C6 directed crit mixed & dense non-null), and exhaustive/Node Worker/minimums.impact=160 optimizer passed")
+console.log("Caesar King: 14 moves/49 rows source check, teammate icon & exclusions, Core none-F ATK/base Impact x Impact%, C0/C1/C2/C6 & R1/R5 & target isolation matrix, anti-double-count (Zhu Yuan receives buffs), default parry damage_counter+shield bash combo (0-6) & explicit Ultimate coverage, PR #159 rounding, all scoring paths on default combo (incl. C6 directed crit mixed & dense non-null), and exhaustive/Node Worker/minimums.impact=160 optimizer passed")

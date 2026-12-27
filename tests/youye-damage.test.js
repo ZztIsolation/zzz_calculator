@@ -58,7 +58,7 @@ function buildInput(overrides = {}) {
             agentLevel: 60,
             skillLevelsByCategory: { ...baseSkillLevels },
             target: defaultTarget,
-            events: resolveDefaultCalculationConfig(agent.defaultCalculationConfig, overrides.cinemaLevel ?? 0).events,
+            events: resolveDefaultCalculationConfig(agent.defaultCalculationConfig, overrides.cinemaLevel ?? 0, overrides.potentialLevel ?? 0).events,
         },
     }
     return {
@@ -117,12 +117,37 @@ assert.equal(agent.attribute, "physical", "youye attribute must be physical")
 assert.equal(agent.images.portrait, "/assets/agents/youye-17d6b3fb.webp", "youye portrait path must match generated webp asset")
 assert.equal(agent.images.icon, undefined, "youye agent entry must not duplicate images.icon")
 assert.equal(agent.defaultTeammates, undefined, "youye must not preset default teammates")
-assert.equal(agent.skillGroups, undefined, "youye default single-Ultimate objective omits skillGroups")
-assert.equal(agent.preferredDriveDiscs.defaultTwoPieceSetIds, undefined, "youye should not preset extra 2pc drive disc restrictions")
+assert.equal(agent.skillGroups, undefined, "youye default custom axis omits agent-level skillGroups")
 assert.deepEqual(
     agent.preferredDriveDiscs.defaultSetIds,
-    ["moonlight_lullaby", "swing_jazz", "zzz_wiki_1001"],
-    "youye recommended 4pc sets follow support priority",
+    ["moonlight_lullaby"],
+    "youye recommended 4pc set is Moonlight Lullaby",
+)
+assert.deepEqual(
+    agent.preferredDriveDiscs.defaultTwoPieceSetIds,
+    ["phaethons_melody"],
+    "youye recommended 2pc set is Phaethon's Melody",
+)
+assert.deepEqual(
+    agent.preferredDriveDiscs.mainStatLimits,
+    {
+        4: [],
+        5: [],
+        6: ["anomalyMastery"],
+    },
+    "youye only restricts slot 6 to anomaly mastery",
+)
+assert.deepEqual(
+    agent.preferredDriveDiscs.optimizationPriorities,
+    [
+        {
+            type: "reach",
+            stat: "atk",
+            targetSource: { kind: "mechanismCap", mechanismId: "tanuki_wish" },
+        },
+        { type: "output" },
+    ],
+    "youye recommended optimizationPriorities reach Tanuki Wish ATK cap then maximize output",
 )
 assert.equal(signature.relatedAgentId, "youye", "Metanukimorphosis (zzz_wiki_1463) must link relatedAgentId to youye")
 for (const buff of agent.combatBuffs.cinemaBuffs ?? []) {
@@ -155,6 +180,11 @@ for (const [kind, item] of [["agents", agent], ["agentSkills", skills], ["w-engi
     const cleaned = cleanMaintenanceItem(kind, structuredClone(item), catalog)
     assert.deepEqual(validateMaintenanceItem(kind, cleaned, catalog), { ok: true, errors: [] }, `${kind} cleaned validation`)
 }
+assert.deepEqual(
+    cleanMaintenanceItem("agents", structuredClone(agent), catalog).defaultCalculationConfig,
+    agent.defaultCalculationConfig,
+    "maintenance save roundtrip must preserve youye defaultCalculationConfig",
+)
 
 // 2. Verify all 17 moves / 42 rows / 16 levels match pinned source fixture verbatim + 4 HoYoWiki diffs + followUp tag + no {CAL:...}
 assert.equal(fixture.corePassiveScaling.length, 7, "fixture corePassiveScaling must cover levels 1..7")
@@ -304,17 +334,22 @@ for (const [flatAtk, expectedOutAtk, expectedBonus] of [
     const resMult0 = 0.8
     const resMultC1 = 0.9
 
-    const defaultRes = calc({ includeWhiteBox: true })
-    assert.equal(defaultRes.damage.events.length, 1, "default objective has exactly 1 event")
+    const ultRes = calc({
+        includeWhiteBox: true,
+        damage: {
+            events: [skillEvent("chain", "ultimate_surrender_or_prank", "damage")],
+        },
+    })
+    assert.equal(ultRes.damage.events.length, 1, "explicit Ultimate calculation has exactly 1 event")
     const expectedDefault = inAtk * 28.864 * dmgMult0 * critMult * defMult * resMult0 * 1.5
-    approx(defaultRes.damage.events[0].finalDamage, expectedDefault, "Default Ultimate L12 at C0")
-    assert.ok(Array.isArray(defaultRes.damage.whiteBoxRows) && defaultRes.damage.whiteBoxRows.length > 0, "defaultRes must include whiteBoxRows")
-    const whiteSkillRow = defaultRes.damage.whiteBoxRows.find(row => row.label === "技能倍率")
+    approx(ultRes.damage.events[0].finalDamage, expectedDefault, "Ultimate L12 at C0")
+    assert.ok(Array.isArray(ultRes.damage.whiteBoxRows) && ultRes.damage.whiteBoxRows.length > 0, "ultRes must include whiteBoxRows")
+    const whiteSkillRow = ultRes.damage.whiteBoxRows.find(row => row.label === "技能倍率")
     assert.ok(whiteSkillRow, "whiteBoxRows must include 技能倍率")
     assert.match(whiteSkillRow.formula ?? "", /LV12/, "技能倍率 whitebox row should reference LV12")
 
     // PR #159 deterministic rounding (crit vs expected display fields)
-    const ev = defaultRes.damage.events[0]
+    const ev = ultRes.damage.events[0]
     assert.equal(ev.damageVariants.crit.displaySingleDamage, Math.ceil(ev.damageVariants.crit.singleDamage - 1e-9), "crit displaySingleDamage ceils")
     assert.equal(ev.damageVariants.nonCrit.displaySingleDamage, Math.ceil(ev.damageVariants.nonCrit.singleDamage - 1e-9), "nonCrit displaySingleDamage ceils")
     const critRes = calc({
@@ -460,13 +495,76 @@ for (const [flatAtk, expectedOutAtk, expectedBonus] of [
     approx(aliceWithYouye.damage.events[0].multipliers.resistance - aliceBase.damage.events[0].multipliers.resistance, 0.10, "Alice receives 10% enemyResReduction from Youye teammate C1")
 }
 
-// 6. Default calculation config resolution (0/4/6) & Scoring paths consistency (explicit dense null vs compiled)
+// 6. Default calculation config resolution (0/4/6) & Scoring paths consistency (default 40s axis, standalone assault and explicit direct Ultimate)
 for (const cinema of [0, 4, 6]) {
     const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
-    assert.equal(resolved.mode, "single", `C${cinema} default mode must be single`)
-    assert.equal(resolved.name.zhCN, "0影单次失衡终结技", `C${cinema} default config name`)
-    assert.equal(resolved.events.length, 1, `C${cinema} default config has exactly 1 event`)
-    assert.equal(resolved.events[0].skillRef.moveId, "ultimate_surrender_or_prank", `C${cinema} default event is Ultimate`)
+    assert.equal(resolved.mode, "custom", `C${cinema} default mode must be custom`)
+    assert.equal(resolved.cinemaLevel, 0, `C${cinema} resolved base cinemaLevel stays 0`)
+    assert.equal(resolved.name.zhCN, "0影甜蜜惊吓40秒＋强击", `C${cinema} default config name`)
+    assert.equal(resolved.selectedEventId, "youye_default_assault", `C${cinema} selectedEventId`)
+    assert.equal(resolved.events.length, 5, `C${cinema} default config has 5 events (EX, spark, hard candy, spark max, assault)`)
+    const expectedRefs = [
+        ["special", "ex_special_cavity_alert", "damage", 1],
+        ["basic", "basic_sugar_spark", "damage", 40],
+        ["basic", "basic_hard_candy_shot", "damage", 5],
+        ["basic", "basic_sugar_spark_max", "damage", 5],
+    ]
+    expectedRefs.forEach(([categoryId, moveId, rowId, count], index) => {
+        const ev = resolved.events[index]
+        assert.equal(ev.kind, "direct", `C${cinema} direct event ${index} kind`)
+        assert.equal(ev.count, count, `C${cinema} direct event ${index} count`)
+        assert.equal(ev.stunned, false, `C${cinema} direct event ${index} non-stunned`)
+        assert.equal(ev.critMode, "expected", `C${cinema} direct event ${index} critMode expected`)
+        assert.deepEqual(ev.skillRef, { agentSkillId: "youye", categoryId, moveId, rowId }, `C${cinema} direct event ${index} skillRef`)
+    })
+    const assault = resolved.events[4]
+    assert.equal(assault.id, "youye_default_assault", `C${cinema} assault event id`)
+    assert.equal(assault.kind, "anomaly", `C${cinema} assault event kind`)
+    assert.equal(assault.count, 1, `C${cinema} assault event count is independent weight 1`)
+    assert.equal(assault.stunned, false, `C${cinema} assault event stunned=false`)
+    assert.equal(assault.settlementType, "attribute", `C${cinema} assault settlementType`)
+    assert.equal(assault.anomalyEffect, "assault", `C${cinema} assault anomalyEffect`)
+    assert.equal(assault.anomalyVariant, "normal", `C${cinema} assault anomalyVariant normal (non-polarized)`)
+    assert.equal(assault.procCount, 1, `C${cinema} assault procCount`)
+    assert.equal(assault.buildupContributors, undefined, "assault does not use buildupContributors from sugar spark buildup")
+}
+assert.equal(agent.defaultCalculationConfig.variants, undefined, "0影 default axis extends to 6影 without variants")
+
+// Independent hand calculation of the default 12-level 40s first-rotation fixed counts (all non-stunned)
+{
+    const defaultRes = calc({ includeWhiteBox: true })
+    assert.equal(defaultRes.damage.events.length, 5, "default rotation has 5 events")
+    const inAtk = 2059.4
+    const defMult = 794 / (794 + 952.8)
+    const directHand = [
+        [8.423, 1],   // EX Special 小心蛀牙 L12 842.3% x1
+        [0.55, 40],   // 彩糖花火 L12 55% x40
+        [2.64, 5],    // 硬糖射击 L12 264% x5
+        [6.16, 5],    // 彩糖花火·极 L12 616% x5
+    ]
+    directHand.forEach(([mult, count], index) => {
+        approx(defaultRes.damage.events[index].finalDamage, inAtk * mult * 1.15 * 1.025 * defMult * 0.8 * 1.0 * count, `default direct event ${index} hand calc (unstunned)`)
+    })
+    const assaultEv = defaultRes.damage.events[4]
+    approx(assaultEv.multipliers.stun, 1, "assault settlement ignores stun multiplier")
+    approx(assaultEv.multipliers.anomalyDamage, 1.048, "assault anomalyDamage mult uses additional ability from out-of-combat AM 124 -> +4.8%")
+    assert.ok(assaultEv.finalDamage > 0, "default assault deals positive damage")
+    approx(
+        defaultRes.damage.totalFinalDamage,
+        defaultRes.damage.events.reduce((sum, ev) => sum + ev.finalDamage, 0),
+        "default rotation totalFinalDamage equals sum of event finalDamage",
+    )
+    assert.ok(Number.isFinite(defaultRes.damage.totalFinalDamage) && defaultRes.damage.totalFinalDamage > 0, "default rotation damage is positive and finite")
+    assert.ok(Array.isArray(defaultRes.damage.whiteBoxRows) && defaultRes.damage.whiteBoxRows.length > 0, "default rotation includes whiteBoxRows")
+
+    // Explicit single-assault-only check preserves the prior single Physical Assault mechanic coverage
+    const explicitSingleAssault = calc({
+        includeWhiteBox: true,
+        damage: { events: [anomalyEvent({ id: "explicit_single_assault", stunned: false })] },
+    })
+    assert.equal(explicitSingleAssault.damage.events.length, 1, "explicit single assault has 1 event")
+    approx(explicitSingleAssault.damage.events[0].finalDamage, assaultEv.finalDamage, "default assault event matches standalone non-stunned assault settlement")
+    assert.ok(Array.isArray(explicitSingleAssault.damage.whiteBoxRows) && explicitSingleAssault.damage.whiteBoxRows.length > 0, "explicit single assault includes whiteBoxRows")
 }
 
 const statIds = [
@@ -493,9 +591,9 @@ const sampleDiscs = [
     { partition: 6, setId: "phaethons_melody", mainStat: { stat: "anomalyMastery", value: 30, mode: "pct" }, subStats: [{ stat: "anomalyProficiency", value: 27, mode: "flat" }] },
 ]
 for (const [label, cinemaLevel, coreOn, additionalOn, extraBuffs] of [
-    ["C0 core+additional ON (dense null)", 0, true, true, []],
-    ["C0 core OFF + additional ON (dense null)", 0, false, true, []],
-    ["C6 core+additional ON (dense null)", 6, true, true, ["agent:youye.cinema.1", "agent:youye.cinema.2", "agent:youye.cinema.6"]],
+    ["C0 core+additional ON", 0, true, true, []],
+    ["C0 core OFF + additional ON", 0, false, true, []],
+    ["C6 core+additional ON", 6, true, true, ["agent:youye.cinema.1", "agent:youye.cinema.2", "agent:youye.cinema.6"]],
     ["C0 core+additional OFF (dense-ready)", 0, false, false, []],
     ["C6 core+additional OFF (dense-ready)", 6, false, false, ["agent:youye.cinema.1", "agent:youye.cinema.2", "agent:youye.cinema.6"]],
 ]) {
@@ -507,49 +605,50 @@ for (const [label, cinemaLevel, coreOn, additionalOn, extraBuffs] of [
         ...extraBuffs,
         "driveDisc4pc:moonlight_lullaby.team",
     ]
-    const payload = buildInput({ cinemaLevel, combatBuffs: { activeBuffIds } })
-    const prepared = createInCombatPanelCalculator(catalog, payload)
-    const summary = new Map(statIds.map((stat, i) => [stat, sampleValues[i]]))
-    const setIds = ["moonlight_lullaby", "phaethons_melody"]
-    const setCounts = [4, 2]
-    const sets = new Map([["moonlight_lullaby", 4], ["phaethons_melody", 2]])
-    const setIndexById = new Map([["moonlight_lullaby", 0], ["phaethons_melody", 1]])
+    for (const [eventLabel, events] of [
+        ["default 40s rotation", resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel).events],
+        ["explicit single assault", [anomalyEvent({ id: "score_single_assault", stunned: false })]],
+        ["direct Ultimate", [skillEvent("chain", "ultimate_surrender_or_prank", "damage")]],
+    ]) {
+        const caseLabel = `${label} [${eventLabel}]`
+        const payload = buildInput({ cinemaLevel, combatBuffs: { activeBuffIds }, damage: { events } })
+        const prepared = createInCombatPanelCalculator(catalog, payload)
+        const summary = new Map(statIds.map((stat, i) => [stat, sampleValues[i]]))
+        const setIds = ["moonlight_lullaby", "phaethons_melody"]
+        const setCounts = [4, 2]
+        const sets = new Map([["moonlight_lullaby", 4], ["phaethons_melody", 2]])
+        const setIndexById = new Map([["moonlight_lullaby", 0], ["phaethons_melody", 1]])
 
-    const normal = calculateInCombatPanel(catalog, { ...payload, driveDiscs: sampleDiscs })
-    const truth = normal.damage.totalFinalDamage
-    const white = calculateInCombatPanel(catalog, { ...payload, driveDiscs: sampleDiscs, includeWhiteBox: true })
-    approx(white.damage.totalFinalDamage, truth, `${label} whiteBox`)
-    approx(prepared.calculate(sampleDiscs).damage.totalFinalDamage, truth, `${label} prepared`)
-    approx(prepared.scoreOnlyFromSummaryLegacy(summary, sets).finalDamage, truth, `${label} legacy`)
-    approx(prepared.scoreOnlyFromSummary(summary, sets).finalDamage, truth, `${label} compiled`)
-    approx(prepared.scoreOnlyFromIndexedSummary(sampleValues, statIds, setCounts, setIds, setIndexById).finalDamage, truth, `${label} indexed`)
+        const normal = calculateInCombatPanel(catalog, { ...payload, driveDiscs: sampleDiscs })
+        const truth = normal.damage.totalFinalDamage
+        const white = calculateInCombatPanel(catalog, { ...payload, driveDiscs: sampleDiscs, includeWhiteBox: true })
+        approx(white.damage.totalFinalDamage, truth, `${caseLabel} whiteBox`)
+        approx(prepared.calculate(sampleDiscs).damage.totalFinalDamage, truth, `${caseLabel} prepared`)
+        approx(prepared.scoreOnlyFromSummaryLegacy(summary, sets).finalDamage, truth, `${caseLabel} legacy`)
+        approx(prepared.scoreOnlyFromSummary(summary, sets).finalDamage, truth, `${caseLabel} compiled`)
+        approx(prepared.scoreOnlyFromIndexedSummary(sampleValues, statIds, setCounts, setIds, setIndexById).finalDamage, truth, `${caseLabel} indexed`)
 
-    const dense = prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
-    if (coreOn || additionalOn) {
-        // corePassive uses outOfCombatStat atk -> atkFlat (not in DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS),
-        // and additionalAbility uses outOfCombatStat anomalyMastery -> anomalyDamageBonus/disorderDamageBonus.
-        assert.equal(dense, null, `${label} dense compile returns null`)
-    } else {
-        assert.ok(dense, `${label} dense kernel must compile when corePassive and additionalAbility are off`)
-        approx(dense.scoreDense(sampleValues, setCounts).finalDamage, truth, `${label} dense`)
+        const dense = prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+        assert.ok(dense, `${caseLabel} dense kernel compiles with monotone core/additional formulas`)
+        approx(dense.scoreDense(sampleValues, setCounts).finalDamage, truth, `${caseLabel} dense`)
         const fixed = dense.compileForSetCounts(setCounts)
-        approx(fixed.scoreScalar(sampleValues).finalDamage, truth, `${label} fixed`)
-        approx(fixed.scoreObjectiveScalar(sampleValues).finalDamage, truth, `${label} objectiveScalar`)
-        approx(fixed.scoreCombinedScalar(sampleValues).finalDamage, truth, `${label} combinedScalar`)
+        approx(fixed.scoreScalar(sampleValues).finalDamage, truth, `${caseLabel} fixed`)
+        approx(fixed.scoreObjectiveScalar(sampleValues).finalDamage, truth, `${caseLabel} objectiveScalar`)
+        approx(fixed.scoreCombinedScalar(sampleValues).finalDamage, truth, `${caseLabel} combinedScalar`)
     }
 }
 
 // 7. Independent exhaustive Cartesian Top-10 oracle + browser runtime + Node Worker + minimums thresholds (atk: 3000, anomalyMastery: 160)
-function makeYouyeInventory() {
+function makeYouyeInventory({ includeSlot6AtkPct = false } = {}) {
     const set4 = "moonlight_lullaby"
     const set2 = "phaethons_melody"
     const slotMains = {
         1: ["hpFlat", "hpFlat"],
         2: ["atkFlat", "atkFlat"],
         3: ["defFlat", "defFlat"],
-        4: ["atkPct", "critDmg"],
+        4: ["atkPct", "anomalyProficiency"],
         5: ["atkPct", "physicalDmg"],
-        6: ["atkPct", "anomalyMastery"],
+        6: includeSlot6AtkPct ? ["atkPct", "anomalyMastery"] : ["anomalyMastery", "anomalyMastery"],
     }
     const maxMain = catalog.statRules.driveDisc.sRankMaxMainStat
     const discs = []
@@ -558,6 +657,56 @@ function makeYouyeInventory() {
         const setId = slot <= 4 ? set4 : set2
         for (let v = 0; v < 2; v++) {
             const main = slotMains[slot][v]
+            let subStats
+            if (slot === 1) {
+                subStats = [
+                    { stat: "atkPct", value: v === 0 ? 9 : 3 },
+                    { stat: "atkFlat", value: v === 0 ? 38 : 19 },
+                    { stat: "anomalyProficiency", value: v === 0 ? 9 : 27 },
+                ]
+            } else if (slot === 2) {
+                subStats = [
+                    { stat: "atkPct", value: v === 0 ? 9 : 3 },
+                    { stat: "hpFlat", value: 112 },
+                    { stat: "anomalyProficiency", value: v === 0 ? 18 : 9 },
+                ]
+            } else if (slot === 3) {
+                subStats = [
+                    { stat: "atkPct", value: v === 0 ? 9 : 3 },
+                    { stat: "atkFlat", value: v === 0 ? 38 : 19 },
+                    { stat: "anomalyProficiency", value: v === 0 ? 9 : 18 },
+                ]
+            } else if (slot === 4) {
+                subStats = main === "atkPct"
+                    ? [
+                        { stat: "atkFlat", value: 19 },
+                        { stat: "anomalyProficiency", value: 18 },
+                        { stat: "critRate", value: 2.4 },
+                    ]
+                    : [
+                        { stat: "atkPct", value: 6 },
+                        { stat: "atkFlat", value: 19 },
+                        { stat: "critRate", value: 4.8 },
+                    ]
+            } else if (slot === 5) {
+                subStats = main === "atkPct"
+                    ? [
+                        { stat: "atkFlat", value: 19 },
+                        { stat: "anomalyProficiency", value: 18 },
+                        { stat: "critDmg", value: 4.8 },
+                    ]
+                    : [
+                        { stat: "atkPct", value: 6 },
+                        { stat: "atkFlat", value: 19 },
+                        { stat: "anomalyProficiency", value: 9 },
+                    ]
+            } else {
+                subStats = [
+                    { stat: main === "atkPct" ? "hpFlat" : "atkPct", value: main === "atkPct" ? 112 : (v === 0 ? 3 : 6) },
+                    { stat: "atkFlat", value: v === 0 ? 19 : 38 },
+                    { stat: "anomalyProficiency", value: v === 0 ? 18 : 9 },
+                ]
+            }
             discs.push({
                 id: `yy_disc_${slot}_${v + 1}`,
                 ownerId: "default",
@@ -567,11 +716,7 @@ function makeYouyeInventory() {
                 level: 15,
                 maxLevel: 15,
                 mainStat: { stat: main, value: maxMain[main] },
-                subStats: [
-                    { stat: main === "atkFlat" ? "hpFlat" : "atkFlat", value: main === "atkFlat" ? 112 : 19 },
-                    { stat: "critRate", value: 2.4 * (v + 1) },
-                    { stat: main === "critDmg" ? "anomalyProficiency" : "critDmg", value: main === "critDmg" ? 9 * (v + 1) : 4.8 * (3 - v) },
-                ],
+                subStats,
                 source: { type: "test", sequence: seq++ },
             })
         }
@@ -597,48 +742,64 @@ const smallReq = {
     settings: {
         algorithm: "exact-super-bound",
         enableUpperBoundPruning: true,
-        fourPieceSetIds: ["moonlight_lullaby"],
-        twoPieceSetIds: ["phaethons_melody"],
+        fourPieceSetIds: agent.preferredDriveDiscs.defaultSetIds,
+        twoPieceSetIds: agent.preferredDriveDiscs.defaultTwoPieceSetIds,
         mainStatLimits: agent.preferredDriveDiscs.mainStatLimits,
         topN: 10,
     },
 }
-const buckets = Array.from({ length: 6 }, (_, i) => smallStore.driveDiscs.filter(d => d.partition === i + 1))
-const oracle = []
-function enumerate(chosen) {
-    if (chosen.length === 6) {
-        oracle.push({
-            ids: chosen.map(d => d.id),
-            score: calculateInCombatPanel(catalog, { ...smallReq, driveDiscs: chosen }).damage.totalFinalDamage,
-        })
-        return
+function buildOracle(store, req) {
+    const buckets = Array.from({ length: 6 }, (_, i) => store.driveDiscs.filter(d => d.partition === i + 1))
+    const rows = []
+    function enumerate(chosen) {
+        if (chosen.length === 6) {
+            rows.push({
+                ids: chosen.map(d => d.id),
+                score: calculateInCombatPanel(catalog, { ...req, driveDiscs: chosen }).damage.totalFinalDamage,
+            })
+            return
+        }
+        for (const d of buckets[chosen.length]) enumerate([...chosen, d])
     }
-    for (const d of buckets[chosen.length]) enumerate([...chosen, d])
+    enumerate([])
+    rows.sort((a, b) => b.score - a.score || a.ids.join("|").localeCompare(b.ids.join("|")))
+    return rows
 }
-enumerate([])
-oracle.sort((a, b) => b.score - a.score || a.ids.join("|").localeCompare(b.ids.join("|")))
+const oracle = buildOracle(smallStore, smallReq)
 
-function assertMatchesOracle(result, label) {
+function assertMatchesOracle(result, expectedOracle, label) {
     assert.equal(result.results.length, 10, `${label}: Top 10 length`)
     result.results.forEach((entry, idx) => {
-        assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), oracle[idx].ids, `${label}: rank ${idx + 1} ids`)
-        approx(entry.score, oracle[idx].score, `${label}: rank ${idx + 1} score`)
+        assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), expectedOracle[idx].ids, `${label}: rank ${idx + 1} ids`)
+        approx(entry.score, expectedOracle[idx].score, `${label}: rank ${idx + 1} score`)
     })
 }
-assertMatchesOracle(optimizeDriveDiscs(catalog, smallStore, smallReq), "sync exact-super-bound")
-assertMatchesOracle(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog, smallStore, smallReq), "browser-core runtime")
+assertMatchesOracle(optimizeDriveDiscs(catalog, smallStore, smallReq), oracle, "default 40s axis sync exact-super-bound")
+assertMatchesOracle(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog, smallStore, smallReq), oracle, "default 40s axis browser-core runtime")
 assertMatchesOracle(
     await optimizeDriveDiscsAsync(catalog, smallStore, {
         ...smallReq,
         settings: { ...smallReq.settings, algorithm: "exact-super-bound-parallel", workerCount: 2 },
     }),
-    "node worker parallel",
+    oracle,
+    "default 40s axis node worker parallel",
 )
+
+// Also verify direct Ultimate objective through the optimizer
+const ultReq = {
+    ...smallReq,
+    damage: {
+        ...smallReq.damage,
+        events: [skillEvent("chain", "ultimate_surrender_or_prank", "damage")],
+    },
+}
+const ultOracle = buildOracle(smallStore, ultReq)
+assertMatchesOracle(optimizeDriveDiscs(catalog, smallStore, ultReq), ultOracle, "direct Ultimate sync exact-super-bound")
 
 // Threshold filter 1: minimums.atk = 3000 (maxes Tanuki Wish +1200 ATK at Core F)
 const atkCappedResult = optimizeDriveDiscs(catalog, smallStore, {
     ...smallReq,
-    settings: { ...smallReq.settings, minimums: { atk: 3000 } },
+    settings: { ...smallReq.settings, minimums: { atk: 3000 }, topN: oracle.length },
 })
 assert.ok(atkCappedResult.results.length > 0 && atkCappedResult.results.length < oracle.length, "minimums.atk=3000 must filter non-trivially")
 for (const entry of atkCappedResult.results) {
@@ -649,18 +810,25 @@ for (const entry of atkCappedResult.results) {
 }
 
 // Threshold filter 2: minimums.anomalyMastery = 160 (requires slot-6 AM 30% + Phaethon's Melody 2pc 8% -> 171.12)
-const amCappedResult = optimizeDriveDiscs(catalog, smallStore, {
+const amFilterStore = makeYouyeInventory({ includeSlot6AtkPct: true })
+const amFilterReq = {
     ...smallReq,
-    settings: { ...smallReq.settings, minimums: { anomalyMastery: 160 } },
-})
+    settings: {
+        ...smallReq.settings,
+        mainStatLimits: { 4: ["atkPct", "anomalyProficiency"], 5: ["atkPct", "physicalDmg"], 6: ["atkPct", "anomalyMastery"] },
+        minimums: { anomalyMastery: 160 },
+        topN: oracle.length,
+    },
+}
+const amCappedResult = optimizeDriveDiscs(catalog, amFilterStore, amFilterReq)
 assert.ok(amCappedResult.results.length > 0 && amCappedResult.results.length < oracle.length, "minimums.anomalyMastery=160 must filter non-trivially")
 for (const entry of amCappedResult.results) {
-    const discs = Object.values(entry.driveDiscIdsBySlot).map(id => smallStore.driveDiscs.find(d => d.id === id))
-    const panel = calculateInCombatPanel(catalog, { ...smallReq, driveDiscs: discs })
+    const discs = Object.values(entry.driveDiscIdsBySlot).map(id => amFilterStore.driveDiscs.find(d => d.id === id))
+    const panel = calculateInCombatPanel(catalog, { ...amFilterReq, driveDiscs: discs })
     approx(panel.outOfCombat.panel.anomalyMastery, 171.12, "Passing anomalyMastery >= 160 keeps slot-6 AM discs (171.12)")
 }
 
-console.log("Youye: 17 moves/42 rows source check, teammate icon & exclusions, Core none-F anomalyMasteryFlat/atkBase & Tanuki Wish cap, additionalAbility AM scaling, C1/C2/C4/C6 & followUp tags, whiteBox & PR #159 rounding, anti-double-dip & Alice teammate check, scoring paths (dense null with core/additional vs compiled without), and exhaustive/Node Worker/minimums (atk=3000, am=160) passed")
+console.log("Youye: 17 moves/42 rows source check, teammate icon & exclusions, Core none-F anomalyMasteryFlat/atkBase & Tanuki Wish cap, additionalAbility AM scaling, C1/C2/C4/C6 & followUp tags, whiteBox & PR #159 rounding, anti-double-dip & Alice teammate check, default 40s non-stunned axis (EX1+spark40+hardCandy5+sparkMax5+assault1) + standalone assault & direct Ultimate scoring paths (dense compiles cleanly), and exhaustive/Node Worker/minimums (atk=3000, am=160) passed")
 
 // 8. 4C shared mechanism links, Core level threshold fix and no 200 anomalyMastery hard gate
 {

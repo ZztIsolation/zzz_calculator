@@ -53,6 +53,7 @@ const PARAMETER_LABELS: Record<string, string> = {
   threshold: "门槛",
   damage: "伤害加成",
   critDamage: "暴击伤害",
+  penBonus: "潜能穿透增量",
 }
 
 function clone<T>(value: T): T {

@@ -115,6 +115,16 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 
 ## 事件、技能组与默认值
 
+### 直伤的生命附加伤害
+
+当招式同时有常规倍率和按最大生命值增加的伤害时，保留原技能行的基础属性。用技能定向的 `hpDamageMultiplier` 规则表示附加部分，存储单位为百分点。技能等级取自效果所属的技能类别，和触发这次伤害的招式可以不同。
+
+每次命中的基础伤害按 `原基础属性 × 有效技能倍率 + 局内最大生命值 × 生命倍率` 计算。技能倍率的加算和乘算只改第一项。两项相加后再应用本次命中的暴击、增伤、防御、抗性、失衡、伤害比例和次数。白盒的基础伤害合计可展开查看两项。只有命中目标行的直伤才有附伤，按末击结算时不能把附伤摊到途中各段。
+
+对自动生成的多段合计行，选择整招的生命附加倍率只计算一份，按各段原倍率占比分配。若只在末击附加伤害，须明确选择末击倍率行，完整数值只给这一段。见[多段合计对照](../tests/hp-damage-multiplier.test.js)。
+
+目前按附伤与原命中共用乘区估算。技能资料给出了比例和触发条件，游戏内各乘区的实际归属仍待同面板实测。具体规则见[知更鸟](characters/robin.md)、[照](characters/zhao.md)和[卢西娅](characters/lucia_elowen.md)。
+
 ### 直伤技能倍率乘算
 
 技能目标的 `skillMultiplierScaleBonus` 使用存储的百分点，只作用于直伤。设人工倍率为 M、乘算加成为 s（换算为小数）、加算倍率为 b，结果为 `max(0, M × (1 + s) + b)`；它不乘 b，也不进入普通增伤乘区。
@@ -222,6 +232,8 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 - `polarizedRatioPct`：正数百分比，覆盖默认 `25%` 极性比例（如月城柳 0/2/6 影对应的 `15% / 50% / 80%`）。
 - `additionalProficiencySkillRef`（绑定技能表中的 `kind: "polarizedDisorderMultiplier"` 倍率行，随工作台对应技能等级自动更新）或 `additionalProficiencyMultiplierPct`（手动回退百分比）：在紊乱基础伤害区内叠加 `局内异常精通 × 附加倍率`，即基础区为 `局内攻击力 × 紊乱有效倍率 × 极性比例 + max(0, 异常精通) × 附加倍率`，随后再与增伤、防御、抗性、失衡、异常精通区（`异常精通 / 100`）、等级区、紊乱增伤区、异化乘区及事件比例相乘。该基础区对攻击力与异常精通单调非递减，全路径贯通普通计算、白盒（展示「极性紊乱附加伤害」与「极性紊乱基础伤害」）、编译/稠密/固定套装评分及 `exact-super-bound` 严格优化器。
 
+极性紊乱的全属性抗性无视、无视防御可以指定附加精通倍率行。只有事件的附加精通来源匹配该行才生效。整招目标、技能类别、招式标签、相同的极性比例或手填倍率都不能代替来源。普通紊乱和无来源事件仍按通用规则计算，见[卡芙卡](characters/kafka.md)。
+
 ### 异常三档结果
 
 [anomalyCrit.js](../core/anomalyCrit.js) 支持 `expected`、`crit` 和 `nonCrit`；缺省或未知模式规范化为 `expected`。支持的事件是 `kind: "anomaly"` 且结算类型缺省、`attribute`、`release` 或 `turbulence`；紊乱不支持。
@@ -233,6 +245,14 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 ## 优化与持久化
 
 严格优化使用与普通计算相同的事件语义。要保持完整的 Top 10 ID、稳定顺序和数值容差，而不只是最高分。上界需要证明和小规模穷举核对；不支持的快速路径必须安全回退。Node worker 与浏览器 Worker 有各自独立的执行适配器。
+
+- **评分精度**　按 1–6 号位逐条换算驱动盘词条，再结算套装。预热确认和正式评分每套独立累加。硬下限与属性排序使用舍入前的局外值。战斗公式读取与普通计算一致的 12 位小数局外面板，结果详情沿用此口径。不能用展示值重建排名，也不能用回溯相减后的余数判定公式门槛。
+- **候选依赖**　战斗中按局外面板派生的效果，必须等该套盘的面板算出后再求值。延迟公式沿用选中该规则时逐字段合并好的运行参数。嵌套字段优先，未给出的字段继承旧格式，显式 0 有效。
+
+- **多级优化目标**（[optimizer-objectives.js](../core/optimizer-objectives.js)）：支持「伤害优先」（`damage`）与「属性优先」（`priority`）两种模式。`priority` 模式最多 5 级（最多 4 项局外面板属性规则，`output` 仅允许位于优先级末位，末级默认补齐为自身计算目标 `output`；重复 `output` 及某属性设为 `maximize` 后的同属性规则自动丢弃）。属性规则分为软达标 `reach` 与最大化 `maximize`，支持基础、暴击与穿透、异常与能量属性，以及仅向命破/锋御开放的 `sheerForce`、`lacerationDmg`。严格按**局外面板值**逐级字典序比较（容差 `PRIORITY_REACH_EPSILON = 1e-11`）：`reach` 规则在排名向量（`rankingValues`）中采用显式达标前置位二元组 `[met ? 1 : 0, met ? 0 : actual]`，确保已达标方案永远排在未达标方案之前，不受小数舍入或容差干扰；所有候选均未满足软门槛 `reach` 时不判无解，而是按同一字典序返回最接近目标的前十套方案。排序由 [optimizer-ranking.js](../core/optimizer-ranking.js) 的 `compareRankingVectors` / `compareRankingScalar` 逐级比较 `rankingValues` 后按盘序与 ID 稳定破平。
+- **共享机制动态封顶门槛**：`reach` 规则可声明 `targetSource: { kind: "mechanismCap", mechanismId }`（可选 `effectId`）。解析时直接复用主控核心技缩放（含 `derived` 规则的 `sourceStat` 与 `ratioSource: { kind: "corePassiveScaling", field }`）、技能等级成长（`skillLevelsByCategory`）、影画/潜能修饰及共享机制公式修饰器，求解达到封顶值的最低局外面板阈值并按属性精度向上取整对齐：`derived` 规则按 `cap / (ratio / 100)` 闭式求解，顶层 `clamp(expr, min, cap)` 的 `formula` 规则同步套用公式来源的 `integer / min / max` 预处理与 `source.unit` 单位口径（`storedPercent` vs `storedValue`），经 16 点单调性核验后二分求解。仅队友侧生效、无主控消费方的共享机制直接从机制模板物化求解，不自动叠加队友侧影画修饰器。
+- **通用单调局外公式编译**：[effectFormula.js](../core/effectFormula.js) 的 `compileMonotonicFormulaExpression` 对局外公式做结构归纳，静态证明关于自变量单调不减（允许 `+`、减常量、乘非负常量、除正常量、`floor`/`ceil`/`round`、`min`/`max` 及常量边界 `clamp`；拒绝减变量表达式、负乘数、除变量与非线性乘积），并经 `wrapOutOfCombatFormulaEvaluator` 采样校验与解释器逐点一致后编译为零分配闭包。[calculator-core.js](../core/calculator-core.js) 的 `DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS` 覆盖 `defFlat`、`critRate`、`critDmg`、`sheerForceFlat`，`DENSE_SUPPORTED_OUT_OF_COMBAT_EVENT_MODIFIER_STATS` 覆盖 `anomalyDamageBonus`、`disorderDamageBonus`，使对应公式可进入 `dense` 数组评分与超级上界剪枝。
+- **属性优先多级剪枝与合法支配预筛**：[driveDiscOptimizer-core.js](../core/driveDiscOptimizer-core.js) 的 `checkPrioritySuperBoundPrune` 先在乐观局外面板上检查硬性 `minimums`，再逐级比较乐观上界向量与当前第 10 名阈值向量（`effectivePriorityCutoffVector`）；多级上界剪枝与快速淘汰统一复用最终排序键比较函数（`compareUpperBoundScalar` / `compareRankingScalar`），仅当乐观值加误差余量在分桶排序键下仍不可能领先门槛时才剪枝或进入下一级。线性/单调局外属性层级即使在末级 `output` 不可用 `safeForSuperBound` 或缺少 `releaseIntervalBound` 时仍可安全剪枝，同时关闭多套分支间的标量截断。启用 `enableObjectiveRelevantDominance` 且元数据 `strictMonotonic` 时，`relevantStatIds` 通过 `PRIORITY_PANEL_TO_DISC_STATS` 并入属性优先目标对应的驱动盘主/副词条，防止预筛误删贡献盘。
 
 保留用户选择、未知的兼容字段和账号边界。读取失败不等于空存储。新的目录默认值不得替换已保存的自定义配置。角色版本号、三方草稿合并和按角色历史保护维护数据，见[回归契约的维护条款](regression-contract.md#目录与维护)。
 

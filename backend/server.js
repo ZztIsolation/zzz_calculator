@@ -932,6 +932,48 @@ function cleanPotentialVision(potentialVision) {
     }
 }
 
+function cleanOptimizationPriority(rule) {
+    if (!rule || typeof rule !== "object" || Array.isArray(rule)) {
+        return rule
+    }
+    const type = typeof rule.type === "string" ? rule.type.trim() : rule.type
+    const stat = typeof rule.stat === "string" ? rule.stat.trim() : rule.stat
+    const next = {}
+    if (type !== undefined) next.type = type
+    if (type === "output") {
+        return next
+    }
+    if (stat !== undefined) next.stat = stat
+    if (type === "reach") {
+        if (rule.targetSource !== undefined) {
+            const rawSource = rule.targetSource
+            if (!rawSource || typeof rawSource !== "object" || Array.isArray(rawSource)) {
+                next.targetSource = rawSource
+            } else {
+                const nextSource = {}
+                const kind = typeof rawSource.kind === "string" ? rawSource.kind.trim() : rawSource.kind
+                const mechanismId = typeof rawSource.mechanismId === "string" ? rawSource.mechanismId.trim() : rawSource.mechanismId
+                const effectId = typeof rawSource.effectId === "string" ? rawSource.effectId.trim() : rawSource.effectId
+                if (kind !== undefined) nextSource.kind = kind
+                if (mechanismId !== undefined) nextSource.mechanismId = mechanismId
+                if (effectId !== undefined && effectId !== "") nextSource.effectId = effectId
+                next.targetSource = nextSource
+            }
+        } else if (rule.value !== undefined) {
+            if (typeof rule.value === "number") {
+                next.value = rule.value
+            } else if (typeof rule.value === "string") {
+                const trimmed = rule.value.trim()
+                const parsed = trimmed !== "" ? Number(trimmed) : Number.NaN
+                next.value = Number.isFinite(parsed) ? parsed : rule.value
+            } else {
+                next.value = rule.value
+            }
+        }
+    }
+    return next
+}
+
 function cleanPreferredDriveDiscs(preferredDriveDiscs = null) {
     if (!preferredDriveDiscs || typeof preferredDriveDiscs !== "object" || Array.isArray(preferredDriveDiscs)) {
         return null
@@ -948,6 +990,13 @@ function cleanPreferredDriveDiscs(preferredDriveDiscs = null) {
         : rawTwoPieceSetIds
     const hasTwoPieceDefaults = Array.isArray(defaultTwoPieceSetIds)
         ? defaultTwoPieceSetIds.length > 0 : defaultTwoPieceSetIds !== undefined
+    const rawDefaultObjectiveMode = preferredDriveDiscs.defaultObjectiveMode
+    const defaultObjectiveMode = typeof rawDefaultObjectiveMode === "string"
+        ? rawDefaultObjectiveMode.trim()
+        : rawDefaultObjectiveMode
+    const hasDefaultObjectiveMode = typeof defaultObjectiveMode === "string"
+        ? defaultObjectiveMode.length > 0
+        : defaultObjectiveMode !== undefined
     const rawFourPieceRuntimeDefaults = preferredDriveDiscs.defaultFourPieceBuffRuntimeInputs
     let defaultFourPieceBuffRuntimeInputs = rawFourPieceRuntimeDefaults
     if (rawFourPieceRuntimeDefaults
@@ -993,14 +1042,28 @@ function cleanPreferredDriveDiscs(preferredDriveDiscs = null) {
         mainStatLimits[slot] = [...new Set(values.filter(Boolean).map(String))]
     }
     const hasMainStatLimits = Object.values(mainStatLimits).some(values => values.length)
-    if (!defaultSetIds.length && !hasTwoPieceDefaults && !hasMainStatLimits && !hasFourPieceRuntimeDefaults) {
+    const rawOptimizationPriorities = preferredDriveDiscs.optimizationPriorities
+    const optimizationPriorities = Array.isArray(rawOptimizationPriorities)
+        ? rawOptimizationPriorities.map(cleanOptimizationPriority)
+        : rawOptimizationPriorities
+    const hasOptimizationPriorities = Array.isArray(optimizationPriorities)
+        ? optimizationPriorities.length > 0
+        : optimizationPriorities !== undefined
+    if (!defaultSetIds.length
+        && !hasTwoPieceDefaults
+        && !hasDefaultObjectiveMode
+        && !hasMainStatLimits
+        && !hasFourPieceRuntimeDefaults
+        && !hasOptimizationPriorities) {
         return null
     }
     return {
         ...(defaultSetIds.length ? { defaultSetIds } : {}),
         ...(hasTwoPieceDefaults ? { defaultTwoPieceSetIds } : {}),
+        ...(hasDefaultObjectiveMode ? { defaultObjectiveMode } : {}),
         ...(hasFourPieceRuntimeDefaults ? { defaultFourPieceBuffRuntimeInputs } : {}),
         ...(hasMainStatLimits ? { mainStatLimits } : {}),
+        ...(hasOptimizationPriorities ? { optimizationPriorities } : {}),
     }
 }
 

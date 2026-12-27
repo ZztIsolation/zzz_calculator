@@ -23,6 +23,7 @@ import {
     projectAgentSelfMechanismBuffs,
     projectSelfMechanismBuff,
     projectTeammateGroupMechanismBuffs,
+    projectTeammateMechanismBuff,
     sharedMechanismCatalogReferenceIssues,
     sharedMechanismRuntimeMigrationNotices,
     usesSharedMechanism,
@@ -52,6 +53,36 @@ const approx = (actual, expected, label = "value") => {
     )
 }
 
+// selfOnly template rules project onto self only, keep consumer ID mapping and never leak to team.
+{
+    const template = {
+        id: "self_only_mech",
+        name: { zhCN: "仅主控测试机制" },
+        effects: [
+            { id: "shared_rule", type: "fixed", target: { kind: "default" }, stat: "atk", mode: "flat", value: 10, coverage: { default: 1 } },
+            { id: "self_rule", selfOnly: true, type: "fixed", target: { kind: "default" }, stat: "allResIgnore", mode: "flat", value: 15, coverage: { default: 1 } },
+        ],
+        buffModifiers: [],
+    }
+    const owner = { id: "self_only_owner", combatBuffs: { sharedMechanisms: [template] } }
+    const selfConsumer = {
+        scope: "inCombat", mechanismRef: { mechanismId: "self_only_mech" },
+        effectIds: { shared_rule: "mapped_shared", self_rule: "mapped_self_only" }, effects: [], buffModifiers: [],
+    }
+    const selfProjected = projectSelfMechanismBuff(owner, selfConsumer, template, () => null)
+    assert.deepEqual(selfProjected.effects.map(rule => rule.id), ["mapped_shared", "mapped_self_only"])
+    assert.ok(selfProjected.effects.every(rule => !Object.hasOwn(rule, "selfOnly")), "projected self rules omit selfOnly flag")
+
+    const teamConsumer = {
+        id: "team_self_only", scope: "inCombat", mechanismRef: { mechanismId: "self_only_mech" },
+        effectIds: { shared_rule: "team_shared" }, effects: [], buffModifiers: [],
+    }
+    assert.deepEqual(inspectMechanismConsumerBindings(template, teamConsumer), [], "team effectIds need not map selfOnly templates")
+    const teamProjected = projectTeammateMechanismBuff({ id: owner.id, buffs: [teamConsumer] }, teamConsumer, [owner])
+    assert.deepEqual(teamProjected.effects.map(rule => rule.id), ["team_shared"], "selfOnly template excluded from team projection")
+    assert.ok(teamProjected.effects[0].requirement.excludedAgentIds.includes(owner.id))
+}
+
 function deepFreeze(value) {
     if (!value || typeof value !== "object" || Object.isFrozen(value)) return value
     Object.freeze(value)
@@ -63,7 +94,8 @@ function deepFreeze(value) {
 const robinRaw = agentsRaw.agents.find(agent => agent.id === "robin")
 const robinGroupRaw = combatBuffsRaw.teammates.find(group => group.id === "robin")
 const sharedMechanisms = robinRaw.combatBuffs.sharedMechanisms
-assert.equal(sharedMechanisms.length, 6, "Robin keeps 2 pilot mechanisms plus 4 new 4E shared mechanisms")
+assert.equal(sharedMechanisms.length, 7, "Robin keeps six team mechanisms and one personal HP effect")
+assert.equal(sharedMechanisms.at(-1).id, "resonant_chime_hp_bonus")
 const ariaMechanism = sharedMechanisms.find(item => item.id === "guardian_aria")
 const beatMechanism = sharedMechanisms.find(item => item.id === "guardian_aria_beat")
 assert.ok(ariaMechanism && beatMechanism)
@@ -395,8 +427,8 @@ function assertScoringParity(calcCatalog, payload, { expectDense = false, label 
 {
     const robinL16Payload = { ...robinSelfInput({ specialLevel: 16 }) }
     robinL16Payload.damage = { ...robinL16Payload.damage, events: [resolveDefaultUltimate()] }
-    assertScoringParity(catalog, robinL16Payload, { expectDense: false, label: "self L16" })
-    assertScoringParity(browserCatalog, robinL16Payload, { expectDense: false, label: "wire-normalized self L16" })
+    assertScoringParity(catalog, robinL16Payload, { expectDense: true, label: "self L16" })
+    assertScoringParity(browserCatalog, robinL16Payload, { expectDense: true, label: "wire-normalized self L16" })
 }
 assertScoringParity(catalog, zhuYuanInput({ robinCinema: 5, sourceHp: 25500, coverage: 0.75 }), { expectDense: true, label: "teammate C5" })
 assertScoringParity(browserCatalog, zhuYuanInput({ robinCinema: 5, sourceHp: 25500, coverage: 0.75 }), { expectDense: true, label: "wire-normalized teammate C5" })
@@ -484,14 +516,15 @@ const astraGroupRaw = combatBuffsRaw.teammates.find(group => group.id === "yaoji
 const zhaoGroupRaw = combatBuffsRaw.teammates.find(group => group.id === "zhao")
 
 assert.deepEqual(astraRaw.combatBuffs.sharedMechanisms.map(item => item.id), ["core_andante_atk", "core_andante_c2", "aria_buff", "cinema1_res_reduction"])
-assert.deepEqual(zhaoRaw.combatBuffs.sharedMechanisms.map(item => item.id), ["cohesion", "cinema2_heal_atk", "off_field_all_res_ignore"])
+assert.deepEqual(zhaoRaw.combatBuffs.sharedMechanisms.map(item => item.id), ["cohesion", "cinema2_heal_atk", "off_field_all_res_ignore", "charged_verdict"])
 assert.deepEqual(astraRaw.combatBuffs.corePassive.mechanismRef, { mechanismId: "core_andante_atk" })
 assert.deepEqual(astraRaw.combatBuffs.corePassive.effects, [])
 assert.deepEqual(astraRaw.combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 2).effects, [])
 assert.equal(astraRaw.combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 2).buffModifiers.length, 0)
 assert.equal(zhaoRaw.combatBuffs.additionalAbility.mechanismRef.mechanismId, "cohesion")
 assert.equal(zhaoRaw.combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 2).mechanismRef.mechanismId, "cinema2_heal_atk")
-assert.deepEqual(zhaoRaw.combatBuffs.skillBuffs, [])
+assert.deepEqual(zhaoRaw.combatBuffs.skillBuffs.map(buff => buff.mechanismRef.mechanismId), ["charged_verdict"])
+assert.deepEqual(zhaoRaw.combatBuffs.skillBuffs[0].effects, [])
 
 const ySerialized = JSON.stringify({
     mechanisms: astraRaw.combatBuffs.sharedMechanisms,
@@ -1102,17 +1135,17 @@ assertFullParity(catalog, {
     ...astraSelfParityBase,
     driveDiscs: discs,
     damage: { ...astraSelfParityBase.damage, events: [astraUltEvent] },
-}, { expectDense: false, checkFixedScalar: true, label: "Astra self C2+Aria L14 coverage 0.6" })
+}, { expectDense: true, checkFixedScalar: true, label: "Astra self C2+Aria L14 coverage 0.6" })
 const astraSelfWireBase = astraSelfInput({ c2: true, aria: true, specialLevel: 16, coverage: 0.5 })
 assertFullParity(browserCatalog, {
     ...astraSelfWireBase,
     driveDiscs: discs,
     damage: { ...astraSelfWireBase.damage, events: [astraUltEvent] },
-}, { expectDense: false, label: "wire-normalized Astra self C2 L16" })
+}, { expectDense: true, label: "wire-normalized Astra self C2 L16" })
 assertFullParity(catalog, { ...zyAstraTeamInput({ sourceValue: 2800, coreCov: 0.75, yaoCinema: 5, aria: true, ariaDmgCov: 0.6, ariaCrCov: 0.8 }), driveDiscs: discs, damage: { ...zyAstraTeamInput().damage, events: [zyEvent] } }, { expectDense: true, label: "Astra teammate C5 core+C2+Aria" })
 assertFullParity(browserCatalog, { ...zyAstraTeamInput({ sourceValue: 3100, coreCov: 0.5, yaoCinema: 3, aria: true }), driveDiscs: discs, damage: { ...zyAstraTeamInput().damage, events: [zyEvent] } }, { expectDense: true, label: "wire-normalized Astra teammate C3" })
 assertFullParity(catalog, { ...zyZhaoTeamInput({ hp: 25000, cohCov: 0.7, c2Cov: 0.5 }), driveDiscs: discs, damage: { ...zyZhaoTeamInput().damage, events: [zyEvent] } }, { expectDense: true, label: "Zhao teammate linked cohesion + C2" })
-assertFullParity(catalog, { ...zhaoSelfBuffInput({ c2: true, c2Cov: 0.5, coh: true }), driveDiscs: discs, damage: { ...zhaoSelfBuffInput().damage, events: [zhaoUltEvent] } }, { expectDense: false, checkFixedScalar: true, label: "Zhao self linked C2+cohesion" })
+assertFullParity(catalog, { ...zhaoSelfBuffInput({ c2: true, c2Cov: 0.5, coh: true }), driveDiscs: discs, damage: { ...zhaoSelfBuffInput().damage, events: [zhaoUltEvent] } }, { expectDense: true, checkFixedScalar: true, label: "Zhao self linked C2+cohesion" })
 
 // Exhaustive Top 5 parity (sync, browser runtime, Node Worker) for Astra C2 and Zhao linked mechanisms.
 async function assertExhaustiveShared(label, baseInput, { nodeWorker = false, topN = 5 } = {}) {
@@ -1431,7 +1464,7 @@ for (const group of [lucyGroupRaw, luciaGroupRaw]) {
             }],
         },
     }
-    assertFullParity(catalog, lucySelfParity, { expectDense: false, label: "4A Lucy self linked L12 half cheer + C4" })
+    assertFullParity(catalog, lucySelfParity, { expectDense: true, label: "4A Lucy self linked L12 half cheer + C4" })
 
     // Custom panel uses same shared mechanism materialization and coverage link.
     const customInput = {

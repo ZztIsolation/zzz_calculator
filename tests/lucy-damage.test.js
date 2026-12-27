@@ -122,6 +122,29 @@ for (const [kind, item] of [["agents", agent], ["agentSkills", skills], ["w-engi
     assert.deepEqual(validateMaintenanceItem(kind, cleaned, catalog), { ok: true, errors: [] }, `${kind} cleaned validation`)
 }
 
+// 1b. Default calculation config: 长按强化全垒打高飞球 pop_fly x1（排除小猪独立攻击），非失衡，0–6 影共用；维护回读
+{
+    for (let cinema = 0; cinema <= 6; cinema++) {
+        const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
+        assert.equal(resolved.mode, "single", `C${cinema} default mode must be single`)
+        assert.equal(resolved.name.zhCN, "0影高飞球", `C${cinema} default name`)
+        assert.equal(resolved.selectedEventId, "lucy_ex_pop_fly_non_stun", `C${cinema} selectedEventId`)
+        assert.ok(resolved.events.some(ev => ev.id === resolved.selectedEventId), `C${cinema} selectedEventId must reference an existing event`)
+        assert.equal(resolved.events.length, 1, `C${cinema} default must have exactly 1 event`)
+        const ev = resolved.events[0]
+        assert.equal(ev.id, "lucy_ex_pop_fly_non_stun")
+        assert.equal(ev.kind, "direct")
+        assert.equal(ev.count, 1)
+        assert.equal(ev.stunned, false)
+        assert.equal(ev.critMode, "expected")
+        assert.deepEqual(ev.skillRef, { agentSkillId: "lucy", categoryId: "special", moveId: "ex_special_home_run", rowId: "pop_fly" })
+    }
+    const cleanedAgent = cleanMaintenanceItem("agents", structuredClone(agent), catalog)
+    assert.deepEqual(cleanedAgent.defaultCalculationConfig, agent.defaultCalculationConfig, "maintenance roundtrip preserves defaultCalculationConfig")
+    assert.equal(cleanedAgent.verification.defaultObjective, agent.verification.defaultObjective, "maintenance roundtrip preserves verification.defaultObjective")
+    assert.ok(agent.verification.defaultObjective.trim().length > 0)
+}
+
 // 2. Verify all 14 moves / 43 rows / 16 levels (C6 explosion 1 level) match pinned source fixture verbatim + key HoYoWiki diffs
 let checkedMoves = 0
 let checkedRows = 0
@@ -237,7 +260,7 @@ approx(
     "Core F + Kaboom the Cannon ER 50%, no discs = 1.56 * 1.5 = 2.34",
 )
 
-// 4. Independent hand-calculated default Ultimate, physical/fire basic split, Cheer On formula thresholds & anti-double-count
+// 4. Hand-calculated Pop Fly and explicit Ultimate, physical/fire split, Cheer On thresholds & anti-double-count
 {
     const target = {
         defense: 952.8,
@@ -251,7 +274,7 @@ approx(
     const defMult = 794 / (794 + 952.8)
 
     const matrixEvents = [
-        // 0: Default Ultimate (fire, L12 3437.9%, stunned=true)
+        // 0: Explicit Ultimate (fire, L12 3437.9%, stunned=true) — retained Ultimate mechanism coverage
         skillEvent("chain", "ultimate_walk_off_home_run", "damage", { stunned: true }),
         // 1: EX Special Pop Fly (fire, L12 1073.2%, stunned=true)
         skillEvent("special", "ex_special_home_run", "pop_fly", { stunned: true }),
@@ -285,6 +308,18 @@ approx(
     approx(res.damage.events[6].finalDamage, atk * 1.576 * critMult * defMult * 0.8 * 1.0, "6: Dash Attack (+20% physical RES)")
     approx(res.damage.events[7].finalDamage, atk * 6.16 * critMult * defMult * 1.2 * 1.5, "7: Dodge Counter (-20% fire RES)")
 
+    // New default single pop_fly: 1 cast, non-stunned (stun mult 1.0, no stun bonus), independent hand calc with self Cheer On ATK
+    const defaultPopFly = calc({ target, damage: { target }, includeWhiteBox: true })
+    assert.equal(defaultPopFly.damage.events.length, 1, "default pop_fly has exactly 1 event (no boar / no Ultimate)")
+    assert.equal(defaultPopFly.damage.events[0].count, 1, "default pop_fly count = 1")
+    approx(defaultPopFly.damage.events[0].multipliers.stun, 1.0, "default pop_fly non-stunned stun mult = 1.0")
+    approx(
+        defaultPopFly.damage.events[0].finalDamage,
+        atk * 10.732 * critMult * defMult * 1.2 * 1.0,
+        "default pop_fly L12 1073.2% non-stunned hand calculation",
+    )
+    approx(defaultPopFly.damage.totalFinalDamage, defaultPopFly.damage.events[0].finalDamage, "default pop_fly total equals single event")
+
     // Self Cheer On follows Lucy's own out-of-combat ATK and selected special level (all 16 levels).
     const selfCheerBuff = agent.combatBuffs.skillBuffs.find(buff => buff.id === "cheer_on")
     assert.ok(selfCheerBuff, "lucy skillBuffs must define cheer_on")
@@ -317,13 +352,13 @@ approx(
     assert.ok(2082 * 0.242 + 96 < 600 && 2083 * 0.242 + 96 >= 600, "L14 minimum cap ATK is 2083")
     assert.ok(1922 * 0.258 + 104 < 600 && 1923 * 0.258 + 104 >= 600, "L16 minimum cap ATK is 1923")
     approx(
-        calc({ damage: { skillLevelsByCategory: { ...baseSkillLevels, special: 99 } } }).inCombat.panel.atk - oocAtk,
+        calc({ damage: { skillLevelsByCategory: { ...baseSkillLevels, special: 99 }, events: [matrixEvents[0]] } }).inCombat.panel.atk - oocAtk,
         cheerOnBonusAt(1282, 16),
         "Out-of-range special level clamps to 16",
     )
     const { special: _omitSpecial, ...levelsWithoutSpecial } = baseSkillLevels
     approx(
-        calc({ damage: { skillLevelsByCategory: levelsWithoutSpecial } }).inCombat.panel.atk - oocAtk,
+        calc({ damage: { skillLevelsByCategory: levelsWithoutSpecial, events: [matrixEvents[0]] } }).inCombat.panel.atk - oocAtk,
         cheerOnBonusAt(1282, 12),
         "Missing special level falls back to L12",
     )
@@ -352,7 +387,7 @@ approx(
     approx(fireTotal.values[11], 378.1 + 545.4, "L12 fire basic total (stage 3 + stage 4)")
 }
 
-// 5. Cinema 4 (+10% CRIT DMG) & Cinema 6 (300% fire explosion gate across normal/whiteBox/prepared/compiled/indexed + customPanel; dense returns null)
+// 5. Cinema 4 (+10% CRIT DMG) & Cinema 6 (300% fire explosion gate across normal/whiteBox/prepared/compiled/dense/indexed + customPanel)
 {
     const c4Res = calc({
         cinemaLevel: 4,
@@ -377,9 +412,10 @@ approx(
     assert.equal(c0Prepared.calculate([]).damage.totalFinalDamage, 0, "Lucy C6 explosion at C0 prepared === 0")
     assert.equal(c0Prepared.scoreOnlyFromSummary(summary, sets).finalDamage, 0, "Lucy C6 explosion at C0 compiled === 0")
     assert.equal(c0Prepared.scoreOnlyFromIndexedSummary(values, statIds, setCounts, setIds, setIndexById).finalDamage, 0, "Lucy C6 explosion at C0 indexed === 0")
-    // Self Cheer On is an out-of-combat ATK -> atkFlat formula, whose shape the dense kernel cannot compile
-    // (DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS); the optimizer falls back to the compiled scorer.
-    assert.equal(c0Prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById }), null, "Lucy dense compile returns null (atkFlat out-of-combat formula)")
+    const c0Dense = c0Prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+    assert.ok(c0Dense, "Lucy dense kernel compiles for monotone Cheer On formula")
+    assert.equal(c0Dense.scoreDense(values, setCounts).finalDamage, 0, "Lucy C6 explosion at C0 dense === 0")
+    assert.equal(c0Dense.compileForSetCounts(setCounts).scoreObjectiveScalar(values).finalDamage, 0, "Lucy C6 explosion at C0 objectiveScalar === 0")
     assert.equal(
         calculateCustomPanelInCombat(catalog, {
             ...c0Payload,
@@ -555,21 +591,12 @@ for (const [label, cinemaLevel, extraBuffs, fourSetId, extraCombat = {}] of [
     approx(prepared.scoreOnlyFromSummary(summary, sets).finalDamage, truth, `${label} compiled`)
     approx(prepared.scoreOnlyFromIndexedSummary(values, statIds, setCounts, setIds, setIndexById).finalDamage, truth, `${label} indexed`)
     const denseTarget = prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
-    const cheerOnActive = (payload.combatBuffs.activeBuffIds ?? []).includes("agent:lucy.skill.cheer_on")
-    if (cheerOnActive) {
-        assert.equal(
-            denseTarget,
-            null,
-            `${label} dense compile returns null: self Cheer On is an out-of-combat ATK -> atkFlat formula`,
-        )
-    } else {
-        assert.ok(denseTarget, `${label} dense compiles when self Cheer On is off and C4 fixed critDmg is coverage-scaled`)
-        approx(denseTarget.scoreDense(values, setCounts).finalDamage, truth, `${label} dense`)
-        const fixed = denseTarget.compileForSetCounts(setCounts)
-        approx(fixed.scoreScalar(values).finalDamage, truth, `${label} dense fixed scoreScalar`)
-        approx(fixed.scoreObjectiveScalar(values).finalDamage, truth, `${label} dense fixed scoreObjectiveScalar`)
-        approx(fixed.scoreCombinedScalar(values).finalDamage, truth, `${label} dense fixed scoreCombinedScalar`)
-    }
+    assert.ok(denseTarget, `${label} dense compiles for monotone self Cheer On & C4`)
+    approx(denseTarget.scoreDense(values, setCounts).finalDamage, truth, `${label} dense`)
+    const fixed = denseTarget.compileForSetCounts(setCounts)
+    approx(fixed.scoreScalar(values).finalDamage, truth, `${label} dense fixed scoreScalar`)
+    approx(fixed.scoreObjectiveScalar(values).finalDamage, truth, `${label} dense fixed scoreObjectiveScalar`)
+    approx(fixed.scoreCombinedScalar(values).finalDamage, truth, `${label} dense fixed scoreCombinedScalar`)
 }
 
 // 7. Exhaustive Cartesian Top-10 oracle + browser runtime + Node Worker parity
@@ -667,4 +694,4 @@ assertMatchesOracle(
     "node worker parallel",
 )
 
-console.log("Lucy: 14 moves/43 rows source check, teammate icon & exclusions, Core A-F (no boar mult leak) & Energy Regen flat base x ER%, self Cheer On from own out-of-combat ATK & anti-double-count, C4 once & teammate C4/Cheer On for other mains, C6 gates, map scoring paths (dense returns null), and exhaustive/Node Worker Top 10 passed")
+console.log("Lucy: 14 moves/43 rows source check, teammate icon & exclusions, Core A-F (no boar mult leak) & Energy Regen flat base x ER%, self Cheer On from own out-of-combat ATK & anti-double-count, C4 once & teammate C4/Cheer On for other mains, C6 gates, compiled dense/objectiveScalar/combinedScalar & map scoring paths, and exhaustive/Node Worker Top 10 passed")

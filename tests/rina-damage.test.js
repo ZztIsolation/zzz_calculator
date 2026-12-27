@@ -56,7 +56,7 @@ function buildInput(overrides = {}) {
             agentLevel: 60,
             skillLevelsByCategory: levels(skillLevel),
             target: { ...target, stunMultiplierPercent },
-            events: events ?? resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel).events,
+            events: events ?? resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel, rest.potentialLevel ?? 0).events,
         },
         ...rest,
     }
@@ -158,13 +158,41 @@ for (const [coreSkillLevel, atk, pen] of [["none", 642, 0], ["A", 642, 4.8], ["B
     approx(panel.energyRegen, 1.2)
 }
 
-// 4. Hand-calculated default Ultimate. Signature R1 gives the squad +10% and +10.2% DMG at full stacks.
+// 4. Default non-stunned EX Special (all potentials, 0-6影) & explicit test-only stunned Ultimate hand calculations.
+// Signature R1 gives the squad +10% and +10.2% DMG at full stacks.
 const defenseMultiplier = pen => 794 / (794 + 952.8 * (1 - pen))
+assert.equal(agent.defaultCalculationConfig.variants, undefined, "rina default extends across 0-6影 without variants")
+assert.equal(agent.defaultCalculationConfig.potentialVariants, undefined, "rina default extends across P0-P6 without potentialVariants")
+for (const cinemaLevel of [0, 1, 3, 6]) {
+    for (let potentialLevel = 0; potentialLevel <= 6; potentialLevel += 1) {
+        const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel, potentialLevel)
+        assert.equal(resolved.mode, "single", `C${cinemaLevel} P${potentialLevel} mode single`)
+        assert.equal(resolved.name.zhCN, "0影笨蛋消失魔法", `C${cinemaLevel} P${potentialLevel} name starts with 0影`)
+        assert.equal(resolved.selectedEventId, "rina_default_ex_dimwit_disappearing_trick")
+        assert.equal(resolved.events.length, 1, `C${cinemaLevel} P${potentialLevel} single event only`)
+        const [ev] = resolved.events
+        assert.deepEqual(ev.skillRef, { agentSkillId: "rina", categoryId: "special", moveId: "ex_special_dimwit_disappearing_trick", rowId: "damage" })
+        assert.equal(ev.count, 1)
+        assert.equal(ev.stunned, false)
+        assert.equal(ev.critMode, "expected")
+    }
+}
 {
-    const result = calc()
+    const result = calc({ includeWhiteBox: true })
     assert.equal(result.damage.events.length, 1)
-    approx(result.damage.totalFinalDamage, 1401 * 42.342 * (1 + 0.202 + 0.1) * (1 + 0.05 * 0.5) * defenseMultiplier(0.384) * 0.8 * 1.5, "default Ultimate")
+    assert.equal(result.damage.events[0].multipliers.stun, 1, "default EX Special is non-stunned (stun multiplier 1)")
+    approx(result.damage.totalFinalDamage, 1401 * 10.927 * (1 + 0.202 + 0.1) * (1 + 0.05 * 0.5) * defenseMultiplier(0.384) * 0.8 * 1.0, "default non-stunned EX Special L12 hand calc")
     approx(result.inCombat.panel.penRatio, 0.384, "the core PEN buff only reaches other squad members")
+    assert.ok(Array.isArray(result.damage.whiteBoxRows) && result.damage.whiteBoxRows.length > 0, "default EX Special includes whiteBoxRows")
+
+    // All-potential default check: P6 adds 1.6% PEN (to 40%) and 40*8=320 ATK via core passive potential scaling
+    const p6Calc = calc({ potentialLevel: 6, includeWhiteBox: true })
+    approx(p6Calc.inCombat.panel.atk, 1721, "P6 default EX Special in-combat ATK = 1401 + 320")
+    approx(p6Calc.damage.totalFinalDamage, 1721 * 10.927 * (1 + 0.202 + 0.1) * (1 + 0.05 * 0.5) * defenseMultiplier(0.4) * 0.8 * 1.0, "P6 default non-stunned EX Special L12 hand calc")
+
+    // Explicit stunned Ultimate keeps Ultimate mechanic coverage independent of the default config
+    const ultResult = calc({ events: [direct("chain", "ultimate_queens_attendants", "damage")] })
+    approx(ultResult.damage.totalFinalDamage, 1401 * 42.342 * (1 + 0.202 + 0.1) * (1 + 0.05 * 0.5) * defenseMultiplier(0.384) * 0.8 * 1.5, "explicit stunned Ultimate hand calc")
     const crit = calc({ events: [direct("chain", "ultimate_queens_attendants", "damage", { critMode: "crit" })] }).damage
     assert.equal(crit.events[0].displaySingleDamage, Math.ceil(crit.events[0].singleDamage - 1e-9))
 }
@@ -289,7 +317,7 @@ const request = {
     ...buildInput({ ids: [...selfIds, fourPieceId], potentialLevel: 6 }),
     settings: {
         algorithm: "exact-super-bound", enableUpperBoundPruning: true, fourPieceSetIds: [set4], twoPieceSetIds: [set2],
-        mainStatLimits: agent.preferredDriveDiscs.mainStatLimits, topN: 10,
+        mainStatLimits: { 4: [], 5: [], 6: [] }, topN: 10,
     },
 }
 const oracle = []
@@ -311,6 +339,13 @@ const matches = (result, expected, label) => {
         assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), expected[index].ids, `${label} rank ${index + 1}`)
     })
 }
+// Defaults only accept PEN. Explicit empty lists also admit electric damage.
+const penDiscIds = new Set(store.driveDiscs.filter(d => d.partition === 5 && d.mainStat.stat === "penRatio").map(d => d.id))
+const penOracle = oracle.filter(entry => penDiscIds.has(entry.ids[4]))
+assert.equal(penOracle.length, 24)
+matches(optimizeDriveDiscs(catalog, store, {
+    ...request, settings: { ...request.settings, mainStatLimits: {} },
+}), penOracle, "recommended PEN")
 matches(optimizeDriveDiscs(catalog, store, request), oracle, "sync")
 matches(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog, store, request), oracle, "browser runtime")
 matches(await optimizeDriveDiscsAsync(catalog, store, {
@@ -325,7 +360,7 @@ for (const [minimums, passes] of [
     matches(optimizeDriveDiscs(catalog, store, { ...request, settings: { ...request.settings, minimums } }), expected, JSON.stringify(minimums))
 }
 
-console.log("Rina: source tables, core nodes, default Ultimate oracle, potential P0-P6, cinemas, teammate exclusion, scoring paths and optimizer Top 10 passed")
+console.log("Rina: source tables, core nodes, default non-stunned EX Special oracle across P0-P6/0-6影 and explicit Ultimate oracle, potential P0-P6, cinemas, teammate exclusion, scoring paths and optimizer Top 10 passed")
 
 
 // 10. 4D Rina: shared links, team-only core PEN & C1 isolation, linked potential pen/ATK/DEF effective-value sync, runtime param op validation & Top 10.

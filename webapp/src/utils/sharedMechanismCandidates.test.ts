@@ -11,6 +11,7 @@ import combatBuffsJson from "../../../data/combat_buffs.json"
 import agentSkillsJson from "../../../data/agent_skills.json"
 import wEnginesJson from "../../../data/w_engines.json"
 import driveDiscSetsJson from "../../../data/drive_disc_sets.json"
+import anomalyEffectsJson from "../../../data/anomaly_effects.json"
 
 const catalog = normalizeCatalogPayload({
   agentsRaw: agentsJson,
@@ -18,6 +19,7 @@ const catalog = normalizeCatalogPayload({
   agentSkillsRaw: agentSkillsJson,
   wEnginesRaw: wEnginesJson,
   driveDiscSetsRaw: driveDiscSetsJson,
+  anomalyEffectsRaw: anomalyEffectsJson,
 })
 const browserCatalog = normalizeCatalog(toWireCatalog(catalog))
 const meta = buildMeta(browserCatalog)
@@ -295,6 +297,7 @@ function buildPhase3bMemoryCatalog() {
     agentSkillsRaw: agentSkillsJson,
     wEnginesRaw: wEnginesJson,
     driveDiscSetsRaw: driveDiscSetsJson,
+    anomalyEffectsRaw: anomalyEffectsJson,
   })
   const wireCatalog = normalizeCatalog(toWireCatalog(normalized))
   return { catalog: wireCatalog, meta: buildMeta(wireCatalog) }
@@ -648,6 +651,7 @@ describe("shared mechanism workbench candidates", () => {
       agentSkillsRaw: agentSkillsJson,
       wEnginesRaw: wEnginesJson,
       driveDiscSetsRaw: driveDiscSetsJson,
+      anomalyEffectsRaw: anomalyEffectsJson,
     })
     const memCatalog = normalizeCatalog(toWireCatalog(memNorm))
     const memMeta = buildMeta(memCatalog)
@@ -805,7 +809,7 @@ describe("shared mechanism workbench candidates", () => {
     }).critDmgDelta).toBeCloseTo(2.5, 3)
   })
 
-  it("verifies Phase 4A Lucia (live catalog): darkbreaker 12/14/16 & 23999/24000/24001, non-rupture self panel, unmodeled chorus HP boundary, and C2 separation", () => {
+  it("verifies Phase 4A Lucia (live catalog): darkbreaker 12/14/16 & 23999/24000/24001, non-rupture self panel, modeled chorus HP boundary, and C2 separation", () => {
     const buildStore = useBuildStore()
 
     // 1. Lucia main agent: self darkbreaker resolves 900/948/996 in activeEffects.resolvedStats, panel sheerForce stays 0, Ult damage unaffected
@@ -825,8 +829,8 @@ describe("shared mechanism workbench candidates", () => {
     const evalLuciaCustom = (hp: number, specialLevel: number, disableDarkbreaker = false) => {
       buildStore.skillLevels = { ...buildStore.skillLevels, special: specialLevel }
       buildStore.manuallyUncheckedDefaultBuffIds = disableDarkbreaker
-        ? ["agent:lucia_elowen.skill.darkbreaker"]
-        : []
+        ? ["agent:lucia_elowen.skill.darkbreaker", "agent:lucia_elowen.skill.chorus_hp_final_hit"]
+        : ["agent:lucia_elowen.skill.chorus_hp_final_hit"]
       const shared = buildStore.buildInput(browserCatalog, meta, [])
       const calc = createCustomPanelCalculator(browserCatalog, {
         ...shared,
@@ -865,7 +869,9 @@ describe("shared mechanism workbench candidates", () => {
     expect(overCap12.resolvedSheer).toBeCloseTo(900, 2)
     expect(cap14.resolvedSheer).toBeCloseTo(948, 2)
     expect(cap16.resolvedSheer).toBeCloseTo(996, 2)
-    // Non-rupture main agent never settles by sheerForce, and unmodeled chorus HP scaling is NOT guessed as +70%
+    // Non-rupture main agent never settles by sheerForce. The chorus HP term is
+    // explicitly disabled in this support-panel test and is covered by Lucia's
+    // dedicated damage regression.
     expect(cap12.panelSheerForce).toBe(0)
     expect(cap16.panelSheerForce).toBe(0)
     expect(cap12.finalDamage).toBeCloseTo(cap12Off.finalDamage, 4)
@@ -939,6 +945,7 @@ describe("shared mechanism workbench candidates", () => {
       agentSkillsRaw: agentSkillsJson,
       wEnginesRaw: wEnginesJson,
       driveDiscSetsRaw: driveDiscSetsJson,
+      anomalyEffectsRaw: anomalyEffectsJson,
     })
     const memCatalog = normalizeCatalog(toWireCatalog(memNorm))
     const memMeta = buildMeta(memCatalog)

@@ -5,11 +5,14 @@ import {
     calculateInCombatPanel,
     createInCombatPanelCalculator,
     loadCalculatorContext,
+    normalizeCatalog,
+    toWireCatalog,
 } from "../backend/calculator.js"
 import { optimizeDriveDiscs, optimizeDriveDiscsAsync } from "../backend/driveDiscOptimizer.js"
 import { cleanMaintenanceItem } from "../backend/server.js"
 import { resolveDefaultCalculationConfig } from "../core/defaultCalculationConfig.js"
 import { createDriveDiscOptimizerRuntime } from "../core/driveDiscOptimizer-core.js"
+import { damageModifierAppliesTo } from "../core/calculator-core.js"
 import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
 
 const root = fileURLToPath(new URL("../", import.meta.url))
@@ -103,7 +106,11 @@ assert.deepEqual(cleanedAgent.defaultCalculationConfig, agent.defaultCalculation
     assert.deepEqual(cleanedAgent.combatBuffs.corePassive, agent.combatBuffs.corePassive, "inline corePassive keeps AP and disorder floor rules")
     assert.deepEqual(cleanedAgent.combatBuffs.additionalAbility, agent.combatBuffs.additionalAbility, "inline additionalAbility unchanged")
     assert.deepEqual(cleanedAgent.combatBuffs.cinemaBuffs[0].effects, [], "linked C1 cleans derived effects away")
-    assert.deepEqual(cleanedAgent.combatBuffs.cinemaBuffs[0].effectIds, { cinema_1_disorder_dmg: "kafka-c1-disorder-dmg" })
+    assert.deepEqual(cleanedAgent.combatBuffs.cinemaBuffs[0].effectIds, {
+        cinema_1_disorder_dmg: "kafka-c1-disorder-dmg",
+        cinema_1_discharge_res_ignore: "kafka-c1-discharge-res-ignore",
+    })
+    assert.deepEqual(cleanedAgent.combatBuffs.sharedMechanisms, rawDisk.combatBuffs.sharedMechanisms, "shared mechanism selfOnly template round-trips cleanly")
 }
 
 const teammate = catalog.teammateCombatBuffGroups.find(group => group.id === "kafka")
@@ -184,20 +191,67 @@ for (const [erPct, mastery] of [[0, 60], [4, 60], [9, 60], [10, 70], [60, 120], 
     approx(result.inCombat.panel.anomalyMastery - 112, mastery, `ER +${60 + erPct}%`)
 }
 
-// 5. Hand-calculated default: one stunned Ultimate and the polarized disorder it triggers.
+// 5. Hand-calculated default 6-event unstunned EAAA + echo rotation, plus preserved independent Ultimate oracle.
 {
-    const result = calc()
-    const [ultimate, disorder] = result.damage.events
-    assert.equal(result.damage.events.length, 2)
+    const ultimateEvents = [
+        direct("chain", "ultimate_requiem_for_yesterday"),
+        polarized(25, { categoryId: "chain", moveId: "ultimate_requiem_for_yesterday", rowId: "polarized_ap_bonus" }, { id: "ult_polarized_oracle" }),
+    ]
+    const ultResult = calc({ events: ultimateEvents })
+    const [ultimate, disorder] = ultResult.damage.events
     const atk = 872 + 713
     const defense = 794 / (794 + 952.8)
     const ap = 168 + 90 + 90
-    approx(ultimate.finalDamage, atk * 39.905 * 1.35 * 1.025 * defense * 0.8 * 1.5, "default Ultimate")
+    approx(ultimate.finalDamage, atk * 39.905 * 1.35 * 1.025 * defense * 0.8 * 1.5, "independent Ultimate")
     // Shock lasts 10 + 3 s: (4.5 + 13 * 1.25) * 25%, plus 2800% AP at chain level 12.
-    const base = atk * (4.5 + 13 * 1.25) * 0.25 + ap * 28
-    approx(disorder.finalDamage, base * 1.35 * defense * 0.8 * 1.5 * (ap / 100) * 2 * 1.15, "default polarized disorder")
-    approx(result.damage.totalFinalDamage, ultimate.finalDamage + disorder.finalDamage)
-    for (const cinema of [0, 3, 6]) assert.deepEqual(resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema).events.length, 2)
+    const ultBase = atk * (4.5 + 13 * 1.25) * 0.25 + ap * 28
+    approx(disorder.finalDamage, ultBase * 1.35 * defense * 0.8 * 1.5 * (ap / 100) * 2 * 1.15, "independent Ultimate polarized disorder")
+    approx(ultResult.damage.totalFinalDamage, ultimate.finalDamage + disorder.finalDamage)
+
+    const expectedMoves = [
+        ["special", "special_nocturne_hunt_delirium", "damage", 1],
+        ["special", "ex_special_nocturne_hunt_recitative", "damage", 2],
+        ["special", "ex_special_nocturne_hunt_recitative", "final_round_damage", 1],
+        [null, null, null, 3],
+        ["basic", "basic_discordant_echo", "damage", 1],
+        [null, null, null, 1],
+    ]
+    for (let cinema = 0; cinema <= 6; cinema += 1) {
+        const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
+        assert.equal(resolved.events.length, 6, `C${cinema} default has 6 events`)
+        assert.ok(!agent.defaultCalculationConfig.variants, "one shared default rotation across 0-6")
+        resolved.events.forEach((event, index) => {
+            assert.equal(event.stunned, false, `event ${index} unstunned`)
+            assert.equal(event.count, expectedMoves[index][3], `event ${index} count`)
+            if (expectedMoves[index][0]) {
+                assert.deepEqual(event.skillRef, { agentSkillId: "kafka", categoryId: expectedMoves[index][0], moveId: expectedMoves[index][1], rowId: expectedMoves[index][2] })
+            }
+        })
+    }
+    const defaultEvents = agent.defaultCalculationConfig.events
+    assert.equal(defaultEvents[3].polarizedRatioPct, 15)
+    assert.equal(defaultEvents[3].elapsedSeconds, 0)
+    assert.deepEqual(defaultEvents[3].additionalProficiencySkillRef, { agentSkillId: "kafka", categoryId: "special", moveId: "ex_special_nocturne_hunt_recitative", rowId: "discharge_ap_bonus" })
+    assert.equal(defaultEvents[5].polarizedRatioPct, 25)
+    assert.equal(defaultEvents[5].elapsedSeconds, 0)
+    assert.deepEqual(defaultEvents[5].additionalProficiencySkillRef, { agentSkillId: "kafka", categoryId: "basic", moveId: "basic_discordant_echo", rowId: "polarized_ap_bonus" })
+    assert.equal(agent.defaultCalculationConfig.name.zhCN, "0影三轮宣叙＋失序回响")
+    for (const constraint of [/感电/, /60点能量/, /预存.*45点/, /非从零循环/]) {
+        assert.match(agent.verification.defaultObjective, constraint)
+    }
+
+    const result = calc()
+    assert.equal(result.damage.events.length, 6)
+    const [delirium, recNormal, recFinal, discharge, echo, echoPolarized] = result.damage.events
+    approx(delirium.finalDamage, atk * 2.061 * 1.35 * 1.025 * defense * 0.8 * 1, "default delirium opening")
+    approx(recNormal.finalDamage, atk * 8.381 * 1.35 * 1.025 * defense * 0.8 * 2, "default recitative normal x2")
+    approx(recFinal.finalDamage, atk * 11.24 * 1.35 * 1.025 * defense * 0.8 * 1, "default recitative final x1 (no repeat)")
+    const dischargeBase = atk * (4.5 + 13 * 1.25) * 0.15 + ap * 20
+    approx(discharge.finalDamage, dischargeBase * 1.35 * defense * 0.8 * 1.35 * (ap / 100) * 2 * 1.15 * 3, "default recitative discharge x3 full shock")
+    approx(echo.finalDamage, atk * 21.47 * 1.35 * 1.025 * defense * 0.8, "default echo direct x1")
+    const echoBase = atk * (4.5 + 13 * 1.25) * 0.25 + ap * 28
+    approx(echoPolarized.finalDamage, echoBase * 1.35 * defense * 0.8 * 1.35 * (ap / 100) * 2 * 1.15, "default echo polarized disorder x1")
+    approx(result.damage.totalFinalDamage, [delirium, recNormal, recFinal, discharge, echo, echoPolarized].reduce((sum, e) => sum + e.finalDamage, 0))
 }
 // The additional AP multiplier follows the level of the skill that triggers it.
 for (const [skillLevel, values] of [[12, [230, 2800, 2000, 2800]], [16, [270, 3260, 2320, 3260]]]) {
@@ -213,31 +267,136 @@ for (const [skillLevel, values] of [[12, [230, 2800, 2000, 2800]], [16, [270, 32
     })
 }
 
-// 6. Cinemas stay inside their targets.
+// 6. Cinemas stay inside their targets, including source-identity discharge res/def ignore.
 {
+    const recRef = { categoryId: "special", moveId: "ex_special_nocturne_hunt_recitative", rowId: "discharge_ap_bonus" }
+    const tortureRef = { categoryId: "basic", moveId: "basic_torture", rowId: "discharge_ap_bonus" }
+    const echoRef = { categoryId: "basic", moveId: "basic_discordant_echo", rowId: "polarized_ap_bonus" }
+    const ultRef = { categoryId: "chain", moveId: "ultimate_requiem_for_yesterday", rowId: "polarized_ap_bonus" }
     const events = [
-        direct("chain", "ultimate_requiem_for_yesterday"),
-        direct("special", "ex_special_nocturne_hunt_recitative"),
-        direct("special", "ex_special_nocturne_hunt_aria"),
-        polarized(3, coreRef), anomaly("disorder", "burn"), anomaly("attribute", "shock"),
-        polarized(60, null, { id: "cinema_4_manual" }),
+        direct("chain", "ultimate_requiem_for_yesterday"),            // 0
+        direct("special", "ex_special_nocturne_hunt_recitative"),      // 1
+        direct("special", "ex_special_nocturne_hunt_aria"),            // 2
+        polarized(3, coreRef),                                        // 3 core discharge (掣电)
+        anomaly("disorder", "burn"),                                  // 4 normal disorder
+        anomaly("attribute", "shock"),                                // 5 attribute anomaly
+        polarized(60, null, { id: "cinema_4_manual" }),               // 6 C4 manual polarized without row ref
+        polarized(15, recRef, { id: "recitative_discharge" }),        // 7 recitative 掣电
+        polarized(1, tortureRef, { id: "torture_discharge" }),        // 8 basic 掣电
+        polarized(25, echoRef, { id: "echo_polarized" }),             // 9 echo polarized disorder
+        polarized(25, ultRef, { id: "ult_polarized" }),               // 10 ultimate polarized disorder
+        direct("special", "ex_special_nocturne_hunt_recitative", "final_round_damage"), // 11 recitative final direct
+        polarized(15, echoRef, { id: "spoof_ratio_echo_source" }),    // 12 ratio 15% but echo source identity
+        polarized(25, recRef, { id: "rec_source_ratio25" }),          // 13 recitative 掣电 source identity at ratio 25%
     ]
-    const at = (cinemaLevel, ids) => calc({ cinemaLevel, ids, events })
+    const at = (cinemaLevel, ids, extra = {}) => calc({ cinemaLevel, ids, events, ...extra })
     const base = at(0, []).damage.events.map(event => event.multipliers)
+    const def0 = 794 / (794 + 952.8)
+    const defC6 = 794 / (794 + 952.8 * 0.7)
     const c1 = at(1, ["agent:kafka.cinema.1"]).damage.events.map(event => event.multipliers)
     approx(c1[3].disorderDamage, 1.25)
     approx(c1[4].disorderDamage, 1.25)
+    approx(c1[9].disorderDamage, 1.25)
     approx(c1[5].anomalyDamage, 1)
     approx(c1[0].dmg, 1)
+    const c1DischargeHits = new Set([3, 7, 8, 13])
+    for (let index = 0; index < events.length; index += 1) {
+        const expectedRes = c1DischargeHits.has(index) ? 0.95 : base[index].resistance
+        approx(c1[index].resistance, expectedRes, `C1 res ignore target ${index}`)
+        approx(c1[index].defense, base[index].defense, `C1 def unchanged ${index}`)
+    }
+
+    for (const [cov, expectedRes] of [[0, 0.8], [0.5, 0.875], [1, 0.95]]) {
+        const r = at(1, ["agent:kafka.cinema.1"], {
+            combatBuffs: { activeBuffIds: ["agent:kafka.cinema.1"], runtimeInputs: { "agent:kafka.cinema.1": { effects: { "kafka-c1-discharge-res-ignore": { coverage: cov } } } } },
+        })
+        approx(r.damage.events[7].multipliers.resistance, expectedRes, `C1 discharge res ignore rule coverage ${cov}`)
+        approx(r.damage.events[7].multipliers.disorderDamage, 1.25, "C1 linked disorder damage bonus unaffected by res rule coverage")
+    }
+
     const c2 = at(2, ["agent:kafka.cinema.2"])
     approx(c2.inCombat.panel.anomalyProficiency, 168 + 35)
     approx(c2.damage.events[0].multipliers.dmg, 1.25)
     approx(c2.damage.events[3].multipliers.dmg, 1.25)
+
     const c6 = at(6, ["agent:kafka.cinema.6"]).damage.events.map(event => event.multipliers)
-    approx(c6[1].defense, 794 / (794 + 952.8 * 0.7))
-    for (const index of [0, 2, 3, 4, 5]) approx(c6[index].defense, base[index].defense, `C6 must not reach event ${index}`)
+    const c6DefHits = new Set([1, 7, 11, 13])
+    for (let index = 0; index < events.length; index += 1) {
+        approx(c6[index].defense, c6DefHits.has(index) ? defC6 : def0, `C6 def ignore target ${index}`)
+        approx(c6[index].resistance, base[index].resistance, `C6 alone gives no res ignore ${index}`)
+    }
     approx(base[6].baseMultiplierScale, 0.6)
     approx(base[6].additionalProficiencyMultiplier, 0)
+
+    const both = at(6, ["agent:kafka.cinema.1", "agent:kafka.cinema.6"]).damage.events.map(event => event.multipliers)
+    approx(both[7].resistance, 0.95)
+    approx(both[7].defense, defC6)
+    approx(both[7].disorderDamage, 1.25)
+    for (const index of [3, 8]) {
+        approx(both[index].resistance, 0.95, `C1 reaches other discharge source ${index}`)
+        approx(both[index].defense, def0, `C6 must not reach non-recitative discharge ${index}`)
+    }
+    for (const index of [6, 9, 10, 12]) {
+        approx(both[index].resistance, base[index].resistance, `non-discharge source keeps base res ${index}`)
+        approx(both[index].defense, base[index].defense, `non-target keeps base def ${index}`)
+    }
+
+    // Whitebox exposes the targeted sources on discharge only.
+    const wbInput = { cinemaLevel: 6, ids: ["agent:kafka.cinema.1", "agent:kafka.cinema.6"], events }
+    const wb = calc({ ...wbInput, includeWhiteBox: true })
+    const plainBothTotal = calc(wbInput).damage.totalFinalDamage
+    const resSources = row => row.sources.map(source => source.id).join("|")
+    const resRow7 = wb.damage.events[7].whiteBoxRows.find(row => row.key === "target.resistance")
+    const resRow9 = wb.damage.events[9].whiteBoxRows.find(row => row.key === "target.resistance")
+    assert.ok(resSources(resRow7).includes("kafka-c1-discharge-res-ignore"), "whitebox discharge res row cites C1 rule")
+    assert.ok(!resSources(resRow9).includes("kafka-c1-discharge-res-ignore"), "whitebox echo polarized res row excludes C1 rule")
+    const defRow7 = wb.damage.events[7].whiteBoxRows.find(row => row.key === "target.defense")
+    const defRow9 = wb.damage.events[9].whiteBoxRows.find(row => row.key === "target.defense")
+    assert.ok(resSources(defRow7).includes("kafka-c6-recitative-def-ignore"), "whitebox discharge def row cites C6 rule")
+    assert.ok(!resSources(defRow9).includes("kafka-c6-recitative-def-ignore"), "whitebox echo polarized def row excludes C6 rule")
+    approx(wb.damage.totalFinalDamage, plainBothTotal, "whitebox flag does not alter result")
+
+    // Only target res/def ignore kinds bridge to polarized source identity; skill dmg bonuses must not spill.
+    const polarizedEvent = wb.damage.events[7].input
+    const move = { kind: "specific", agentSkillId: "kafka", categoryId: "special", skillType: "special", moveId: "ex_special_nocturne_hunt_recitative" }
+    const row = { ...move, rowId: "discharge_ap_bonus" }
+    const matches = (kind, target, event = polarizedEvent) => damageModifierAppliesTo({
+        kind, target: { kind: "skill", skillTargets: [target] }, appliesTo: { skillTargets: [target] },
+    }, event)
+    for (const kind of ["allResIgnore", "enemyDefReduction"]) {
+        assert.equal(matches(kind, row), true)
+        assert.equal(matches(kind, move), false, "whole-move modifiers do not apply to disorder")
+        assert.equal(matches(kind, { kind: "skillTag", skillTag: "exSpecial" }), false)
+        assert.equal(matches(kind, { kind: "skillType", skillType: "special" }), false)
+        assert.equal(matches(kind, row, { ...polarizedEvent, additionalProficiencySkillRef: undefined }), false)
+    }
+    assert.equal(matches("dmgBonus", row), false)
+    assert.equal(matches("skillMultiplierBonus", row), false)
+
+    // Maintenance cleaning + validation: discharge rows allowed as skill targets; daze rows and invalid selfOnly rejected.
+    const c1Rule = agent.combatBuffs.sharedMechanisms[0].effects.find(rule => rule.id === "cinema_1_discharge_res_ignore")
+    assert.equal(c1Rule.selfOnly, true)
+    const cleanMech = cleanMaintenanceItem("agents", structuredClone(agent), catalog).combatBuffs.sharedMechanisms[0]
+    assert.deepEqual(cleanMech, agent.combatBuffs.sharedMechanisms[0], "selfOnly mechanism cleans losslessly")
+    const badDaze = structuredClone(agent)
+    badDaze.combatBuffs.sharedMechanisms[0].effects[1].target.skillTargets[0] = { kind: "specific", agentSkillId: "kafka", categoryId: "special", skillType: "special", moveId: "ex_special_nocturne_hunt_recitative", rowId: "daze" }
+    assert.equal(validateMaintenanceItem("agents", badDaze, catalog).ok, false, "daze row still rejected as skill target")
+    const badSelfOnly = structuredClone(agent)
+    badSelfOnly.combatBuffs.sharedMechanisms[0].effects[1].selfOnly = "yes"
+    assert.equal(validateMaintenanceItem("agents", badSelfOnly, catalog).ok, false, "non-boolean selfOnly rejected")
+    const badTeamValue = structuredClone(agent)
+    badTeamValue.combatBuffs.sharedMechanisms[0].effects[1].teamValue = 10
+    assert.equal(validateMaintenanceItem("agents", badTeamValue, catalog).ok, false, "selfOnly rule rejects teamValue")
+
+    // Team C1 on Burnice keeps +25% disorder damage only and never projects Kafka's selfOnly rule.
+    const burnC1 = calculateInCombatPanel(catalog, {
+        agentId: "burnice_white", coreSkillLevel: "F", cinemaLevel: 1, wEngineId: "zzz_wiki_214", driveDiscs: [],
+        combatBuffs: { activeBuffIds: [teammateIds.find(id => id.includes("cinema_1"))], runtimeInputs: {} },
+        damage: { agentLevel: 60, target, events: [anomaly("disorder", "burn")] },
+    })
+    approx(burnC1.damage.events[0].multipliers.disorderDamage, 1.25)
+    approx(burnC1.damage.events[0].multipliers.resistance, 1, "Burnice gets no allResIgnore from Kafka team C1")
+
     assert.deepEqual(agent.combatBuffs.cinemaBuffs.map(item => item.cinemaLevel), [1, 2, 6])
     assert.deepEqual(agent.cinemaDescriptions.filter(item => item.modeled).map(item => item.cinemaLevel), [1, 2, 6])
 
@@ -275,6 +434,7 @@ const sampleDiscs = [
 const fourPieceId = "driveDisc4pc:chaos_jazz.self"
 for (const [label, overrides] of [
     ["C0", { ids: [...selfIds, fourPieceId] }],
+    ["C1", { cinemaLevel: 1, ids: [...selfIds, fourPieceId, "agent:kafka.cinema.1"] }],
     ["C6", { cinemaLevel: 6, ids: [...selfIds, fourPieceId, "agent:kafka.cinema.1", "agent:kafka.cinema.2", "agent:kafka.cinema.6"] }],
 ]) {
     const payload = buildInput(overrides)
@@ -296,6 +456,26 @@ for (const [label, overrides] of [
         approx(dense.compileForSetCounts(setCounts).scoreObjectiveScalar(sampleValues).finalDamage, truth, `${label} scalar`)
     }
     if (process.env.SHOW_DENSE) console.log(label, dense ? "dense" : "fallback", truth)
+}
+
+// 8b. Browser wire catalog roundtrip and multi-level compiled parity for C0/C1/C6 default rotation.
+{
+    const wireCatalog = normalizeCatalog(toWireCatalog(catalog))
+    const defaultEvents = agent.defaultCalculationConfig.events
+    for (const [cinemaLevel, ids] of [
+        [0, [...selfIds]],
+        [1, [...selfIds, "agent:kafka.cinema.1"]],
+        [6, [...selfIds, "agent:kafka.cinema.1", "agent:kafka.cinema.6"]],
+    ]) {
+        for (const skillLevel of [1, 12, 16]) {
+            const payload = buildInput({ cinemaLevel, ids, skillLevel, events: defaultEvents })
+            const expected = calculateInCombatPanel(catalog, { ...payload, driveDiscs: sampleDiscs }).damage.totalFinalDamage
+            const prep = createInCombatPanelCalculator(wireCatalog, payload)
+            approx(calculateInCombatPanel(wireCatalog, { ...payload, driveDiscs: sampleDiscs }).damage.totalFinalDamage, expected, `wire normal C${cinemaLevel} L${skillLevel}`)
+            approx(prep.calculate(sampleDiscs).damage.totalFinalDamage, expected, `wire prepared C${cinemaLevel} L${skillLevel}`)
+            approx(prep.scoreOnlyFromSummary(new Map(statIds.map((s, i) => [s, sampleValues[i]])), new Map([[set4, 4], [set2, 2]])).finalDamage, expected, `wire compiled C${cinemaLevel} L${skillLevel}`)
+        }
+    }
 }
 
 // 9. Exhaustive Top 10 oracle against every optimizer runtime, then the minimum-stat filters.
@@ -343,6 +523,31 @@ matches(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog,
 matches(await optimizeDriveDiscsAsync(catalog, store, {
     ...request, settings: { ...request.settings, algorithm: "exact-super-bound-parallel", workerCount: 2 },
 }), oracle, "node workers")
+
+// C1 + C6 directional res/def ignore on the 6-event default rotation across every optimizer runtime.
+{
+    const c6Request = {
+        ...request,
+        cinemaLevel: 6,
+        combatBuffs: { activeBuffIds: [...selfIds, fourPieceId, "agent:kafka.cinema.1", "agent:kafka.cinema.6"], runtimeInputs: {} },
+    }
+    const c6Oracle = []
+    const walk = chosen => {
+        if (chosen.length === 6) {
+            const result = calculateInCombatPanel(catalog, { ...c6Request, driveDiscs: chosen })
+            c6Oracle.push({ ids: chosen.map(item => item.id), score: result.damage.totalFinalDamage })
+            return
+        }
+        for (const item of store.driveDiscs.filter(entry => entry.partition === chosen.length + 1)) walk([...chosen, item])
+    }
+    walk([])
+    c6Oracle.sort((a, b) => b.score - a.score || a.ids.join("|").localeCompare(b.ids.join("|")))
+    matches(optimizeDriveDiscs(catalog, store, c6Request), c6Oracle, "C1+C6 sync")
+    matches(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog, store, c6Request), c6Oracle, "C1+C6 browser runtime")
+    matches(await optimizeDriveDiscsAsync(catalog, store, {
+        ...c6Request, settings: { ...c6Request.settings, algorithm: "exact-super-bound-parallel", workerCount: 2 },
+    }), c6Oracle, "C1+C6 node workers")
+}
 for (const [minimums, passes] of [
     [{ energyRegen: 2.6 }, panel => panel.energyRegen >= 2.6 - 1e-9],
     [{ anomalyProficiency: 400 }, panel => panel.anomalyProficiency >= 400 - 1e-9],
@@ -351,9 +556,6 @@ for (const [minimums, passes] of [
     assert.ok(expected.length > 0 && expected.length < oracle.length, `${JSON.stringify(minimums)} must filter some combinations`)
     matches(optimizeDriveDiscs(catalog, store, { ...request, settings: { ...request.settings, minimums } }), expected, JSON.stringify(minimums))
 }
-
-console.log("Kafka: source tables, core none-F, AM conversion, default Ultimate + polarized disorder oracle, cinemas, teammate exclusion, scoring paths and optimizer Top 10 passed")
-
 
 // 10. 4D Kafka: linked C1, source-gated shock extension (new default off + explicit declaration + legacy preserved), domain/truncation/scoring/optimizer checks.
 {
@@ -494,9 +696,10 @@ console.log("Kafka: source tables, core none-F, AM conversion, default Ultimate 
 
     // Scoring paths (whitebox, legacy, compiled, indexed, dense if compiled) and custom panel for source-gated extension + linked C1 + core floor.
     {
-        const evs = [shockDis(), shockTur(), burnDis(), direct("chain", "ultimate_requiem_for_yesterday")]
+        const evs = [shockDis(), shockTur(), burnDis(), direct("chain", "ultimate_requiem_for_yesterday"), polarized(15, { categoryId: "special", moveId: "ex_special_nocturne_hunt_recitative", rowId: "discharge_ap_bonus" })]
         const payloadBase = buildInput({
-            ids: [K_ADD, K_CORE, K_C1, "agent:kafka.corePassive", "agent:kafka.additionalAbility", "agent:kafka.cinema.1"],
+            cinemaLevel: 6,
+            ids: [K_ADD, K_CORE, K_C1, "agent:kafka.corePassive", "agent:kafka.additionalAbility", "agent:kafka.cinema.1", "agent:kafka.cinema.6"],
             events: evs,
         })
         const statIds4D = statIds
@@ -574,3 +777,5 @@ console.log("Kafka: source tables, core none-F, AM conversion, default Ultimate 
         }
     }
 }
+
+console.log("Kafka: source tables, core none-F, AM conversion, 6-event default rotation + independent Ultimate oracles, C1/C6 discharge-only res/def ignore, teammate exclusion, scoring paths and optimizer Top 10 passed")

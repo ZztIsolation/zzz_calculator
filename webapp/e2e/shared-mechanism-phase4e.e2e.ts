@@ -226,7 +226,8 @@ test("4E maintenance sandbox edits linked template, verifies roundtrip and block
     await expect(page.locator(".maintenance-editor-head")).toContainText("知更鸟")
 
     const cards = page.locator(".shared-mechanism-card")
-    await expect(cards).toHaveCount(6)
+    await expect(cards).toHaveCount(7)
+    await expect(cards.nth(6)).toContainText("震律齐鸣生命附伤")
     await expect(cards.nth(0)).toContainText("守护咏叹")
     await expect(page.getByTestId("linked-self-preview-cinema-1")).toContainText("20%")
     await expect(page.getByTestId("linked-self-preview-cinema-2")).toBeVisible()
@@ -248,6 +249,8 @@ test("4E maintenance sandbox edits linked template, verifies roundtrip and block
     await page.locator(".record-option").filter({ hasText: "知更鸟" }).first().click()
     await expect(page.getByTestId("linked-self-preview-cinema-1")).toContainText("24%")
     const rawAfter = (await readCatalog()).agents.agents.find((agent: any) => agent.id === "robin")
+    expect(rawAfter.combatBuffs.sharedMechanisms[6]).toEqual(originalRobin.combatBuffs.sharedMechanisms[6])
+    expect(rawAfter.defaultCalculationConfig).toEqual(originalRobin.defaultCalculationConfig)
     expect(rawAfter.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 1).effects).toEqual([])
     const teamGroupAfter = (await readCatalog()).combatBuffs.teammates.find((g: any) => g.id === "robin")
     const teamC1Raw = teamGroupAfter.buffs.find((b: any) => b.id === "robin.cinema_1.symphonic_blessing")

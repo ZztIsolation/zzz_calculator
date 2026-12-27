@@ -134,14 +134,27 @@ function projectMechanismEffects(mechanism, consumer, beneficiary, ownerAgentOrI
     const fCoreRow = beneficiary === "team" ? corePassiveScalingRow(ownerAgent, "F") : null
     const skillScalingParameters = mechanism.skillScaling?.parameters ?? {}
     const effectIds = consumer.effectIds ?? {}
-    return (mechanism.effects ?? []).map(template => {
+    const templates = (mechanism.effects ?? []).filter(template => beneficiary === "self" || template?.selfOnly !== true)
+    return templates.map(template => {
         const rule = clone(template)
+        delete rule.selfOnly
         rule.id = effectIds[template.id] ?? template.id
         if (rule.type === "fixed") {
             projectFixedMechanismRule(rule, template, beneficiary, fCoreRow, skillScalingParameters)
         }
         if (rule.type === "formula" || (rule.type === "derived" && template.source !== undefined)) {
             rule.source = projectRuleSource(template.source, beneficiary)
+        }
+        if (rule.type === "derived" && beneficiary === "team") {
+            if (template.ratioSource?.kind === "corePassiveScaling") {
+                const field = String(template.ratioSource.field ?? "").trim()
+                const fValue = Number(fCoreRow?.[field])
+                if (Number.isFinite(fValue)) {
+                    rule.ratio = fValue
+                }
+            }
+            delete rule.ratioSource
+            delete rule.sourceStat
         }
         if (rule.type === "formula" && template.formula) {
             const parameters = { ...(clone(template.formula.parameters) ?? {}) }
@@ -841,6 +854,17 @@ export function sharedMechanismCatalogReferenceIssues(agents, teammateGroups) {
                 issues.push(`主控链接 Buff（${entry.buff.name?.zhCN ?? entry.buffId}）投影失败：${error?.message ?? error}`)
             }
         }
+
+        const preferredPriorities = Array.isArray(agent?.preferredDriveDiscs?.optimizationPriorities)
+            ? agent.preferredDriveDiscs.optimizationPriorities
+            : []
+        preferredPriorities.forEach((rule, index) => {
+            if (rule?.type !== "reach" || rule?.targetSource?.kind !== "mechanismCap") return
+            const mechanismId = String(rule.targetSource.mechanismId ?? "").trim()
+            if (!mechanismId || !mechanismById.has(mechanismId)) {
+                issues.push(`角色 ${agent.name?.zhCN ?? agent.id} 推荐优化优先级[${index}] 引用的共享机制 ${mechanismId || "(空)"} 不存在。`)
+            }
+        })
     }
 
     for (const group of groups) {

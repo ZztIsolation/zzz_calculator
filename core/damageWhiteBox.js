@@ -106,6 +106,8 @@ export const WHITE_BOX_ROW_META = Object.freeze({
     "局内贯穿力": { key: "basis.sheerForce", group: "basis", summary: true },
     "贯穿力换算": { key: "basis.sheerForceBreakdown", group: "basis", panelStats: ["hp", "atk", "sheerForceFlat"] },
     "技能倍率": { key: "skill.multiplier", group: "skill", summary: true, modifierKinds: ["skillMultiplierBonus", "skillMultiplierScaleBonus"] },
+    "直伤基础伤害": { key: "basis.directBaseDamage", group: "basis", summary: true },
+    "生命附加伤害": { key: "skill.additionalHpDamage", group: "skill", summary: true, panelStats: ["hp"], modifierKinds: ["hpDamageMultiplier"] },
     "贯穿倍率": { key: "skill.sheerMultiplier", group: "skill", summary: true, modifierKinds: ["skillMultiplierBonus"] },
     "原异常单次倍率": { key: "skill.originalAnomaly", group: "skill", summary: true },
     "异放最终倍率": { key: "skill.releaseMultiplier", group: "skill", summary: true, modifierKinds: ["baseMultiplierBonus", "releaseProficiencyYieldBonus", "releaseMultiplierBonus"] },
@@ -876,6 +878,7 @@ function whiteBoxStatGroupInfo(stat, rowMeta, context = {}) {
     if (key === "skillMultiplier") return { key: "skillBase", label: "技能基础倍率", order: 1, isPercent: true, showTotal: false }
     if (key === "skillMultiplierScaleBonus") return { key: "skillScale", label: "倍率乘算加成", order: 2, isPercent: true, showTotal: true }
     if (key === "skillMultiplierBonus") return { key: "skillBonus", label: "倍率加算加成", order: 3, isPercent: true, showTotal: true }
+    if (key === "hpDamageMultiplier") return { key: "hpDamageMultiplier", label: "生命附加倍率", order: 4, isPercent: true, showTotal: true }
     if (key === "anomalyProficiency") return { key: "anomalyProficiency", label: "局内异常精通", order: 1, isPercent: false, showTotal: true }
     if (key === "imbuementDmgBonus") return { key: "imbuementDmgBonus", label: "浸染增伤（取最高）", order: 1, isPercent: true, showTotal: true }
     if (key === "finalDmgBonus") return { key: "finalDmgBonus", label: "最终伤害提升", order: 1, isPercent: true, showTotal: true }

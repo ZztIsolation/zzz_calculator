@@ -878,5 +878,111 @@ declare module "@core/ownerSelection.js" {
 
 declare module "@core/optimizer-ranking.js" {
   export const RESULT_LIMIT: number
+  export function rankingScore(value: number): number
+  export function compareRankingScalar(leftValue: number, rightValue: number): number
+  export function compareUpperBoundScalar(upperVal: number, cutoffVal: number, errorMargin?: number): "prune" | "tied" | "explore"
+  export function compareRankingVectors(leftValues: number[], rightValues: number[]): number
   export function compareTopResult(left: object, right: object): number
+}
+
+declare module "@core/optimizer-objectives.js" {
+  export type OptimizerObjectiveMode = "damage" | "priority"
+  export interface OptimizationPriorityTargetSource {
+    kind: "mechanismCap"
+    mechanismId: string
+    effectId?: string
+  }
+  export interface OptimizationPriorityRule {
+    type: "reach" | "maximize" | "output"
+    stat?: string | null
+    value?: number | null
+    targetSource?: OptimizationPriorityTargetSource | null
+  }
+  export interface PriorityResolutionContext {
+    agent?: any
+    projectedAgent?: any
+    percentUnit?: string
+    keepUnresolved?: boolean
+    coreSkillLevel?: string | null
+    cinemaLevel?: number | null
+    potentialLevel?: number | null
+    skillLevelsByCategory?: Record<string, number> | null
+    activeBuffIds?: string[] | Set<string> | null
+    runtimeInputs?: Record<string, any> | null
+  }
+  export interface ResolvedMechanismCapTarget {
+    value: number
+    capValue: number
+    stat: string
+    mechanismId: string
+    mechanismName: string
+    effectId: string | null
+  }
+  export interface ResolvedOptimizationPriorityRule {
+    type: "reach" | "maximize" | "output"
+    stat: string | null
+    value: number | null
+    targetValue: number | null
+    targetSource: OptimizationPriorityTargetSource | null
+    dynamic: boolean
+    mechanismName: string | null
+    unresolved?: boolean
+  }
+  export interface PriorityStatDefinition {
+    key: string
+    group: string
+    precision: number
+    step: number
+    specialty: string
+  }
+  export const OPTIMIZER_OBJECTIVE_MODES: readonly OptimizerObjectiveMode[]
+  export const PRIORITY_TARGET_SOURCE_KINDS: readonly string[]
+  export const MAX_OPTIMIZATION_PRIORITIES: number
+  export const PRIORITY_REACH_EPSILON: number
+  export const SUPPORTED_PRIORITY_STATS: readonly PriorityStatDefinition[]
+  export const SUPPORTED_PRIORITY_STAT_MAP: Map<string, PriorityStatDefinition>
+  export function isSupportedPriorityStat(stat: unknown, agent?: any): boolean
+  export function priorityStatsForAgent(agent?: any): PriorityStatDefinition[]
+  export function normalizePriorityTargetSource(raw: unknown): OptimizationPriorityTargetSource | null
+  export function samePriorityTargetSource(left: unknown, right: unknown): boolean
+  export function resolveMechanismCapTarget(agent: any, targetSource: unknown, options?: PriorityResolutionContext & { stat?: string }): ResolvedMechanismCapTarget | null
+  export function listMechanismCapCandidates(agent: any, options?: PriorityResolutionContext): ResolvedMechanismCapTarget[]
+  export function normalizePriorityTargetValue(stat: string, value: unknown, percentUnit?: string): number | null
+  export function normalizeOptimizationPriorities(raw: unknown, options?: { agent?: any; ensureOutputTail?: boolean; preserveUnknownSources?: boolean }): OptimizationPriorityRule[]
+  export function recommendedPrioritiesForAgent(agent?: any): OptimizationPriorityRule[]
+  export function defaultObjectiveModeForAgent(agent?: any): OptimizerObjectiveMode
+  export function normalizeObjectiveMode(value: unknown, agent?: any): OptimizerObjectiveMode
+  export function hasActivePriorityObjectives(objectiveMode: unknown, priorities?: unknown): boolean
+  export function resolveOptimizationPriorities(rawPriorities: unknown, options?: PriorityResolutionContext): ResolvedOptimizationPriorityRule[]
+  export function findUnresolvedPriorityRules(rawPriorities: unknown, options?: PriorityResolutionContext): ResolvedOptimizationPriorityRule[]
+  export function rankingVectorLength(resolvedPriorities?: ResolvedOptimizationPriorityRule[]): number
+  export function priorityStatKeys(priorities?: unknown): string[]
+  export function meetsReachTarget(actual: number, targetValue: number): boolean
+  export function buildRankingFromPanel(resolvedPriorities: ResolvedOptimizationPriorityRule[], readPanelStat: (stat: string) => number, finalDamage: number): { rankingValues: number[]; objectiveValues: Record<string, number> }
+  export function sameOptimizationPriorities(left?: unknown, right?: unknown): boolean
+  export function evaluateObjectiveProgress(resolvedPriorities: ResolvedOptimizationPriorityRule[], outOfCombatPanel: Record<string, number> | null | undefined, finalDamage: number | null | undefined, reference?: any): {
+    items: Array<{
+      type: "reach" | "maximize" | "output"
+      stat: string | null
+      actual: number | null
+      targetValue: number | null
+      uiTargetValue: number | null
+      met: boolean | null
+      gap: number | null
+      ratio: number | null
+      referenceActual: number | null
+    }>
+    allReached: boolean
+    firstUnmet: any | null
+    firstDiff: {
+      index: number
+      type: "reach" | "maximize" | "output"
+      stat: string | null
+      diff: number
+      actual: number | null
+      referenceActual: number | null
+      targetValue: number | null
+      uiTargetValue: number | null
+    } | null
+  }
 }

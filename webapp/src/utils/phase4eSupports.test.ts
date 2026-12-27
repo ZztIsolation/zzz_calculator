@@ -88,6 +88,39 @@ describe("Phase 4E frontend integration on real catalog (links, store roundtrip,
     }
   })
 
+  it.each([
+    ["robin", [1.4]],
+    ["zhao", [0, 1.2]],
+    ["lucia_elowen", [0.7, 0, 0.7]],
+  ] as const)("applies the %s HP term only to eligible hits and respects a saved opt-out", async (agentId, expected) => {
+    const store = useBuildStore()
+    store.applyAgentConfig(agentId, meta, { cinemaLevel: 0 })
+    const current = store.buildInput(browserCatalog, meta, [])
+    const result = calculateInCombatPanel(browserCatalog, { ...current, includeWhiteBox: true })
+    expect(result.damage.events).toHaveLength(expected.length)
+    for (const [index, ratio] of expected.entries()) {
+      const event = result.damage.events[index]
+      expect(event.multipliers.additionalHpDamage ?? 0).toBeCloseTo(result.inCombat.panel.hp * ratio, 7)
+      expect(event.whiteBoxRows.some((row: any) => row.key === "basis.directBaseDamage")).toBe(ratio > 0)
+    }
+    const skill = browserCatalog.agentsMap.get(agentId).combatBuffs.skillBuffs.find((buff: any) =>
+      buff.effects.some((effect: any) => effect.stat === "hpDamageMultiplier"))
+    const id = `agent:${agentId}.skill.${skill.id}`
+    expect(current.combatBuffs.activeBuffIds).toContain(id)
+    store.manuallyUncheckedDefaultBuffIds.push(id)
+    await store.persist()
+    const saved = readBuildSelectionDocument().byOwner.default.byAgent[agentId]
+    setActivePinia(createPinia())
+    const reopened = useBuildStore()
+    reopened.applyAgentConfig(agentId, meta, structuredClone(saved))
+    const next = reopened.buildInput(browserCatalog, meta, [])
+    expect(next.combatBuffs.activeBuffIds).not.toContain(id)
+    expect(next.damage.events).toEqual(current.damage.events)
+    const without = calculateInCombatPanel(browserCatalog, next)
+    expect(without.damage.totalFinalDamage ?? without.damage.finalDamage)
+      .toBeLessThan(result.damage.totalFinalDamage ?? result.damage.finalDamage)
+  })
+
   it("persists and reopens explicit coverage 0, partial coverage, and stacked C1 without double coverage scaling", async () => {
     const store = useBuildStore()
     const selectedBuffIds = [R_C1, R_C2, Y_C1, Z_C1]

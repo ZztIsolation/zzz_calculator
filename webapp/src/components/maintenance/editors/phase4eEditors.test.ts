@@ -16,10 +16,10 @@ const catalog = {
 }
 
 describe("Phase 4E maintenance editors on real catalog", () => {
-  it("renders linked previews for all 6 Robin shared mechanisms and keeps self additional / C6 / Zhao core inline", () => {
+  it("renders linked previews for all 7 Robin shared mechanisms and keeps self additional / C6 / Zhao core inline", () => {
     const robin = structuredClone(agentsJson.agents.find(item => item.id === "robin")!)
     const sm = mount(SharedMechanismEditor, { props: { model: robin, catalog } })
-    expect(sm.findAll(".shared-mechanism-card").length).toBe(6)
+    expect(sm.findAll(".shared-mechanism-card").length).toBe(7)
     expect(sm.text()).toContain("守护咏叹")
     expect(sm.text()).toContain("复调")
     sm.unmount()

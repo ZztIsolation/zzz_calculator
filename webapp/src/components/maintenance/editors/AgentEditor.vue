@@ -11,6 +11,13 @@ import CoreSkillEditor from "../CoreSkillEditor.vue"
 import AnomalyReleaseProfilesEditor from "../AnomalyReleaseProfilesEditor.vue"
 import BuffModifiersEditor from "../BuffModifiersEditor.vue"
 import SharedMechanismEditor from "./SharedMechanismEditor.vue"
+import OptimizationPriorityEditor from "@/components/OptimizationPriorityEditor.vue"
+import {
+  listMechanismCapCandidates,
+  resolveMechanismCapTarget,
+  type OptimizationPriorityRule,
+} from "@core/optimizer-objectives.js"
+import { formatPriorityUiTarget, outOfCombatPriorityStatLabel } from "@/utils/optimizerObjectives"
 import {
   projectAgentSelfMechanismBuffs,
   usesSharedMechanism,
@@ -139,6 +146,7 @@ function preferredDriveDiscSets() {
 }
 
 function changePreferredFourPieceSets(value: any) {
+  props.model.preferredDriveDiscs ??= {}
   props.model.preferredDriveDiscs.defaultSetIds = value ?? []
   const selected = new Set(props.model.preferredDriveDiscs.defaultSetIds)
   const runtimes = props.model.preferredDriveDiscs.defaultFourPieceBuffRuntimeInputs ?? {}
@@ -146,6 +154,30 @@ function changePreferredFourPieceSets(value: any) {
     const match = id.match(/^driveDisc4pc:(.+)\.(self|team)$/)
     if (match && !selected.has(match[1])) delete runtimes[id]
   }
+  changed()
+}
+
+function preferredTwoPieceSetIds() {
+  return Array.isArray(props.model.preferredDriveDiscs?.defaultTwoPieceSetIds)
+    ? props.model.preferredDriveDiscs.defaultTwoPieceSetIds
+    : []
+}
+
+function updatePreferredTwoPieceSetIds(value: any) {
+  props.model.preferredDriveDiscs ??= {}
+  props.model.preferredDriveDiscs.defaultTwoPieceSetIds = Array.isArray(value) ? value : []
+  changed()
+}
+
+function preferredMainStatLimits(slot: number) {
+  const limits = props.model.preferredDriveDiscs?.mainStatLimits?.[String(slot)]
+  return Array.isArray(limits) ? limits : []
+}
+
+function updatePreferredMainStatLimits(slot: number, value: any) {
+  props.model.preferredDriveDiscs ??= {}
+  props.model.preferredDriveDiscs.mainStatLimits ??= {}
+  props.model.preferredDriveDiscs.mainStatLimits[String(slot)] = Array.isArray(value) ? value : []
   changed()
 }
 
@@ -222,6 +254,199 @@ function updateRuntimeEffect(id: string, rule: any, field: "stacks" | "coverage"
 function updateRuntimeStack(id: string, group: any, value: number | null) {
   for (const rule of group.rules) updateRuntimeEffect(id, rule, "stacks", value)
 }
+
+const OBJECTIVE_MODE_OPTIONS = [
+  option("auto", "自动（有属性目标时默认属性优先）"),
+  option("priority", "属性优先"),
+  option("damage", "伤害优先"),
+]
+
+const defaultObjectiveModeValue = computed(() => {
+  const mode = props.model.preferredDriveDiscs?.defaultObjectiveMode
+  return mode === "damage" || mode === "priority" ? mode : "auto"
+})
+
+function updateDefaultObjectiveMode(value: string) {
+  props.model.preferredDriveDiscs ??= {}
+  if (value === "damage" || value === "priority") {
+    props.model.preferredDriveDiscs.defaultObjectiveMode = value
+  } else {
+    delete props.model.preferredDriveDiscs.defaultObjectiveMode
+  }
+  changed()
+}
+
+function updateOptimizationPriorities(value: OptimizationPriorityRule[]) {
+  props.model.preferredDriveDiscs ??= {}
+  if (Array.isArray(value) && value.length > 0) {
+    props.model.preferredDriveDiscs.optimizationPriorities = value
+  } else {
+    delete props.model.preferredDriveDiscs.optimizationPriorities
+  }
+  changed()
+}
+
+const mechanismCapCandidates = computed(() => {
+  try {
+    return listMechanismCapCandidates(props.model)
+  } catch {
+    return []
+  }
+})
+
+function cinemaLevelsAffectingMechanism(agent: any, mechanismId: string): number[] {
+  const mechanisms = Array.isArray(agent?.combatBuffs?.sharedMechanisms) ? agent.combatBuffs.sharedMechanisms : []
+  const targetMech = mechanisms.find((item: any) => item?.id === mechanismId)
+  const targetEffectIds = new Set<string>((targetMech?.effects ?? []).map((item: any) => String(item?.id ?? "")).filter(Boolean))
+  const consumerBuffIds = new Set<string>()
+  const cb = agent?.combatBuffs ?? {}
+  if (cb.corePassive?.mechanismRef?.mechanismId === mechanismId) {
+    consumerBuffIds.add(`agent:${agent.id}.corePassive`)
+    Object.values(cb.corePassive.effectIds ?? {}).forEach(id => targetEffectIds.add(String(id)))
+  }
+  if (cb.additionalAbility?.mechanismRef?.mechanismId === mechanismId) {
+    consumerBuffIds.add(`agent:${agent.id}.additionalAbility`)
+    Object.values(cb.additionalAbility.effectIds ?? {}).forEach(id => targetEffectIds.add(String(id)))
+  }
+  for (const buff of cb.skillBuffs ?? []) {
+    if (buff?.mechanismRef?.mechanismId === mechanismId) {
+      consumerBuffIds.add(`agent:${agent.id}.skill.${buff.id}`)
+      Object.values(buff.effectIds ?? {}).forEach(id => targetEffectIds.add(String(id)))
+    }
+  }
+  const modifierTouchesTarget = (modifier: any): boolean => {
+    if (!modifier || typeof modifier !== "object") return false
+    if (modifier.targetMechanismId === mechanismId) return true
+    if (Array.isArray(modifier.targetBuffIds) && modifier.targetBuffIds.some((id: any) => consumerBuffIds.has(String(id)))) return true
+    if (Array.isArray(modifier.targetEffectIds) && modifier.targetEffectIds.some((id: any) => targetEffectIds.has(String(id)))) return true
+    return false
+  }
+  const levels = new Set<number>()
+  for (const cinemaBuff of cb.cinemaBuffs ?? []) {
+    const level = Number(cinemaBuff?.cinemaLevel)
+    if (!Number.isInteger(level) || level <= 0) continue
+    if ((cinemaBuff.buffModifiers ?? []).some(modifierTouchesTarget)) {
+      levels.add(level)
+      continue
+    }
+    const linkedMechId = cinemaBuff?.mechanismRef?.mechanismId
+    if (linkedMechId) {
+      const linkedMech = mechanisms.find((item: any) => item?.id === linkedMechId)
+      if ((linkedMech?.buffModifiers ?? []).some(modifierTouchesTarget)) {
+        levels.add(level)
+      }
+    }
+  }
+  return [...levels].sort((a, b) => a - b)
+}
+
+interface DynamicPriorityPreviewItem {
+  key: string
+  title: string
+  chips: string[]
+}
+
+const dynamicPriorityPreviews = computed<DynamicPriorityPreviewItem[]>(() => {
+  const rules: OptimizationPriorityRule[] = props.model.preferredDriveDiscs?.optimizationPriorities ?? []
+  const mechanisms: any[] = Array.isArray(props.model.combatBuffs?.sharedMechanisms) ? props.model.combatBuffs.sharedMechanisms : []
+  const coreLabel = String(props.model.coreSkill?.defaultLevel ?? "F")
+  const items: DynamicPriorityPreviewItem[] = []
+  let projectedAgent: any = undefined
+  if (rules.some(rule => rule?.type === "reach" && rule?.targetSource?.kind === "mechanismCap")) {
+    try {
+      projectedAgent = projectAgentSelfMechanismBuffs(props.model)
+    } catch {
+      projectedAgent = undefined
+    }
+  }
+
+  rules.forEach((rule, index) => {
+    if (rule?.type !== "reach" || rule?.targetSource?.kind !== "mechanismCap") return
+    const mechanismId = String(rule.targetSource.mechanismId ?? "")
+    const stat = String(rule.stat ?? "")
+    const statText = outOfCombatPriorityStatLabel(stat, props.catalog?.meta)
+    const mech = mechanisms.find(item => item?.id === mechanismId)
+    const mechName = textOf(mech?.name) || "未知共享机制"
+    const fmt = (value: number) => formatPriorityUiTarget(stat, value)
+    const chips: string[] = []
+
+    const safeResolve = (options: Record<string, any>) => {
+      try {
+        return resolveMechanismCapTarget(
+          props.model,
+          rule.targetSource,
+          { stat, ...(projectedAgent ? { projectedAgent } : {}), ...options } as any,
+        )
+      } catch {
+        return null
+      }
+    }
+
+    if (mech?.skillScaling?.categoryId) {
+      const cat = String(mech.skillScaling.categoryId)
+      const levelValues = [12, 14, 16].map(lv => ({
+        lv,
+        resolved: safeResolve({ skillLevelsByCategory: { [cat]: lv }, cinemaLevel: 0 }),
+      }))
+      const valid = levelValues.filter(entry => entry.resolved && Number.isFinite(entry.resolved.value))
+      if (valid.length === 3 && valid.every(entry => entry.resolved!.value === valid[0].resolved!.value)) {
+        chips.push(`LV12–LV16 恒为 ${fmt(valid[0].resolved!.value)}`)
+      } else {
+        for (const entry of valid) {
+          chips.push(`LV${entry.lv} ${fmt(entry.resolved!.value)}`)
+        }
+      }
+    }
+
+    const cinemaLevels = cinemaLevelsAffectingMechanism(props.model, mechanismId)
+    if (cinemaLevels.length) {
+      const baseCinema = safeResolve({ coreSkillLevel: coreLabel, cinemaLevel: 0 })
+      if (baseCinema && Number.isFinite(baseCinema.value)) {
+        let prev = baseCinema.value
+        const changedCinemaChips: string[] = []
+        for (const level of cinemaLevels) {
+          const atLevel = safeResolve({ coreSkillLevel: coreLabel, cinemaLevel: level })
+          if (atLevel && Number.isFinite(atLevel.value) && atLevel.value !== prev) {
+            changedCinemaChips.push(`核心 ${coreLabel} · ${level} 影 ${fmt(atLevel.value)}`)
+            prev = atLevel.value
+          }
+        }
+        if (changedCinemaChips.length) {
+          chips.push(`核心 ${coreLabel} · 0 影 ${fmt(baseCinema.value)}`, ...changedCinemaChips)
+        }
+      }
+    }
+
+    const coreSamples = (["0", "C", "F"] as const).map(level => ({
+      level,
+      resolved: safeResolve({ coreSkillLevel: level, cinemaLevel: 0 }),
+    }))
+    const core0 = coreSamples[0].resolved?.value
+    const coreF = coreSamples[2].resolved?.value
+    if (core0 !== undefined && coreF !== undefined && core0 !== coreF) {
+      for (const sample of coreSamples) {
+        if (sample.resolved && Number.isFinite(sample.resolved.value)) {
+          chips.push(`核 ${sample.level} ${fmt(sample.resolved.value)}`)
+        }
+      }
+    }
+
+    if (!chips.length) {
+      const fallback = safeResolve({})
+      chips.push(fallback && Number.isFinite(fallback.value)
+        ? `当前默认配置：${fmt(fallback.value)}`
+        : "未解算到有效门槛")
+    }
+
+    items.push({
+      key: `${index}-${stat}-${mechanismId}`,
+      title: `${statText} · ${mechName}`,
+      chips,
+    })
+  })
+
+  return items
+})
 
 const SUB_STAT_POOL_FALLBACK = [
   "hpFlat", "atkFlat", "defFlat", "hpPct", "atkPct", "defPct", "critRate", "critDmg", "anomalyProficiency", "penFlat",
@@ -506,9 +731,9 @@ function addDefaultTeammate() {
 
     <MaintenanceSection title="优先驱动盘" description="默认 2 件套留空时自动匹配任意套装，多选时在候选套装之间择优。玩家可在工作台修改或清空。">
       <div class="maintenance-grid">
-        <label class="maintenance-field"><span>默认 4 件套</span><NSelect multiple filterable clearable :value="model.preferredDriveDiscs.defaultSetIds" :options="driveDiscOptions()" :disabled="disabled" @update:value="changePreferredFourPieceSets($event)" /></label>
-        <label class="maintenance-field"><span>默认 2 件套</span><NSelect multiple filterable clearable v-model:value="model.preferredDriveDiscs.defaultTwoPieceSetIds" :options="driveDiscOptions()" :disabled="disabled" @update:value="changed" /></label>
-        <label v-for="slot in [4, 5, 6]" :key="slot" class="maintenance-field"><span>{{ slot }} 号位主属性</span><NSelect multiple clearable v-model:value="model.preferredDriveDiscs.mainStatLimits[String(slot)]" :options="MAIN_STAT_OPTIONS[slot]" :disabled="disabled" @update:value="changed" /></label>
+        <label class="maintenance-field"><span>默认 4 件套</span><NSelect multiple filterable clearable :value="model.preferredDriveDiscs?.defaultSetIds ?? []" :options="driveDiscOptions()" :disabled="disabled" @update:value="changePreferredFourPieceSets($event)" /></label>
+        <label class="maintenance-field"><span>默认 2 件套</span><NSelect multiple filterable clearable :value="preferredTwoPieceSetIds()" :options="driveDiscOptions()" :disabled="disabled" @update:value="updatePreferredTwoPieceSetIds($event)" /></label>
+        <label v-for="slot in [4, 5, 6]" :key="slot" class="maintenance-field"><span>{{ slot }} 号位主属性</span><NSelect multiple clearable :value="preferredMainStatLimits(slot)" :options="MAIN_STAT_OPTIONS[slot]" :disabled="disabled" @update:value="updatePreferredMainStatLimits(slot, $event)" /></label>
       </div>
       <div v-if="fourPieceRuntimeEntries().length" class="maintenance-subcard">
         <header class="maintenance-section-head"><div><h4>推荐 4 件套默认触发参数</h4><p>仅用于优化器的手动配置；用户首次打开时采用这些值，之后可自行修改。</p></div></header>
@@ -523,6 +748,51 @@ function addDefaultTeammate() {
             </template>
           </div>
         </article>
+      </div>
+      <div
+        class="maintenance-subcard agent-priorities-card"
+        data-testid="agent-optimization-priorities-card"
+        data-layout-surface="agent-maintenance-priorities"
+      >
+        <header class="maintenance-section-head">
+          <div>
+            <h4>推荐优化目标</h4>
+            <p>玩家首次打开优化器时采用此默认目标；关联共享机制后可随角色配置自动更新门槛。</p>
+          </div>
+        </header>
+        <div class="maintenance-grid">
+          <label class="maintenance-field" data-layout-field="default-objective-mode">
+            <span>默认优化模式</span>
+            <NSelect
+              data-testid="agent-default-objective-mode"
+              :value="defaultObjectiveModeValue"
+              :options="OBJECTIVE_MODE_OPTIONS"
+              :disabled="disabled"
+              @update:value="updateDefaultObjectiveMode(String($event))"
+            />
+          </label>
+        </div>
+        <OptimizationPriorityEditor
+          :model-value="model.preferredDriveDiscs?.optimizationPriorities ?? []"
+          :agent="model"
+          :meta="catalog?.meta"
+          :disabled="disabled"
+          :allow-mechanism-source="true"
+          :mechanism-candidates="mechanismCapCandidates"
+          @update:model-value="updateOptimizationPriorities"
+        />
+        <div
+          v-if="dynamicPriorityPreviews.length"
+          class="agent-priority-dynamic-preview"
+          data-testid="agent-priority-dynamic-preview"
+        >
+          <div v-for="item in dynamicPriorityPreviews" :key="item.key" class="dynamic-preview-row">
+            <strong class="dynamic-preview-title">{{ item.title }}</strong>
+            <div class="dynamic-preview-tags">
+              <NTag v-for="chip in item.chips" :key="chip" size="small" round>{{ chip }}</NTag>
+            </div>
+          </div>
+        </div>
       </div>
     </MaintenanceSection>
 
@@ -703,6 +973,12 @@ function addDefaultTeammate() {
 .default-loop-summary strong { font-size: 14px; }
 .default-loop-summary span { color: var(--app-muted); font-size: 12px; line-height: 1.5; }
 .default-loop-summary-tags { display: flex; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.agent-priorities-card { display: grid; gap: 10px; min-width: 0; }
+.agent-priority-dynamic-preview { display: grid; gap: 8px; padding: 10px 12px; border: 1px dashed var(--app-border-strong); border-radius: var(--app-radius-sm); background: var(--app-panel-muted); min-width: 0; }
+.dynamic-preview-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.dynamic-preview-title { font-size: 12.5px; color: var(--app-text-secondary); min-width: 0; overflow-wrap: anywhere; }
+.dynamic-preview-tags { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.dynamic-preview-tags :deep(.n-tag) { max-width: 100%; height: auto; min-height: 22px; white-space: normal; }
 @container ui-layout (max-width: 680px) {
   .default-loop-summary { align-items: flex-start; flex-direction: column; }
   .default-loop-summary-tags { justify-content: flex-start; }

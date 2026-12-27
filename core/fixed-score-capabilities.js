@@ -14,7 +14,8 @@ export function fixedScoreCapabilities(baseCompiled, enabled, minimumCount) {
         ? {
             ...baseCompiled,
             scoreKernel: "objective-scalar",
-            scoreScalar: baseCompiled.scoreObjectiveScalar,
+            scoreScalar: (statValues = [], upperBoundRounding = false) =>
+                baseCompiled.scoreObjectiveScalar(statValues, null, null, null, upperBoundRounding === true),
             scoreCombinedScalar: baseCompiled.scoreCombinedScalar,
         }
         : useMinimumAwareCombinedBound
@@ -33,10 +34,14 @@ export function fixedScoreCapabilities(baseCompiled, enabled, minimumCount) {
                     ? "minimum-panel"
                     : (baseCompiled?.releaseIntervalBoundReason ?? "fixed-kernel-unavailable"),
                 scoreCombinedScalar: null,
+                scoreUpperBoundScalar: null,
             }
-    if (compiled.releaseIntervalBound === true && typeof compiled.scoreCombinedScalar !== "function") {
-        compiled.releaseIntervalBound = false
-        compiled.releaseIntervalBoundReason = "fixed-kernel-unavailable"
+    if (typeof compiled.scoreCombinedScalar !== "function") {
+        compiled.scoreUpperBoundScalar = null
+        if (compiled.releaseIntervalBound === true) {
+            compiled.releaseIntervalBound = false
+            compiled.releaseIntervalBoundReason = "fixed-kernel-unavailable"
+        }
     }
     return { compiled, useObjectiveScalar }
 }

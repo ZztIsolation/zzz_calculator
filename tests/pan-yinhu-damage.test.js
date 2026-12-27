@@ -100,11 +100,11 @@ assert.deepEqual(agent.attackTypes, ["strike"], "pan_yinhu attackTypes must use 
 assert.equal(agent.images.portrait, "/assets/agents/pan_yinhu-863ff636.webp", "pan_yinhu portrait path must match generated webp asset")
 assert.equal(agent.images.icon, undefined, "agents.json must not set legacy images.icon")
 assert.equal(agent.defaultTeammates, undefined, "pan_yinhu must not preset default teammates")
-assert.equal(agent.skillGroups, undefined, "pan_yinhu default single-Ultimate objective omits skillGroups")
+assert.equal(agent.skillGroups, undefined, "pan_yinhu default combo objective omits skillGroups")
 assert.equal(agent.preferredDriveDiscs.defaultTwoPieceSetIds, undefined, "pan_yinhu should not preset extra 2pc drive disc restrictions")
 assert.deepEqual(
     agent.preferredDriveDiscs.defaultSetIds,
-    ["zzz_wiki_1001", "zzz_wiki_1907", "swing_jazz", "proto_punk"],
+    ["zzz_wiki_1907", "swing_jazz", "proto_punk"],
     "pan_yinhu recommended 4pc sets follow defense/support priority",
 )
 assert.equal(agent.cinemaDescriptions.length, 6, "pan_yinhu must provide all 6 cinema descriptions")
@@ -145,6 +145,36 @@ for (const [kind, item] of [["agents", agent], ["agentSkills", skills], ["w-engi
     assert.deepEqual(validateMaintenanceItem(kind, item, catalog), { ok: true, errors: [] }, `${kind} validation`)
     const cleaned = cleanMaintenanceItem(kind, structuredClone(item), catalog)
     assert.deepEqual(validateMaintenanceItem(kind, cleaned, catalog), { ok: true, errors: [] }, `${kind} cleaned validation`)
+}
+
+// 1b. Default combo config (贴山震脉靠1 + 断脉破穴手三段各1, 非失衡, 0–6影共用) & maintenance roundtrip
+{
+    const expectedRows = [
+        { id: "pan_yinhu_ex_mountain_palm", moveId: "ex_special_mountain_palm", rowId: "damage" },
+        { id: "pan_yinhu_meridian_break_hit_1", moveId: "special_meridian_break", rowId: "hit_1" },
+        { id: "pan_yinhu_meridian_break_hit_2", moveId: "special_meridian_break", rowId: "hit_2" },
+        { id: "pan_yinhu_meridian_break_hit_3", moveId: "special_meridian_break", rowId: "hit_3" },
+    ]
+    for (let cinema = 0; cinema <= 6; cinema++) {
+        const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
+        assert.equal(resolved.mode, "custom", `C${cinema} default mode must be custom`)
+        assert.equal(resolved.name.zhCN, "0影贴山震脉靠＋三段点穴", `C${cinema} default name`)
+        assert.equal(resolved.selectedEventId, "pan_yinhu_ex_mountain_palm", `C${cinema} selectedEventId`)
+        assert.ok(resolved.events.some(ev => ev.id === resolved.selectedEventId), `C${cinema} selectedEventId must reference an existing event`)
+        assert.equal(resolved.events.length, 4, `C${cinema} default must have 4 events`)
+        resolved.events.forEach((ev, idx) => {
+            assert.equal(ev.id, expectedRows[idx].id)
+            assert.equal(ev.kind, "direct")
+            assert.equal(ev.count, 1)
+            assert.equal(ev.stunned, false)
+            assert.equal(ev.critMode, "expected")
+            assert.deepEqual(ev.skillRef, { agentSkillId: "pan_yinhu", categoryId: "special", moveId: expectedRows[idx].moveId, rowId: expectedRows[idx].rowId })
+        })
+    }
+    const cleanedAgent = cleanMaintenanceItem("agents", structuredClone(agent), catalog)
+    assert.deepEqual(cleanedAgent.defaultCalculationConfig, agent.defaultCalculationConfig, "maintenance roundtrip preserves defaultCalculationConfig")
+    assert.equal(cleanedAgent.verification.defaultObjective, agent.verification.defaultObjective, "maintenance roundtrip preserves verification.defaultObjective")
+    assert.ok(agent.verification.defaultObjective.trim().length > 0)
 }
 
 // 2. Verify all 11 moves / 34 rows / 16 levels match pinned source fixture verbatim + 9 calibrated HoYoWiki typos
@@ -262,7 +292,7 @@ for (const [coreLevel, agentAtkBase, erNodes] of coreExpected) {
     approx(atkRes.outOfCombat.panel.atk, Math.floor((661 + 624) * 1.85 + 1e-9), "Core F + 2x ATK% 30% discs = 2377")
 }
 
-// 4. Independent hand-calculated default Ultimate, C1, Zhenyuan Qishu R1/R5, target isolation matrix & coverage scaling
+// 4. Independent hand-calculated default combo & explicit Ultimate, C1, Zhenyuan Qishu R1/R5, target isolation matrix & coverage scaling
 {
     const target = {
         defense: 952.8,
@@ -275,31 +305,57 @@ for (const [coreLevel, agentAtkBase, erNodes] of coreExpected) {
     const defMult = 794 / (794 + 952.8)
     const physResMult = 0.8
 
-    // Default calculation config: 0影单次失衡终结技 (L12 3255.9%)
+    // Default combo: 贴山震脉靠1 + 断脉破穴手三段各1 (all non-stunned, L12 total 769.1% + 3*195.2% = 1354.7%)
     const defaultRes = calc({ target, damage: { target, includeWhiteBox: true }, includeWhiteBox: true })
-    assert.equal(defaultRes.damage.events.length, 1, "default objective has exactly 1 event")
+    assert.equal(defaultRes.damage.events.length, 4, "default objective has 4 events (EX palm + 3 meridian hits)")
+    defaultRes.damage.events.forEach((ev, idx) => {
+        approx(ev.count, 1, `default event ${idx} count = 1`)
+        approx(ev.multipliers.stun, 1.0, `default event ${idx} non-stunned stun mult = 1.0`)
+    })
+    approx(defaultRes.damage.events[0].finalDamage, atk * 7.691 * 1.45 * critMult * defMult * physResMult * 1.0, "Default EX mountain palm L12 non-stun (20% 气绝 + 25% signature)")
+    for (const idx of [1, 2, 3]) {
+        approx(defaultRes.damage.events[idx].finalDamage, atk * 1.952 * 1.20 * critMult * defMult * physResMult * 1.0, `Default meridian hit ${idx} L12 non-stun (20% 气绝 only, no signature)`)
+    }
     approx(
         defaultRes.damage.totalFinalDamage,
-        atk * 32.559 * 1.45 * critMult * defMult * physResMult * 1.5,
-        "Default Ultimate C0 L12 (additional +20% + R1 signature +25% = +45%)",
+        atk * (7.691 * 1.45 + 3 * 1.952 * 1.20) * critMult * defMult * physResMult * 1.0,
+        "Default combo C0 L12 total (1354.7% MV with per-move buff targeting)",
     )
     const defaultDmgRow = defaultRes.damage.events[0].whiteBoxRows.find(row => row.key === "bonus.damage")
-    assert.ok(defaultDmgRow, "default Ultimate whiteBox must expose bonus.damage row")
-    assert.equal(defaultDmgRow.label, "增伤乘区", "default Ultimate whiteBox bonus.damage label")
-    approx(defaultDmgRow.value, 1.45, "default Ultimate whiteBox bonus.damage value")
-    assert.match(defaultDmgRow.formula ?? "", /技能目标增伤 25%/, "default Ultimate whiteBox formula exposes 25% signature target bonus")
+    assert.ok(defaultDmgRow, "default EX whiteBox must expose bonus.damage row")
+    assert.equal(defaultDmgRow.label, "增伤乘区", "default EX whiteBox bonus.damage label")
+    approx(defaultDmgRow.value, 1.45, "default EX whiteBox bonus.damage value")
+    assert.match(defaultDmgRow.formula ?? "", /技能目标增伤 25%/, "default EX whiteBox formula exposes 25% signature target bonus")
     assert.ok(
         defaultDmgRow.sources.some(s => s.sourceKey === "agent:pan_yinhu.additionalAbility" && s.displayValue === "20%"),
-        "default Ultimate whiteBox must list additionalAbility +20%",
+        "default EX whiteBox must list additionalAbility +20%",
     )
     assert.ok(
         defaultDmgRow.sources.some(s => s.sourceKey === "wEngine:zzz_wiki_1345.self" && s.displayValue === "25%"),
-        "default Ultimate whiteBox must list Zhenyuan Qishu R1 +25%",
+        "default EX whiteBox must list Zhenyuan Qishu R1 +25%",
     )
     approx(
         defaultDmgRow.sources.reduce((sum, s) => sum + Number(s.value ?? 0), 0),
         0.45,
-        "default Ultimate whiteBox bonus.damage sources sum to +45%",
+        "default EX whiteBox bonus.damage sources sum to +45%",
+    )
+    const meridianDmgRow = defaultRes.damage.events[1].whiteBoxRows.find(row => row.key === "bonus.damage")
+    approx(meridianDmgRow.value, 1.20, "meridian break whiteBox bonus.damage excludes signature")
+    assert.doesNotMatch(meridianDmgRow.formula ?? "", /技能目标增伤/, "meridian break whiteBox formula excludes signature bonus")
+    assert.ok(meridianDmgRow.sources.some(s => s.sourceKey === "agent:pan_yinhu.additionalAbility"), "meridian break still lists 气绝 additionalAbility")
+
+    // [气绝] coverage assumption is independent of stunned=false: dropping additionalAbility removes +20% on all 4 events, stun mult stays 1.0
+    const noQijue = calc({ target, combatBuffs: { activeBuffIds: defaultActiveBuffIds.filter(id => id !== "agent:pan_yinhu.additionalAbility") }, damage: { target } })
+    approx(noQijue.damage.events[0].multipliers.dmg, 1.25, "without [气绝] assumption EX palm keeps only signature +25%")
+    for (const idx of [1, 2, 3]) approx(noQijue.damage.events[idx].multipliers.dmg, 1.0, `without [气绝] assumption meridian ${idx} has +0% dmgBonus`)
+    approx(noQijue.damage.events[0].multipliers.stun, 1.0, "without [气绝] stun multiplier remains 1.0 (non-stunned)")
+
+    // Explicit Ultimate test event preserves original Ultimate L12 hand-calc & signature/stun coverage
+    const explicitUlt = calc({ target, damage: { target, events: [skillEvent("chain", "ultimate_feast_fit_for_an_emperor", "damage", { stunned: true })] } })
+    approx(
+        explicitUlt.damage.events[0].finalDamage,
+        atk * 32.559 * 1.45 * critMult * defMult * physResMult * 1.5,
+        "Explicit stunned Ultimate C0 L12 (additional +20% + R1 signature +25% = +45%)",
     )
 
     // C1 + target isolation matrix
@@ -442,10 +498,10 @@ for (const [coreLevel, agentAtkBase, erNodes] of coreExpected) {
 // 6. All 8 scoring paths parity (normal / whiteBox / prepared / legacy / compiled / indexed / dense / fixed / objectiveScalar / combinedScalar)
 const statIds = ["atkPct", "atkFlat", "physicalDmg", "penRatio", "penFlat", "critRate", "critDmg", "energyRegen"]
 for (const [label, cinemaLevel, extraBuffs, fourSetId, fourSetSuffix] of [
-    ["Ultimate C0 Astral Voice (zzz_wiki_1001)", 0, [], "zzz_wiki_1001", "team"],
-    ["Ultimate C0 Bunny in Wonderland (zzz_wiki_1907)", 0, [], "zzz_wiki_1907", "team"],
-    ["Ultimate C1 Swing Jazz", 1, ["agent:pan_yinhu.cinema.1"], "swing_jazz", "team"],
-    ["Ultimate C1 Fanged Metal", 1, ["agent:pan_yinhu.cinema.1"], "fanged_metal", "self"],
+    ["Default combo C0 Astral Voice (zzz_wiki_1001)", 0, [], "zzz_wiki_1001", "team"],
+    ["Default combo C0 Bunny in Wonderland (zzz_wiki_1907)", 0, [], "zzz_wiki_1907", "team"],
+    ["Default combo C1 Swing Jazz", 1, ["agent:pan_yinhu.cinema.1"], "swing_jazz", "team"],
+    ["Default combo C1 Fanged Metal", 1, ["agent:pan_yinhu.cinema.1"], "fanged_metal", "self"],
 ]) {
     const payload = buildInput({
         cinemaLevel,
@@ -670,4 +726,4 @@ assert.deepEqual(topSig(dualSuperBound), topSig(dualLegacy), "dual-set Top 10 ex
     assert.equal(expectedRes.damage.displayTotalDamage, undefined, "Expected mode must not attach deterministic displayTotalDamage")
 }
 
-console.log("Pan Yinhu: 11 moves/34 rows source check, teammate icon & exclusions, Core none-F ATK/ER (flat base x ER%) & no self sheerForce, default Ultimate & C1 & Zhenyuan Qishu R1/R5 matrix, teammate entry ignored for self but applied to Yixuan (+540/+720 sheerForceFlat & +30% dmgBonus), all 8 scoring paths (dense non-null), PR #159 rounding, and exhaustive/1458/Node Worker/minimums.atk=3000 passed")
+console.log("Pan Yinhu: 11 moves/34 rows source check, teammate icon & exclusions, Core none-F ATK/ER (flat base x ER%) & no self sheerForce, default palm+meridian combo (0-6, 气绝 assumption) & explicit Ultimate / C1 / Zhenyuan Qishu R1/R5 matrix, teammate entry ignored for self but applied to Yixuan (+540/+720 sheerForceFlat & +30% dmgBonus), all scoring paths on default combo (dense non-null), PR #159 rounding, and exhaustive/1458/Node Worker/minimums.atk=3000 passed")

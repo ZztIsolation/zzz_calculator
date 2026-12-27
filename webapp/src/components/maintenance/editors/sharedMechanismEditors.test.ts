@@ -201,6 +201,7 @@ function makePhase3bAstraFixture() {
 
 function makePhase3bZhaoFixture() {
   const baseZhao = structuredClone(agentsJson.agents.find(item => item.id === "zhao")!)
+  baseZhao.combatBuffs.skillBuffs = baseZhao.combatBuffs.skillBuffs.filter((buff: any) => buff.id !== "charged_verdict")
   baseZhao.combatBuffs.sharedMechanisms = [
     {
       id: "cohesion",
@@ -317,7 +318,7 @@ describe("shared mechanism maintenance editors", () => {
     const robin = structuredClone(agentsJson.agents.find(item => item.id === "robin")!)
     const wrapper = mount(SharedMechanismEditor, { props: { model: robin, catalog } })
     const cards = wrapper.findAll(".shared-mechanism-card")
-    expect(cards.length).toBe(6)
+    expect(cards.length).toBe(7)
     expect(wrapper.text()).toContain("守护咏叹")
     expect(wrapper.text()).toContain("重音节拍")
     expect(wrapper.findAllComponents(EffectRulesEditor).length).toBeGreaterThanOrEqual(1)
@@ -737,6 +738,8 @@ describe("Phase 4C Qianxia & Youye shared mechanism editors", () => {
 
 function makeScaleFormulaCoverageAgentFixture() {
   const baseLucy = structuredClone(agentsJson.agents.find((item: any) => item.id === "lucy")!)
+  // Clear Lucy's real priority target because this synthetic test zeroes cheer_on's `rate` parameter (making cap unsolvable).
+  if (baseLucy.preferredDriveDiscs) delete baseLucy.preferredDriveDiscs.optimizationPriorities
   // Add a shared mechanism template using scaleFormulaParameterByCoverage:
   // coverage is read from an effect inside this mechanism itself (no cross-mechanism sourceBuffId)
   // and scales a declared formula parameter on cheer_on.cheer_on_atk.
@@ -992,6 +995,119 @@ describe("SharedMechanismEditor scaleFormulaParameterByCoverage", () => {
     expect(nonFormulaValidation.ok).toBe(false)
     expect(nonFormulaValidation.errors.join("\n")).toContain("只能修饰公式")
 
+    wrapper.unmount()
+  })
+})
+
+describe("maintenance optimization priority editor and shared mechanism reference guard", () => {
+  it("renders defaultObjectiveMode, dynamic multi-tier previews for Lucy/Lucia/Yaojiayin, source switching, and disabled lock", async () => {
+    const lucy = prepareDraft("agents", structuredClone(agentsJson.agents.find(item => item.id === "lucy")!))
+    const lucyWrapper = mount(AgentEditor, { props: { model: lucy, catalog } })
+
+    expect(lucyWrapper.find('[data-testid="agent-optimization-priorities-card"]').exists()).toBe(true)
+    const modeSelect = lucyWrapper.get('[data-testid="agent-default-objective-mode"]').getComponent(NSelect)
+    expect(modeSelect.props("value")).toBe("auto")
+
+    const lucyPreview = lucyWrapper.get('[data-testid="agent-priority-dynamic-preview"]').text()
+    expect(lucyPreview).toContain("LV12 2,266")
+    expect(lucyPreview).toContain("LV14 2,083")
+    expect(lucyPreview).toContain("LV16 1,923")
+
+    // Default objective mode switches cleanly between damage/priority/auto
+    await modeSelect.vm.$emit("update:value", "damage")
+    expect(lucy.preferredDriveDiscs.defaultObjectiveMode).toBe("damage")
+    await modeSelect.vm.$emit("update:value", "auto")
+    expect("defaultObjectiveMode" in lucy.preferredDriveDiscs).toBe(false)
+
+    // Switch target source from mechanismCap -> fixed value -> back to mechanismCap
+    const sourceSelect = lucyWrapper.get('[data-testid="priority-target-source-0"]')
+    expect((sourceSelect.element as HTMLSelectElement).value).toBe("mechanismCap")
+    const mechSelect = lucyWrapper.get('[data-testid="priority-mechanism-select-0"]')
+    expect(mechSelect.text()).toContain("加油！（攻击 2,266）")
+
+    await sourceSelect.setValue("fixed")
+    expect(lucy.preferredDriveDiscs.optimizationPriorities[0]).toEqual({ type: "reach", stat: "atk", value: 2266 })
+    expect(lucyWrapper.find('[data-testid="agent-priority-dynamic-preview"]').exists()).toBe(false)
+
+    await lucyWrapper.get('[data-testid="priority-target-source-0"]').setValue("mechanismCap")
+    expect(lucy.preferredDriveDiscs.optimizationPriorities[0]).toEqual({
+      type: "reach",
+      stat: "atk",
+      targetSource: { kind: "mechanismCap", mechanismId: "cheer_on" },
+    })
+    expect(lucyWrapper.find('[data-testid="agent-priority-dynamic-preview"]').exists()).toBe(true)
+
+    // Disabled state locks mode select, priority controls, source toggle, and mechanism selector
+    await lucyWrapper.setProps({ disabled: true })
+    expect(lucyWrapper.get('[data-testid="agent-default-objective-mode"]').getComponent(NSelect).props("disabled")).toBe(true)
+    expect((lucyWrapper.get('[data-testid="priority-target-source-0"]').element as HTMLSelectElement).disabled).toBe(true)
+    expect((lucyWrapper.get('[data-testid="priority-mechanism-select-0"]').element as HTMLSelectElement).disabled).toBe(true)
+    expect((lucyWrapper.get('[data-testid="priority-add-btn"]').element as HTMLButtonElement).disabled).toBe(true)
+    lucyWrapper.unmount()
+
+    // Lucia: identical across LV12–LV16 collapses to a single chip
+    const lucia = prepareDraft("agents", structuredClone(agentsJson.agents.find(item => item.id === "lucia_elowen")!))
+    const luciaWrapper = mount(AgentEditor, { props: { model: lucia, catalog } })
+    const luciaPreview = luciaWrapper.get('[data-testid="agent-priority-dynamic-preview"]').text()
+    expect(luciaPreview).toContain("LV12–LV16 恒为 24,000")
+    luciaWrapper.unmount()
+
+    // Yaojiayin: cinema 2 modifier & core passive scaling both preview accurately
+    const yaojiayin = prepareDraft("agents", structuredClone(agentsJson.agents.find(item => item.id === "yaojiayin")!))
+    const yaoWrapper = mount(AgentEditor, { props: { model: yaojiayin, catalog } })
+    const yaoPreview = yaoWrapper.get('[data-testid="agent-priority-dynamic-preview"]').text()
+    expect(yaoPreview).toContain("核心 F · 0 影 3,429")
+    expect(yaoPreview).toContain("核心 F · 2 影 2,963")
+    expect(yaoPreview).toContain("核 0 5,455")
+    expect(yaoPreview).toContain("核 C 4,286")
+    expect(yaoPreview).toContain("核 F 3,429")
+    yaoWrapper.unmount()
+  })
+
+  it("displays priority reference badge and locks deletion when a mechanism is referenced only by optimizationPriorities", () => {
+    const standaloneAgent = {
+      id: "priority_only_agent",
+      name: { zhCN: "测试角色" },
+      combatBuffs: {
+        corePassive: null,
+        additionalAbility: null,
+        skillBuffs: [],
+        cinemaBuffs: [],
+        sharedMechanisms: [
+          {
+            id: "only_priority_mech",
+            name: { zhCN: "仅供优化目标引用的机制" },
+            effects: [
+              {
+                id: "cap_rule",
+                type: "formula",
+                stat: "atkFlat",
+                mode: "flat",
+                target: { kind: "default" },
+                source: { kind: "outOfCombatStat", stat: "atk", unit: "storedValue", variable: "x" },
+                formula: { expression: "clamp(x * 0.25, 0, 600)", valueUnit: "storedValue", parameters: {} },
+              },
+            ],
+            buffModifiers: [],
+          },
+        ],
+      },
+      preferredDriveDiscs: {
+        optimizationPriorities: [
+          { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "only_priority_mech" } },
+          { type: "output" },
+        ],
+      },
+    }
+    const wrapper = mount(SharedMechanismEditor, {
+      props: { model: standaloneAgent, catalog: { ...catalog, agents: { agents: [standaloneAgent] }, combatBuffs: { teammates: [] } } },
+    })
+    const card = wrapper.get(".shared-mechanism-card")
+    expect(card.get(".shared-mechanism-ref-tags").text()).toContain("优化目标 · 局外攻击力")
+    const deleteBtn = card.findAllComponents(NButton).find(btn => btn.attributes("title")?.includes("删除共享机制"))
+    expect(deleteBtn?.props("disabled")).toBe(true)
+    const idInput = card.findAllComponents(NInput).find(input => input.props("value") === "only_priority_mech")
+    expect(idInput?.props("disabled")).toBe(true)
     wrapper.unmount()
   })
 })

@@ -2275,6 +2275,48 @@ const generatedHitTotal = calculateInCombatPanel(generatedTargetCatalog, minimal
 }))
 approx(generatedHitTotal.damage.multipliers.skillMultiplierBonus, 1, "Row target should match generated total source rows")
 
+// A single HP addition belongs to one cast, including a generated total.
+// Neither the additive nor multiplicative change to the ATK coefficient scales it.
+{
+    const move = { agentSkillId: "ye_shunguang", categoryId: "basic", moveId: "quick_sword" }
+    const source = { kind: "specific", ...move, skillType: "basic" }
+    const rule = (stat, value, target) => ({
+        id: stat, type: "fixed", stat, value, mode: "flat",
+        target: { kind: "skill", skillTargets: [target] },
+    })
+    const run = (rowId, target) => calculateInCombatPanel(catalog, minimalInput({
+        includeWhiteBox: true,
+        combatBuffs: { activeBuffIds: [], manualEffects: [{ id: "extra-hp", effects: [
+            rule("skillMultiplierBonus", 100, source), rule("skillMultiplierScaleBonus", 50, source),
+            ...(target ? [rule("hpDamageMultiplier", 70, target)] : []),
+        ] }] },
+        damage: {
+            target: { defense: 0, resistanceByElement: { physical: 0 } },
+            events: [{ id: "quick", kind: "direct", critMode: "nonCrit", count: 2, stunned: false,
+                skillRef: { ...move, rowId, level: 12 } }],
+        },
+    }))
+    const hit3 = { ...source, rowId: "hit_3" }
+    for (const [row, target, applies] of [
+        ["hit_2", hit3, false], ["hit_3", hit3, true],
+        [GENERATED_HIT_TOTAL_ROW_ID, hit3, true], [GENERATED_HIT_TOTAL_ROW_ID, source, true],
+        [GENERATED_HIT_TOTAL_ROW_ID, { ...source, rowId: GENERATED_HIT_TOTAL_ROW_ID }, true],
+    ]) {
+        const off = run(row)
+        const on = run(row, target)
+        const event = on.damage.events[0]
+        const expected = applies ? 0.7 * on.inCombat.panel.hp : 0
+        approx(event.multipliers.additionalHpDamage ?? 0, expected, row + " HP base")
+        approx(event.finalDamage - off.damage.events[0].finalDamage, expected * 2 * event.multipliers.dmg, row + " HP delta")
+        if (row === "hit_3") {
+            const added = event.whiteBoxRows.find(item => item.key === "skill.additionalHpDamage")
+            approx(added.value, expected, "HP row reports one direct hit")
+            const base = event.whiteBoxRows.find(item => item.key === "basis.directBaseDamage")
+            approx(base.value, on.inCombat.panel.atk * event.multipliers.skill + expected, "direct base includes HP exactly once")
+        }
+    }
+}
+
 // A generated total can contain rows with different target-only multipliers.
 // Sigrid Cinema 2 is the concrete case: only Basic Attack hit 4 is a
 // Converging Spear hit and receives the 24% targeted PEN. The stored event must

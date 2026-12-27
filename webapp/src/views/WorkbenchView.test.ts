@@ -809,7 +809,8 @@ describe("WorkbenchView runtime state & persistence guards", () => {
         driveDiscIdsBySlot: Object.fromEntries(discs.map(disc => [disc.partition, disc.id])),
       }]
       const entry = {
-        calculationSemanticsVersion: 4, completedSettings: { algorithm: "exact-super-bound" },
+        calculationSemanticsVersion: 7, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
+        completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
         catalogFingerprint: driveDiscImportFingerprint(catalogStore.meta),
         resultSchemes: [{ rank: 1, score: 200, driveDiscs: sampleDiscs("deleted") }, { rank: 2, score: 100, driveDiscs: discs }],
       }
@@ -964,9 +965,9 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     class WorkerStub {
       onmessage: any
       terminate() {}
-      postMessage({ runId }: any) {
+      postMessage({ runId, input }: any) {
         queueMicrotask(() => this.onmessage({ data: { type: "complete", runId, result: {
-          settings: { ownerId: "default" }, metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
+          settings: input.settings, metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
           results: [{ rank: 1, score: 200, driveDiscs: discsA }],
         } } }))
       }
@@ -1342,9 +1343,9 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     class WorkerStub {
       onmessage: any
       terminate() {}
-      postMessage({ runId }: any) {
+      postMessage({ runId, input }: any) {
         queueMicrotask(() => this.onmessage({ data: { type: "complete", runId, result: {
-          settings: { ownerId: "default" }, metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
+          settings: input.settings, metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
           results: [{ rank: 1, score: 24472789.602230452, driveDiscs: bestDiscs }],
         } } }))
       }
@@ -1375,5 +1376,20 @@ describe("WorkbenchView runtime state & persistence guards", () => {
       wrapper.unmount()
       vi.unstubAllGlobals()
     }
+  })
+
+  it("closes the optimizer comparison modal when switching to custom panel mode", () => {
+    const customPanelWatchStart = viewSource.indexOf("watch(isCustomPanelMode,")
+    expect(customPanelWatchStart).toBeGreaterThan(-1)
+    const customPanelWatchBlock = viewSource.slice(customPanelWatchStart, customPanelWatchStart + 450)
+    expect(customPanelWatchBlock).toContain("showOptimizerComparison.value = false")
+  })
+
+  it("clears unresolved priority errors via structured store action without string matching", () => {
+    const switchFnStart = viewSource.indexOf("function switchWorkbenchObjectiveMode")
+    expect(switchFnStart).toBeGreaterThan(-1)
+    const switchFnBlock = viewSource.slice(switchFnStart, switchFnStart + 650)
+    expect(switchFnBlock).toContain("optimizerStore.clearUnresolvedPriorityError()")
+    expect(switchFnBlock).not.toContain('includes("动态优化目标")')
   })
 })

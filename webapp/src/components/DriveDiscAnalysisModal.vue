@@ -2,15 +2,30 @@
 import { computed, ref, watch } from "vue"
 import { NButton, NModal } from "naive-ui"
 import WorkbenchSegmentedControl from "@/components/workbench/WorkbenchSegmentedControl.vue"
+import { calculateOutOfCombatPanel } from "@core/calculator-core.js"
 import {
   analyzeDriveDiscStatDiffs,
   analyzeDriveDiscStatGains,
   analyzeDriveDiscSubstats,
 } from "@core/driveDiscAnalysis-core.js"
+import {
+  evaluateObjectiveProgress,
+  hasActivePriorityObjectives,
+  resolveOptimizationPriorities,
+  type OptimizationPriorityRule,
+  type OptimizerObjectiveMode,
+  type PriorityResolutionContext,
+} from "@core/optimizer-objectives.js"
 import { formatStoredStatValue } from "@core/shared-combat.js"
 import { formatNumber, formatPercent, statLabel } from "@/utils/format"
+import {
+  formatPriorityDelta,
+  formatPriorityPanelStat,
+  formatPriorityUiTarget,
+  fullPriorityStatLabel,
+} from "@/utils/optimizerObjectives"
 
-type AnalysisView = "diff" | "substats" | "gains"
+type AnalysisView = "goals" | "diff" | "substats" | "gains"
 type GainDisplayMode = "cumulative" | "marginal"
 type SubstatDiffBarMode = "last" | "next"
 
@@ -23,8 +38,16 @@ const props = withDefaults(defineProps<{
   meta: any
   input: any
   maxRolls?: number
+  objectiveMode?: OptimizerObjectiveMode
+  optimizationPriorities?: OptimizationPriorityRule[]
+  agent?: any
+  priorityContext?: PriorityResolutionContext | null
 }>(), {
   maxRolls: 10,
+  objectiveMode: "damage",
+  optimizationPriorities: () => [],
+  agent: null,
+  priorityContext: null,
 })
 
 const emit = defineEmits<{
@@ -50,11 +73,117 @@ const substatDiffBarMode = ref<SubstatDiffBarMode>("last")
 const analysisData = ref<any>(null)
 const analysisError = ref("")
 
-const analysisTabs: Array<{ label: string, value: AnalysisView }> = [
-  { label: "差异计算", value: "diff" },
+const hasPriorityGoals = computed(() => hasActivePriorityObjectives(props.objectiveMode, props.optimizationPriorities))
+
+const analysisTabs = computed<Array<{ label: string, value: AnalysisView }>>(() => [
+  ...(hasPriorityGoals.value ? [{ label: "目标进度", value: "goals" as const }] : []),
+  { label: hasPriorityGoals.value ? "输出差异" : "差异计算", value: "diff" },
   { label: "当前副词条", value: "substats" },
-  { label: "收益曲线", value: "gains" },
-]
+  { label: hasPriorityGoals.value ? "输出收益曲线" : "收益曲线", value: "gains" },
+])
+
+const effectivePriorityContext = computed<PriorityResolutionContext>(() => props.priorityContext
+  ? {
+      ...props.priorityContext,
+      agent: props.priorityContext.agent ?? props.agent,
+      percentUnit: "percent",
+    }
+  : {
+      agent: props.agent,
+      percentUnit: "percent",
+      coreSkillLevel: props.input?.coreSkillLevel,
+      cinemaLevel: props.input?.cinemaLevel,
+      potentialLevel: props.input?.potentialLevel,
+      skillLevelsByCategory: props.input?.damage?.skillLevelsByCategory ?? props.input?.skillLevelsByCategory,
+      ...(Array.isArray(props.input?.combatBuffs?.activeBuffIds) ? { activeBuffIds: props.input.combatBuffs.activeBuffIds } : {}),
+      runtimeInputs: props.input?.combatBuffs?.runtimeInputs,
+    })
+
+const goalProgressRows = computed(() => {
+  if (!hasPriorityGoals.value || !props.catalog || !props.input) return []
+  try {
+    const outOfCombat = calculateOutOfCombatPanel(props.catalog, props.input)
+    const resolved = resolveOptimizationPriorities(props.optimizationPriorities, {
+      ...effectivePriorityContext.value,
+      keepUnresolved: true,
+    })
+    const baselineDamage = Number(analysisData.value?.gains?.baseline?.finalDamage ?? analysisData.value?.diffs?.baseline?.finalDamage ?? 0)
+    const progress = evaluateObjectiveProgress(resolved, outOfCombat?.panel ?? null, baselineDamage || null, null)
+    return progress.items.map((item, index) => {
+      if (item.type === "output") {
+        return {
+          key: `goal-${index}-output`,
+          rank: index + 1,
+          kindLabel: "输出最高",
+          statLabel: "当前计算目标",
+          currentText: item.actual ? formatNumber(item.actual, 0) : "—",
+          targetText: "伤害越高越好",
+          gapText: "—",
+          met: true,
+          guidance: "可切至「输出差异」或「输出收益曲线」查看双暴与攻击等词条的输出边际收益。",
+        }
+      }
+      const stat = String(item.stat)
+      const label = fullPriorityStatLabel(stat, props.meta)
+      const currentText = formatPriorityPanelStat(stat, item.actual, true)
+      if (resolved[index]?.unresolved) {
+        return {
+          key: `goal-${index}-${stat}`,
+          rank: index + 1,
+          kindLabel: "优先达到",
+          statLabel: label,
+          currentText,
+          targetText: "动态目标已失效",
+          gapText: "无法判定",
+          met: false,
+          guidance: "请打开优化条件修正该动态目标，或恢复推荐配置。",
+        }
+      }
+      if (item.type === "reach" && item.uiTargetValue != null) {
+        const targetText = formatPriorityUiTarget(stat, item.uiTargetValue)
+        const hasGap = item.met === false && item.gap !== null
+        const gapText = item.met === true
+          ? "已达标 ✓"
+          : hasGap
+            ? `差 ${formatPriorityDelta(stat, item.gap!)}`
+            : "—"
+        const guidance = item.met === true
+          ? "已满足本级门槛，多余词条可用于后续优先级属性或输出提升。"
+          : !hasGap
+            ? "暂无当前局外面板数据，请先选择驱动盘。"
+            : stat === "energyRegen"
+              ? "优先检查 6 号位回能主词条及 2 件套回能套装。"
+              : `可从 4/5/6 号位主词条或对应副词条补足剩余 ${formatPriorityDelta(stat, item.gap!)}。`
+        return {
+          key: `goal-${index}-${stat}`,
+          rank: index + 1,
+          kindLabel: "优先达到",
+          statLabel: label,
+          currentText,
+          targetText,
+          gapText,
+          met: item.met === true,
+          guidance,
+        }
+      }
+      return {
+        key: `goal-${index}-${stat}`,
+        rank: index + 1,
+        kindLabel: "越高越好",
+        statLabel: label,
+        currentText,
+        targetText: "最大化",
+        gapText: "—",
+        met: true,
+        guidance: stat === "energyRegen"
+          ? "查看 6 号位回能主词条及摇摆爵士/月光骑士颂等 2 件套组合。"
+          : "在满足前序达标门槛后，尽量保留该属性更高的驱动盘组合。",
+      }
+    })
+  } catch {
+    return []
+  }
+})
 
 const gainModeTabs: Array<{ label: string, value: GainDisplayMode }> = [
   { label: "累计提升", value: "cumulative" },
@@ -199,7 +328,7 @@ const lastGainRoll = computed(() => Math.max(1, ...gainSeries.value.flatMap((ite
 
 watch(() => props.show, visible => {
   if (visible) {
-    activeView.value = "diff"
+    activeView.value = hasPriorityGoals.value ? "goals" : "diff"
     gainDisplayMode.value = "cumulative"
     substatDiffBarMode.value = "last"
     refreshAnalysis()
@@ -383,7 +512,7 @@ const substatDiffBarOptions = computed(() => substatDiffBarTabs.map(mode => ({
 })))
 
 function setActiveView(value: string) {
-  if (value === "substats" || value === "gains" || value === "diff") {
+  if (value === "goals" || value === "substats" || value === "gains" || value === "diff") {
     activeView.value = value
   }
 }
@@ -444,6 +573,34 @@ function lastPoint(item: any) {
 
       <div v-if="analysisError" class="empty-state">{{ analysisError }}</div>
       <div v-else-if="!analysisData" class="empty-state">等待分析</div>
+
+      <template v-else-if="activeView === 'goals'">
+        <div v-if="!goalProgressRows.length" class="empty-state">当前未配置属性优先目标。</div>
+        <div v-else class="analysis-table-wrap" data-testid="analysis-goal-progress">
+          <table class="data-table analysis-table">
+            <thead>
+              <tr>
+                <th>优先级</th>
+                <th>属性</th>
+                <th>当前局外值</th>
+                <th>推荐/设定目标</th>
+                <th>状态与差距</th>
+                <th>参考方向</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in goalProgressRows" :key="row.key">
+                <td class="num">#{{ row.rank }} {{ row.kindLabel }}</td>
+                <td><strong>{{ row.statLabel }}</strong></td>
+                <td class="num">{{ row.currentText }}</td>
+                <td class="num">{{ row.targetText }}</td>
+                <td class="num" :class="row.met ? 'goal-cell-ok' : 'goal-cell-warn'">{{ row.gapText }}</td>
+                <td class="goal-guidance-cell">{{ row.guidance }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
 
       <template v-else-if="activeView === 'substats'">
         <div v-if="!substatRows.length" class="empty-state">当前驱动盘没有可统计的副词条。</div>
@@ -1115,5 +1272,22 @@ function lastPoint(item: any) {
   .analysis-slot-table .analysis-diff-pair {
     justify-content: flex-start;
   }
+}
+
+.goal-cell-ok {
+  color: var(--app-green-strong);
+  font-weight: 700;
+}
+
+.goal-cell-warn {
+  color: var(--app-amber-strong);
+  font-weight: 750;
+}
+
+.analysis-table td.goal-guidance-cell {
+  white-space: normal;
+  min-width: 240px;
+  line-height: 1.45;
+  color: var(--app-text-secondary);
 }
 </style>

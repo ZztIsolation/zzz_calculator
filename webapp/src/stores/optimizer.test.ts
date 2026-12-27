@@ -146,7 +146,7 @@ describe("optimizer store", () => {
       const run = store.run(catalog, inventoryStore(), optimizerInput())
       const worker = MockWorker.instances.at(-1)!
       const { runId } = worker.messages.at(-1)
-      worker.emit({ type: "complete", runId, result: { results: [row] } })
+      worker.emit({ type: "complete", runId, result: { settings: store.settings, results: [row] } })
       await run
       expect(store.isBusy).toBe(false)
       expect(store.status).toBe("error")
@@ -160,7 +160,7 @@ describe("optimizer store", () => {
     const { runId } = worker.messages.at(-1)
     worker.emit({ type: "progress", runId, job: { currentResults: [null] } })
     expect(store.isBusy).toBe(true)
-    worker.emit({ type: "complete", runId, result: { results: [{ rank: 1, score: 8, driveDiscs: sampleWorkerDiscs() }] } })
+    worker.emit({ type: "complete", runId, result: { settings: store.settings, results: [{ rank: 1, score: 8, driveDiscs: sampleWorkerDiscs() }] } })
     await run
     expect(store.status).toBe("done")
     expect(store.resultSchemes).toHaveLength(1)
@@ -431,8 +431,9 @@ describe("optimizer store", () => {
     store.setFourPieceBuffMode("manual")
     store.setFourPieceBuffRuntimeInput("driveDisc4pc:woodpecker_electro", { effects: {} })
 
-    const input = store.inputWithSettings({ agentId: "agent_a" })
+    const input = store.inputWithSettings({ agentId: "agent_a", settings: { enableUpperBoundPruning: false } })
     expect(input.settings.algorithm).toBe("exact-super-bound")
+    expect(input.settings.enableUpperBoundPruning).toBe(true)
     expect(input.settings.fourPieceSetId).toBe("woodpecker_electro")
     expect(input.settings.twoPieceSetIds).toEqual(["swing_jazz"])
     expect(input.settings.mainStatLimits["4"]).toEqual(["critRate"])
@@ -811,6 +812,15 @@ describe("optimizer store", () => {
   it("preserves progress envelope fields and stores completed results", async () => {
     const store = useOptimizerStore()
     store.initialize(catalog)
+    store.applyAdvancedSettings({
+      algorithm: "exact-super-bound",
+      fourPieceBuffMode: "manual",
+      fourPieceBuffRuntimeInputs: {
+        "driveDisc4pc:woodpecker_electro.self": { coverage: 0.5 },
+      },
+      mainStatLimits: { "4": [], "5": [], "6": [] },
+      minimums: {},
+    })
 
     const runPromise = store.run(catalog, inventoryStore(), optimizerInput())
     const worker = MockWorker.instances[0]
@@ -844,6 +854,7 @@ describe("optimizer store", () => {
       runId: startMessage.runId,
       result: {
         settings: {
+          ...startMessage.input.settings,
           ownerId: "default",
           fourPieceBuffMode: "manual",
           fourPieceBuffRuntimeInputs: {
@@ -869,7 +880,7 @@ describe("optimizer store", () => {
     expect(store.progress.percent).toBe(100)
     expect(store.results).toHaveLength(1)
     expect(store.resultSchemes[0].loadoutName).toContain("第 1 名")
-    expect(store.completedSettings).toEqual({
+    expect(store.completedSettings).toMatchObject({
       ownerId: "default",
       fourPieceBuffMode: "manual",
       fourPieceBuffRuntimeInputs: {
@@ -894,7 +905,9 @@ describe("optimizer store", () => {
     store.applyAdvancedSettings({
       algorithm: "exact-super-bound",
       fourPieceBuffMode: "manual",
-      fourPieceBuffRuntimeInputs: {},
+      fourPieceBuffRuntimeInputs: {
+        "driveDisc4pc:woodpecker_electro.self": { coverage: 0.5 },
+      },
       mainStatLimits: { "4": [], "5": [], "6": [] },
       minimums: {},
     })
@@ -1039,7 +1052,7 @@ describe("optimizer store", () => {
       type: "complete",
       runId: firstMessage.runId,
       result: {
-        settings: { ownerId: "default" },
+        settings: firstMessage.input.settings,
         metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
         results: [{ rank: 1, score: 1, driveDiscs: sampleWorkerDiscs() }],
       },
@@ -1054,7 +1067,7 @@ describe("optimizer store", () => {
       type: "complete",
       runId: secondMessage.runId,
       result: {
-        settings: { ownerId: "default" },
+        settings: secondMessage.input.settings,
         metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
         results: [{ rank: 1, score: 1, driveDiscs: sampleWorkerDiscs() }],
       },
@@ -1349,6 +1362,62 @@ describe("optimizer store", () => {
 
     beforeEach(() => { localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1") })
 
+    it.each([
+      ["previous policy", { constraintSemanticsVersion: 3, enableUpperBoundPruning: false }, { enableUpperBoundPruning: false }],
+      ["version only", { constraintSemanticsVersion: 3 }, {}],
+      ["missing version", { constraintSemanticsVersion: undefined }, {}],
+      ["missing algorithm", { algorithm: undefined }, {}],
+      ["missing policy", { enableUpperBoundPruning: undefined }, {}],
+      ["disabled policy", { enableUpperBoundPruning: false }, {}],
+      ["missing completed flag", {}, { enableUpperBoundPruning: undefined }],
+      ["disabled completed flag", {}, { enableUpperBoundPruning: false }],
+      ["string completed flag", {}, { enableUpperBoundPruning: "true" }],
+    ] as const)("rejects an incompatible v7 cache before normalization: %s", async (_, fingerprintChange, completedChange) => {
+      const key = "zzz-calculator.webapp.optimizer-results.v1"
+      const store = useOptimizerStore()
+      store.initialize(catalog)
+      const discs = sixSlots(disc("a", 1))
+      await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: discs }])
+      const cache = JSON.parse(localStorage.getItem(key)!)
+      const entry = cache.entries["default::agent_a"]
+      expect(entry.calculationSemanticsVersion).toBe(7)
+      entry.completedSettingsFingerprint = JSON.stringify({
+        ...JSON.parse(entry.completedSettingsFingerprint), ...fingerprintChange,
+      })
+      Object.assign(entry.completedSettings, completedChange)
+      localStorage.setItem(key, JSON.stringify(cache))
+      const reloaded = useOptimizerStore(createPinia())
+      expect(reloaded.restoreSavedResults("default", "agent_a", discs)).toBe(false)
+      expect(reloaded.resultSchemes).toEqual([])
+      expect(reloaded.completedOwnerId).toBe("")
+    })
+
+    it.each([
+      { algorithm: "exact-legacy", enableUpperBoundPruning: true },
+      { algorithm: "exact-super-bound", enableUpperBoundPruning: false },
+      { algorithm: "exact-super-bound", enableUpperBoundPruning: "true" },
+      { algorithm: "exact-super-bound", enableUpperBoundPruning: true, minimums: { hp: 999999 } },
+      { algorithm: "exact-super-bound", enableUpperBoundPruning: true, fourPieceBuffRuntimeInputs: { "driveDisc4pc:woodpecker_electro.self": { coverage: 0.5 } } },
+      { algorithm: "exact-super-bound" },
+      undefined,
+    ])("rejects a final reply that disagrees with the submitted settings: %j", async settings => {
+      const key = "zzz-calculator.webapp.optimizer-results.v1"
+      const store = useOptimizerStore()
+      store.initialize(catalog)
+      const discs = sampleWorkerDiscs()
+      await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: discs }])
+      const saved = localStorage.getItem(key)
+      expect(saved).toBeTruthy()
+      const pending = store.run(catalog, inventoryStore(), optimizerInput())
+      const worker = MockWorker.instances.at(-1)!
+      const { runId } = worker.messages.at(-1)
+      worker.emit({ type: "complete", runId, result: { settings, results: [{ rank: 1, score: 999, driveDiscs: discs }] } })
+      await pending
+      expect(store.status).toBe("error")
+      expect(store.resultSchemes).toEqual([])
+      expect(localStorage.getItem(key)).toBe(saved)
+    })
+
     it.each(["cancelled", "error", "complete"])("preserves the previous cache after %s without final rows", async type => {
       const store = useOptimizerStore()
       const key = "zzz-calculator.webapp.optimizer-results.v1"
@@ -1419,7 +1488,8 @@ describe("optimizer store", () => {
     it.each(["exact-super-bound", "exact-super-bound-parallel", "exact-legacy", "heuristic-potential",
       "unknown", null, "", undefined])("validates the saved result algorithm %s", algorithm => {
       const entry = {
-        calculationSemanticsVersion: 4, completedSettings: { algorithm },
+        calculationSemanticsVersion: 7, completedSettings: { algorithm, enableUpperBoundPruning: true },
+        completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm, enableUpperBoundPruning: true }),
         resultSchemes: [{ rank: 1, score: 100, driveDiscs: sixSlots(disc("ok", 1)) }],
       }
       localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
@@ -1432,7 +1502,8 @@ describe("optimizer store", () => {
     it.each(["savedAt", "completedSettingsFingerprint", "completedInventoryFingerprint",
       "completedCalculationInputFingerprint", "catalogFingerprint"])("rejects corrupted %s before applying a cached result", field => {
       const valid = {
-        calculationSemanticsVersion: 4, completedSettings: { algorithm: "exact-super-bound" },
+        calculationSemanticsVersion: 7, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
+        completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
         resultSchemes: [{ rank: 1, score: 100, driveDiscs: sixSlots(disc("ok", 1)) }],
       }
       localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
@@ -1478,7 +1549,8 @@ describe("optimizer store", () => {
     it("drops malformed cached discs without losing valid ranks", () => {
       const good = disc("ok", 1)
       const entry = {
-        calculationSemanticsVersion: 4, completedSettings: { algorithm: "exact-super-bound" },
+        calculationSemanticsVersion: 7, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
+        completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
         resultSchemes: [
           { rank: 1, score: 1, driveDiscs: [null, ...sixSlots(good).slice(1)] },
           { rank: 2, score: 1, driveDiscs: [{ ...good, subStats: [null] }, ...sixSlots(good).slice(1)] },
@@ -1589,7 +1661,7 @@ describe("optimizer store", () => {
       expect(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")).toBe(persistedSettingsBefore)
 
       // Simulate v2 envelope with outdated calculationSemanticsVersion
-      for (const oldSemanticsVersion of [1, 2, 3]) {
+      for (const oldSemanticsVersion of [1, 2, 3, 4, 5, 6]) {
         localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
           version: 2,
           entries: {
@@ -1610,7 +1682,13 @@ describe("optimizer store", () => {
       const fresh = useOptimizerStore()
       await completeRun(fresh, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: sixSlots(disc("a", 1)) }])
       const parsedInputFp = JSON.parse(fresh.completedCalculationInputFingerprint)
-      expect(parsedInputFp.calculationSemanticsVersion).toBe(4)
+      expect(parsedInputFp.calculationSemanticsVersion).toBe(7)
+      // A v6 result can have valid settings but predate HP damage and source-specific disorder modifiers.
+      const key = "zzz-calculator.webapp.optimizer-results.v1"
+      const old = JSON.parse(localStorage.getItem(key)!)
+      old.entries["default::agent_a"].calculationSemanticsVersion = 6
+      localStorage.setItem(key, JSON.stringify(old))
+      expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "agent_a", sixSlots(disc("a", 1)))).toBe(false)
       delete parsedInputFp.calculationSemanticsVersion
       fresh.completedCalculationInputFingerprint = JSON.stringify(parsedInputFp)
       expect(fresh.calculationInputChanged(optimizerInput())).toBe(true)
@@ -1626,9 +1704,10 @@ describe("optimizer store", () => {
         entries: {
           "default::agent_a": {
             savedAt: "2026-12-22T00:00:00.000Z",
-            calculationSemanticsVersion: 4,
+            calculationSemanticsVersion: 7,
             catalogFingerprint: "",
-            completedSettings: { algorithm: "exact-super-bound" },
+            completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
+            completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
             resultSchemes: [
               { rank: 1, score: 300, driveDiscs: stringSlotDiscs },
               { rank: 2, score: 250, driveDiscs: badSlotDiscs },
@@ -1641,6 +1720,1112 @@ describe("optimizer store", () => {
       expect(store.restoreSavedResults("default", "agent_a", liveDiscs)).toBe(true)
       expect(store.resultSchemes.map(r => r.rank)).toEqual([1])
       expect(store.resultSchemes[0].driveDiscs.every((d: any) => typeof d.partition === "number")).toBe(true)
+    })
+  })
+
+  describe("optimization objectives persistence and guards", () => {
+    it("preserves custom manual priorities and source flags through modalConfig re-save and reload", () => {
+      const yaojiayin = {
+        id: "yaojiayin",
+        specialty: "support",
+        preferredDriveDiscs: {
+          defaultSetId: "woodpecker_electro",
+          optimizationPriorities: [
+            { type: "reach", stat: "atk", value: 3429 },
+            { type: "maximize", stat: "energyRegen" },
+            { type: "output" },
+          ],
+        },
+      }
+      const store = useOptimizerStore()
+      store.initialize(preferredCatalog, yaojiayin)
+      expect(store.objectiveMode).toBe("priority")
+      expect(store.optimizationPriorities[0]).toEqual({ type: "reach", stat: "atk", value: 3429 })
+      expect(store.prioritiesSource).toBe("preferred")
+
+      // User edits target to 2100
+      store.applyAdvancedSettings({
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        optimizationPriorities: [
+          { type: "reach", stat: "atk", value: 2100 },
+          { type: "maximize", stat: "energyRegen" },
+          { type: "output" },
+        ],
+        prioritiesSource: "manual",
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+      }, yaojiayin.id)
+
+      // Worker settings must stay clean (no source flags)
+      expect(store.settings).not.toHaveProperty("objectiveModeSource")
+      expect(store.settings).not.toHaveProperty("prioritiesSource")
+
+      // Reopen modal via modalConfig and re-save without edits
+      const modalSnapshot = JSON.parse(JSON.stringify(store.modalConfig))
+      expect(modalSnapshot.prioritiesSource).toBe("manual")
+      expect(modalSnapshot.objectiveModeSource).toBe("manual")
+      expect(modalSnapshot.optimizationPriorities[0]).toEqual({ type: "reach", stat: "atk", value: 2100 })
+      store.applyAdvancedSettings(modalSnapshot, yaojiayin.id)
+
+      // Simulate page refresh
+      setActivePinia(createPinia())
+      const reloaded = useOptimizerStore()
+      reloaded.initialize(preferredCatalog, yaojiayin)
+      expect(reloaded.objectiveMode).toBe("priority")
+      expect(reloaded.objectiveModeSource).toBe("manual")
+      expect(reloaded.prioritiesSource).toBe("manual")
+      expect(reloaded.optimizationPriorities[0]).toEqual({ type: "reach", stat: "atk", value: 2100 })
+
+      // Switching to damage keeps saved manual priorities intact in modalConfig
+      reloaded.setObjectiveMode("damage", yaojiayin, yaojiayin.id)
+      expect(reloaded.settings.objectiveMode).toBe("damage")
+      expect(reloaded.settings.optimizationPriorities).toEqual([])
+      expect(reloaded.modalConfig.prioritiesSource).toBe("manual")
+      expect(reloaded.modalConfig.optimizationPriorities[0]).toEqual({ type: "reach", stat: "atk", value: 2100 })
+    })
+
+    it("falls back to damage mode whenever priority mode has no active stat rules", () => {
+      const noRecAgent = { id: "miyabi", specialty: "anomaly", preferredDriveDiscs: { defaultSetId: "woodpecker_electro" } }
+      // Legacy persisted priority + [] state
+      localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
+        version: 4,
+        currentAgentId: "miyabi",
+        byAgent: {
+          miyabi: {
+            algorithm: "exact-super-bound",
+            objectiveMode: "priority",
+            objectiveModeSource: "manual",
+            optimizationPriorities: [],
+            prioritiesSource: "manual",
+          },
+        },
+      }))
+      const store = useOptimizerStore()
+      store.initialize(preferredCatalog, noRecAgent)
+      expect(store.objectiveMode).toBe("damage")
+      expect(store.settings.objectiveMode).toBe("damage")
+      expect(store.modalConfig.objectiveMode).toBe("damage")
+
+      // Direct applyAdvancedSettings with priority + [] also coerces to damage
+      store.applyAdvancedSettings({
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        optimizationPriorities: [],
+        prioritiesSource: "manual",
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+      }, noRecAgent.id)
+      expect(store.objectiveMode).toBe("damage")
+      const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")!)
+      expect(saved.byAgent.miyabi.objectiveMode).toBe("damage")
+
+      // Direct setObjectiveMode without rules stays on damage
+      store.setObjectiveMode("priority", noRecAgent, noRecAgent.id)
+      expect(store.objectiveMode).toBe("damage")
+    })
+
+    it("preserves unknown deleted_mech dynamic target on load/reload without opening modal or saving", () => {
+      const yaojiayin = {
+        id: "yaojiayin",
+        specialty: "support",
+        combatBuffs: {
+          sharedMechanisms: [{
+            id: "core_andante_atk",
+            name: { zhCN: "《如歌的行板》核心加攻" },
+            effects: [{
+              id: "core_andante_atk_flat",
+              type: "formula",
+              stat: "atkFlat",
+              source: { kind: "outOfCombatStat", stat: "atk", unit: "storedValue", variable: "x" },
+              formula: { expression: "clamp(x * 0.35, 0, 1200)", parameters: {} },
+            }],
+          }],
+        },
+        preferredDriveDiscs: {
+          defaultSetId: "woodpecker_electro",
+          optimizationPriorities: [
+            { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "core_andante_atk" } },
+            { type: "maximize", stat: "energyRegen" },
+            { type: "output" },
+          ],
+        },
+      }
+      for (const savedPriorities of [
+        [
+          { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "deleted_mech" } },
+          { type: "output" },
+        ],
+        [
+          { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "deleted_mech" } },
+          { type: "maximize", stat: "energyRegen" },
+          { type: "output" },
+        ],
+      ]) {
+        localStorage.clear()
+        localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
+          version: 4,
+          currentAgentId: "yaojiayin",
+          byAgent: {
+            yaojiayin: {
+              objectiveMode: "priority",
+              objectiveModeSource: "manual",
+              prioritiesSource: "manual",
+              optimizationPriorities: savedPriorities,
+            },
+          },
+        }))
+        setActivePinia(createPinia())
+        const store = useOptimizerStore()
+        store.loadAgentSettings(yaojiayin, preferredCatalog)
+        expect(store.objectiveMode).toBe("priority")
+        expect(store.objectiveModeSource).toBe("manual")
+        expect(store.prioritiesSource).toBe("manual")
+        expect(store.optimizationPriorities).toEqual(savedPriorities)
+        expect(store.modalConfig.optimizationPriorities).toEqual(savedPriorities)
+
+        const persisted = JSON.parse(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")!)
+        expect(persisted.byAgent.yaojiayin.objectiveMode).toBe("priority")
+        expect(persisted.byAgent.yaojiayin.optimizationPriorities).toEqual(savedPriorities)
+
+        // Simulate reload without ever opening modal or saving
+        setActivePinia(createPinia())
+        const reloaded = useOptimizerStore()
+        reloaded.loadAgentSettings(yaojiayin, preferredCatalog)
+        expect(reloaded.objectiveMode).toBe("priority")
+        expect(reloaded.optimizationPriorities).toEqual(savedPriorities)
+      }
+    })
+
+    it("refuses to run or write cache when priority mode has stale/deleted dynamic targets, and rejects priority results missing rankingValues", async () => {
+      const yaojiayin = {
+        id: "yaojiayin",
+        specialty: "support",
+        combatBuffs: {
+          sharedMechanisms: [{
+            id: "core_andante_atk",
+            name: { zhCN: "《如歌的行板》核心加攻" },
+            effects: [{
+              id: "core_andante_atk_flat",
+              type: "formula",
+              stat: "atkFlat",
+              source: { kind: "outOfCombatStat", stat: "atk", unit: "storedValue", variable: "x" },
+              formula: { expression: "clamp(x * 0.35, 0, 1200)", parameters: {} },
+            }],
+          }],
+        },
+        preferredDriveDiscs: { defaultSetId: "woodpecker_electro" },
+      }
+      const catalogWithYao = {
+        ...preferredCatalog,
+        agents: [yaojiayin],
+        agentsMap: new Map([["yaojiayin", yaojiayin]]),
+      }
+      localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
+        version: 4,
+        currentAgentId: "yaojiayin",
+        byAgent: {
+          yaojiayin: {
+            objectiveMode: "priority",
+            objectiveModeSource: "manual",
+            prioritiesSource: "manual",
+            optimizationPriorities: [
+              { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "core_andante_atk", effectId: "stale_id" } },
+              { type: "output" },
+            ],
+            fourPieceSetIds: ["woodpecker_electro"],
+            fourPieceSetSource: "manual",
+          },
+        },
+      }))
+      const store = useOptimizerStore()
+      store.loadAgentSettings(yaojiayin, catalogWithYao)
+      const workersBefore = MockWorker.instances.length
+      await store.run(catalogWithYao, inventoryStore(), { ...optimizerInput(), agentId: "yaojiayin" })
+      expect(MockWorker.instances.length).toBe(workersBefore)
+      expect(store.status).toBe("error")
+      expect(store.error).toContain("已失效的动态优化目标")
+      expect(store.resultSchemes).toEqual([])
+      expect(localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1")).toBeNull()
+
+      // Explicitly switching to damage mode allows running cleanly
+      store.setObjectiveMode("damage", yaojiayin, yaojiayin.id)
+      const dmgRun = store.run(catalogWithYao, inventoryStore(), { ...optimizerInput(), agentId: "yaojiayin" })
+      const dmgWorker = MockWorker.instances.at(-1)!
+      dmgWorker.emit({
+        type: "complete",
+        runId: dmgWorker.messages.at(-1).runId,
+        result: {
+          settings: store.settings,
+          metrics: { evaluated: 1, estimatedCombinationCount: 1 },
+          results: [{ rank: 1, score: 338528, fourPieceSetId: "woodpecker_electro", driveDiscs: inventoryStore().driveDiscs }],
+        },
+      })
+      await dmgRun
+      expect(store.status).toBe("done")
+      expect(store.resultSchemes).toHaveLength(1)
+      expect(localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1")).not.toBeNull()
+
+      // Defense in depth: priority completion missing rankingValues must fail and not write cache
+      localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+      store.applyAdvancedSettings({
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        optimizationPriorities: [{ type: "maximize", stat: "energyRegen" }, { type: "output" }],
+        prioritiesSource: "manual",
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+      }, yaojiayin.id)
+      const badPrioRun = store.run(catalogWithYao, inventoryStore(), { ...optimizerInput(), agentId: "yaojiayin" })
+      const prioWorker = MockWorker.instances.at(-1)!
+      prioWorker.emit({
+        type: "complete",
+        runId: prioWorker.messages.at(-1).runId,
+        result: {
+          settings: store.settings,
+          metrics: { evaluated: 1, estimatedCombinationCount: 1 },
+          results: [{ rank: 1, score: 338528, fourPieceSetId: "woodpecker_electro", driveDiscs: inventoryStore().driveDiscs }],
+        },
+      })
+      await badPrioRun
+      expect(store.status).toBe("error")
+      expect(store.error).toContain("缺少优先级排序向量")
+      expect(localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1")).toBeNull()
+    })
+
+    it("validates priority worker replies and cached v5 entries strictly against submitted intent", async () => {
+      const yaojiayin = {
+        id: "yaojiayin",
+        specialty: "support",
+        preferredDriveDiscs: { defaultSetId: "woodpecker_electro" },
+      }
+      const catalogWithYao = {
+        ...preferredCatalog,
+        agents: [yaojiayin],
+        agentsMap: new Map([["yaojiayin", yaojiayin]]),
+      }
+      const reachPriorities = [
+        { type: "reach" as const, stat: "energyRegen", value: 1.8 },
+        { type: "output" as const },
+      ]
+      const store = useOptimizerStore()
+      store.setCatalogFingerprint("cat-fp-1")
+      store.loadAgentSettings(yaojiayin, catalogWithYao)
+      store.applyAdvancedSettings({
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        optimizationPriorities: reachPriorities,
+        prioritiesSource: "manual",
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+      }, yaojiayin.id)
+
+      const runWithMockReply = async (resultPayload: any) => {
+        localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+        const pending = store.run(catalogWithYao, inventoryStore(), { ...optimizerInput(), agentId: "yaojiayin" })
+        const worker = MockWorker.instances.at(-1)!
+        worker.emit({
+          type: "complete",
+          runId: worker.messages.at(-1).runId,
+          result: resultPayload,
+        })
+        await pending
+      }
+
+      const baseDiscs = inventoryStore().driveDiscs
+      // 1. Tampered reply settings.objectiveMode === "damage" must fail and not write cache
+      await runWithMockReply({
+        settings: { ...store.settings, objectiveMode: "damage" },
+        metrics: { evaluated: 1, estimatedCombinationCount: 1 },
+        results: [{ rank: 1, score: 338528, fourPieceSetId: "woodpecker_electro", driveDiscs: baseDiscs }],
+      })
+      expect(store.status).toBe("error")
+      expect(store.error).toContain("缺少优先级排序向量")
+      expect(localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1")).toBeNull()
+
+      // 2. Truncated rankingValues ([1], expected 3) must fail and not write cache
+      await runWithMockReply({
+        settings: store.settings,
+        metrics: { evaluated: 1, estimatedCombinationCount: 1 },
+        results: [{
+          rank: 1,
+          score: 338528,
+          rankingValues: [1],
+          objectiveValues: { energyRegen: 2.16 },
+          fourPieceSetId: "woodpecker_electro",
+          driveDiscs: baseDiscs,
+        }],
+      })
+      expect(store.status).toBe("error")
+      expect(store.error).toContain("缺少优先级排序向量")
+      expect(localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1")).toBeNull()
+
+      // 3. Missing objectiveValues or missing target stat key must fail and not write cache
+      for (const badRow of [
+        { rank: 1, score: 338528, rankingValues: [1, 0, 338528], fourPieceSetId: "woodpecker_electro", driveDiscs: baseDiscs },
+        { rank: 1, score: 338528, rankingValues: [1, 0, 338528], objectiveValues: { hp: 16907 }, fourPieceSetId: "woodpecker_electro", driveDiscs: baseDiscs },
+      ]) {
+        await runWithMockReply({
+          settings: store.settings,
+          metrics: { evaluated: 1, estimatedCombinationCount: 1 },
+          results: [badRow],
+        })
+        expect(store.status).toBe("error")
+        expect(store.error).toContain("缺少优先级排序向量")
+        expect(localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1")).toBeNull()
+      }
+
+      // 4. Valid 3-element rankingValues + complete objectiveValues succeeds, saves cache, and restores cleanly
+      await runWithMockReply({
+        settings: store.settings,
+        metrics: { evaluated: 1, estimatedCombinationCount: 1 },
+        results: [{
+          rank: 1,
+          score: 338528,
+          rankingValues: [1, 0, 338528],
+          objectiveValues: { energyRegen: 2.16 },
+          fourPieceSetId: "woodpecker_electro",
+          driveDiscs: baseDiscs,
+        }],
+      })
+      expect(store.status).toBe("done")
+      expect(store.resultSchemes).toHaveLength(1)
+      const savedRaw = localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1")
+      expect(savedRaw).not.toBeNull()
+
+      const restoredValid = useOptimizerStore(createPinia())
+      expect(restoredValid.restoreSavedResults("default", "yaojiayin", baseDiscs, "cat-fp-1")).toBe(true)
+      expect(restoredValid.resultSchemes).toHaveLength(1)
+
+      // 5. Corrupted v7 cache entries (truncated rankingValues / missing objectiveValues / tampered completedSettings vs fingerprint) are rejected
+      for (const mutate of [
+        (entry: any) => { entry.resultSchemes[0].rankingValues = [1] },
+        (entry: any) => { delete entry.resultSchemes[0].objectiveValues.energyRegen },
+        (entry: any) => { delete entry.resultSchemes[0].objectiveValues },
+        // Keep priority completedSettingsFingerprint intact, tamper completedSettings.objectiveMode to "damage" and strip rankingValues
+        (entry: any) => {
+          entry.completedSettings.objectiveMode = "damage"
+          delete entry.resultSchemes[0].rankingValues
+        },
+        // Keep priority completedSettingsFingerprint intact, clear completedSettings.optimizationPriorities and strip rankingValues
+        (entry: any) => {
+          entry.completedSettings.optimizationPriorities = []
+          delete entry.resultSchemes[0].rankingValues
+        },
+        // Keep priority completedSettingsFingerprint (1.8) intact, alter only threshold value in completedSettings to 3
+        (entry: any) => {
+          entry.completedSettings.optimizationPriorities[0].value = 3
+        },
+        // Damage-mode fingerprint contradicted by completedSettings.objectiveMode === "priority"
+        (entry: any) => {
+          const fp = JSON.parse(entry.completedSettingsFingerprint)
+          delete fp.objectiveMode
+          delete fp.optimizationPriorities
+          entry.completedSettingsFingerprint = JSON.stringify(fp)
+        },
+        // Missing / empty / truncated completedSettingsFingerprint must be rejected on v7 cache restore
+        (entry: any) => {
+          delete entry.completedSettingsFingerprint
+        },
+        (entry: any) => {
+          entry.completedSettingsFingerprint = ""
+        },
+        (entry: any) => {
+          entry.completedSettingsFingerprint = '{"constraintSemanticsVersion":2,"objectiveMode":"priority"'
+        },
+      ]) {
+        const parsed = JSON.parse(savedRaw!)
+        mutate(parsed.entries["default::yaojiayin"])
+        localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify(parsed))
+        const restoredBad = useOptimizerStore(createPinia())
+        expect(restoredBad.restoreSavedResults("default", "yaojiayin", baseDiscs, "cat-fp-1")).toBe(false)
+        expect(restoredBad.resultSchemes).toEqual([])
+      }
+
+      // 6. Normal stale-result viewing still works: changing UI threshold to 3 restores intact 1.8 cache and marks it stale
+      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", savedRaw!)
+      const staleViewer = useOptimizerStore(createPinia())
+      staleViewer.loadAgentSettings(yaojiayin, catalogWithYao)
+      staleViewer.applyAdvancedSettings({
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        optimizationPriorities: [{ type: "reach", stat: "energyRegen", value: 3 }, { type: "output" }],
+        prioritiesSource: "manual",
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+      }, yaojiayin.id)
+      expect(staleViewer.restoreSavedResults("default", "yaojiayin", baseDiscs, "cat-fp-1")).toBe(true)
+      expect(staleViewer.resultSchemes).toHaveLength(1)
+      expect(staleViewer.resultsAreStale).toBe(true)
+      // Defense in depth: empty in-memory completedSettingsFingerprint must also be treated as stale
+      staleViewer.completedSettingsFingerprint = ""
+      expect(staleViewer.resultsAreStale).toBe(true)
+
+      // 7. P2-1 full-field fingerprint tampering, rankingValues semantic tampering, and empty inventory/input fingerprints
+      const parsedTamperCases = [
+        // Tamper minimums inside completedSettingsFingerprint while completedSettings.minimums stays {}
+        (entry: any) => {
+          const fp = JSON.parse(entry.completedSettingsFingerprint)
+          fp.minimums = { hp: 99999 }
+          entry.completedSettingsFingerprint = JSON.stringify(fp)
+        },
+        // Tamper reach met flag to invalid value 42
+        (entry: any) => {
+          entry.resultSchemes[0].rankingValues = [42, 0, 338528]
+        },
+        // Tamper reach met=1 with non-zero second slot
+        (entry: any) => {
+          entry.resultSchemes[0].rankingValues = [1, 2.16, 338528]
+        },
+        // Tamper output slot to diverge from row score
+        (entry: any) => {
+          entry.resultSchemes[0].rankingValues = [1, 0, 999999]
+        },
+        // Tamper algorithm inside fingerprint
+        (entry: any) => {
+          const fp = JSON.parse(entry.completedSettingsFingerprint)
+          fp.algorithm = "exact-legacy"
+          entry.completedSettingsFingerprint = JSON.stringify(fp)
+        },
+      ]
+      for (const mutate of parsedTamperCases) {
+        const parsed = JSON.parse(savedRaw!)
+        mutate(parsed.entries["default::yaojiayin"])
+        localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify(parsed))
+        const bad = useOptimizerStore(createPinia())
+        expect(bad.restoreSavedResults("default", "yaojiayin", baseDiscs, "cat-fp-1")).toBe(false)
+        expect(bad.resultSchemes).toEqual([])
+      }
+
+      // Empty inventory/calculation fingerprints on an existing completed result must mark stale
+      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", savedRaw!)
+      const missingFpStore = useOptimizerStore(createPinia())
+      expect(missingFpStore.restoreSavedResults("default", "yaojiayin", baseDiscs, "cat-fp-1")).toBe(true)
+      missingFpStore.completedCalculationInputFingerprint = ""
+      expect(missingFpStore.calculationInputChanged({ agentId: "yaojiayin", coreSkillLevel: "A" })).toBe(true)
+      missingFpStore.completedInventoryFingerprint = ""
+      expect(missingFpStore.inventoryRestrictionsChanged(inventoryStore(baseDiscs), "default", "yaojiayin")).toBe(true)
+    })
+
+    it("restores real-Worker replies with explicitMainStatLimits slots 1..6 and rejects non-empty slot 1 tampering", async () => {
+      const robinAgent = {
+        id: "robin",
+        specialty: "support",
+        preferredDriveDiscs: { defaultSetId: "woodpecker_electro" },
+      }
+      const catalogWithRobin = {
+        ...preferredCatalog,
+        agents: [robinAgent],
+        agentsMap: new Map([["robin", robinAgent]]),
+      }
+      const baseDiscs = inventoryStore().driveDiscs
+      for (const mode of ["priority", "damage"] as const) {
+        localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+        const store = useOptimizerStore(createPinia())
+        store.setCatalogFingerprint("cat-fp-1")
+        store.loadAgentSettings(robinAgent, catalogWithRobin)
+        store.applyAdvancedSettings({
+          objectiveMode: mode,
+          objectiveModeSource: "manual",
+          optimizationPriorities: mode === "priority"
+            ? [{ type: "reach", stat: "hp", value: 16908 }, { type: "output" }]
+            : [],
+          prioritiesSource: "manual",
+          fourPieceBuffMode: "manual",
+          fourPieceBuffRuntimeInputs: {},
+          mainStatLimits: { "4": [], "5": [], "6": [] },
+          minimums: {},
+        }, robinAgent.id)
+        const pending = store.run(catalogWithRobin, inventoryStore(), { ...optimizerInput(), agentId: "robin" })
+        const worker = MockWorker.instances.at(-1)!
+        worker.emit({
+          type: "complete",
+          runId: worker.messages.at(-1).runId,
+          result: {
+            settings: {
+              ...store.settings,
+              mainStatLimits: { "1": [], "2": [], "3": [], "4": [], "5": [], "6": [] },
+              explicitMainStatLimits: { "1": [], "2": [], "3": [], "4": [], "5": [], "6": [] },
+            },
+            metrics: { evaluated: 1, estimatedCombinationCount: 1 },
+            results: [{
+              rank: 1,
+              score: 123456,
+              ...(mode === "priority"
+                ? { rankingValues: [1, 0, 123456], objectiveValues: { hp: 16908 } }
+                : {}),
+              fourPieceSetId: "woodpecker_electro",
+              driveDiscs: baseDiscs,
+            }],
+          },
+        })
+        await pending
+        expect(store.status).toBe("done")
+
+        const reloaded = useOptimizerStore(createPinia())
+        reloaded.setCatalogFingerprint("cat-fp-1")
+        reloaded.loadAgentSettings(robinAgent, catalogWithRobin)
+        reloaded.applyAdvancedSettings({
+          objectiveMode: mode,
+          objectiveModeSource: "manual",
+          optimizationPriorities: mode === "priority"
+            ? [{ type: "reach", stat: "hp", value: 16908 }, { type: "output" }]
+            : [],
+          prioritiesSource: "manual",
+          fourPieceBuffMode: "manual",
+          fourPieceBuffRuntimeInputs: {},
+          mainStatLimits: { "4": [], "5": [], "6": [] },
+          minimums: {},
+        }, robinAgent.id)
+        expect(reloaded.restoreSavedResults("default", "robin", baseDiscs, "cat-fp-1")).toBe(true)
+        expect(reloaded.resultSchemes).toHaveLength(1)
+        expect(reloaded.resultsAreStale).toBe(false)
+
+        // Tampering a non-empty slot 1 constraint in completedSettings.explicitMainStatLimits must be rejected
+        const key = "zzz-calculator.webapp.optimizer-results.v1"
+        const parsed = JSON.parse(localStorage.getItem(key)!)
+        parsed.entries["default::robin"].completedSettings.explicitMainStatLimits["1"] = ["hpFlat"]
+        localStorage.setItem(key, JSON.stringify(parsed))
+        const tampered = useOptimizerStore(createPinia())
+        expect(tampered.restoreSavedResults("default", "robin", baseDiscs, "cat-fp-1")).toBe(false)
+        expect(tampered.resultSchemes).toEqual([])
+      }
+    })
+
+    it("cross-checks reach met bits against submitted static and dynamic thresholds on restore", async () => {
+      const robinAgent = {
+        id: "robin",
+        specialty: "support",
+        preferredDriveDiscs: {
+          defaultSetId: "woodpecker_electro",
+          defaultObjectiveMode: "priority",
+          optimizationPriorities: [
+            { type: "reach", stat: "hp", targetSource: { kind: "mechanismCap", mechanismId: "guardian_aria" } },
+            { type: "output" },
+          ],
+        },
+        combatBuffs: {
+          sharedMechanisms: [{
+            id: "guardian_aria",
+            name: { zhCN: "守护咏叹" },
+            effects: [{
+              id: "guardian_aria_rule",
+              type: "formula",
+              stat: "atkFlat",
+              mode: "flat",
+              source: { kind: "outOfCombatStat", stat: "hp", unit: "storedValue", variable: "x" },
+              formula: {
+                expression: "clamp(floor((x - 16000) / 1000) * rate, 0, cap)",
+                valueUnit: "storedValue",
+                parameters: { rate: 80, cap: 800 },
+              },
+            }],
+          }],
+        },
+      }
+      const catalogWithRobin = {
+        ...preferredCatalog,
+        agents: [robinAgent],
+        agentsMap: new Map([["robin", robinAgent]]),
+      }
+      const baseDiscs = inventoryStore().driveDiscs
+      const key = "zzz-calculator.webapp.optimizer-results.v1"
+
+      const runPriority = async (priorities: any[], row: any) => {
+        localStorage.removeItem(key)
+        const store = useOptimizerStore(createPinia())
+        store.setCatalogFingerprint("cat-fp-1")
+        store.loadAgentSettings(robinAgent, catalogWithRobin)
+        store.applyAdvancedSettings({
+          objectiveMode: "priority",
+          objectiveModeSource: "manual",
+          optimizationPriorities: priorities,
+          prioritiesSource: "manual",
+          fourPieceBuffMode: "manual",
+          fourPieceBuffRuntimeInputs: {},
+          mainStatLimits: { "4": [], "5": [], "6": [] },
+          minimums: {},
+        }, robinAgent.id)
+        const pending = store.run(catalogWithRobin, inventoryStore(), { ...optimizerInput(), agentId: "robin" })
+        const worker = MockWorker.instances.at(-1)!
+        worker.emit({
+          type: "complete",
+          runId: worker.messages.at(-1).runId,
+          result: {
+            settings: {
+              ...store.settings,
+              mainStatLimits: { "1": [], "2": [], "3": [], "4": [], "5": [], "6": [] },
+              explicitMainStatLimits: { "1": [], "2": [], "3": [], "4": [], "5": [], "6": [] },
+            },
+            metrics: { evaluated: 1, estimatedCombinationCount: 1 },
+            results: [{ rank: 1, score: 120000, fourPieceSetId: "woodpecker_electro", driveDiscs: baseDiscs, ...row }],
+          },
+        })
+        await pending
+        return { store, savedRaw: localStorage.getItem(key)! }
+      }
+
+      // 1. Static reach hp=16908: valid [1, 0, score] with hp=16908; reject objectiveValues.hp=1 and [0, 16908, score]
+      const metStatic = await runPriority(
+        [{ type: "reach", stat: "hp", value: 16908 }, { type: "output" }],
+        { rankingValues: [1, 0, 120000], objectiveValues: { hp: 16908 } },
+      )
+      expect(metStatic.store.status).toBe("done")
+      const okStatic = useOptimizerStore(createPinia())
+      okStatic.loadAgentSettings(robinAgent, catalogWithRobin)
+      okStatic.applyAdvancedSettings({
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        optimizationPriorities: [{ type: "reach", stat: "hp", value: 16908 }, { type: "output" }],
+        prioritiesSource: "manual",
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+      }, robinAgent.id)
+      expect(okStatic.restoreSavedResults("default", "robin", baseDiscs, "cat-fp-1")).toBe(true)
+      expect(okStatic.resultsAreStale).toBe(false)
+
+      for (const mutate of [
+        (entry: any) => { entry.resultSchemes[0].objectiveValues.hp = 1 },
+        (entry: any) => { entry.resultSchemes[0].rankingValues = [0, 16908, 120000] },
+      ]) {
+        const parsed = JSON.parse(metStatic.savedRaw)
+        mutate(parsed.entries["default::robin"])
+        localStorage.setItem(key, JSON.stringify(parsed))
+        expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "robin", baseDiscs, "cat-fp-1")).toBe(false)
+      }
+
+      // 2. Static reach hp=26000: valid [0, 16908, score]; reject [1, 0, score]
+      const unmetStatic = await runPriority(
+        [{ type: "reach", stat: "hp", value: 26000 }, { type: "output" }],
+        { rankingValues: [0, 16908, 120000], objectiveValues: { hp: 16908 } },
+      )
+      expect(unmetStatic.store.status).toBe("done")
+      expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "robin", baseDiscs, "cat-fp-1")).toBe(true)
+      const parsedUnmet = JSON.parse(unmetStatic.savedRaw)
+      parsedUnmet.entries["default::robin"].resultSchemes[0].rankingValues = [1, 0, 120000]
+      localStorage.setItem(key, JSON.stringify(parsedUnmet))
+      expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "robin", baseDiscs, "cat-fp-1")).toBe(false)
+
+      // 3. Dynamic reach (guardian_aria -> 26000): persists resolvedOptimizationPriorities, rejects forged [1, 0, score]
+      //    or missing resolvedOptimizationPriorities, and stays restorable (as stale) after UI threshold changes.
+      const dynRun = await runPriority(
+        [{ type: "reach", stat: "hp", targetSource: { kind: "mechanismCap", mechanismId: "guardian_aria" } }, { type: "output" }],
+        { rankingValues: [0, 16908, 120000], objectiveValues: { hp: 16908 } },
+      )
+      expect(dynRun.store.status).toBe("done")
+      expect(dynRun.store.completedSettings.resolvedOptimizationPriorities[0].targetValue).toBe(26000)
+
+      const dynReload = useOptimizerStore(createPinia())
+      dynReload.loadAgentSettings(robinAgent, catalogWithRobin)
+      dynReload.applyAdvancedSettings({
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        optimizationPriorities: [{ type: "reach", stat: "hp", targetSource: { kind: "mechanismCap", mechanismId: "guardian_aria" } }, { type: "output" }],
+        prioritiesSource: "manual",
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+      }, robinAgent.id)
+      expect(dynReload.restoreSavedResults("default", "robin", baseDiscs, "cat-fp-1")).toBe(true)
+      expect(dynReload.resultsAreStale).toBe(false)
+
+      // Changing current UI threshold to 10000 must still restore the intact 26000 cache and mark it stale
+      const dynStale = useOptimizerStore(createPinia())
+      dynStale.loadAgentSettings(robinAgent, catalogWithRobin)
+      dynStale.applyAdvancedSettings({
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        optimizationPriorities: [{ type: "reach", stat: "hp", value: 10000 }, { type: "output" }],
+        prioritiesSource: "manual",
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+      }, robinAgent.id)
+      expect(dynStale.restoreSavedResults("default", "robin", baseDiscs, "cat-fp-1")).toBe(true)
+      expect(dynStale.resultsAreStale).toBe(true)
+
+      for (const mutate of [
+        (entry: any) => { entry.resultSchemes[0].rankingValues = [1, 0, 120000] },
+        (entry: any) => { delete entry.completedSettings.resolvedOptimizationPriorities },
+      ]) {
+        const parsed = JSON.parse(dynRun.savedRaw)
+        mutate(parsed.entries["default::robin"])
+        localStorage.setItem(key, JSON.stringify(parsed))
+        expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "robin", baseDiscs, "cat-fp-1")).toBe(false)
+      }
+    })
+
+    it("enforces cross-row rank bounds, strict ascending order, and compareTopResult consistency while preserving surviving gaps", async () => {
+      const discs1 = sampleWorkerDiscs("r1")
+      const discs2 = sampleWorkerDiscs("r2")
+      const discs10 = sampleWorkerDiscs("r10")
+      const allLiveDiscs = [...discs1, ...discs2, ...discs10]
+      const key = "zzz-calculator.webapp.optimizer-results.v1"
+
+      const robinAgent = {
+        id: "robin",
+        specialty: "support",
+        preferredDriveDiscs: { defaultSetId: "woodpecker_electro" },
+      }
+      const catalogWithRobin = {
+        ...preferredCatalog,
+        agents: [robinAgent],
+        agentsMap: new Map([["robin", robinAgent]]),
+      }
+      const store = useOptimizerStore(createPinia())
+      store.setCatalogFingerprint("cat-fp-1")
+      store.loadAgentSettings(robinAgent, catalogWithRobin)
+      store.applyAdvancedSettings({
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        optimizationPriorities: [{ type: "reach", stat: "hp", value: 26000 }, { type: "output" }],
+        prioritiesSource: "manual",
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+      }, robinAgent.id)
+      const pending = store.run(catalogWithRobin, inventoryStore({ driveDiscs: allLiveDiscs }), { ...optimizerInput(), agentId: "robin" })
+      const worker = MockWorker.instances.at(-1)!
+      worker.emit({
+        type: "complete",
+        runId: worker.messages.at(-1).runId,
+        result: {
+          settings: {
+            ...store.settings,
+            mainStatLimits: { "1": [], "2": [], "3": [], "4": [], "5": [], "6": [] },
+            explicitMainStatLimits: { "1": [], "2": [], "3": [], "4": [], "5": [], "6": [] },
+          },
+          metrics: { evaluated: 3, estimatedCombinationCount: 3 },
+          results: [
+            { rank: 1, score: 136992.853404, rankingValues: [0, 16908, 136992.853404], objectiveValues: { hp: 16908 }, fourPieceSetId: "woodpecker_electro", driveDiscs: discs1 },
+            { rank: 2, score: 135000, rankingValues: [0, 16908, 135000], objectiveValues: { hp: 16908 }, fourPieceSetId: "woodpecker_electro", driveDiscs: discs2 },
+            { rank: 3, score: 130383.024055, rankingValues: [0, 16908, 130383.024055], objectiveValues: { hp: 16908 }, fourPieceSetId: "woodpecker_electro", driveDiscs: discs10 },
+          ],
+        },
+      })
+      await pending
+      expect(store.status).toBe("done")
+      const savedBase = JSON.parse(localStorage.getItem(key)!)
+      savedBase.entries["default::robin"].resultSchemes[2].rank = 10
+      const savedRaw = JSON.stringify(savedBase)
+      localStorage.setItem(key, savedRaw)
+
+      // Intact gapped [1, 2, 10] restores cleanly
+      const ok = useOptimizerStore(createPinia())
+      ok.loadAgentSettings(robinAgent, catalogWithRobin)
+      ok.applyAdvancedSettings({
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        optimizationPriorities: [{ type: "reach", stat: "hp", value: 26000 }, { type: "output" }],
+        prioritiesSource: "manual",
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+      }, robinAgent.id)
+      expect(ok.restoreSavedResults("default", "robin", allLiveDiscs, "cat-fp-1")).toBe(true)
+      expect(ok.resultsAreStale).toBe(false)
+
+      // Deleting discs of rank 1 leaves gapped surviving [2, 10] with original ranks intact (no renumbering)
+      const gapped = useOptimizerStore(createPinia())
+      expect(gapped.restoreSavedResults("default", "robin", [...discs2, ...discs10], "cat-fp-1")).toBe(true)
+      expect(gapped.resultSchemes.map(r => r.rank)).toEqual([2, 10])
+
+      // Reject swapped ranks [10, 2, 1], swapped full rows renumbered [1, 2, 10], and out-of-range rank=999
+      for (const mutate of [
+        (entry: any) => {
+          entry.resultSchemes[0].rank = 10
+          entry.resultSchemes[2].rank = 1
+        },
+        (entry: any) => {
+          const first = entry.resultSchemes[0]
+          entry.resultSchemes[0] = { ...entry.resultSchemes[2], rank: 1 }
+          entry.resultSchemes[2] = { ...first, rank: 10 }
+        },
+        (entry: any) => {
+          entry.resultSchemes[0].rank = 999
+        },
+      ]) {
+        const parsed = JSON.parse(savedRaw)
+        mutate(parsed.entries["default::robin"])
+        localStorage.setItem(key, JSON.stringify(parsed))
+        expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "robin", allLiveDiscs, "cat-fp-1")).toBe(false)
+      }
+
+      // Damage mode out-of-order scores (rank 1: 100 < rank 2: 200) must be rejected on complete and restore
+      localStorage.removeItem(key)
+      const dmgStore = useOptimizerStore(createPinia())
+      dmgStore.setCatalogFingerprint("cat-fp-1")
+      dmgStore.loadAgentSettings(robinAgent, catalogWithRobin)
+      dmgStore.setObjectiveMode("damage", robinAgent, robinAgent.id)
+      const dmgPending = dmgStore.run(catalogWithRobin, inventoryStore({ driveDiscs: allLiveDiscs }), { ...optimizerInput(), agentId: "robin" })
+      const dmgWorker = MockWorker.instances.at(-1)!
+      dmgWorker.emit({
+        type: "complete",
+        runId: dmgWorker.messages.at(-1).runId,
+        result: {
+          settings: {
+            ...dmgStore.settings,
+            mainStatLimits: { "1": [], "2": [], "3": [], "4": [], "5": [], "6": [] },
+            explicitMainStatLimits: { "1": [], "2": [], "3": [], "4": [], "5": [], "6": [] },
+          },
+          metrics: { evaluated: 2, estimatedCombinationCount: 2 },
+          results: [
+            { rank: 1, score: 100, fourPieceSetId: "woodpecker_electro", driveDiscs: discs1 },
+            { rank: 2, score: 200, fourPieceSetId: "woodpecker_electro", driveDiscs: discs2 },
+          ],
+        },
+      })
+      await dmgPending
+      expect(dmgStore.status).toBe("error")
+      expect(localStorage.getItem(key)).toBeNull()
+    })
+
+    it.each([
+      ["manual with non-prefixed key", "manual", { "legacy-key": { coverage: 0.5 } }],
+      ["auto with non-prefixed key", "auto", { other: { coverage: 0.7 } }],
+      ["manual with null value", "manual", { "driveDisc4pc:moonlight_lullaby.self": null }],
+    ] as const)("accepts sanitized core replies when fourPieceBuffRuntimeInputs contains %s without stripping saved settings", async (_, mode, runtimeInputs) => {
+      const store = useOptimizerStore(createPinia())
+      store.initialize(catalog)
+      store.applyAdvancedSettings({
+        algorithm: "exact-super-bound",
+        fourPieceBuffMode: mode,
+        fourPieceBuffRuntimeInputs: runtimeInputs,
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+      })
+      const savedSettingsBefore = JSON.parse(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")!).byAgent[store.activeAgentId]
+      expect(savedSettingsBefore.fourPieceBuffRuntimeInputs).toEqual(runtimeInputs)
+
+      const pending = store.run(catalog, inventoryStore(), optimizerInput())
+      const worker = MockWorker.instances.at(-1)!
+      worker.emit({
+        type: "complete",
+        runId: worker.messages.at(-1).runId,
+        result: {
+          settings: {
+            ...worker.messages.at(-1).input.settings,
+            fourPieceBuffRuntimeInputs: {},
+          },
+          metrics: { evaluated: 1, estimatedCombinationCount: 1 },
+          results: [{ rank: 1, score: 12345, driveDiscs: sampleWorkerDiscs() }],
+        },
+      })
+      await pending
+      expect(store.status).toBe("done")
+      expect(store.resultsAreStale).toBe(false)
+      expect(JSON.parse(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")!).byAgent[store.activeAgentId].fourPieceBuffRuntimeInputs).toEqual(runtimeInputs)
+
+      // Tampering a legitimate driveDisc4pc:* override in the reply must still be rejected.
+      store.applyAdvancedSettings({
+        algorithm: "exact-super-bound",
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: { "legacy-key": { coverage: 0.5 }, "driveDisc4pc:woodpecker_electro.self": { coverage: 0.2 } },
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: {},
+      })
+      const tampered = store.run(catalog, inventoryStore(), optimizerInput())
+      const tamperedWorker = MockWorker.instances.at(-1)!
+      tamperedWorker.emit({
+        type: "complete",
+        runId: tamperedWorker.messages.at(-1).runId,
+        result: {
+          settings: {
+            ...tamperedWorker.messages.at(-1).input.settings,
+            fourPieceBuffRuntimeInputs: { "driveDisc4pc:woodpecker_electro.self": { coverage: 0.9 } },
+          },
+          metrics: { evaluated: 1, estimatedCombinationCount: 1 },
+          results: [{ rank: 1, score: 12345, driveDiscs: sampleWorkerDiscs() }],
+        },
+      })
+      await tampered
+      expect(store.status).toBe("error")
+    })
+
+    it("ignores caller residual singular twoPieceSetId when store twoPieceSetIds is unrestricted empty", async () => {
+      const store = useOptimizerStore(createPinia())
+      store.initialize(catalog)
+      store.setTwoPieceSetIds([])
+      const pending = store.run(catalog, inventoryStore(), optimizerInput({
+        settings: { twoPieceSetId: "hormone_punk" },
+      }))
+      const worker = MockWorker.instances.at(-1)!
+      expect(worker.messages.at(-1).input.settings.twoPieceSetIds).toEqual([])
+      expect(worker.messages.at(-1).input.settings.twoPieceSetId).toBe("")
+      worker.emit({
+        type: "complete",
+        runId: worker.messages.at(-1).runId,
+        result: {
+          settings: {
+            ...worker.messages.at(-1).input.settings,
+            twoPieceSetIds: [],
+            twoPieceSetId: "",
+          },
+          metrics: { evaluated: 1, estimatedCombinationCount: 1 },
+          results: [{ rank: 1, score: 12345, driveDiscs: sampleWorkerDiscs() }],
+        },
+      })
+      await pending
+      expect(store.status).toBe("done")
+      expect(store.resultsAreStale).toBe(false)
+    })
+
+    it("reads legacy input.combat when resolving dynamic mechanismCap thresholds in preview and run", async () => {
+      const compatAgent = {
+        id: "robin_compat",
+        specialty: "support",
+        preferredDriveDiscs: {
+          defaultSetId: "woodpecker_electro",
+          defaultObjectiveMode: "priority",
+          optimizationPriorities: [
+            { type: "reach", stat: "hp", targetSource: { kind: "mechanismCap", mechanismId: "guardian_aria" } },
+            { type: "output" },
+          ],
+        },
+        combatBuffs: {
+          sharedMechanisms: [{
+            id: "guardian_aria",
+            name: { zhCN: "守护咏叹" },
+            effects: [{
+              id: "guardian_aria_rule",
+              type: "formula",
+              stat: "atkFlat",
+              mode: "flat",
+              source: { kind: "outOfCombatStat", stat: "hp", unit: "storedValue", variable: "x" },
+              formula: {
+                expression: "clamp(floor((x - 16000) / 1000) * rate, 0, cap)",
+                valueUnit: "storedValue",
+                parameters: { rate: 80, cap: 800 },
+              },
+            }],
+          }],
+          corePassive: {
+            mechanismRef: { mechanismId: "guardian_aria" },
+            effects: [],
+          },
+          skillBuffs: [{
+            id: "cap_boost",
+            name: { zhCN: "上限提升" },
+            effects: [],
+            buffModifiers: [{
+              id: "cap_boost_mod",
+              operation: "addFormulaParameters",
+              parameterDeltas: { cap: 400 },
+              targetMechanismId: "guardian_aria",
+              targetBuffIds: ["agent:robin_compat.corePassive"],
+              targetEffectIds: ["guardian_aria_rule"],
+            }],
+          }],
+        },
+      }
+      const compatCatalog = {
+        ...preferredCatalog,
+        agents: [compatAgent],
+        agentsMap: new Map([[compatAgent.id, compatAgent]]),
+      }
+      const store = useOptimizerStore(createPinia())
+      store.setCatalogFingerprint("cat-fp-1")
+      store.loadAgentSettings(compatAgent, compatCatalog)
+      const compatInput = {
+        agentId: compatAgent.id,
+        combat: { activeBuffIds: [`agent:${compatAgent.id}.skill.cap_boost`] },
+      }
+      const previewPromise = store.preview(compatCatalog, inventoryStore(), compatInput)
+      const previewWorker = MockWorker.instances.at(-1)!
+      previewWorker.emit({
+        type: "preview",
+        runId: previewWorker.messages.at(-1).runId,
+        preview: { metrics: { estimatedCombinationCount: 1 } },
+      })
+      await previewPromise
+      expect(store.status).toBe("idle")
+
+      const runPromise = store.run(compatCatalog, inventoryStore(), compatInput)
+      const runWorker = MockWorker.instances.at(-1)!
+      runWorker.emit({
+        type: "complete",
+        runId: runWorker.messages.at(-1).runId,
+        result: {
+          settings: runWorker.messages.at(-1).input.settings,
+          metrics: { evaluated: 1, estimatedCombinationCount: 1 },
+          results: [{
+            rank: 1,
+            score: 120000,
+            rankingValues: [0, 16908, 120000],
+            objectiveValues: { hp: 16908 },
+            fourPieceSetId: "woodpecker_electro",
+            driveDiscs: sampleWorkerDiscs(),
+          }],
+        },
+      })
+      await runPromise
+      expect(store.status).toBe("done")
+      expect(store.completedSettings.resolvedOptimizationPriorities[0].targetValue).toBe(31000)
+    })
+
+    it("returns a resolved null promise from preview on unresolved priority and clears only unresolved-priority errors", async () => {
+      const brokenAgent = {
+        id: "broken_dynamic",
+        specialty: "support",
+        preferredDriveDiscs: {
+          defaultSetId: "woodpecker_electro",
+          defaultObjectiveMode: "priority",
+          optimizationPriorities: [
+            { type: "reach", stat: "hp", targetSource: { kind: "mechanismCap", mechanismId: "missing_mechanism" } },
+            { type: "output" },
+          ],
+        },
+        combatBuffs: { sharedMechanisms: [] },
+      }
+      const brokenCatalog = {
+        ...preferredCatalog,
+        agents: [brokenAgent],
+        agentsMap: new Map([[brokenAgent.id, brokenAgent]]),
+      }
+      const store = useOptimizerStore(createPinia())
+      store.loadAgentSettings(brokenAgent, brokenCatalog)
+      store.applyAdvancedSettings({
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        prioritiesSource: "manual",
+        optimizationPriorities: [
+          { type: "reach", stat: "hp", targetSource: { kind: "mechanismCap", mechanismId: "missing_mechanism" } },
+          { type: "output" },
+        ],
+      }, brokenAgent.id)
+
+      const previewResult = store.preview(brokenCatalog, inventoryStore(), { agentId: brokenAgent.id })
+      expect(previewResult).toBeInstanceOf(Promise)
+      expect(await previewResult).toBeNull()
+      expect(store.status).toBe("error")
+      expect(store.errorCode).toBe("unresolved-priority")
+
+      store.clearUnresolvedPriorityError()
+      expect(store.status).toBe("idle")
+      expect(store.error).toBe("")
+      expect(store.errorCode).toBeNull()
+
+      store.failBeforeRun("其他优化错误（含动态优化目标文本也不应被误清）")
+      expect(store.errorCode).toBeNull()
+      store.clearUnresolvedPriorityError()
+      expect(store.status).toBe("error")
+      expect(store.error).toBe("其他优化错误（含动态优化目标文本也不应被误清）")
     })
   })
 })

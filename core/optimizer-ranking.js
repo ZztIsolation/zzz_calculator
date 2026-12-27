@@ -50,13 +50,53 @@ export function compareStableDiscs(left, right) {
 
 // Pairwise approximate equality is not transitive. Assign each score a fixed
 // bucket narrower than the pruning margin, retaining the original reported score.
-function rankingScore(value) {
+export function rankingScore(value) {
     const magnitude = Math.abs(value)
     if (magnitude < 10000) return Math.round(value * 1e8) / 1e8
     return Number(value.toPrecision(13))
 }
 
+export function compareRankingScalar(leftValue, rightValue) {
+    const a = Number(leftValue)
+    const b = Number(rightValue)
+    if (a === b) return 0
+    if (!Number.isFinite(a) || !Number.isFinite(b)) {
+        return b > a ? 1 : -1
+    }
+    if (Math.abs(b - a) > scoreTieEpsilon(a, b)) return b - a
+    return rankingScore(b) - rankingScore(a)
+}
+
+export function compareUpperBoundScalar(upperVal, cutoffVal, errorMargin = 0) {
+    const upper = Number(upperVal)
+    const cutoff = Number(cutoffVal)
+    if (!Number.isFinite(upper) || !Number.isFinite(cutoff)) {
+        return "explore"
+    }
+    const optimistic = upper + Math.max(0, Number(errorMargin) || 0)
+    const cmp = compareRankingScalar(optimistic, cutoff)
+    if (cmp > 0) return "prune"
+    if (cmp === 0) return "tied"
+    return "explore"
+}
+
+export function compareRankingVectors(leftValues, rightValues) {
+    const len = Math.min(leftValues.length, rightValues.length)
+    for (let index = 0; index < len; index += 1) {
+        const diff = compareRankingScalar(leftValues[index], rightValues[index])
+        if (diff !== 0) return diff
+    }
+    return rightValues.length - leftValues.length
+}
+
 export function compareTopResult(left, right) {
+    const leftVec = Array.isArray(left?.rankingValues) && left.rankingValues.length ? left.rankingValues : null
+    const rightVec = Array.isArray(right?.rankingValues) && right.rankingValues.length ? right.rankingValues : null
+    if (leftVec && rightVec && leftVec.length === rightVec.length) {
+        const vectorOrder = compareRankingVectors(leftVec, rightVec)
+        if (vectorOrder !== 0) return vectorOrder
+        return compareStable(left, right)
+    }
     const a = Number(left.score)
     const b = Number(right.score)
     if (a === b) return compareStable(left, right)

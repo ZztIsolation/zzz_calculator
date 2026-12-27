@@ -18,7 +18,7 @@ import {
     optimizeDriveDiscsAsync,
     previewDriveDiscOptimization,
 } from "../backend/driveDiscOptimizer.js"
-import { mergeCompletedTask, compileSpecializedPlanScoreKernel, createDriveDiscOptimizerRuntime } from "../core/driveDiscOptimizer-core.js"
+import { mergeCompletedTask, compileSpecializedPlanScoreKernel, createDriveDiscOptimizerRuntime, createDriveDiscOptimizerWorkerSession } from "../core/driveDiscOptimizer-core.js"
 import { compileMonotonicOutOfCombatFormula } from "../core/effectFormula.js"
 import { resolveDefaultCalculationConfig } from "../core/defaultCalculationConfig.js"
 import {
@@ -2279,9 +2279,14 @@ assert.equal(cleared.store.imports.length, 0)
         assert.equal(state.metrics.specializedScoreFallbacks, expected ? 1 : 0)
     }
 
+    const objectiveCalls = []
     const base = Object.freeze({
-        scoreScalar() {}, scoreObjectiveScalar() {}, scoreCombinedScalar() {},
-        outOfCombatPanelValue() {}, releaseIntervalBound: true,
+        scoreScalar() {},
+        scoreObjectiveScalar(...args) { objectiveCalls.push(args) },
+        scoreCombinedScalar() {},
+        scoreUpperBoundScalar() {},
+        outOfCombatPanelValue() {},
+        releaseIntervalBound: true,
     })
     assert.equal(fixedScoreCapabilities({}, true, 0), null)
     for (const [patch, enabled, minimums, objective, bound, reason] of [
@@ -2294,7 +2299,20 @@ assert.equal(cleared.store.imports.length, 0)
     ]) {
         const result = fixedScoreCapabilities({ ...base, ...patch }, enabled, minimums)
         assert.equal(result.useObjectiveScalar, objective)
-        assert.equal(result.compiled.scoreScalar, objective ? base.scoreObjectiveScalar : base.scoreScalar)
+        if (objective) {
+            objectiveCalls.length = 0
+            result.compiled.scoreScalar([1, 2])
+            result.compiled.scoreScalar([1, 2], true)
+            assert.deepEqual(objectiveCalls, [
+                [[1, 2], null, null, null, false],
+                [[1, 2], null, null, null, true],
+            ])
+        } else {
+            assert.equal(result.compiled.scoreScalar, base.scoreScalar)
+        }
+        if (result.compiled.scoreCombinedScalar === null) {
+            assert.equal(result.compiled.scoreUpperBoundScalar, null)
+        }
         assert.equal(result.compiled.releaseIntervalBound, bound)
         assert.equal(result.compiled.releaseIntervalBoundReason ?? null, reason)
     }
@@ -2397,4 +2415,117 @@ assert.equal(cleared.store.imports.length, 0)
         assert.ok(cancelled)
         assert.ok(!completed)
     }
+}
+
+// Parallel metrics must stay finite (no NaN from uninitialized task state keys)
+// and combineParallelMetrics must reset every PARALLEL_SUM_METRIC_KEYS entry
+// instead of double-counting baseMetrics.
+{
+    const parallelSumMetricKeys = [
+        "evaluated",
+        "scoredCombinationCount",
+        "processedCombinationCount",
+        "boundCheckMs",
+        "scoreOnlyMs",
+        "fullResultMs",
+        "taskStateBuildMs",
+        "warmupMs",
+        "seededTopKCount",
+        "seededTopKAttempts",
+        "seedBudgetUsed",
+        "seedPlanCount",
+        "skippedDiscBoundChecks",
+        "skippedDiscBoundChecksByPolicy",
+        "groupBoundChecks",
+        "chunkBoundChecks",
+        "discBoundChecks",
+        "suffixTopKBoundChecks",
+        "boundOracleChecks",
+        "safeBoundFallbacks",
+        "rejectedByMinimums",
+        "prunedBySetFeasibility",
+        "prunedByUpperBound",
+        "upperBoundChecks",
+        "prunedBySuperBound",
+        "prunedByChunkBound",
+        "prunedBySuffixTopKBound",
+        "prunedByGlobalCutoff",
+        "superBoundChecks",
+        "denseScoreCalls",
+        "denseScoreMs",
+        "denseScoreMsSamples",
+        "specializedScoreCalls",
+        "specializedScoreFallbacks",
+        "objectiveScalarCalls",
+        "objectiveScalarPlanCount",
+        "objectiveScalarFallbacks",
+        "boundCheckMsSamples",
+        "suffixFrontierBuildMs",
+        "suffixFrontierRawCount",
+        "suffixFrontierCompressedCount",
+        "suffixFrontierScoreCalls",
+        "scratchBufferReuses",
+        "vectorScoreCalls",
+        "vectorScoreFallbacks",
+        "vectorScoreMs",
+    ]
+    const parallelResult = await optimizeDriveDiscsAsync(catalog, store, optimizerInput({
+        settings: { algorithm: "exact-super-bound-parallel", workerCount: 2 },
+    }))
+    for (const key of parallelSumMetricKeys) {
+        assert.ok(
+            Number.isFinite(parallelResult.metrics[key]),
+            `parallel metric ${key} should be finite, got ${parallelResult.metrics[key]}`,
+        )
+    }
+
+    const customParallelRuntime = createDriveDiscOptimizerRuntime({
+        availableParallelism: () => 2,
+        runParallel: ({ hooks }) => hooks.combineParallelMetrics(
+            {
+                denseScoreMsSamples: 10,
+                objectiveScalarCalls: 20,
+                objectiveScalarPlanCount: 3,
+                objectiveScalarFallbacks: 1,
+                boundCheckMsSamples: 7,
+                evaluated: 99,
+            },
+            [
+                {
+                    denseScoreMsSamples: 2,
+                    objectiveScalarCalls: 5,
+                    objectiveScalarPlanCount: 1,
+                    objectiveScalarFallbacks: 0,
+                    boundCheckMsSamples: 3,
+                    evaluated: 4,
+                },
+                {
+                    denseScoreMsSamples: 3,
+                    objectiveScalarCalls: 6,
+                    objectiveScalarPlanCount: 2,
+                    objectiveScalarFallbacks: 1,
+                    boundCheckMsSamples: 4,
+                    evaluated: 5,
+                },
+            ],
+        ),
+    })
+    const combined = await customParallelRuntime.optimizeDriveDiscsAsync(catalog, store, optimizerInput({
+        settings: { algorithm: "exact-super-bound-parallel", workerCount: 2, parallelThreshold: 0 },
+    }))
+    assert.equal(combined.denseScoreMsSamples, 5)
+    assert.equal(combined.objectiveScalarCalls, 11)
+    assert.equal(combined.objectiveScalarPlanCount, 3)
+    assert.equal(combined.objectiveScalarFallbacks, 1)
+    assert.equal(combined.boundCheckMsSamples, 7)
+    assert.equal(combined.evaluated, 9)
+
+    // Node parallel worker sessions are trusted internal branch runners and MUST preserve
+    // _optimizerFourPieceBranch so multi-branch workers evaluate their assigned set rather
+    // than collapsing back to fourPieceSetIds[0].
+    const session = createDriveDiscOptimizerWorkerSession(catalog, store, optimizerInput({
+        _optimizerFourPieceBranch: true,
+        settings: { fourPieceSetId: twoSet, fourPieceSetIds: [fourSet, twoSet] },
+    }))
+    assert.deepEqual(session.baseState.settings.fourPieceSetIds, [twoSet])
 }

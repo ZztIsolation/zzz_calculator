@@ -55,13 +55,14 @@ describe("EffectRulesEditor", () => {
       expect(values.filter(key => !validate(key).ok), kind).toEqual([])
       if (kind === "skill") {
         expect([...values].sort()).toEqual([...SKILL_TARGET_STAT_KEYS].sort())
-        expect(values).toEqual(expect.arrayContaining(["critDmg", "dmgBonus", "skillMultiplierBonus", "windDmg", "enemyIceResReduction"]))
+        expect(values).toEqual(expect.arrayContaining(["critDmg", "dmgBonus", "skillMultiplierBonus", "hpDamageMultiplier", "windDmg", "enemyIceResReduction"]))
         for (const key of blocked) {
           expect(values).not.toContain(key)
           expect(validate(key).ok).toBe(false)
         }
       } else {
         expect(values).toContain("anomalyCritRate")
+        expect(values).not.toContain("hpDamageMultiplier")
       }
     }
   })
@@ -203,6 +204,40 @@ describe("EffectRulesEditor", () => {
     expect(defaultInput.props("value")).toBe(3429)
     defaultInput.vm.$emit("update:value", 2963)
     expect(model.effects[2].source.defaultValue).toBe(2963)
+    wrapper.unmount()
+  })
+
+  it("edits shared mechanism selfOnly flag, clears teamValue and hides team value input", async () => {
+    const model = reactive<any>({
+      id: "shared_self_only_fixture",
+      scope: "inCombat",
+      buffModifiers: [],
+      effects: [{
+        id: "self_only_rule",
+        type: "fixed",
+        mode: "flat",
+        value: 15,
+        stat: "allResIgnore",
+        teamValue: 10,
+        target: { kind: "default" },
+      }],
+    })
+    const wrapper = mount(EffectRulesEditor, {
+      props: { model, catalog: { meta: {} }, sharedMechanismMode: true, allowCoverage: true },
+    })
+    const label = wrapper.get('[data-field-key="selfOnly"]')
+    const toggle = label.getComponent(NSwitch)
+    expect(toggle.props("value")).toBe(false)
+    toggle.vm.$emit("update:value", true)
+    await wrapper.vm.$nextTick()
+    expect(model.effects[0].selfOnly).toBe(true)
+    expect("teamValue" in model.effects[0]).toBe(false)
+    expect(wrapper.get('[data-field-key="selfOnly"]').getComponent(NSwitch).props("value")).toBe(true)
+    expect(wrapper.findAll("label").some(node => node.text().includes("队友数值"))).toBe(false)
+    wrapper.get('[data-field-key="selfOnly"]').getComponent(NSwitch).vm.$emit("update:value", false)
+    await wrapper.vm.$nextTick()
+    expect("selfOnly" in model.effects[0]).toBe(false)
+    expect(wrapper.findAll("label").some(node => node.text().includes("队友数值"))).toBe(true)
     wrapper.unmount()
   })
 

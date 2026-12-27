@@ -535,6 +535,151 @@ try {
         await httpJson("/api/maintenance/refresh-catalog", { method: "POST" })
     }
 
+    // preferredDriveDiscs.defaultObjectiveMode & optimizationPriorities: lossless roundtrip, edits, and 400 rejections.
+    {
+        const diskAgentsDoc = async () => JSON.parse(await fs.readFile(agentFile, "utf8"))
+        const diskAgentById = async id => (await diskAgentsDoc()).agents.find(a => a.id === id)
+        const postAgent = async draft => {
+            const latest = await read()
+            const currentDisk = latest.agents.agents.find(a => a.id === draft.id)
+            return write(draft, match(currentDisk))
+        }
+
+        // 1. Lossless roundtrip for fixed-threshold (robin), dynamic mechanismCap (lucy, yaojiayin), and explicit defaultObjectiveMode (kafka).
+        const expectedFixedAndDynamic = {
+            robin: {
+                defaultObjectiveMode: undefined,
+                optimizationPriorities: [
+                    { type: "reach", stat: "hp", value: 26000 },
+                    { type: "maximize", stat: "energyRegen" },
+                    { type: "output" },
+                ],
+            },
+            lucy: {
+                defaultObjectiveMode: undefined,
+                optimizationPriorities: [
+                    { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "cheer_on" } },
+                    { type: "maximize", stat: "energyRegen" },
+                    { type: "output" },
+                ],
+            },
+            yaojiayin: {
+                defaultObjectiveMode: undefined,
+                optimizationPriorities: [
+                    { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "core_andante_atk" } },
+                    { type: "maximize", stat: "energyRegen" },
+                    { type: "output" },
+                ],
+            },
+            kafka: {
+                defaultObjectiveMode: "damage",
+                optimizationPriorities: [
+                    { type: "reach", stat: "energyRegen", value: 2.88 },
+                    { type: "output" },
+                ],
+            },
+        }
+        for (const [agentId, expected] of Object.entries(expectedFixedAndDynamic)) {
+            const before = await diskAgentById(agentId)
+            assert.equal(before.preferredDriveDiscs.defaultObjectiveMode, expected.defaultObjectiveMode, `${agentId} initial defaultObjectiveMode`)
+            assert.deepEqual(before.preferredDriveDiscs.optimizationPriorities, expected.optimizationPriorities, `${agentId} initial optimizationPriorities`)
+            const saved = await postAgent(structuredClone(before))
+            assert.equal(saved.status, 200, `${agentId} lossless roundtrip failed: ${JSON.stringify(saved.body)}`)
+            const after = await diskAgentById(agentId)
+            assert.deepEqual(after.preferredDriveDiscs, before.preferredDriveDiscs, `${agentId} preferredDriveDiscs must survive save roundtrip`)
+            const reread = (await read()).agents.agents.find(a => a.id === agentId)
+            assert.deepEqual(reread.preferredDriveDiscs, before.preferredDriveDiscs, `${agentId} maintenance catalog reread must preserve preferredDriveDiscs`)
+        }
+
+        // 2. Edit defaultObjectiveMode and optimizationPriorities (dynamic mechanism + fixed numeric string + extraneous value stripped).
+        const lucyBeforeEdit = await diskAgentById("lucy")
+        const lucyEdited = structuredClone(lucyBeforeEdit)
+        lucyEdited.preferredDriveDiscs.defaultObjectiveMode = "  priority  "
+        lucyEdited.preferredDriveDiscs.optimizationPriorities = [
+            { type: " reach ", stat: " atk ", targetSource: { kind: " mechanismCap ", mechanismId: " cheer_on ", effectId: "   " }, value: 9999 },
+            { type: "reach", stat: "energyRegen", value: "2.5" },
+            { type: "maximize", stat: "critRate" },
+            { type: "output" },
+        ]
+        const lucyEditSaved = await postAgent(lucyEdited)
+        assert.equal(lucyEditSaved.status, 200, JSON.stringify(lucyEditSaved.body))
+        const lucyAfterEdit = await diskAgentById("lucy")
+        assert.equal(lucyAfterEdit.preferredDriveDiscs.defaultObjectiveMode, "priority")
+        assert.deepEqual(lucyAfterEdit.preferredDriveDiscs.optimizationPriorities, [
+            { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "cheer_on" } },
+            { type: "reach", stat: "energyRegen", value: 2.5 },
+            { type: "maximize", stat: "critRate" },
+            { type: "output" },
+        ])
+        assert.equal(Object.hasOwn(lucyAfterEdit.preferredDriveDiscs.optimizationPriorities[0], "value"), false)
+        assert.equal(Object.hasOwn(lucyAfterEdit.preferredDriveDiscs.optimizationPriorities[0].targetSource, "effectId"), false)
+
+        // Restore Lucy preferredDriveDiscs to keep sandbox clean for subsequent assertions.
+        const lucyRestore = structuredClone(lucyAfterEdit)
+        lucyRestore.preferredDriveDiscs = lucyBeforeEdit.preferredDriveDiscs
+        assert.equal((await postAgent(lucyRestore)).status, 200)
+
+        // 3. Reject invalid inputs with 400 and leave agents.json byte-for-byte unchanged.
+        const invalidCases = [
+            {
+                name: "invalid defaultObjectiveMode string",
+                mutate: draft => { draft.preferredDriveDiscs.defaultObjectiveMode = "invalid" },
+            },
+            {
+                name: "non-string defaultObjectiveMode",
+                mutate: draft => { draft.preferredDriveDiscs.defaultObjectiveMode = 123 },
+            },
+            {
+                name: "non-array optimizationPriorities",
+                mutate: draft => { draft.preferredDriveDiscs.optimizationPriorities = "energyRegen" },
+            },
+            {
+                name: "targetSource pointing to missing mechanismId",
+                mutate: draft => {
+                    draft.preferredDriveDiscs.optimizationPriorities = [
+                        { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "missing_mechanism" } },
+                    ]
+                },
+            },
+            {
+                name: "targetSource with mismatched stat",
+                mutate: draft => {
+                    draft.preferredDriveDiscs.optimizationPriorities = [
+                        { type: "reach", stat: "hp", targetSource: { kind: "mechanismCap", mechanismId: "cheer_on" } },
+                    ]
+                },
+            },
+            {
+                name: "deleting shared mechanism still referenced by optimizationPriorities after removing self consumers",
+                mutate: draft => {
+                    draft.combatBuffs.sharedMechanisms = draft.combatBuffs.sharedMechanisms.filter(m => m.id !== "cheer_on")
+                    for (const bucket of ["skillBuffs", "cinemaBuffs"]) {
+                        for (const buff of draft.combatBuffs[bucket] ?? []) {
+                            if (buff?.mechanismRef?.mechanismId === "cheer_on") {
+                                delete buff.mechanismRef
+                                delete buff.effectIds
+                                buff.effects = []
+                            }
+                        }
+                    }
+                },
+                errorPattern: /optimizationPriorities.*cheer_on|cheer_on/s,
+            },
+        ]
+        for (const testCase of invalidCases) {
+            const diskBefore = await fs.readFile(agentFile, "utf8")
+            const draft = structuredClone(await diskAgentById("lucy"))
+            testCase.mutate(draft)
+            const res = await postAgent(draft)
+            assert.equal(res.status, 400, `${testCase.name}: expected 400, got ${res.status} ${JSON.stringify(res.body)}`)
+            assert.equal(res.body.ok, false)
+            if (testCase.errorPattern) {
+                assert.match(JSON.stringify(res.body), testCase.errorPattern, `${testCase.name}: unexpected error body`)
+            }
+            assert.equal(await fs.readFile(agentFile, "utf8"), diskBefore, `${testCase.name}: must not mutate agents.json on disk`)
+        }
+    }
+
     console.log("agent maintenance API: conditional writes, disk revisions, concurrent saves, deletion, history failure: ok")
 } finally {
     if (server.exitCode === null) {

@@ -20070,27 +20070,12 @@
    ],
    "preferredDriveDiscs": {
     "defaultSetIds": [
-     "moonlight_lullaby",
-     "zzz_wiki_1001",
-     "swing_jazz"
+     "moonlight_lullaby"
     ],
-    "mainStatLimits": {
-     "4": [
-      "critRate",
-      "critDmg",
-      "atkPct",
-      "anomalyProficiency"
-     ],
-     "5": [
-      "etherDmg",
-      "atkPct",
-      "penRatio"
-     ],
-     "6": [
-      "energyRegen",
-      "atkPct"
-     ]
-    }
+    "optimizationPriorities": [
+     { "type": "maximize", "stat": "energyRegen" },
+     { "type": "output" }
+    ]
    },
    "importantSubStats": [
     "atkPct",
@@ -20107,33 +20092,33 @@
    "defaultCalculationConfig": {
     "mode": "custom",
     "cinemaLevel": 0,
-    "name": { "zhCN": "0影单次失衡终结技（炮击＋能量场）" },
+    "name": { "zhCN": "0影点按夹心糖衣炮弹" },
     "events": [
      {
-      "id": "nicole_stun_ultimate_blast",
+      "id": "nicole_ex_tap_blast",
       "kind": "direct",
       "count": 1,
-      "stunned": true,
+      "stunned": false,
       "critMode": "expected",
-      "skillRef": { "agentSkillId": "nicole", "categoryId": "chain", "moveId": "ultimate_ether_grenade", "rowId": "blast" }
+      "skillRef": { "agentSkillId": "nicole", "categoryId": "special", "moveId": "ex_special_stuffed_sugarcoated_bullet", "rowId": "blast" }
      },
      {
-      "id": "nicole_stun_ultimate_energy_field",
+      "id": "nicole_ex_tap_energy_field",
       "kind": "direct",
       "count": 1,
-      "stunned": true,
+      "stunned": false,
       "critMode": "expected",
-      "skillRef": { "agentSkillId": "nicole", "categoryId": "chain", "moveId": "ultimate_ether_grenade", "rowId": "energy_field" }
+      "skillRef": { "agentSkillId": "nicole", "categoryId": "special", "moveId": "ex_special_stuffed_sugarcoated_bullet", "rowId": "energy_field" }
      }
     ],
-    "selectedEventId": "nicole_stun_ultimate_energy_field"
+    "selectedEventId": "nicole_ex_tap_blast"
    },
    "sources": [
     "https://baike.mihoyo.com/zzz/wiki/content/80/detail?mhy_presentation_style=fullscreen",
     "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=80&lang=zh-cn&app_sn=zzz_wiki",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1031.json"
    ],
-   "verification": { "officialEntryPageId": 80, "officialEntryVersion": "1792249175", "officialEntrySha256": "530385adcd0ab1f716021fd40b384f2d5db2892108e0709558891bcaa33cd1d8", "nanokaVersion": "3.4", "nanokaSha256": "e93ed5a250ac93d010eee22800cdfefce09e12934c3a940608c72a5289aeefd0", "level60Stats": "Computed from Nanoka 3.4 (1031) base + floor(growth*59/10000) + ascension6 and matching the HoYoWiki 80 max-level row (HP 8145 / ATK 574 / DEF 622): ATK 649 at Core F, Impact 88, AP 93, AM 90, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it.", "defaultObjective": "Single representative stunned Ultimate (ultimate_ether_grenade: blast 1293.6% + energy_field 1746.6% = 3040.2% at Lv12), chosen over EX Special (blast 430.6% + energy_field 774.2% = 1204.8%) as Nicole's highest single-cast personal burst; omits full rotation, skillGroups, and defaultTeammates.", "unsupportedMechanics": "Enhanced bullet reload/8-shot consumption state machine, hold-dodge reload, energy field pull/grouping, Ultimate teammate energy restore (+10/+20), C1 +16% anomaly buildup and hold-charge duration extension (+0.15s per 0.1s), C2 +5 energy restore (15s CD), C4 +3m energy field diameter, and Treasure Box (zzz_wiki_217) flat +0.5-0.8 energy/s.", "acquiredAt": "2026-12-19" }
+   "verification": { "officialEntryPageId": 80, "officialEntryVersion": "1792249175", "officialEntrySha256": "530385adcd0ab1f716021fd40b384f2d5db2892108e0709558891bcaa33cd1d8", "nanokaVersion": "3.4", "nanokaSha256": "e93ed5a250ac93d010eee22800cdfefce09e12934c3a940608c72a5289aeefd0", "level60Stats": "Computed from Nanoka 3.4 (1031) base + floor(growth*59/10000) + ascension6 and matching the HoYoWiki 80 max-level row (HP 8145 / ATK 574 / DEF 622): ATK 649 at Core F, Impact 88, AP 93, AM 90, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it.", "defaultObjective": "非失衡点按强化特殊技，计入炮击和能量场各一次，排除蓄力段。", "unsupportedMechanics": "Enhanced bullet reload/8-shot consumption state machine, hold-dodge reload, energy field pull/grouping, Ultimate teammate energy restore (+10/+20), C1 +16% anomaly buildup and hold-charge duration extension (+0.15s per 0.1s), C2 +5 energy restore (15s CD), C4 +3m energy field diameter, and Treasure Box (zzz_wiki_217) flat +0.5-0.8 energy/s.", "acquiredAt": "2026-12-19" }
   },
   {
    "id": "soukaku",
@@ -20430,25 +20415,17 @@
    ],
    "preferredDriveDiscs": {
     "defaultSetIds": [
-     "moonlight_lullaby",
-     "zzz_wiki_1001",
-     "swing_jazz"
+     "moonlight_lullaby"
     ],
-    "mainStatLimits": {
-     "4": [
-      "atkPct",
-      "critRate",
-      "critDmg"
-     ],
-     "5": [
-      "atkPct",
-      "iceDmg"
-     ],
-     "6": [
-      "energyRegen",
-      "atkPct"
-     ]
-    }
+    "optimizationPriorities": [
+     {
+      "type": "reach",
+      "stat": "atk",
+      "targetSource": { "kind": "mechanismCap", "mechanismId": "fly_the_flag_atk" }
+     },
+     { "type": "maximize", "stat": "energyRegen" },
+     { "type": "output" }
+    ]
    },
    "importantSubStats": [
     "atkPct",
@@ -20461,27 +20438,44 @@
     "energyRegen"
    ],
    "defaultCalculationConfig": {
-    "mode": "single",
+    "mode": "custom",
     "cinemaLevel": 0,
-    "name": { "zhCN": "0影单次失衡终结技" },
+    "name": { "zhCN": "0影三扇展旗＋霜寒紊乱" },
     "events": [
      {
-      "id": "soukaku_default_ultimate",
+      "id": "soukaku_default_ex_combo",
+      "kind": "direct",
+      "count": 3,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "soukaku", "categoryId": "special", "moveId": "ex_special_fanning_mosquitoes", "rowId": "combo" }
+     },
+     {
+      "id": "soukaku_default_ex_wind_field",
+      "kind": "direct",
+      "count": 3,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "soukaku", "categoryId": "special", "moveId": "ex_special_fanning_mosquitoes", "rowId": "wind_field" }
+     },
+     {
+      "id": "soukaku_default_quick_flag_plant",
       "kind": "direct",
       "count": 1,
-      "stunned": true,
+      "stunned": false,
       "critMode": "expected",
-      "skillRef": { "agentSkillId": "soukaku", "categoryId": "chain", "moveId": "ultimate_jumbo_geese_and_duck", "rowId": "damage" }
-     }
+      "skillRef": { "agentSkillId": "soukaku", "categoryId": "special", "moveId": "special_gather_round", "rowId": "quick_flag_plant" }
+     },
+     { "id": "soukaku_default_frozen_disorder", "kind": "anomaly", "count": 1, "stunned": false, "settlementType": "disorder", "anomalyEffect": "frozen", "disorderType": "normal", "elapsedSeconds": 0 }
     ],
-    "selectedEventId": "soukaku_default_ultimate"
+    "selectedEventId": "soukaku_default_ex_combo"
    },
    "sources": [
     "https://baike.mihoyo.com/zzz/wiki/content/227/detail?mhy_presentation_style=fullscreen",
     "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=227&lang=zh-cn&app_sn=zzz_wiki",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1131.json"
    ],
-   "verification": { "officialEntryPageId": 227, "officialEntryVersion": "1793886502", "officialEntrySha256": "90ef006b84a426d31070621ebfc159b6bcea7c8e8c83b5007ba29e6258e89fa6", "nanokaVersion": "3.4", "nanokaSha256": "306bbac5e994bb7864176c4322d51ffb62aa095af79abd04122bccb2a8a4306c", "level60Stats": "Computed from Nanoka 3.4 (1131) base + floor(growth*59/10000) + ascension6 and matching the HoYoWiki 227 max-level row (HP 8025 / ATK 590 / DEF 597): ATK 665 at Core F, Impact 86, AP 96, AM 93, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it.", "defaultObjective": "User-selected single representative Ultimate (ultimate_jumbo_geese_and_duck, L12 3979.7%, stunned=true, expected crit) with no invented full rotation and no default teammates. Recommended drive discs and important stats reflect support gearing (moonlight_lullaby / zzz_wiki_1001 / swing_jazz, 4/5 atkPct, 6 energyRegen/atkPct); players can set optimizer minimums.atk=2500 to cap core passive +1000 ATK. Core passive, additional ability and C4 default to coverage 1, assuming an earlier Vortex-consuming Fly the Flag within 22 s is still active when the Ultimate lands; by the official text only Oni Mask +15% CRIT Rate is granted by the Ultimate cast itself.", "unsupportedMechanics": "Vortex dynamic gain/spend state machine, non-Vortex Fly the Flag half-cap (500 ATK; exact equivalent via coverage 0.5), Frosted Banner 6/12 hit limit, Ultimate 10/20 teammate Energy restoration, Special/EX Special interruption resistance and 40% DMG taken reduction, C1 +8s buff duration extension, C2 15% Vortex proc and 1.2 Energy refund.", "acquiredAt": "2026-12-19" }
+   "verification": { "officialEntryPageId": 227, "officialEntryVersion": "1793886502", "officialEntrySha256": "90ef006b84a426d31070621ebfc159b6bcea7c8e8c83b5007ba29e6258e89fa6", "nanokaVersion": "3.4", "nanokaSha256": "306bbac5e994bb7864176c4322d51ffb62aa095af79abd04122bccb2a8a4306c", "level60Stats": "Computed from Nanoka 3.4 (1131) base + floor(growth*59/10000) + ascension6 and matching the HoYoWiki 227 max-level row (HP 8025 / ATK 590 / DEF 597): ATK 665 at Core F, Impact 86, AP 96, AM 93, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it.", "defaultObjective": "三次扇走蚊虫，每次按连续攻击和风场各一次，接快速展旗和一次霜寒紊乱。非失衡，霜寒按满时长。", "unsupportedMechanics": "Vortex dynamic gain/spend state machine, non-Vortex Fly the Flag half-cap (500 ATK; exact equivalent via coverage 0.5), Frosted Banner 6/12 hit limit, Ultimate 10/20 teammate Energy restoration, Special/EX Special interruption resistance and 40% DMG taken reduction, C1 +8s buff duration extension, C2 15% Vortex proc and 1.2 Energy refund.", "acquiredAt": "2026-12-19" }
   },
   {
    "id": "lucy",
@@ -20768,22 +20762,15 @@
      "zzz_wiki_1001",
      "swing_jazz"
     ],
-    "mainStatLimits": {
-     "4": [
-      "atkPct",
-      "critRate",
-      "critDmg"
-     ],
-     "5": [
-      "atkPct",
-      "fireDmg",
-      "penRatio"
-     ],
-     "6": [
-      "energyRegen",
-      "atkPct"
-     ]
-    }
+    "optimizationPriorities": [
+     {
+      "type": "reach",
+      "stat": "atk",
+      "targetSource": { "kind": "mechanismCap", "mechanismId": "cheer_on" }
+     },
+     { "type": "maximize", "stat": "energyRegen" },
+     { "type": "output" }
+    ]
    },
    "importantSubStats": [
     "atkPct",
@@ -20800,25 +20787,25 @@
    "defaultCalculationConfig": {
     "mode": "single",
     "cinemaLevel": 0,
-    "name": { "zhCN": "0影单次终结技" },
+    "name": { "zhCN": "0影高飞球" },
     "events": [
      {
-      "id": "lucy_default_ultimate",
+      "id": "lucy_ex_pop_fly_non_stun",
       "kind": "direct",
       "count": 1,
-      "stunned": true,
+      "stunned": false,
       "critMode": "expected",
-      "skillRef": { "agentSkillId": "lucy", "categoryId": "chain", "moveId": "ultimate_walk_off_home_run", "rowId": "damage" }
+      "skillRef": { "agentSkillId": "lucy", "categoryId": "special", "moveId": "ex_special_home_run", "rowId": "pop_fly" }
      }
     ],
-    "selectedEventId": "lucy_default_ultimate"
+    "selectedEventId": "lucy_ex_pop_fly_non_stun"
    },
    "sources": [
     "https://baike.mihoyo.com/zzz/wiki/content/493/detail?mhy_presentation_style=fullscreen",
     "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=493&lang=zh-cn&app_sn=zzz_wiki",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1151.json"
    ],
-   "verification": { "officialEntryPageId": 493, "officialEntryVersion": "1793770554", "officialEntrySha256": "3da7dd2d3d9a917b5b73cb858287247220bc57b6fd2c26bb101b2441763c5ad0", "nanokaVersion": "3.4", "nanokaSha256": "e190a637fb802fdc0a90e7cac9879b4c2ffb6f48df3b57eb1e10c45fe3a751d6", "level60Stats": "Computed from Nanoka 3.4 (1151) base + floor(growth*59/10000) + ascension6 and matching the HoYoWiki 493 max-level row (HP 8025 / ATK 583 / DEF 612): ATK 658 at Core F, Impact 86, AP 93, AM 94, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it.", "defaultObjective": "Single representative ultimate burst (ultimate_walk_off_home_run x1, stunned=true, expected crit) with no preset rotation and no preset teammates. Recommended drive discs follow support build priorities (moonlight_lullaby, zzz_wiki_1001, swing_jazz). Cheer On uses Lucy's out-of-combat ATK and selected Special Attack level. For teammates the M0/M3/M5 brackets use Lv12/14/16, reaching the +600 cap at 2266/2083/1923 ATK. New teammate inputs default to 2266 and saved values are preserved.", "unsupportedMechanics": "Guard Boars independent summon panel (Core Passive 140%..200% Cheer On amplification, attack frequency increase, Additional Ability CRIT inheritance), C1 spinning swing energy regen (2 per 15s per boar), C2 Chain/Ultimate 10s Cheer On trigger state machine, C6 Cheer On duration extension (+5s x3 up to 30s) and bonus spinning swing trigger, and Ultimate squad energy regen (10/20).", "acquiredAt": "2026-12-19" }
+   "verification": { "officialEntryPageId": 493, "officialEntryVersion": "1793770554", "officialEntrySha256": "3da7dd2d3d9a917b5b73cb858287247220bc57b6fd2c26bb101b2441763c5ad0", "nanokaVersion": "3.4", "nanokaSha256": "e190a637fb802fdc0a90e7cac9879b4c2ffb6f48df3b57eb1e10c45fe3a751d6", "level60Stats": "Computed from Nanoka 3.4 (1151) base + floor(growth*59/10000) + ascension6 and matching the HoYoWiki 493 max-level row (HP 8025 / ATK 583 / DEF 612): ATK 658 at Core F, Impact 86, AP 93, AM 94, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it.", "defaultObjective": "非失衡长按强化特殊技，计一次高飞球，不计小猪独立攻击。", "unsupportedMechanics": "Guard Boars independent summon panel (Core Passive 140%..200% Cheer On amplification, attack frequency increase, Additional Ability CRIT inheritance), C1 spinning swing energy regen (2 per 15s per boar), C2 Chain/Ultimate 10s Cheer On trigger state machine, C6 Cheer On duration extension (+5s x3 up to 30s) and bonus spinning swing trigger, and Ultimate squad energy regen (10/20).", "acquiredAt": "2026-12-19" }
   },
   {
    "id": "pan_yinhu",
@@ -20960,9 +20947,11 @@
         "target": { "kind": "default" },
         "stat": "sheerForceFlat",
         "mode": "flat",
+        "sourceStat": "atk",
         "sourceLabel": { "zhCN": "潘引壶初始攻击力" },
         "defaultSourceValue": 3000,
         "ratio": 18,
+        "ratioSource": { "kind": "corePassiveScaling", "field": "openMeridiansSheerForceRatioPct" },
         "cap": 540,
         "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
        }
@@ -21073,27 +21062,19 @@
    ],
    "preferredDriveDiscs": {
     "defaultSetIds": [
-     "zzz_wiki_1001",
      "zzz_wiki_1907",
      "swing_jazz",
      "proto_punk"
     ],
-    "mainStatLimits": {
-     "4": [
-      "atkPct",
-      "critRate",
-      "critDmg"
-     ],
-     "5": [
-      "atkPct",
-      "physicalDmg",
-      "penRatio"
-     ],
-     "6": [
-      "atkPct",
-      "energyRegen"
-     ]
-    }
+    "optimizationPriorities": [
+     {
+      "type": "reach",
+      "stat": "atk",
+      "targetSource": { "kind": "mechanismCap", "mechanismId": "open_meridians_sheer_force" }
+     },
+     { "type": "maximize", "stat": "energyRegen" },
+     { "type": "output" }
+    ]
    },
    "importantSubStats": [
     "atkPct",
@@ -21108,27 +21089,51 @@
     "critDmg"
    ],
    "defaultCalculationConfig": {
-    "mode": "single",
+    "mode": "custom",
     "cinemaLevel": 0,
-    "name": { "zhCN": "0影单次失衡终结技" },
+    "name": { "zhCN": "0影贴山震脉靠＋三段点穴" },
     "events": [
      {
-      "id": "pan_yinhu_default_ultimate",
+      "id": "pan_yinhu_ex_mountain_palm",
       "kind": "direct",
       "count": 1,
-      "stunned": true,
+      "stunned": false,
       "critMode": "expected",
-      "skillRef": { "agentSkillId": "pan_yinhu", "categoryId": "chain", "moveId": "ultimate_feast_fit_for_an_emperor", "rowId": "damage" }
+      "skillRef": { "agentSkillId": "pan_yinhu", "categoryId": "special", "moveId": "ex_special_mountain_palm", "rowId": "damage" }
+     },
+     {
+      "id": "pan_yinhu_meridian_break_hit_1",
+      "kind": "direct",
+      "count": 1,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "pan_yinhu", "categoryId": "special", "moveId": "special_meridian_break", "rowId": "hit_1" }
+     },
+     {
+      "id": "pan_yinhu_meridian_break_hit_2",
+      "kind": "direct",
+      "count": 1,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "pan_yinhu", "categoryId": "special", "moveId": "special_meridian_break", "rowId": "hit_2" }
+     },
+     {
+      "id": "pan_yinhu_meridian_break_hit_3",
+      "kind": "direct",
+      "count": 1,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "pan_yinhu", "categoryId": "special", "moveId": "special_meridian_break", "rowId": "hit_3" }
      }
     ],
-    "selectedEventId": "pan_yinhu_default_ultimate"
+    "selectedEventId": "pan_yinhu_ex_mountain_palm"
    },
    "sources": [
     "https://baike.mihoyo.com/zzz/wiki/content/1300/detail?mhy_presentation_style=fullscreen",
     "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1300&lang=zh-cn&app_sn=zzz_wiki",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1421.json"
    ],
-   "verification": { "officialEntryPageId": 1300, "officialEntryVersion": "1793199168", "officialEntrySha256": "5ea7918f7ffb7cd54b406c693175637b075a2624670f05a2da34ae74048a9113", "nanokaVersion": "3.4", "nanokaSha256": "1f3191bda2a4f7e11fc69cf6c4bd7a2ea8a179b433feb1285bb7b1cc39ba2fdd", "level60Stats": "Computed from Nanoka 3.4 (1421) base + floor(growth*59/10000) + ascension6 and matching the HoYoWiki 1300 max-level row (HP 8453 / ATK 586 / DEF 712): ATK 661 at Core F, Impact 94, AP 90, AM 91, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it.", "defaultObjective": "Single representative stunned Ultimate (ultimate_feast_fit_for_an_emperor, L12 3255.9%, stunned=true, expected crit), chosen over EX Special (ex_special_mountain_palm, L12 769.1%) as Pan Yinhu's highest single-cast personal burst; omits full rotation, skillGroups, and defaultTeammates. Recommended drive discs follow defense/support gearing (zzz_wiki_1001, zzz_wiki_1907, swing_jazz, proto_punk); players can set optimizer minimums.atk=3000 to cap core passive [Open Meridians] (+540 at C0-C5 / +720 at C6 sheerForceFlat for the next squad member).", "unsupportedMechanics": "Core Passive [Open Meridians] sheer force transfer to the next quick-assist/chain teammate (and C6 amplification to 24% / 720 cap; both modeled only on teammate entry), [Breakthrough/Pòjìn] 3-point gain/spend state machine and auto off-field Meridian Break follow-ups, [Stupefaction] 10s/12s duration extension and dynamic uptime, C2 energy restore (4 energy per 6 points spent), C4 Ultimate heal +25% / HoT +25% / [Reserve] emergency heal, Ultimate team HP restore and 8s HoT, and Tremor/Zhenyuan Qishu (zzz_wiki_1345) energy restore (2-3.2 per 5s).", "acquiredAt": "2026-12-19" }
+   "verification": { "officialEntryPageId": 1300, "officialEntryVersion": "1793199168", "officialEntrySha256": "5ea7918f7ffb7cd54b406c693175637b075a2624670f05a2da34ae74048a9113", "nanokaVersion": "3.4", "nanokaSha256": "1f3191bda2a4f7e11fc69cf6c4bd7a2ea8a179b433feb1285bb7b1cc39ba2fdd", "level60Stats": "Computed from Nanoka 3.4 (1421) base + floor(growth*59/10000) + ascension6 and matching the HoYoWiki 1300 max-level row (HP 8453 / ATK 586 / DEF 712): ATK 661 at Core F, Impact 94, AP 90, AM 91, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it.", "defaultObjective": "非失衡贴山震脉靠接断脉破穴手，三段各一次。", "unsupportedMechanics": "Core Passive [Open Meridians] sheer force transfer to the next quick-assist/chain teammate (and C6 amplification to 24% / 720 cap; both modeled only on teammate entry), [Breakthrough/Pòjìn] 3-point gain/spend state machine and auto off-field Meridian Break follow-ups, [Stupefaction] 10s/12s duration extension and dynamic uptime, C2 energy restore (4 energy per 6 points spent), C4 Ultimate heal +25% / HoT +25% / [Reserve] emergency heal, Ultimate team HP restore and 8s HoT, and Tremor/Zhenyuan Qishu (zzz_wiki_1345) energy restore (2-3.2 per 5s).", "acquiredAt": "2026-12-19" }
   },
   {
    "id": "zhao",
@@ -21294,7 +21299,20 @@
      "mechanismRef": { "mechanismId": "cohesion" },
      "effectIds": { "cohesion_dmg": "zhao-additional-cohesion-dmg" }
     },
-    "skillBuffs": [],
+    "skillBuffs": [
+     {
+      "id": "charged_verdict",
+      "name": { "zhCN": "蓄力附伤（{level}级）" },
+      "description": { "zhCN": "每蓄力1秒计20%覆盖率，满5秒附加最大生命值的{rate}%伤害。默认由最终裁决结算，改用连携技或支援突击时请调整各招覆盖率。六影附伤提升至原本的140%。" },
+      "sourceSkillRef": { "agentSkillId": "zhao", "categoryId": "basic", "moveId": "basic_final_verdict" },
+      "scope": "inCombat",
+      "defaultChecked": true,
+      "effects": [],
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "charged_verdict" },
+      "effectIds": { "basic_final_verdict": "zhao-charge-basic_final_verdict", "chain_temporary_partnership": "zhao-charge-chain_temporary_partnership", "assist_followup_frostlight_reflection": "zhao-charge-assist_followup_frostlight_reflection" }
+     }
+    ],
     "cinemaBuffs": [
      {
       "cinemaLevel": 1,
@@ -21364,6 +21382,20 @@
          "zhao-core-hp-to-crit-rate"
         ],
         "label": { "zhCN": "核心被动生命值转暴击率提升至原本的125%" }
+       },
+       {
+        "id": "zhao-c6-charge-amplify",
+        "operation": "multiplyResolvedValue",
+        "factor": 1.4,
+        "targetBuffIds": [
+         "agent:zhao.skill.charged_verdict"
+        ],
+        "targetEffectIds": [
+         "zhao-charge-basic_final_verdict",
+         "zhao-charge-chain_temporary_partnership",
+         "zhao-charge-assist_followup_frostlight_reflection"
+        ],
+        "label": { "zhCN": "蓄力附伤提升至原本的140%" }
        }
       ]
      }
@@ -21437,6 +21469,84 @@
        }
       ],
       "buffModifiers": []
+     },
+     {
+      "id": "charged_verdict",
+      "name": { "zhCN": "最终裁决蓄力附伤" },
+      "skillScaling": {
+       "categoryId": "basic",
+       "parameters": {
+        "rate": [
+         65,
+         70,
+         75,
+         80,
+         85,
+         90,
+         95,
+         100,
+         105,
+         110,
+         115,
+         120,
+         125,
+         130,
+         135,
+         140
+        ]
+       }
+      },
+      "effects": [
+       {
+        "id": "basic_final_verdict",
+        "type": "fixed",
+        "stat": "hpDamageMultiplier",
+        "mode": "flat",
+        "value": 120,
+        "skillScalingField": "rate",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "zhao", "categoryId": "basic", "moveId": "basic_final_verdict", "rowId": "damage", "skillType": "basic" }
+         ]
+        },
+        "condition": "最终裁决末击，每秒蓄力计20%覆盖率",
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       },
+       {
+        "id": "chain_temporary_partnership",
+        "type": "fixed",
+        "stat": "hpDamageMultiplier",
+        "mode": "flat",
+        "value": 120,
+        "skillScalingField": "rate",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "zhao", "categoryId": "chain", "moveId": "chain_temporary_partnership", "rowId": "damage", "skillType": "chain" }
+         ]
+        },
+        "condition": "临时合作末击，每秒蓄力计20%覆盖率",
+        "coverage": { "default": 0, "min": 0, "max": 1, "step": 0.1 }
+       },
+       {
+        "id": "assist_followup_frostlight_reflection",
+        "type": "fixed",
+        "stat": "hpDamageMultiplier",
+        "mode": "flat",
+        "value": 120,
+        "skillScalingField": "rate",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "zhao", "categoryId": "assist", "moveId": "assist_followup_frostlight_reflection", "rowId": "damage", "skillType": "assist" }
+         ]
+        },
+        "condition": "凛光返照末击，每秒蓄力计20%覆盖率",
+        "coverage": { "default": 0, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
      }
     ]
    },
@@ -21480,25 +21590,17 @@
    ],
    "preferredDriveDiscs": {
     "defaultSetIds": [
-     "zzz_wiki_1907",
-     "swing_jazz"
+     "zzz_wiki_1907"
     ],
-    "mainStatLimits": {
-     "4": [
-      "hpPct",
-      "critRate",
-      "critDmg"
-     ],
-     "5": [
-      "hpPct",
-      "iceDmg",
-      "penRatio"
-     ],
-     "6": [
-      "hpPct",
-      "energyRegen"
-     ]
-    }
+    "optimizationPriorities": [
+     {
+      "type": "reach",
+      "stat": "hp",
+      "targetSource": { "kind": "mechanismCap", "mechanismId": "cohesion" }
+     },
+     { "type": "maximize", "stat": "energyRegen" },
+     { "type": "output" }
+    ]
    },
    "importantSubStats": [
     "hpPct",
@@ -21513,27 +21615,35 @@
     "critDmg"
    ],
    "defaultCalculationConfig": {
-    "mode": "single",
+    "mode": "custom",
     "cinemaLevel": 0,
-    "name": { "zhCN": "0影单次失衡终结技" },
+    "name": { "zhCN": "0影霜迸＋满蓄最终裁决" },
+    "selectedEventId": "zhao_final_verdict",
     "events": [
      {
-      "id": "zhao_default_ultimate",
+      "id": "zhao_frost_burst",
       "kind": "direct",
       "count": 1,
-      "stunned": true,
+      "stunned": false,
       "critMode": "expected",
-      "skillRef": { "agentSkillId": "zhao", "categoryId": "chain", "moveId": "ultimate_bunny_combo", "rowId": "damage" }
+      "skillRef": { "agentSkillId": "zhao", "categoryId": "assist", "moveId": "assist_entry_frost_burst", "rowId": "damage" }
+     },
+     {
+      "id": "zhao_final_verdict",
+      "kind": "direct",
+      "count": 1,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "zhao", "categoryId": "basic", "moveId": "basic_final_verdict", "rowId": "damage" }
      }
-    ],
-    "selectedEventId": "zhao_default_ultimate"
+    ]
    },
    "sources": [
     "https://baike.mihoyo.com/zzz/wiki/content/1686/detail?mhy_presentation_style=fullscreen",
     "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1686&lang=zh-cn&app_sn=zzz_wiki",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1341.json"
    ],
-   "verification": { "officialEntryPageId": 1686, "officialEntryVersion": "1792246619", "officialEntrySha256": "9180573e929db7c454fe7f4c12ec07ed5d627da8fcd85a26722a9677dacd0b47", "nanokaVersion": "3.4", "nanokaSha256": "ea1deb0f62147b51e99306848397743fab406b0d2e3a41aa0087ef81084a07f7", "level60Stats": "Computed from Nanoka 3.4 (1341) base + floor(growth*59/10000) + ascension6 and matching HoYoWiki 1686: HP 9117, ATK 690 (765 at Core F), DEF 701, Impact 93, AP 96, AM 93, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +6% HP (Nanoka prop 11102, format {0:0.#%}, +18% total at Core F); Core B/D/F each add +25 base ATK (+75 total at Core F).", "defaultObjective": "Single representative stunned Ultimate (ultimate_bunny_combo, L12 4375.2%, stunned=true, expected crit), chosen over EX Special (ex_special_flowing_frost, L12 2421.9%) as Zhao's highest single-cast personal burst; omits full rotation, skillGroups, and defaultTeammates. Recommended drive discs follow Defense support gearing (zzz_wiki_1907, swing_jazz; 4/5/6 prioritizing hpPct alongside crit/ice/penRatio/energyRegen). Players can set optimizer minimums.hp=27000 to cap Additional Ability Cohesion at +40% DMG bonus.", "unsupportedMechanics": "Frostchill dynamic gain/spend state machine (max 100, +100 entry with 180s cooldown, +6/3s on teammate hit, +20 EX/Ult, +5 Chain), Ether Veil duration/replacement timeline, Final Verdict charged bonus HP-scaling DMG (12%+1%*Lv max HP per second up to 5s, C6 x1.4 and non-consumption), Special/EX Special HP consumption (5% current HP) and team heal (1%+0.06%*Lv max HP/s for 5s, 30s CD), C4 +250 Decibels on Ether Veil activation, and Half-Sugar Snow Bunny (zzz_wiki_1753) flat +0.46-0.74 energy/s.", "acquiredAt": "2026-12-19" }
+   "verification": { "officialEntryPageId": 1686, "officialEntryVersion": "1792246619", "officialEntrySha256": "9180573e929db7c454fe7f4c12ec07ed5d627da8fcd85a26722a9677dacd0b47", "nanokaVersion": "3.4", "nanokaSha256": "ea1deb0f62147b51e99306848397743fab406b0d2e3a41aa0087ef81084a07f7", "level60Stats": "Computed from Nanoka 3.4 (1341) base + floor(growth*59/10000) + ascension6 and matching HoYoWiki 1686: HP 9117, ATK 690 (765 at Core F), DEF 701, Impact 93, AP 96, AM 93, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +6% HP (Nanoka prop 11102, format {0:0.#%}, +18% total at Core F); Core B/D/F each add +25 base ATK (+75 total at Core F).", "defaultObjective": "非失衡霜迸接一次最终裁决。默认蓄力5秒，按普攻等级计算末击生命附伤。连携技、支援突击默认不结算蓄力。", "unsupportedMechanics": "Frostchill dynamic gain/spend state machine (max 100, +100 entry with 180s cooldown, +6/3s on teammate hit, +20 EX/Ult, +5 Chain), Ether Veil duration/replacement timeline, automatic charge duration and consumption across attacks, Special/EX Special HP consumption (5% current HP) and team heal (1%+0.06%*Lv max HP/s for 5s, 30s CD), C4 +250 Decibels on Ether Veil activation, and Half-Sugar Snow Bunny (zzz_wiki_1753) flat +0.46-0.74 energy/s.", "acquiredAt": "2026-12-19" }
   },
   {
    "id": "caesar_king",
@@ -21873,27 +21983,13 @@
    ],
    "preferredDriveDiscs": {
     "defaultSetIds": [
-     "proto_punk",
      "zzz_wiki_1907",
-     "swing_jazz"
+     "proto_punk"
     ],
-    "mainStatLimits": {
-     "4": [
-      "critRate",
-      "critDmg",
-      "atkPct"
-     ],
-     "5": [
-      "physicalDmg",
-      "atkPct",
-      "penRatio"
-     ],
-     "6": [
-      "impact",
-      "energyRegen",
-      "atkPct"
-     ]
-    }
+    "optimizationPriorities": [
+     { "type": "maximize", "stat": "impact" },
+     { "type": "output" }
+    ]
    },
    "importantSubStats": [
     "atkPct",
@@ -21909,27 +22005,35 @@
     "critDmg"
    ],
    "defaultCalculationConfig": {
-    "mode": "single",
+    "mode": "custom",
     "cinemaLevel": 0,
-    "name": { "zhCN": "0影单次失衡终结技" },
+    "name": { "zhCN": "0影精准格挡＋超强力盾击" },
     "events": [
      {
-      "id": "caesar_king_default_ultimate",
+      "id": "caesar_parry_counter_damage_counter",
       "kind": "direct",
       "count": 1,
-      "stunned": true,
+      "stunned": false,
       "critMode": "expected",
-      "skillRef": { "agentSkillId": "caesar_king", "categoryId": "chain", "moveId": "ultimate_tyrant_smash", "rowId": "damage" }
+      "skillRef": { "agentSkillId": "caesar_king", "categoryId": "special", "moveId": "ex_special_parry_counter", "rowId": "damage_counter" }
+     },
+     {
+      "id": "caesar_overpowered_shield_bash",
+      "kind": "direct",
+      "count": 1,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "caesar_king", "categoryId": "special", "moveId": "ex_special_overpowered_shield_bash", "rowId": "damage" }
      }
     ],
-    "selectedEventId": "caesar_king_default_ultimate"
+    "selectedEventId": "caesar_parry_counter_damage_counter"
    },
    "sources": [
     "https://baike.mihoyo.com/zzz/wiki/content/801/detail?mhy_presentation_style=fullscreen",
     "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=801&lang=zh-cn&app_sn=zzz_wiki",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1071.json"
    ],
-   "verification": { "officialEntryPageId": 801, "officialEntryVersion": "1796389329", "officialEntrySha256": "0fefd868d8c1399fc1b318b03e0d93799fd642d539a1dac2930f8e648bf5f642", "nanokaVersion": "3.4", "nanokaSha256": "7ff5ad04ad03668098bf59848c74424c6725902cbeee96f79ed7e70ba7ebe32f", "level60Stats": "Computed from Nanoka 3.4 (1071) base + floor(growth*59/10000) + ascension6: HP 9526, ATK 636, DEF 753, Impact 105, AP 90, AM 87, CRIT 5%/50%, ER 120. Core A/C/E add +6 base Impact each (Nanoka prop 12201), authored as { stat: impact, value: 6, mode: flat, target: base } via collectCoreSkillBonuses panelBaseAdditions.impact so Impact% multiplies (105 + core): Core F bare 123, with signature +18% and slot-6 +18% = (105+18)*1.36 = 167.28, plus Shockstar 2pc +6% = 123*1.42 = 174.66. Core B/D/F add +25 base ATK each (Core F atkBase 711).", "defaultObjective": "User-selected single representative Ultimate (ultimate_tyrant_smash, L12 4025.3%, stunned=true, expected crit) with no invented rotation, no skillGroups, and no default teammates. Recommended drive discs follow Defense/Support gearing (proto_punk / zzz_wiki_1907 / swing_jazz, 4 critRate/critDmg/atkPct, 5 physicalDmg/atkPct/penRatio, 6 impact/energyRegen/atkPct). Caesar's team damage buffs are fixed values and do not require panel thresholds.", "unsupportedMechanics": "Radiant Aegis shield value (shieldImpactRatioPct/shieldFlat stored for reference only), shield interruption resistance and 5s post-break retention timer, 40% DMG taken reduction during block stance, 攻防转换 (Offense-Defense Conversion) Impact% passive (8% + 1% × Lv, 9%–24% for Lv 1–16, Lv 12: 20%, 3s), Ultimate bonus Daze vs shielded enemies, C1 300s entry shield trigger, C2 +10% energy generation rate, C4 Assist Point restoration and energy substitute.", "acquiredAt": "2026-12-19" }
+   "verification": { "officialEntryPageId": 801, "officialEntryVersion": "1796389329", "officialEntrySha256": "0fefd868d8c1399fc1b318b03e0d93799fd642d539a1dac2930f8e648bf5f642", "nanokaVersion": "3.4", "nanokaSha256": "7ff5ad04ad03668098bf59848c74424c6725902cbeee96f79ed7e70ba7ebe32f", "level60Stats": "Computed from Nanoka 3.4 (1071) base + floor(growth*59/10000) + ascension6: HP 9526, ATK 636, DEF 753, Impact 105, AP 90, AM 87, CRIT 5%/50%, ER 120. Core A/C/E add +6 base Impact each (Nanoka prop 12201), authored as { stat: impact, value: 6, mode: flat, target: base } via collectCoreSkillBonuses panelBaseAdditions.impact so Impact% multiplies (105 + core): Core F bare 123, with signature +18% and slot-6 +18% = (105+18)*1.36 = 167.28, plus Shockstar 2pc +6% = 123*1.42 = 174.66. Core B/D/F add +25 base ATK each (Core F atkBase 711).", "defaultObjective": "非失衡精准格挡反击接超强力盾击，各一次。", "unsupportedMechanics": "Radiant Aegis shield value (shieldImpactRatioPct/shieldFlat stored for reference only), shield interruption resistance and 5s post-break retention timer, 40% DMG taken reduction during block stance, 攻防转换 (Offense-Defense Conversion) Impact% passive (8% + 1% × Lv, 9%–24% for Lv 1–16, Lv 12: 20%, 3s), Ultimate bonus Daze vs shielded enemies, C1 300s entry shield trigger, C2 +10% energy generation rate, C4 Assist Point restoration and energy substitute.", "acquiredAt": "2026-12-19" }
   },
   {
    "id": "robin",
@@ -22072,6 +22176,18 @@
       "mechanismRef": { "mechanismId": "guardian_aria_beat" },
       "effectIds": {},
       "modifierIds": { "guardian_aria_beat_amplify": "robin-guardian-aria-beat-amplify" }
+     },
+     {
+      "id": "resonant_chime_hp_bonus",
+      "name": { "zhCN": "震律齐鸣生命附伤（{level}级）" },
+      "description": { "zhCN": "震律齐鸣的重击附加最大生命值的{rate}%作为基础伤害，六影附加值翻倍。" },
+      "sourceSkillRef": { "agentSkillId": "robin", "categoryId": "special", "moveId": "ex_special_resonant_chime" },
+      "scope": "inCombat",
+      "defaultChecked": true,
+      "effects": [],
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "resonant_chime_hp_bonus" },
+      "effectIds": { "resonant_chime_hp_damage": "robin-skill-resonant-chime-hp-damage" }
      }
     ],
     "cinemaBuffs": [
@@ -22144,7 +22260,20 @@
         "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
        }
       ],
-      "buffModifiers": []
+      "buffModifiers": [
+       {
+        "id": "robin-c6-resonant-chime-hp-amplify",
+        "operation": "multiplyResolvedValue",
+        "factor": 2,
+        "targetBuffIds": [
+         "agent:robin.skill.resonant_chime_hp_bonus"
+        ],
+        "targetEffectIds": [
+         "robin-skill-resonant-chime-hp-damage"
+        ],
+        "label": { "zhCN": "[强化特殊技：震律齐鸣]生命额外重击伤害提升至原本的200%" }
+       }
+      ]
      }
     ],
     "sharedMechanisms": [
@@ -22309,6 +22438,52 @@
        }
       ],
       "buffModifiers": []
+     },
+     {
+      "id": "resonant_chime_hp_bonus",
+      "name": { "zhCN": "震律齐鸣生命附伤" },
+      "skillScaling": {
+       "categoryId": "special",
+       "parameters": {
+        "rate": [
+         52,
+         60,
+         68,
+         76,
+         84,
+         92,
+         100,
+         108,
+         116,
+         124,
+         132,
+         140,
+         148,
+         156,
+         164,
+         172
+        ]
+       }
+      },
+      "effects": [
+       {
+        "id": "resonant_chime_hp_damage",
+        "type": "fixed",
+        "stat": "hpDamageMultiplier",
+        "mode": "flat",
+        "value": 140,
+        "skillScalingField": "rate",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "robin", "categoryId": "special", "skillType": "special", "moveId": "ex_special_resonant_chime", "rowId": "damage" }
+         ]
+        },
+        "condition": "震律齐鸣的重击",
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
      }
     ]
    },
@@ -22352,26 +22527,13 @@
    ],
    "preferredDriveDiscs": {
     "defaultSetIds": [
-     "zzz_wiki_1907",
-     "proto_punk",
-     "swing_jazz"
+     "zzz_wiki_1907"
     ],
-    "mainStatLimits": {
-     "4": [
-      "hpPct",
-      "critRate",
-      "critDmg"
-     ],
-     "5": [
-      "hpPct",
-      "etherDmg",
-      "penRatio"
-     ],
-     "6": [
-      "hpPct",
-      "energyRegen"
-     ]
-    }
+    "optimizationPriorities": [
+     { "type": "reach", "stat": "hp", "value": 26000 },
+     { "type": "maximize", "stat": "energyRegen" },
+     { "type": "output" }
+    ]
    },
    "importantSubStats": [
     "hpPct",
@@ -22389,25 +22551,25 @@
    "defaultCalculationConfig": {
     "mode": "single",
     "cinemaLevel": 0,
-    "name": { "zhCN": "0影单次失衡终结技" },
+    "name": { "zhCN": "0影单次震律齐鸣" },
     "events": [
      {
-      "id": "robin_stun_ultimate",
+      "id": "robin_ex_chime_non_stun",
       "kind": "direct",
       "count": 1,
-      "stunned": true,
+      "stunned": false,
       "critMode": "expected",
-      "skillRef": { "agentSkillId": "robin", "categoryId": "chain", "moveId": "ultimate_starlight_concerto", "rowId": "damage" }
+      "skillRef": { "agentSkillId": "robin", "categoryId": "special", "moveId": "ex_special_resonant_chime", "rowId": "damage" }
      }
     ],
-    "selectedEventId": "robin_stun_ultimate"
+    "selectedEventId": "robin_ex_chime_non_stun"
    },
    "sources": [
     "https://baike.mihoyo.com/zzz/wiki/content/2293/detail?mhy_presentation_style=fullscreen",
     "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=2293&lang=zh-cn&app_sn=zzz_wiki",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1661.json"
    ],
-   "verification": { "officialEntryPageId": 2293, "officialEntryVersion": "1796703224", "officialEntrySha256": "b2b5119149502af2f0028519ef92e9a55d6dec2ef6a4644429ebb09f4fe4bdd6", "nanokaVersion": "3.4", "nanokaSha256": "0a569580b6f4f7db56e9c6b43d9a3655ccccaf4f0e6fd8e22d8c2d3a257c40c0", "level60Stats": "Computed from Nanoka 3.4 (1661) base + floor(growth*59/10000) + ascension6 and matching HoYoWiki 2293 max-level row (HP 8754 / ATK 675 / DEF 706): Impact 90, AP 95, AM 96, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +6% HP% (Nanoka prop 11102, format {0:0.#%}, cumulative 600/1200/1800 -> +18% at Core E/F); B/D/F each add +25 base ATK (750 at Core F).", "defaultObjective": "Single representative stunned Ultimate (ultimate_starlight_concerto: damage 4564.6% at Lv12), chosen over EX Special (ex_special_resonant_chime: 1036.1% at Lv12) as Robin's highest single-cast personal burst without unmodeled HP-scaled bonus heavy-hit damage; omits full rotation, skillGroups, and defaultTeammates.", "unsupportedMechanics": "Harmony shield value/stacking/60s duration cap/12% max HP cap, behind-the-scenes concerto & starlight energy state machine (max 160 / >=120 entry), auto-casting special_all_sing_with_me on swap-out, additional ability 3000 decibels on entry (600s CD), maim trigger +15 energy restore, ultimate +20 sharp energy for armorer teammates, C1 special overflow-blocking shield (2 stacks / 180s entry CD), C4 free EX Special upgrade (60s CD), EX Special HP-scaled extra heavy-hit damage (52%..172% of max HP) and C6 200% scaling thereof.", "acquiredAt": "2026-12-19" }
+   "verification": { "officialEntryPageId": 2293, "officialEntryVersion": "1796703224", "officialEntrySha256": "b2b5119149502af2f0028519ef92e9a55d6dec2ef6a4644429ebb09f4fe4bdd6", "nanokaVersion": "3.4", "nanokaSha256": "0a569580b6f4f7db56e9c6b43d9a3655ccccaf4f0e6fd8e22d8c2d3a257c40c0", "level60Stats": "Computed from Nanoka 3.4 (1661) base + floor(growth*59/10000) + ascension6 and matching HoYoWiki 2293 max-level row (HP 8754 / ATK 675 / DEF 706): Impact 90, AP 95, AM 96, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +6% HP% (Nanoka prop 11102, format {0:0.#%}, cumulative 600/1200/1800 -> +18% at Core E/F); B/D/F each add +25 base ATK (750 at Core F).", "defaultObjective": "非失衡单次后台强化追加[强化特殊技：震律齐鸣]（ex_special_resonant_chime 的 damage 行，12级基础1036.1%，加最大生命(44+8×特殊技等级)%附伤，6影附伤×2）；能量≥40由弦歌相和升级为震律齐鸣，不叠算普通弦歌相和。", "unsupportedMechanics": "Harmony shield value/stacking/60s duration cap/12% max HP cap, behind-the-scenes concerto & starlight energy state machine (max 160 / >=120 entry), auto-casting special_all_sing_with_me on swap-out, additional ability 3000 decibels on entry (600s CD), maim trigger +15 energy restore, ultimate +20 sharp energy for armorer teammates, C1 special overflow-blocking shield (2 stacks / 180s entry CD), C4 free EX Special upgrade (60s CD). Modeled HP term of EX Special (52%..172% of max HP and C6 x2) uses in-combat max HP * hpDamageMultiplier sharing crit/DMG/DEF/RES/stun/count as a reference multiplier-zone assumption pending in-game frame testing; energy>=40 upgrade and C4 free upgrade state machines remain unmodeled", "acquiredAt": "2026-12-19" }
   },
   {
    "id": "lucia_elowen",
@@ -22538,6 +22700,18 @@
       "buffModifiers": [],
       "mechanismRef": { "mechanismId": "darkbreaker" },
       "effectIds": { "darkbreaker_sheer_force": "lucia-skill-darkbreaker-sheer-force" }
+     },
+     {
+      "id": "chorus_hp_final_hit",
+      "name": { "zhCN": "合唱末击生命附伤（{level}级）" },
+      "description": { "zhCN": "每次合唱的末击附加最大生命值的{rate}%作为基础伤害。终结技只计最后的打击，突进撞击不计。" },
+      "sourceSkillRef": { "agentSkillId": "lucia_elowen", "categoryId": "special", "moveId": "ex_special_reaper_concerto_daybreak" },
+      "scope": "inCombat",
+      "defaultChecked": true,
+      "effects": [],
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "chorus_hp_final_hit" },
+      "effectIds": { "chorus_hp_final_hit_damage": "lucia-skill-chorus-hp-final-hit-damage" }
      }
     ],
     "cinemaBuffs": [
@@ -22810,6 +22984,62 @@
        }
       ],
       "buffModifiers": []
+     },
+     {
+      "id": "chorus_hp_final_hit",
+      "name": { "zhCN": "合唱末击生命附伤" },
+      "skillScaling": {
+       "categoryId": "special",
+       "parameters": {
+        "rate": [
+         37,
+         40,
+         43,
+         46,
+         49,
+         52,
+         55,
+         58,
+         61,
+         64,
+         67,
+         70,
+         73,
+         76,
+         79,
+         82
+        ]
+       }
+      },
+      "effects": [
+       {
+        "id": "chorus_hp_final_hit_damage",
+        "type": "fixed",
+        "stat": "hpDamageMultiplier",
+        "mode": "flat",
+        "value": 70,
+        "skillScalingField": "rate",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "lucia_elowen", "categoryId": "basic", "skillType": "basic", "moveId": "basic_starlight_combo", "rowId": "chorus" },
+          { "kind": "specific", "agentSkillId": "lucia_elowen", "categoryId": "basic", "skillType": "basic", "moveId": "basic_starlight_combo_follow_up", "rowId": "damage" },
+          { "kind": "specific", "agentSkillId": "lucia_elowen", "categoryId": "dodge", "skillType": "dodge", "moveId": "dodge_counter_stardust_echo", "rowId": "chorus" },
+          { "kind": "specific", "agentSkillId": "lucia_elowen", "categoryId": "assist", "skillType": "assist", "moveId": "assist_quick_mist_heavy_strike", "rowId": "chorus" },
+          { "kind": "specific", "agentSkillId": "lucia_elowen", "categoryId": "assist", "skillType": "assist", "moveId": "assist_quick_mist_heavy_strike_follow_up", "rowId": "damage" },
+          { "kind": "specific", "agentSkillId": "lucia_elowen", "categoryId": "assist", "skillType": "assist", "moveId": "assist_followup_dreamweaving_harmony", "rowId": "damage" },
+          { "kind": "specific", "agentSkillId": "lucia_elowen", "categoryId": "special", "skillType": "special", "moveId": "special_reaper_concerto_storm", "rowId": "chorus" },
+          { "kind": "specific", "agentSkillId": "lucia_elowen", "categoryId": "special", "skillType": "special", "moveId": "special_reaper_concerto_storm_follow_up", "rowId": "damage" },
+          { "kind": "specific", "agentSkillId": "lucia_elowen", "categoryId": "special", "skillType": "special", "moveId": "ex_special_reaper_concerto_daybreak", "rowId": "damage" },
+          { "kind": "specific", "agentSkillId": "lucia_elowen", "categoryId": "chain", "skillType": "chain", "moveId": "chain_iridescent_theater", "rowId": "damage" },
+          { "kind": "specific", "agentSkillId": "lucia_elowen", "categoryId": "chain", "skillType": "ultimate", "moveId": "ultimate_advance_big_armor", "rowId": "damage" }
+         ]
+        },
+        "condition": "合唱的最后一击",
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
      }
     ]
    },
@@ -22853,25 +23083,17 @@
    ],
    "preferredDriveDiscs": {
     "defaultSetIds": [
-     "moonlight_lullaby",
-     "swing_jazz"
+     "moonlight_lullaby"
     ],
-    "mainStatLimits": {
-     "4": [
-      "hpPct",
-      "critRate",
-      "critDmg"
-     ],
-     "5": [
-      "hpPct",
-      "etherDmg",
-      "penRatio"
-     ],
-     "6": [
-      "hpPct",
-      "energyRegen"
-     ]
-    }
+    "optimizationPriorities": [
+     {
+      "type": "reach",
+      "stat": "hp",
+      "targetSource": { "kind": "mechanismCap", "mechanismId": "darkbreaker" }
+     },
+     { "type": "maximize", "stat": "energyRegen" },
+     { "type": "output" }
+    ]
    },
    "importantSubStats": [
     "hpPct",
@@ -22887,12 +23109,28 @@
     "critDmg"
    ],
    "defaultCalculationConfig": {
-    "mode": "single",
+    "mode": "custom",
     "cinemaLevel": 0,
-    "name": { "zhCN": "0影单次失衡终结技" },
+    "name": { "zhCN": "0影三次破晓＋失衡终结技" },
     "events": [
      {
-      "id": "lucia_elowen_stun_ultimate",
+      "id": "lucia_ex_daybreak_non_stun",
+      "kind": "direct",
+      "count": 3,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "lucia_elowen", "categoryId": "special", "moveId": "ex_special_reaper_concerto_daybreak", "rowId": "damage" }
+     },
+     {
+      "id": "lucia_ult_dash_hit_stun",
+      "kind": "direct",
+      "count": 1,
+      "stunned": true,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "lucia_elowen", "categoryId": "chain", "moveId": "ultimate_advance_big_armor", "rowId": "dash_hit" }
+     },
+     {
+      "id": "lucia_ult_damage_stun",
       "kind": "direct",
       "count": 1,
       "stunned": true,
@@ -22900,14 +23138,14 @@
       "skillRef": { "agentSkillId": "lucia_elowen", "categoryId": "chain", "moveId": "ultimate_advance_big_armor", "rowId": "damage" }
      }
     ],
-    "selectedEventId": "lucia_elowen_stun_ultimate"
+    "selectedEventId": "lucia_ex_daybreak_non_stun"
    },
    "sources": [
     "https://baike.mihoyo.com/zzz/wiki/content/1533/detail?mhy_presentation_style=fullscreen",
     "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1533&lang=zh-cn&app_sn=zzz_wiki",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1451.json"
    ],
-   "verification": { "officialEntryPageId": 1533, "officialEntryVersion": "1792244631", "officialEntrySha256": "532768316cbb75999e5dc5467522a28a5f7389e79deaee73720127cb6f3a73a9", "nanokaVersion": "3.4", "nanokaSha256": "2c2e33642a6df189a72df0c916c07871da1fa6ea1996ac37ef3c066ba1ed5545", "level60Stats": "Computed from Nanoka 3.4 (1451) base + floor(growth*59/10000) + ascension6 and matching HoYoWiki 1533 max-level row (HP 8477 / ATK 683 / DEF 594): Impact 83, AP 95, AM 96, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +12 base energyRegen (Nanoka prop 30501, cumulative 12/24/36 -> 156 i.e. 1.56/s at Core E/F), authored as { stat: energyRegen, value: 12, mode: flat, target: base } so ER% multiplies (1.2 + core). Core B/D/F each add +25 base ATK (758 at Core F).", "defaultObjective": "Single representative stunned Ultimate (ultimate_advance_big_armor: damage 3805.7% at Lv12), chosen over EX Special (ex_special_reaper_concerto_daybreak: 1277.2% at Lv12) as Lucia's highest single-cast personal burst without unmodeled HP-scaled final-hit bonus damage; omits full rotation, skillGroups, and defaultTeammates. Optimizer minimum threshold hp=24000 caps [破暗] Lv12 (+900 sheer force).", "unsupportedMechanics": "Dream value state machine (entry +60, threshold 100, -25 per upgrade/follow-up, 8s follow-up CD, exit conditions), Ether Veil: Spring duration/extension timeline (40s base, max 300s, EX +16s, Ultimate +32s), [合唱] HP-scaled extra final-hit damage (34% + 3% * special Lv of max HP, 37%..82% for Lv1..16, Lv12: 70%), Ultimate dash damage-taken reduction/survival floor and Starlight Gathering healing zone (1% + 0.05% * chain Lv max HP/s, 1.05%..1.8% for Lv1..16, Lv12: 1.6%), C1 +5% decibel gain and [回音] stacks (max 4), C4 +100 decibels on Ether Veil start/extend (15s CD), signature W-Engine flat ER (+0.4..0.64/s).", "acquiredAt": "2026-12-19" }
+   "verification": { "officialEntryPageId": 1533, "officialEntryVersion": "1792244631", "officialEntrySha256": "532768316cbb75999e5dc5467522a28a5f7389e79deaee73720127cb6f3a73a9", "nanokaVersion": "3.4", "nanokaSha256": "2c2e33642a6df189a72df0c916c07871da1fa6ea1996ac37ef3c066ba1ed5545", "level60Stats": "Computed from Nanoka 3.4 (1451) base + floor(growth*59/10000) + ascension6 and matching HoYoWiki 1533 max-level row (HP 8477 / ATK 683 / DEF 594): Impact 83, AP 95, AM 96, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +12 base energyRegen (Nanoka prop 30501, cumulative 12/24/36 -> 156 i.e. 1.56/s at Core E/F), authored as { stat: energyRegen, value: 12, mode: flat, target: base } so ER% multiplies (1.2 + core). Core B/D/F each add +25 base ATK (758 at Core F).", "defaultObjective": "三次非失衡破晓，失衡时终结技突进撞击与终结打击各一次；合唱末击生命附伤按特殊技等级(34+3L)%计入合唱末击行（破晓 damage 与终结技 damage 吃，终结技 dash_hit 不吃）。", "unsupportedMechanics": "Dream value state machine (entry +60, threshold 100, -25 per upgrade/follow-up, 8s follow-up CD, exit conditions), Ether Veil: Spring duration/extension timeline (40s base, max 300s, EX +16s, Ultimate +32s), Ultimate dash damage-taken reduction/survival floor and Starlight Gathering healing zone (1% + 0.05% * chain Lv max HP/s, 1.05%..1.8% for Lv1..16, Lv12: 1.6%), C1 +5% decibel gain and [回音] stacks (max 4), C4 +100 decibels on Ether Veil start/extend (15s CD), signature W-Engine flat ER (+0.4..0.64/s). Modeled [合唱] HP final-hit term (34%+3%*special Lv) uses in-combat max HP * hpDamageMultiplier as a reference multiplier-zone assumption pending in-game frame testing.", "acquiredAt": "2026-12-19" }
   },
   {
    "id": "qianxia",
@@ -23294,26 +23532,17 @@
    ],
    "preferredDriveDiscs": {
     "defaultSetIds": [
-     "moonlight_lullaby",
-     "zzz_wiki_1001",
-     "swing_jazz"
+     "moonlight_lullaby"
     ],
-    "mainStatLimits": {
-     "4": [
-      "atkPct",
-      "critRate",
-      "critDmg"
-     ],
-     "5": [
-      "atkPct",
-      "physicalDmg",
-      "penRatio"
-     ],
-     "6": [
-      "energyRegen",
-      "atkPct"
-     ]
-    }
+    "optimizationPriorities": [
+     {
+      "type": "reach",
+      "stat": "atk",
+      "targetSource": { "kind": "mechanismCap", "mechanismId": "angelic_harmony_atk" }
+     },
+     { "type": "maximize", "stat": "energyRegen" },
+     { "type": "output" }
+    ]
    },
    "importantSubStats": [
     "atkPct",
@@ -23328,27 +23557,35 @@
     "critDmg"
    ],
    "defaultCalculationConfig": {
-    "mode": "single",
+    "mode": "custom",
     "cinemaLevel": 0,
-    "name": { "zhCN": "0影单次失衡终结技" },
+    "name": { "zhCN": "0影轰炸快接特别拍照技巧" },
     "events": [
      {
-      "id": "qianxia_stun_ultimate",
+      "id": "qianxia_ex_bubblegum_quick_chain",
       "kind": "direct",
       "count": 1,
-      "stunned": true,
+      "stunned": false,
       "critMode": "expected",
-      "skillRef": { "agentSkillId": "qianxia", "categoryId": "chain", "moveId": "ultimate_smash_everything", "rowId": "damage" }
+      "skillRef": { "agentSkillId": "qianxia", "categoryId": "special", "moveId": "ex_special_bubblegum_bomb", "rowId": "quick_chain_damage" }
+     },
+     {
+      "id": "qianxia_ex_photo_trick_damage",
+      "kind": "direct",
+      "count": 1,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "qianxia", "categoryId": "special", "moveId": "ex_special_photo_trick", "rowId": "damage" }
      }
     ],
-    "selectedEventId": "qianxia_stun_ultimate"
+    "selectedEventId": "qianxia_ex_bubblegum_quick_chain"
    },
    "sources": [
     "https://baike.mihoyo.com/zzz/wiki/content/1791/detail?mhy_presentation_style=fullscreen",
     "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1791&lang=zh-cn&app_sn=zzz_wiki",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1491.json"
    ],
-   "verification": { "officialEntryPageId": 1791, "officialEntryVersion": "1793885991", "officialEntrySha256": "ebb68315d276ce40a68bd0ef8dc81a4d6a9b66cd296c74947537234e8d8b2439", "nanokaVersion": "3.4", "nanokaSha256": "e1b23942a2f79319ee66d8d02d57321413e075d5b8cffa68be9cf83e30ee52a4", "level60Stats": "Computed from Nanoka 3.4 (1491) base + floor(growth*59/10000) + ascension6 and matching HoYoWiki 1791 max-level row (HP 8477 / ATK 675 / DEF 600): Impact 98, AP 95, AM 96, CRIT 5%/50%, base ER 1.0/s (stored as 100). Core A/C/E each add +7% ATK% (Nanoka prop 12102, format {0:0.#%}, cumulative 700/1400/2100 -> +21% at Core E/F); B/D/F each add +25 base ATK (750 at Core F).", "defaultObjective": "Single representative stunned Ultimate (ultimate_smash_everything: damage 4182% at Lv12), chosen over EX Special (ex_special_bubblegum_bomb: 1827.4% / ex_special_photo_trick synergy: 1905% at Lv12) as Qianxia's highest single-cast clean damage row; omits full rotation, skillGroups, and defaultTeammates.", "unsupportedMechanics": "Cat's Gaze mark application/refresh/trigger counts & Attack/Anomaly trigger damage (attributed to trigger agent), Claw Sharpener stacks (max 6) & Bubble off-field auto-cast, additional ability & C1 +15 energy on entry (180s CD), Ultimate healing (200..3950, 2950 at Lv12), C2 +200%/+300% Cat's Gaze multiplier bonus & periodic Claw Sharpener generation (every 10s), C6 -40% DMG taken/interruption resist/self-triggering Cat's Gaze as Attack/Claw Sharpener re-apply/team +50% Cat's Gaze DMG, signature W-Engine off-field ER (+0.6..0.96/s).", "acquiredAt": "2026-12-19" }
+   "verification": { "officialEntryPageId": 1791, "officialEntryVersion": "1793885991", "officialEntrySha256": "ebb68315d276ce40a68bd0ef8dc81a4d6a9b66cd296c74947537234e8d8b2439", "nanokaVersion": "3.4", "nanokaSha256": "e1b23942a2f79319ee66d8d02d57321413e075d5b8cffa68be9cf83e30ee52a4", "level60Stats": "Computed from Nanoka 3.4 (1491) base + floor(growth*59/10000) + ascension6 and matching HoYoWiki 1791 max-level row (HP 8477 / ATK 675 / DEF 600): Impact 98, AP 95, AM 96, CRIT 5%/50%, base ER 1.0/s (stored as 100). Core A/C/E each add +7% ATK% (Nanoka prop 12102, format {0:0.#%}, cumulative 700/1400/2100 -> +21% at Core E/F); B/D/F each add +25 base ATK (750 at Core F).", "defaultObjective": "非失衡长按强化特殊技，快速衔接版泡泡糖轰炸接普通版特别拍照技巧，不含队伍协同。", "unsupportedMechanics": "Cat's Gaze mark application/refresh/trigger counts & Attack/Anomaly trigger damage (attributed to trigger agent), Claw Sharpener stacks (max 6) & Bubble off-field auto-cast, additional ability & C1 +15 energy on entry (180s CD), Ultimate healing (200..3950, 2950 at Lv12), C2 +200%/+300% Cat's Gaze multiplier bonus & periodic Claw Sharpener generation (every 10s), C6 -40% DMG taken/interruption resist/self-triggering Cat's Gaze as Attack/Claw Sharpener re-apply/team +50% Cat's Gaze DMG, signature W-Engine off-field ER (+0.6..0.96/s).", "acquiredAt": "2026-12-19" }
   },
   {
    "id": "yaojiayin",
@@ -23756,26 +23993,17 @@
    ],
    "preferredDriveDiscs": {
     "defaultSetIds": [
-     "moonlight_lullaby",
-     "zzz_wiki_1001",
-     "swing_jazz"
+     "zzz_wiki_1001"
     ],
-    "mainStatLimits": {
-     "4": [
-      "atkPct",
-      "critRate",
-      "critDmg"
-     ],
-     "5": [
-      "atkPct",
-      "etherDmg",
-      "penRatio"
-     ],
-     "6": [
-      "atkPct",
-      "energyRegen"
-     ]
-    }
+    "optimizationPriorities": [
+     {
+      "type": "reach",
+      "stat": "atk",
+      "targetSource": { "kind": "mechanismCap", "mechanismId": "core_andante_atk" }
+     },
+     { "type": "maximize", "stat": "energyRegen" },
+     { "type": "output" }
+    ]
    },
    "importantSubStats": [
     "atkPct",
@@ -23792,25 +24020,25 @@
    "defaultCalculationConfig": {
     "mode": "single",
     "cinemaLevel": 0,
-    "name": { "zhCN": "0影单次失衡终结技" },
+    "name": { "zhCN": "0影单次追加震音" },
     "events": [
      {
-      "id": "yaojiayin_default_ultimate",
+      "id": "yaojiayin_default_chord_tremolo",
       "kind": "direct",
       "count": 1,
-      "stunned": true,
+      "stunned": false,
       "critMode": "expected",
-      "skillRef": { "agentSkillId": "yaojiayin", "categoryId": "chain", "moveId": "ultimate_fantasy_sonata", "rowId": "damage" }
+      "skillRef": { "agentSkillId": "yaojiayin", "categoryId": "special", "moveId": "special_chord_tremolo", "rowId": "damage" }
      }
     ],
-    "selectedEventId": "yaojiayin_default_ultimate"
+    "selectedEventId": "yaojiayin_default_chord_tremolo"
    },
    "sources": [
     "https://baike.mihoyo.com/zzz/wiki/content/1109/detail?mhy_presentation_style=fullscreen",
     "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1109&lang=zh-cn&app_sn=zzz_wiki",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1311.json"
    ],
-   "verification": { "officialEntryPageId": 1109, "officialEntryVersion": "1793184239", "officialEntrySha256": "d097a1293650e8da98fd96f9d7d8257692b442a463e426174c396d4389d900b6", "nanokaVersion": "3.4", "nanokaSha256": "f5764cb13d57ecaaaa66f0a129ca7686c5b8acd4664b4566a353f4155e919c90", "level60Stats": "Computed from Nanoka 3.4 (1311) base + floor(growth*59/10000) + ascension6: HP 8609, ATK 640 (715 at Core F), DEF 600, Impact 83, AP 92, AM 93, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it. Core B/D/F each add +25 base ATK (+75 total at Core F).", "defaultObjective": "Single representative stunned Ultimate (ultimate_fantasy_sonata, L12 3920%, stunned=true, expected crit) with no preset rotation, no skillGroups, and no default teammates. Recommended drive discs follow Support gearing (moonlight_lullaby, zzz_wiki_1001, swing_jazz; 4 atkPct/critRate/critDmg, 5 atkPct/etherDmg/penRatio, 6 atkPct/energyRegen). Players can set optimizer minimums.atk=3429 (C0-C1) or 2963 (C2+) to cap core passive ATK bonus (+1200 / +1600). Core passive and Aria Buff default to coverage 1, assuming Aria state and its ATK bonus are active when the Ultimate lands.", "unsupportedMechanics": "Chord energy-to-quick-assist state machine (25 energy = 1 Chord, 3s/1s quick-assist CD), Aria 40% DMG taken reduction and invulnerability off-field, Ultimate team heal (200-3950, L12 2950) and next-2-quick-assists-to-Chain replacement, Additional Ability extra 1 Tremolo + 3 Tone Clusters trigger, C1 1000 Decibels on entry (180s CD) and Sound of Blessing 1s invulnerability, C2 extra 1 Tremolo + 3 Tone Clusters (3s CD) and non-F core delta formula boundary, C4 free quick-assist window and class-specific quick-assist bonus (300% ATK Attack / +50% Anomaly buildup / +50% Daze), C6 10s auto-trigger CD on Precision Assist Capriccio hit 3, and signature W-Engine Elegant Vanity (zzz_wiki_1107) energy restore (5-7 per 5s).", "acquiredAt": "2026-12-19" }
+   "verification": { "officialEntryPageId": 1109, "officialEntryVersion": "1793184239", "officialEntrySha256": "d097a1293650e8da98fd96f9d7d8257692b442a463e426174c396d4389d900b6", "nanokaVersion": "3.4", "nanokaSha256": "f5764cb13d57ecaaaa66f0a129ca7686c5b8acd4664b4566a353f4155e919c90", "level60Stats": "Computed from Nanoka 3.4 (1311) base + floor(growth*59/10000) + ascension6: HP 8609, ATK 640 (715 at Core F), DEF 600, Impact 83, AP 92, AM 93, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it. Core B/D/F each add +25 base ATK (+75 total at Core F).", "defaultObjective": "非失衡追加震音一次，不预设精准支援或音簇。", "unsupportedMechanics": "Chord energy-to-quick-assist state machine (25 energy = 1 Chord, 3s/1s quick-assist CD), Aria 40% DMG taken reduction and invulnerability off-field, Ultimate team heal (200-3950, L12 2950) and next-2-quick-assists-to-Chain replacement, Additional Ability extra 1 Tremolo + 3 Tone Clusters trigger, C1 1000 Decibels on entry (180s CD) and Sound of Blessing 1s invulnerability, C2 extra 1 Tremolo + 3 Tone Clusters (3s CD) and non-F core delta formula boundary, C4 free quick-assist window and class-specific quick-assist bonus (300% ATK Attack / +50% Anomaly buildup / +50% Daze), C6 10s auto-trigger CD on Precision Assist Capriccio hit 3, and signature W-Engine Elegant Vanity (zzz_wiki_1107) energy restore (5-7 per 5s).", "acquiredAt": "2026-12-19" }
   },
   {
    "id": "youye",
@@ -24204,28 +24432,26 @@
    ],
    "preferredDriveDiscs": {
     "defaultSetIds": [
-     "moonlight_lullaby",
-     "swing_jazz",
-     "zzz_wiki_1001"
+     "moonlight_lullaby"
+    ],
+    "defaultTwoPieceSetIds": [
+     "phaethons_melody"
     ],
     "mainStatLimits": {
-     "4": [
-      "atkPct",
-      "critRate",
-      "critDmg",
-      "anomalyProficiency"
-     ],
-     "5": [
-      "atkPct",
-      "physicalDmg",
-      "penRatio"
-     ],
+     "4": [],
+     "5": [],
      "6": [
-      "anomalyMastery",
-      "energyRegen",
-      "atkPct"
+      "anomalyMastery"
      ]
-    }
+    },
+    "optimizationPriorities": [
+     {
+      "type": "reach",
+      "stat": "atk",
+      "targetSource": { "kind": "mechanismCap", "mechanismId": "tanuki_wish" }
+     },
+     { "type": "output" }
+    ]
    },
    "importantSubStats": [
     "atkPct",
@@ -24241,26 +24467,52 @@
     "critDmg"
    ],
    "defaultCalculationConfig": {
-    "mode": "single",
+    "mode": "custom",
     "cinemaLevel": 0,
-    "name": { "zhCN": "0影单次失衡终结技" },
+    "name": { "zhCN": "0影甜蜜惊吓40秒＋强击" },
     "events": [
      {
-      "id": "default_ultimate_surrender_or_prank",
+      "id": "youye_default_ex_cavity_alert",
       "kind": "direct",
       "count": 1,
-      "stunned": true,
+      "stunned": false,
       "critMode": "expected",
-      "skillRef": { "agentSkillId": "youye", "categoryId": "chain", "moveId": "ultimate_surrender_or_prank", "rowId": "damage" }
-     }
-    ]
+      "skillRef": { "agentSkillId": "youye", "categoryId": "special", "moveId": "ex_special_cavity_alert", "rowId": "damage" }
+     },
+     {
+      "id": "youye_default_sugar_spark",
+      "kind": "direct",
+      "count": 40,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "youye", "categoryId": "basic", "moveId": "basic_sugar_spark", "rowId": "damage" }
+     },
+     {
+      "id": "youye_default_hard_candy_shot",
+      "kind": "direct",
+      "count": 5,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "youye", "categoryId": "basic", "moveId": "basic_hard_candy_shot", "rowId": "damage" }
+     },
+     {
+      "id": "youye_default_sugar_spark_max",
+      "kind": "direct",
+      "count": 5,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "youye", "categoryId": "basic", "moveId": "basic_sugar_spark_max", "rowId": "damage" }
+     },
+     { "id": "youye_default_assault", "kind": "anomaly", "count": 1, "stunned": false, "settlementType": "attribute", "anomalyEffect": "assault", "anomalyVariant": "normal", "procCount": 1 }
+    ],
+    "selectedEventId": "youye_default_assault"
    },
    "sources": [
     "https://baike.mihoyo.com/zzz/wiki/content/1386/detail?mhy_presentation_style=fullscreen",
     "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1386&lang=zh-cn&app_sn=zzz_wiki",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1411.json"
    ],
-   "verification": { "officialEntryPageId": 1386, "officialEntryVersion": "1796214506", "officialEntrySha256": "b09d73399e51ef1c5b01358c91bacdd71100105f1ce5804faf9216cef539f055", "nanokaVersion": "3.4", "nanokaSha256": "ba0e1140f95443b7bcfdcedc5d1af2ee5032d294c5cbfd58510ed5d1d6427124", "level60Stats": "Computed from Nanoka 3.4 (1411) base + floor(growth*59/10000) + ascension6: HP 8829, ATK 683, DEF 612, Impact 86, AP 93, AM 88, CRIT 5%/50%, ER 120. Core A/C/E add +12 anomalyMasteryFlat (base panel addition, total +36 -> 124); Core B/D/F add +25 atkBase (total +75 -> 758).", "defaultObjective": "0影单次失衡终结技（ultimate_surrender_or_prank.damage, L12 2886.4%）；不预设队友与技能组，不编循环。", "unsupportedMechanics": "甜度点资源循环、甜蜜惊吓持续时间与每秒彩糖花火触发、异常积蓄效率提升（核心额外能力、2影、4影、彩糖花火）、1影入场回能30点、2影强制连携技与硬糖射击冷却缩减、4影触发快速支援、6影额外招架甜度点与蓄能300%攻击力追加炮弹及触发彩糖花火·极均未建模；额外能力暂按局外异常掌控读取（计算器不支持局内面板公式输出异常/紊乱增伤，专武局内+30异常掌控暂未计入额外能力上限）。", "acquiredAt": "2026-12-19" }
+   "verification": { "officialEntryPageId": 1386, "officialEntryVersion": "1796214506", "officialEntrySha256": "b09d73399e51ef1c5b01358c91bacdd71100105f1ce5804faf9216cef539f055", "nanokaVersion": "3.4", "nanokaSha256": "ba0e1140f95443b7bcfdcedc5d1af2ee5032d294c5cbfd58510ed5d1d6427124", "level60Stats": "Computed from Nanoka 3.4 (1411) base + floor(growth*59/10000) + ascension6: HP 8829, ATK 683, DEF 612, Impact 86, AP 93, AM 88, CRIT 5%/50%, ER 120. Core A/C/E add +12 anomalyMasteryFlat (base panel addition, total +36 -> 124); Core B/D/F add +25 atkBase (total +75 -> 758).", "defaultObjective": "非失衡首轮40秒，按12级甜蜜惊吓估算。小心蛀牙一次、彩糖花火40次、硬糖射击与彩糖花火·极各5次，另计一次强击。", "unsupportedMechanics": "甜度点资源循环、甜蜜惊吓持续时间与每秒彩糖花火触发、异常积蓄效率提升（核心额外能力、2影、4影、彩糖花火）、1影入场回能30点、2影强制连携技与硬糖射击冷却缩减、4影触发快速支援、6影额外招架甜度点与蓄能300%攻击力追加炮弹及触发彩糖花火·极均未建模；额外能力暂按局外异常掌控读取（计算器不支持局内面板公式输出异常/紊乱增伤，专武局内+30异常掌控暂未计入额外能力上限）。", "acquiredAt": "2026-12-19" }
   },
   {
    "id": "rina",
@@ -24692,25 +24944,20 @@
    ],
    "preferredDriveDiscs": {
     "defaultSetIds": [
-     "moonlight_lullaby",
-     "swing_jazz"
+     "moonlight_lullaby"
     ],
     "mainStatLimits": {
-     "4": [
-      "atkPct",
-      "critRate",
-      "critDmg",
-      "anomalyProficiency"
-     ],
+     "4": [],
      "5": [
-      "penRatio",
-      "electricDmg"
+      "penRatio"
      ],
-     "6": [
-      "energyRegen",
-      "atkPct"
-     ]
-    }
+     "6": []
+    },
+    "optimizationPriorities": [
+     { "type": "reach", "stat": "penRatio", "value": 72 },
+     { "type": "maximize", "stat": "energyRegen" },
+     { "type": "output" }
+    ]
    },
    "importantSubStats": [
     "atkPct",
@@ -24727,16 +24974,16 @@
    "defaultCalculationConfig": {
     "mode": "single",
     "cinemaLevel": 0,
-    "name": { "zhCN": "0影单次失衡终结技" },
-    "selectedEventId": "default_ultimate_queens_attendants",
+    "name": { "zhCN": "0影笨蛋消失魔法" },
+    "selectedEventId": "rina_default_ex_dimwit_disappearing_trick",
     "events": [
      {
-      "id": "default_ultimate_queens_attendants",
+      "id": "rina_default_ex_dimwit_disappearing_trick",
       "kind": "direct",
       "count": 1,
-      "stunned": true,
+      "stunned": false,
       "critMode": "expected",
-      "skillRef": { "agentSkillId": "rina", "categoryId": "chain", "moveId": "ultimate_queens_attendants", "rowId": "damage" }
+      "skillRef": { "agentSkillId": "rina", "categoryId": "special", "moveId": "ex_special_dimwit_disappearing_trick", "rowId": "damage" }
      }
     ]
    },
@@ -24745,7 +24992,7 @@
     "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=316&lang=zh-cn&app_sn=zzz_wiki",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1211.json"
    ],
-   "verification": { "officialEntryPageId": 316, "officialEntryVersion": "1785926836", "officialEntrySha256": "ec84d2771e635212a3317e31045ee8a25183acef0fb02bc520ffd49a09316361", "nanokaVersion": "3.4", "nanokaSha256": "6c522482db4160984e018e38d3366bcb3ad1c45eb6ec47f510bfc55cf023ee3c", "level60Stats": "Computed from Nanoka 3.4 (1211): HP 8609, ATK 642, DEF 600, Impact 83, AP 92, AM 93, CRIT 5%/50%, ER 120. Core A/C/E add +4.8% penRatio each (+14.4%); Core B/D/F add +25 atkBase each (717).", "defaultObjective": "0影单次失衡终结技（L12 4234.2%）；不预设队友与技能组，不编循环。", "potential": "P2-P6 的攻防系数两源一致；+1.6% 穿透率不随等级累加（576 ÷ 8 = 468 ÷ 6.5 = 72%，恰为核心 14.4% + 专武 24% + 5 号位 24% + 河豚电音 8% + 1.6%）。潜能1解锁[普通攻击：晨间清扫]与[普通攻击：午夜清扫]。", "unsupportedMechanics": "杜苏拉与安娜塔莎的在场时间、一尘不染与惊吓层数循环、终结技为队友回能、1影逗留时间、4影与专武的能量自动回复提升均未建模；核心被动穿透率增益与1影放大只对其他角色生效，由队友条目承载。", "acquiredAt": "2026-12-19" }
+   "verification": { "officialEntryPageId": 316, "officialEntryVersion": "1785926836", "officialEntrySha256": "ec84d2771e635212a3317e31045ee8a25183acef0fb02bc520ffd49a09316361", "nanokaVersion": "3.4", "nanokaSha256": "6c522482db4160984e018e38d3366bcb3ad1c45eb6ec47f510bfc55cf023ee3c", "level60Stats": "Computed from Nanoka 3.4 (1211): HP 8609, ATK 642, DEF 600, Impact 83, AP 92, AM 93, CRIT 5%/50%, ER 120. Core A/C/E add +4.8% penRatio each (+14.4%); Core B/D/F add +25 atkBase each (717).", "defaultObjective": "各潜能档统一按非失衡强化特殊技一次，不计人偶清扫。", "potential": "P2-P6 的攻防系数两源一致；+1.6% 穿透率不随等级累加（576 ÷ 8 = 468 ÷ 6.5 = 72%，恰为核心 14.4% + 专武 24% + 5 号位 24% + 河豚电音 8% + 1.6%）。潜能1解锁[普通攻击：晨间清扫]与[普通攻击：午夜清扫]。", "unsupportedMechanics": "杜苏拉与安娜塔莎的在场时间、一尘不染与惊吓层数循环、终结技为队友回能、1影逗留时间、4影与专武的能量自动回复提升均未建模；核心被动穿透率增益与1影放大只对其他角色生效，由队友条目承载。", "acquiredAt": "2026-12-19" }
   },
   {
    "id": "kafka",
@@ -24957,7 +25204,7 @@
       "effects": [],
       "buffModifiers": [],
       "mechanismRef": { "mechanismId": "cinema_1_disorder_damage" },
-      "effectIds": { "cinema_1_disorder_dmg": "kafka-c1-disorder-dmg" }
+      "effectIds": { "cinema_1_disorder_dmg": "kafka-c1-disorder-dmg", "cinema_1_discharge_res_ignore": "kafka-c1-discharge-res-ignore" }
      },
      {
       "cinemaLevel": 2,
@@ -25004,7 +25251,8 @@
         "target": {
          "kind": "skill",
          "skillTargets": [
-          { "kind": "specific", "agentSkillId": "kafka", "categoryId": "special", "skillType": "special", "moveId": "ex_special_nocturne_hunt_recitative" }
+          { "kind": "specific", "agentSkillId": "kafka", "categoryId": "special", "skillType": "special", "moveId": "ex_special_nocturne_hunt_recitative" },
+          { "kind": "specific", "agentSkillId": "kafka", "categoryId": "special", "skillType": "special", "moveId": "ex_special_nocturne_hunt_recitative", "rowId": "discharge_ap_bonus" }
          ]
         },
         "stat": "enemyDefIgnore",
@@ -25029,6 +25277,23 @@
         "mode": "flat",
         "value": 25,
         "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       },
+       {
+        "id": "cinema_1_discharge_res_ignore",
+        "type": "fixed",
+        "selfOnly": true,
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "kafka", "categoryId": "basic", "skillType": "basic", "moveId": "basic_torture", "rowId": "discharge_ap_bonus" },
+          { "kind": "specific", "agentSkillId": "kafka", "categoryId": "special", "skillType": "special", "moveId": "ex_special_nocturne_hunt_recitative", "rowId": "discharge_ap_bonus" },
+          { "kind": "specific", "agentSkillId": "kafka", "categoryId": "core_skill", "skillType": "core_skill", "moveId": "core_discharge", "rowId": "discharge_ap_bonus" }
+         ]
+        },
+        "stat": "allResIgnore",
+        "mode": "flat",
+        "value": 15,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
        }
       ],
       "buffModifiers": []
@@ -25039,7 +25304,7 @@
     {
      "cinemaLevel": 1,
      "name": { "zhCN": "绮梦华服的狂想" },
-     "description": { "zhCN": "全队角色造成的[紊乱]伤害提升25%；卡芙卡[掣电]造成的伤害无视目标15%的全属性伤害抗性；卡芙卡发动[终结技]时，回复10点能量。\n（[掣电]无视15%全属性抗性未建模：现有紊乱规则不能只作用于[掣电]）" },
+     "description": { "zhCN": "全队角色造成的[紊乱]伤害提升25%；卡芙卡[掣电]造成的伤害无视目标15%的全属性伤害抗性；卡芙卡发动[终结技]时，回复10点能量。" },
      "modeled": true
     },
     {
@@ -25069,7 +25334,7 @@
     {
      "cinemaLevel": 6,
      "name": { "zhCN": "命运交叉的城堡" },
-     "description": { "zhCN": "同一次[狩猎序曲]期间，卡芙卡最多可以连续发动6次[强化特殊技]；[强化特殊技：暮夜猎曲·宣叙]及其触发[掣电]的伤害无视目标30%的防御力；卡芙卡发动[终结技]后，接下来发动的6次[强化特殊技]的能量消耗降低至原本的50%，其中，[强化特殊技：暮夜猎曲·宣叙]的异常积蓄效率额外提升45%，重复触发时刷新可生效次数。\n（[强化特殊技：暮夜猎曲·宣叙]直接伤害的无视防御已建模；其触发[掣电]的无视防御未建模）" },
+     "description": { "zhCN": "同一次[狩猎序曲]期间，卡芙卡最多可以连续发动6次[强化特殊技]；[强化特殊技：暮夜猎曲·宣叙]及其触发[掣电]的伤害无视目标30%的防御力；卡芙卡发动[终结技]后，接下来发动的6次[强化特殊技]的能量消耗降低至原本的50%，其中，[强化特殊技：暮夜猎曲·宣叙]的异常积蓄效率额外提升45%，重复触发时刷新可生效次数。" },
      "modeled": true
     }
    ],
@@ -25079,6 +25344,7 @@
      "freedom_blues",
      "zzz_wiki_2116"
     ],
+    "defaultObjectiveMode": "damage",
     "mainStatLimits": {
      "4": [
       "anomalyProficiency",
@@ -25094,7 +25360,11 @@
       "anomalyMastery",
       "atkPct"
      ]
-    }
+    },
+    "optimizationPriorities": [
+     { "type": "reach", "stat": "energyRegen", "value": 2.88 },
+     { "type": "output" }
+    ]
    },
    "importantSubStats": [
     "anomalyProficiency",
@@ -25109,28 +25379,66 @@
    "defaultCalculationConfig": {
     "mode": "custom",
     "cinemaLevel": 0,
-    "name": { "zhCN": "0影单次失衡终结技（含极性紊乱）" },
-    "selectedEventId": "default_ultimate_polarized_disorder",
+    "name": { "zhCN": "0影三轮宣叙＋失序回响" },
+    "selectedEventId": "kafka_default_discordant_echo_polarized",
     "events": [
      {
-      "id": "default_ultimate_requiem_for_yesterday",
+      "id": "kafka_default_delirium_opening",
       "kind": "direct",
       "count": 1,
-      "stunned": true,
+      "stunned": false,
       "critMode": "expected",
-      "skillRef": { "agentSkillId": "kafka", "categoryId": "chain", "moveId": "ultimate_requiem_for_yesterday", "rowId": "damage" }
+      "skillRef": { "agentSkillId": "kafka", "categoryId": "special", "moveId": "special_nocturne_hunt_delirium", "rowId": "damage" }
      },
      {
-      "id": "default_ultimate_polarized_disorder",
+      "id": "kafka_default_recitative_normal",
+      "kind": "direct",
+      "count": 2,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "kafka", "categoryId": "special", "moveId": "ex_special_nocturne_hunt_recitative", "rowId": "damage" }
+     },
+     {
+      "id": "kafka_default_recitative_final",
+      "kind": "direct",
+      "count": 1,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "kafka", "categoryId": "special", "moveId": "ex_special_nocturne_hunt_recitative", "rowId": "final_round_damage" }
+     },
+     {
+      "id": "kafka_default_recitative_discharge",
+      "kind": "anomaly",
+      "settlementType": "disorder",
+      "anomalyEffect": "shock",
+      "disorderType": "polarized",
+      "polarizedRatioPct": 15,
+      "additionalProficiencySkillRef": { "agentSkillId": "kafka", "categoryId": "special", "moveId": "ex_special_nocturne_hunt_recitative", "rowId": "discharge_ap_bonus" },
+      "elapsedSeconds": 0,
+      "count": 3,
+      "stunned": false,
+      "label": "宣叙·掣电（感电）"
+     },
+     {
+      "id": "kafka_default_discordant_echo",
+      "kind": "direct",
+      "count": 1,
+      "stunned": false,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "kafka", "categoryId": "basic", "moveId": "basic_discordant_echo", "rowId": "damage" }
+     },
+     {
+      "id": "kafka_default_discordant_echo_polarized",
       "kind": "anomaly",
       "settlementType": "disorder",
       "anomalyEffect": "shock",
       "disorderType": "polarized",
       "polarizedRatioPct": 25,
-      "additionalProficiencySkillRef": { "agentSkillId": "kafka", "categoryId": "chain", "moveId": "ultimate_requiem_for_yesterday", "rowId": "polarized_ap_bonus" },
+      "additionalProficiencySkillRef": { "agentSkillId": "kafka", "categoryId": "basic", "moveId": "basic_discordant_echo", "rowId": "polarized_ap_bonus" },
       "elapsedSeconds": 0,
       "count": 1,
-      "stunned": true
+      "stunned": false,
+      "label": "失序回响·极性紊乱（感电）"
      }
     ]
    },
@@ -25139,7 +25447,7 @@
     "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=2296&lang=zh-cn&app_sn=zzz_wiki",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1651.json"
    ],
-   "verification": { "officialEntryPageId": 2296, "officialEntryVersion": "1796535871", "officialEntrySha256": "13938c5c0010de4c792e3317257ccfb290f5618a9f174d24449320f038620195", "nanokaVersion": "3.4", "nanokaSha256": "e6aa12deb1b8c97c21a5c1a64da60b35073fa843e75584ed0c514dfb249fdc84", "level60Stats": "Computed from Nanoka 3.4 (1651): HP 7788, ATK 797, DEF 612, Impact 86, AP 114, AM 112, CRIT 5%/50%, ER 120. Core A/C/E add +18 anomalyProficiency each (168); Core B/D/F add +25 atkBase each (872).", "defaultObjective": "0影单次失衡终结技：直接伤害与它自己触发的一次[极性紊乱]（以[感电]为前置异常、已流逝0秒）；不预设队友与技能组，不编循环。", "unsupportedMechanics": "[掣电]按极性紊乱事件手动添加，弹射到周围敌人的伤害、触发间隔与自动次数未建模；1影[掣电]无视15%抗性、4影连携技触发的[掣电]、6影[掣电]无视30%防御、即兴宣奏与能量循环、异常积蓄效率均未建模。", "acquiredAt": "2026-12-19" }
+   "verification": { "officialEntryPageId": 2296, "officialEntryVersion": "1796535871", "officialEntrySha256": "13938c5c0010de4c792e3317257ccfb290f5618a9f174d24449320f038620195", "nanokaVersion": "3.4", "nanokaSha256": "e6aa12deb1b8c97c21a5c1a64da60b35073fa843e75584ed0c514dfb249fdc84", "level60Stats": "Computed from Nanoka 3.4 (1651): HP 7788, ATK 797, DEF 612, Impact 86, AP 114, AM 112, CRIT 5%/50%, ER 120. Core A/C/E add +18 anomalyProficiency each (168); Core B/D/F add +25 atkBase each (872).", "defaultObjective": "非失衡，目标已感电，按满时长结算。暮夜猎曲起手，宣叙普通两轮和末轮共消耗60点能量，触发三次掣电。接失序回响和一次极性紊乱，需预存至少45点即兴宣奏，非从零循环。", "unsupportedMechanics": "4影连携触发的无倍率行[掣电]（手动60%极性紊乱）没有独立来源身份，不能单独识别一影15%全抗无视或六影宣叙[掣电]定向；[掣电]向周围弹射、10秒触发间隔与自动次数、即兴宣奏与能量循环、异常积蓄效率未建模；未绑定additionalProficiencySkillRef的手动极性紊乱不享受[掣电]定向无视。", "acquiredAt": "2026-12-19" }
   }
  ]
 }

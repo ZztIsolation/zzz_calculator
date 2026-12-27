@@ -218,4 +218,89 @@ compareCalculator("jane-extended-flinch-disorder", {
     },
 })
 
+for (const settlementType of ["attribute", "turbulence"]) {
+    for (const critMode of ["expected", "crit", "nonCrit"]) {
+        const input = {
+            agentId: "alice_thymefield",
+            coreSkillLevel: "F",
+            wEngineId: "zzz_wiki_212",
+            cinemaLevel: 0,
+            combatBuffs: {
+                activeBuffIds: [],
+                manualEffects: [{
+                    id: `${settlementType}-mastery-crit`,
+                    effects: [
+                        {
+                            id: "conv",
+                            type: "fixed",
+                            stat: "anomalyCritRatePerInitialMasteryAbove100",
+                            value: 0.5,
+                            mode: "flat",
+                            target: { kind: "anomaly", settlementTypes: ["attribute", "turbulence"], anomalyEffects: ["assault"] },
+                        },
+                        {
+                            id: "dmg",
+                            type: "fixed",
+                            stat: "anomalyCritDmg",
+                            value: 60,
+                            mode: "flat",
+                            target: { kind: "anomaly", settlementTypes: ["attribute", "turbulence"], anomalyEffects: ["assault"] },
+                        },
+                    ],
+                }],
+            },
+            damage: {
+                agentLevel: 60,
+                events: [{
+                    id: `${settlementType}-event`,
+                    kind: "anomaly",
+                    settlementType,
+                    anomalyEffect: "assault",
+                    procCount: 1,
+                    elapsedSeconds: 0,
+                    critMode,
+                    count: 1,
+                    stunned: false,
+                }],
+                target: { defense: 0, resistanceByElement: { physical: 0 } },
+            },
+        }
+        const label = `anomaly-mastery-crit-${settlementType}-${critMode}`
+        const calculator = createInCombatPanelCalculator(catalog, input)
+        const statIds = ["atkPct", "atkFlat", "anomalyProficiency", "anomalyMastery"]
+        const setIds = ["freedom_blues", "hormone_punk"]
+        const setIndexById = new Map(setIds.map((id, index) => [id, index]))
+        const denseTarget = calculator.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+        assert.ok(denseTarget, `${label} should compile dense target`)
+        const statValues = Float64Array.of(20, 120, 90, 80)
+        const setCountValues = Int16Array.of(4, 2)
+        const statTotals = new Map(statIds.map((id, index) => [id, statValues[index]]))
+        const setCounts = new Map(setIds.map((id, index) => [id, setCountValues[index]]))
+        const driveDiscs = Array.from({ length: 6 }, (_, index) => ({
+            id: `mastery-disc-${index}`,
+            partition: index + 1,
+            setId: index < 4 ? setIds[0] : setIds[1],
+            mainStat: { stat: "hpFlat", value: 0, mode: "flat" },
+            subStats: index === 0 ? statIds.map((stat, statIndex) => ({ stat, value: statValues[statIndex] })) : [],
+        }))
+
+        const full = calculator.calculate(driveDiscs, { round: false })
+        const compiled = calculator.scoreOnlyFromSummary(statTotals, setCounts)
+        const legacy = calculator.scoreOnlyFromSummaryLegacy(statTotals, setCounts)
+        const dense = denseTarget.scoreDense(statValues, setCountValues)
+
+        approxEqual(compiled.finalDamage, full.damage.totalFinalDamage, `${label} compiled vs full`)
+        approxEqual(legacy.finalDamage, full.damage.totalFinalDamage, `${label} legacy vs full`)
+        approxEqual(dense.finalDamage, full.damage.totalFinalDamage, `${label} dense vs full`)
+        if (critMode === "expected") {
+            const nonCritInput = {
+                ...input,
+                damage: { ...input.damage, events: [{ ...input.damage.events[0], critMode: "nonCrit" }] },
+            }
+            const nonCritFull = createInCombatPanelCalculator(catalog, nonCritInput).calculate(driveDiscs, { round: false })
+            assert.ok(compiled.finalDamage > nonCritFull.damage.totalFinalDamage, `${label} should gain anomaly crit from initial mastery`)
+        }
+    }
+}
+
 console.log("compiled score-only tests passed")

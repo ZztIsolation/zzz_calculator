@@ -1003,7 +1003,10 @@
       "zhao": [
         "combatBuffs.cinemaBuffs[c4].effects[zhao-c4-selected-crit-dmg].target -> agentSkillId=zhao/categoryId=basic/kind=specific/moveId=basic_final_verdict/skillType=basic",
         "combatBuffs.cinemaBuffs[c4].effects[zhao-c4-selected-crit-dmg].target -> agentSkillId=zhao/categoryId=chain/kind=specific/moveId=chain_temporary_partnership/skillType=chain",
-        "combatBuffs.cinemaBuffs[c4].effects[zhao-c4-selected-crit-dmg].target -> agentSkillId=zhao/categoryId=chain/kind=specific/moveId=ultimate_bunny_combo/skillType=ultimate"
+        "combatBuffs.cinemaBuffs[c4].effects[zhao-c4-selected-crit-dmg].target -> agentSkillId=zhao/categoryId=chain/kind=specific/moveId=ultimate_bunny_combo/skillType=ultimate",
+        "combatBuffs.sharedMechanisms[charged_verdict].effects[assist_followup_frostlight_reflection].target -> agentSkillId=zhao/categoryId=assist/kind=specific/moveId=assist_followup_frostlight_reflection/rowId=damage/skillType=assist",
+        "combatBuffs.sharedMechanisms[charged_verdict].effects[basic_final_verdict].target -> agentSkillId=zhao/categoryId=basic/kind=specific/moveId=basic_final_verdict/rowId=damage/skillType=basic",
+        "combatBuffs.sharedMechanisms[charged_verdict].effects[chain_temporary_partnership].target -> agentSkillId=zhao/categoryId=chain/kind=specific/moveId=chain_temporary_partnership/rowId=damage/skillType=chain"
       ],
       "caesar_king": [
         "combatBuffs.cinemaBuffs[c6].effects[caesar-c6-ex-assist-crit-rate].target -> agentSkillId=caesar_king/categoryId=assist/kind=specific/moveId=assist_followup_aiding_blade/skillType=assist",
@@ -1014,7 +1017,8 @@
         "combatBuffs.cinemaBuffs[c6].effects[caesar-c6-ex-assist-primary-dmg].target -> agentSkillId=caesar_king/categoryId=special/kind=specific/moveId=ex_special_overpowered_shield_bash/skillType=special"
       ],
       "robin": [
-        "combatBuffs.cinemaBuffs[c6].effects[robin-c6-ex-special-guaranteed-crit].target -> agentSkillId=robin/categoryId=special/kind=specific/moveId=ex_special_resonant_chime/skillType=special"
+        "combatBuffs.cinemaBuffs[c6].effects[robin-c6-ex-special-guaranteed-crit].target -> agentSkillId=robin/categoryId=special/kind=specific/moveId=ex_special_resonant_chime/skillType=special",
+        "combatBuffs.sharedMechanisms[resonant_chime_hp_bonus].effects[resonant_chime_hp_damage].target -> agentSkillId=robin/categoryId=special/kind=specific/moveId=ex_special_resonant_chime/rowId=damage/skillType=special"
       ],
       "lucia_elowen": [
         "combatBuffs.cinemaBuffs[c2].effects[lucia-c2-chorus-dmg].target -> agentSkillId=lucia_elowen/categoryId=assist/kind=specific/moveId=assist_followup_dreamweaving_harmony/skillType=assist",
@@ -1049,7 +1053,18 @@
         "combatBuffs.cinemaBuffs[c6].effects[lucia-c6-chorus-crit-rate].target -> agentSkillId=lucia_elowen/categoryId=dodge/kind=specific/moveId=dodge_counter_stardust_echo/rowId=chorus/skillType=dodge",
         "combatBuffs.cinemaBuffs[c6].effects[lucia-c6-chorus-crit-rate].target -> agentSkillId=lucia_elowen/categoryId=special/kind=specific/moveId=ex_special_reaper_concerto_daybreak/skillType=special",
         "combatBuffs.cinemaBuffs[c6].effects[lucia-c6-chorus-crit-rate].target -> agentSkillId=lucia_elowen/categoryId=special/kind=specific/moveId=special_reaper_concerto_storm/rowId=chorus/skillType=special",
-        "combatBuffs.cinemaBuffs[c6].effects[lucia-c6-chorus-crit-rate].target -> agentSkillId=lucia_elowen/categoryId=special/kind=specific/moveId=special_reaper_concerto_storm_follow_up/skillType=special"
+        "combatBuffs.cinemaBuffs[c6].effects[lucia-c6-chorus-crit-rate].target -> agentSkillId=lucia_elowen/categoryId=special/kind=specific/moveId=special_reaper_concerto_storm_follow_up/skillType=special",
+        "combatBuffs.sharedMechanisms[chorus_hp_final_hit].effects[chorus_hp_final_hit_damage].target -> agentSkillId=lucia_elowen/categoryId=assist/kind=specific/moveId=assist_followup_dreamweaving_harmony/rowId=damage/skillType=assist",
+        "combatBuffs.sharedMechanisms[chorus_hp_final_hit].effects[chorus_hp_final_hit_damage].target -> agentSkillId=lucia_elowen/categoryId=assist/kind=specific/moveId=assist_quick_mist_heavy_strike/rowId=chorus/skillType=assist",
+        "combatBuffs.sharedMechanisms[chorus_hp_final_hit].effects[chorus_hp_final_hit_damage].target -> agentSkillId=lucia_elowen/categoryId=assist/kind=specific/moveId=assist_quick_mist_heavy_strike_follow_up/rowId=damage/skillType=assist",
+        "combatBuffs.sharedMechanisms[chorus_hp_final_hit].effects[chorus_hp_final_hit_damage].target -> agentSkillId=lucia_elowen/categoryId=basic/kind=specific/moveId=basic_starlight_combo/rowId=chorus/skillType=basic",
+        "combatBuffs.sharedMechanisms[chorus_hp_final_hit].effects[chorus_hp_final_hit_damage].target -> agentSkillId=lucia_elowen/categoryId=basic/kind=specific/moveId=basic_starlight_combo_follow_up/rowId=damage/skillType=basic",
+        "combatBuffs.sharedMechanisms[chorus_hp_final_hit].effects[chorus_hp_final_hit_damage].target -> agentSkillId=lucia_elowen/categoryId=chain/kind=specific/moveId=chain_iridescent_theater/rowId=damage/skillType=chain",
+        "combatBuffs.sharedMechanisms[chorus_hp_final_hit].effects[chorus_hp_final_hit_damage].target -> agentSkillId=lucia_elowen/categoryId=chain/kind=specific/moveId=ultimate_advance_big_armor/rowId=damage/skillType=ultimate",
+        "combatBuffs.sharedMechanisms[chorus_hp_final_hit].effects[chorus_hp_final_hit_damage].target -> agentSkillId=lucia_elowen/categoryId=dodge/kind=specific/moveId=dodge_counter_stardust_echo/rowId=chorus/skillType=dodge",
+        "combatBuffs.sharedMechanisms[chorus_hp_final_hit].effects[chorus_hp_final_hit_damage].target -> agentSkillId=lucia_elowen/categoryId=special/kind=specific/moveId=ex_special_reaper_concerto_daybreak/rowId=damage/skillType=special",
+        "combatBuffs.sharedMechanisms[chorus_hp_final_hit].effects[chorus_hp_final_hit_damage].target -> agentSkillId=lucia_elowen/categoryId=special/kind=specific/moveId=special_reaper_concerto_storm/rowId=chorus/skillType=special",
+        "combatBuffs.sharedMechanisms[chorus_hp_final_hit].effects[chorus_hp_final_hit_damage].target -> agentSkillId=lucia_elowen/categoryId=special/kind=specific/moveId=special_reaper_concerto_storm_follow_up/rowId=damage/skillType=special"
       ],
       "yaojiayin": [
         "combatBuffs.cinemaBuffs[c6].effects[yaojiayin-c6-capriccio-hit3-crit-rate].target -> agentSkillId=yaojiayin/categoryId=basic/kind=specific/moveId=basic_capriccio/rowId=hit_3_max/skillType=basic",
@@ -1077,7 +1092,11 @@
         "combatBuffs.cinemaBuffs[c6].effects[qianxia-c6-guaranteed-crit].target -> kind=skillType/skillType=ultimate"
       ],
       "kafka": [
-        "combatBuffs.cinemaBuffs[c6].effects[kafka-c6-recitative-def-ignore].target -> agentSkillId=kafka/categoryId=special/kind=specific/moveId=ex_special_nocturne_hunt_recitative/skillType=special"
+        "combatBuffs.cinemaBuffs[c6].effects[kafka-c6-recitative-def-ignore].target -> agentSkillId=kafka/categoryId=special/kind=specific/moveId=ex_special_nocturne_hunt_recitative/rowId=discharge_ap_bonus/skillType=special",
+        "combatBuffs.cinemaBuffs[c6].effects[kafka-c6-recitative-def-ignore].target -> agentSkillId=kafka/categoryId=special/kind=specific/moveId=ex_special_nocturne_hunt_recitative/skillType=special",
+        "combatBuffs.sharedMechanisms[cinema_1_disorder_damage].effects[cinema_1_discharge_res_ignore].target -> agentSkillId=kafka/categoryId=basic/kind=specific/moveId=basic_torture/rowId=discharge_ap_bonus/skillType=basic",
+        "combatBuffs.sharedMechanisms[cinema_1_disorder_damage].effects[cinema_1_discharge_res_ignore].target -> agentSkillId=kafka/categoryId=core_skill/kind=specific/moveId=core_discharge/rowId=discharge_ap_bonus/skillType=core_skill",
+        "combatBuffs.sharedMechanisms[cinema_1_disorder_damage].effects[cinema_1_discharge_res_ignore].target -> agentSkillId=kafka/categoryId=special/kind=specific/moveId=ex_special_nocturne_hunt_recitative/rowId=discharge_ap_bonus/skillType=special"
       ]
     },
     "data/combat_buffs.json": {

@@ -115,7 +115,7 @@ for (const [caseIndex, events] of eventCases.entries()) {
 for (const change of [
     { formula: { expression: "x * x" } },
     { formula: { expression: "clamp(floor(max(x - 1.2, 0) / 0.01) * -0.21, 0, 35)" } },
-    { source: { ...energyRules[0].source, stat: "atk" } },
+    { formula: { expression: "1 / (x + 1)" } },
     { target: { kind: "anomaly", settlementType: "release" } },
     { requirement: { outOfCombatStat: { stat: "energyRegen", min: 2 } } },
 ]) {

@@ -55,6 +55,7 @@ export function isWorkerRequest(value: unknown): value is WorkerRequest {
   if (typeof value.runId !== "string" || !value.runId) return false
   if (value.type === "cancel") return true
   if (record(value.input) && value.input.agentId !== undefined && typeof value.input.agentId !== "string") return false
+  if (record(value.input) && value.input.settings != null && !record(value.input.settings)) return false
   return (value.type === "preview" || value.type === "start")
     && (value.input === undefined || record(value.input))
     && (value.catalog === undefined || record(value.catalog))
@@ -84,10 +85,24 @@ export function validFinalRows(rows: unknown): boolean {
   if (rows.length > RESULT_LIMIT) return false
   let rank = 0
   let previous: object | undefined
+  let expectedRankingLength: number | null = null
   for (const row of rows) {
     if (!record(row) || row.rank !== ++rank
       || typeof row.score !== "number" || !Number.isFinite(row.score)
       || !sixSlotDiscMap(row.driveDiscs, row.driveDiscIdsBySlot)) return false
+    let rowRankingLength = 0
+    if (row.rankingValues !== undefined) {
+      if (!Array.isArray(row.rankingValues) || !row.rankingValues.length) return false
+      for (const value of row.rankingValues) {
+        if (typeof value !== "number" || !Number.isFinite(value)) return false
+      }
+      rowRankingLength = row.rankingValues.length
+    }
+    if (expectedRankingLength === null) {
+      expectedRankingLength = rowRankingLength
+    } else if (rowRankingLength !== expectedRankingLength) {
+      return false
+    }
     try {
       if (previous && compareTopResult(previous, row) > 0) return false
     } catch {

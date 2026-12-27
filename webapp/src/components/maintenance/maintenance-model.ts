@@ -1,11 +1,14 @@
 import {
   applySystemManagedMaintenanceFields,
+  FIELD_BUFF_GAME_VERSIONS,
   SYSTEM_MANAGED_SKILL_GROUP_COUNTS,
 } from "@core/maintenanceValidation.js"
 import { legacySkillTypeForMove, normalizeSkillTargetsInValue } from "@core/skillTargets.js"
 import { anomalySettlementTypes, normalizeLegacyEffectAppliesToInValue } from "@core/effectRuleTargets.js"
 import { isAllowedInCombatFormulaOutput, migrateLegacyBloodMarrowWEngine } from "@core/effectFormula.js"
 import { isReleaseSettlement, isVelinaReleaseAgent, normalizeAnomalyReleaseEventForAgent } from "@core/anomalyRelease.js"
+import { isPercentPanelStat } from "@core/panelStats.js"
+import { outOfCombatPriorityStatLabel } from "@/utils/optimizerObjectives"
 
 export type ResourceValue =
   | "agents"
@@ -156,6 +159,9 @@ const FIELD_LABELS: Record<string, string> = {
   defaultSetIds: "默认 4 件套",
   defaultTwoPieceSetIds: "默认 2 件套",
   defaultFourPieceBuffRuntimeInputs: "推荐 4 件套默认触发参数",
+  defaultObjectiveMode: "默认优化模式",
+  optimizationPriorities: "推荐优化优先级",
+  targetSource: "动态目标来源",
   mainStatLimits: "主词条限制",
   importantSubStats: "重要副词条",
   importantPanelStats: "重要面板属性",
@@ -227,7 +233,7 @@ function options(...entries: Array<[string | number, string]>): SelectOption[] {
   return entries.map(([value, label]) => ({ value, label }))
 }
 
-const ENUM_OPTIONS: Record<string, SelectOption[]> = {
+export const ENUM_OPTIONS: Record<string, SelectOption[]> = {
   rarity: options(["S", "S"], ["A", "A"], ["B", "B"]),
   attribute: options(
     ["physical", "物理"], ["fire", "火"], ["ice", "冰"], ["electric", "电"], ["ether", "以太"],
@@ -244,7 +250,7 @@ const ENUM_OPTIONS: Record<string, SelectOption[]> = {
   damageBasis: options(["atk", "攻击力"], ["def", "防御力"], ["sheerForce", "贯穿力"], ["anomalyProficiency", "异常精通"]),
   anomalyVariant: options(["normal", "普通异常"], ["polarizedAssault", "极性强击"]),
   modeId: options(["defense_v5", "式舆防卫战"], ["critical_assault", "危局强袭战"]),
-  gameVersion: options(["3.0", "3.0 版本"], ["3.1", "3.1 版本"], ["3.2", "3.2 版本"], ["3.3", "3.3 版本"]),
+  gameVersion: FIELD_BUFF_GAME_VERSIONS.map(version => ({ label: `${version} 版本`, value: version })),
   phaseNo: options([1, "第 1 期"], [2, "第 2 期"], [3, "第 3 期"], [4, "第 4 期"]),
   operation: options(
     ["multiplyResolvedValue", "乘算已解析效果"],
@@ -817,6 +823,7 @@ export function cloneForCreate(resource: ResourceValue, input: any): any {
   if (resource === "agents") {
     internalReferenceKeys.add("mechanismId")
     internalReferenceKeys.add("targetMechanismId")
+    internalReferenceKeys.add("effectId")
   }
   function remap(value: any, path = "") {
     if (Array.isArray(value)) {
@@ -904,9 +911,45 @@ export function searchableText(resource: ResourceValue, item: any): string {
   return visible.filter(Boolean).join(" ").toLowerCase()
 }
 
-export function maskedPreview(value: any, driveDiscSets: any[] = []): any {
-  if (Array.isArray(value)) return value.map(item => maskedPreview(item, driveDiscSets))
+function formatPreviewPriorityRule(rule: any, sharedMechanisms: any[]): string {
+  if (!rule || typeof rule !== "object") return ""
+  if (rule.type === "output") return "当前计算目标输出最高"
+  const statText = outOfCombatPriorityStatLabel(rule.stat)
+  if (rule.type === "maximize") return `${statText} 越高越好`
+  if (rule.type === "reach") {
+    if (rule.targetSource?.kind === "mechanismCap") {
+      const mechId = String(rule.targetSource.mechanismId ?? "")
+      const found = sharedMechanisms.find((item: any) => item?.id === mechId)
+      const mechName = textOf(found?.name) || "未知共享机制"
+      return `${statText} 优先达到（随机制：${mechName}）`
+    }
+    const value = Number(rule.value)
+    if (Number.isFinite(value)) {
+      const unit = isPercentPanelStat(String(rule.stat ?? "")) ? "%" : ""
+      return `${statText} 优先达到 ${value}${unit}`
+    }
+    return `${statText} 优先达到`
+  }
+  return ""
+}
+
+function formatPreviewObjectiveMode(mode: unknown): string {
+  if (mode === "damage") return "伤害优先"
+  if (mode === "priority") return "属性优先"
+  return String(mode ?? "")
+}
+
+export function maskedPreview(value: any, driveDiscSets: any[] = [], sharedMechanisms?: any[]): any {
+  const mechanisms = Array.isArray(sharedMechanisms)
+    ? sharedMechanisms
+    : (value && typeof value === "object" && !Array.isArray(value) && Array.isArray(value.combatBuffs?.sharedMechanisms)
+        ? value.combatBuffs.sharedMechanisms
+        : [])
+  if (Array.isArray(value)) return value.map(item => maskedPreview(item, driveDiscSets, mechanisms))
   if (!value || typeof value !== "object") return value
+  const nextMechanisms = Array.isArray(value.combatBuffs?.sharedMechanisms)
+    ? value.combatBuffs.sharedMechanisms
+    : mechanisms
   const discPreferenceFields = ["defaultSetIds", "defaultTwoPieceSetIds", "defaultFourPieceBuffRuntimeInputs"]
   return Object.fromEntries(Object.entries(value)
     .filter(([key]) => discPreferenceFields.includes(key) || (!key.startsWith("_")
@@ -922,11 +965,15 @@ export function maskedPreview(value: any, driveDiscSets: any[] = []): any {
       && key !== "step"
       && key !== "authoredCountRange"
       && key !== "maintenanceType"))
-    .map(([key, child]) => key === "defaultFourPieceBuffRuntimeInputs"
-      ? [fieldLabel(key), maskedPreview(child, driveDiscSets)]
+    .map(([key, child]) => key === "defaultObjectiveMode"
+      ? [fieldLabel(key), formatPreviewObjectiveMode(child)]
+      : key === "optimizationPriorities"
+        ? [fieldLabel(key), (Array.isArray(child) ? child : []).map(rule => formatPreviewPriorityRule(rule, nextMechanisms)).filter(Boolean)]
+      : key === "defaultFourPieceBuffRuntimeInputs"
+      ? [fieldLabel(key), maskedPreview(child, driveDiscSets, nextMechanisms)]
       : discPreferenceFields.includes(key)
         ? [fieldLabel(key), (Array.isArray(child) ? child : []).map(id => textOf(driveDiscSets.find(set => set.id === id)?.name) || "未知套装")]
       : key === "coverage" && child && typeof child === "object"
       ? [key, { default: `${Number((Number((child as any).default ?? 1) * 100).toFixed(2))}%` }]
-      : [key, maskedPreview(child, driveDiscSets)]))
+      : [key, maskedPreview(child, driveDiscSets, nextMechanisms)]))
 }

@@ -7,6 +7,7 @@ import DamageSummaryBar from "@/components/DamageSummaryBar.vue"
 import DamageWhiteBox from "@/components/DamageWhiteBox.vue"
 import PanelStatTable from "@/components/PanelStatTable.vue"
 import { useCatalogStore } from "@/stores/catalog"
+import type { PriorityPanelBadge } from "@/utils/optimizerObjectives"
 
 export interface WorkbenchResultCalculationContext {
   result: any
@@ -23,8 +24,10 @@ const props = withDefaults(defineProps<{
   selectedAgent: any
   selectedSkillCatalog: any
   calculationContext: WorkbenchResultCalculationContext
+  objectiveBadges?: Record<string, PriorityPanelBadge> | null
 }>(), {
   luminescenceParametersValid: true,
+  objectiveBadges: null,
 })
 
 const emit = defineEmits<{
@@ -93,6 +96,7 @@ const displayError = computed(() => formatDamageError(calculationError.value))
               :damage-element="activeDamageElement"
               :important-stats="selectedAgent?.importantPanelStats"
               :focus-important-only="focusImportantStats"
+              :objective-badges="objectiveBadges"
             />
           </div>
         </section>

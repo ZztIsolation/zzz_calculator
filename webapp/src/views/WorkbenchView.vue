@@ -2,7 +2,7 @@
 import { computed, defineAsyncComponent, inject, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch, type Component } from "vue"
 import { routerKey } from "vue-router"
 import { NButton, NInputNumber, NPopover, NSelect, NTooltip, useMessage } from "naive-ui"
-import { AlertCircle, ArrowRight, Ban, CheckSquare, ChevronRight, Disc3, LineChart, LockKeyhole, Plus, Save, SlidersHorizontal, Square, UnlockKeyhole, Users, X } from "lucide-vue-next"
+import { AlertCircle, ArrowRight, Ban, CheckSquare, ChevronRight, Columns2, Disc3, LineChart, LockKeyhole, Plus, Save, SlidersHorizontal, Square, UnlockKeyhole, Users, X } from "lucide-vue-next"
 import DriveDiscSlotCard from "@/components/DriveDiscSlotCard.vue"
 import AgentSelect from "@/components/AgentSelect.vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
@@ -39,6 +39,7 @@ const loadCalculationConfigModal = createRetryableLoader(() => import("@/compone
 const loadDriveDiscAnalysisModal = createRetryableLoader(() => import("@/components/DriveDiscAnalysisModal.vue"))
 const loadDriveDiscPickerModal = createRetryableLoader(() => import("@/components/DriveDiscPickerModal.vue"))
 const loadOptimizerConfigModal = createRetryableLoader(() => import("@/components/OptimizerConfigModal.vue"))
+const loadOptimizerComparisonModal = createRetryableLoader(() => import("@/components/OptimizerComparisonModal.vue"))
 const loadOptimizerSetChoiceModal = createRetryableLoader(() => import("@/components/workbench/OptimizerSetChoiceModal.vue"))
 const CustomPanelWorkbenchColumn = defineAsyncComponent(() => import("@/components/custom-panel/CustomPanelWorkbenchColumn.vue"))
 import { thumbnailForAgent, thumbnailForBuff, thumbnailForDriveDiscSet } from "@/utils/assets"
@@ -90,6 +91,15 @@ import { isLuminescenceSettlement } from "@core/luminescence.js"
 import { isCustomBuffEnabled } from "@core/shared-combat.js"
 import { resolveLuminescenceParameters } from "@/utils/luminescenceParameters"
 import { evaluateOptimalComparison } from "@/utils/optimalComparison"
+import {
+  defaultObjectiveModeForAgent,
+  findUnresolvedPriorityRules,
+  hasActivePriorityObjectives,
+  recommendedPrioritiesForAgent,
+  sameOptimizationPriorities,
+  type OptimizerObjectiveMode,
+} from "@core/optimizer-objectives.js"
+import { evaluateWorkbenchObjectiveDisplay, formatPriorityChain } from "@/utils/optimizerObjectives"
 
 const catalogStore = useCatalogStore()
 const accountStore = useAccountStore()
@@ -152,6 +162,7 @@ let disposed = false
 let optimizationRequest = 0
 function invalidateOptimization() {
   showOptimizerConfig.value = false
+  showOptimizerComparison.value = false
   showManualDiscPicker.value = false
   activeManualDiscSlot.value = 0
   showFourPieceSetModal.value = false
@@ -246,6 +257,8 @@ async function refreshAutomaticTeammates() {
 const showCalculationConfig = ref(false)
 const showEnemyTargetModal = ref(false)
 const showOptimizerConfig = ref(false)
+const pendingOptimizerObjectiveMode = ref<OptimizerObjectiveMode | null>(null)
+const showOptimizerComparison = ref(false)
 const showDriveDiscAnalysis = ref(false)
 const showFourPieceSetModal = ref(false)
 const showTwoPieceSetModal = ref(false)
@@ -260,6 +273,7 @@ const mountedModals = reactive({
   fourPieceSet: false,
   twoPieceSet: false,
   optimizerConfig: false,
+  optimizerComparison: false,
 })
 watch(showBuffPicker, visible => { if (visible) mountedModals.buffPicker = true })
 watch(showCalculationConfig, visible => { if (visible) mountedModals.calculationConfig = true })
@@ -267,7 +281,14 @@ watch(showDriveDiscAnalysis, visible => { if (visible) mountedModals.driveDiscAn
 watch(showManualDiscPicker, visible => { if (visible) mountedModals.manualDiscPicker = true })
 watch(showFourPieceSetModal, visible => { if (visible) mountedModals.fourPieceSet = true })
 watch(showTwoPieceSetModal, visible => { if (visible) mountedModals.twoPieceSet = true })
-watch(showOptimizerConfig, visible => { if (visible) mountedModals.optimizerConfig = true })
+watch(showOptimizerConfig, visible => {
+  if (visible) {
+    mountedModals.optimizerConfig = true
+  } else {
+    pendingOptimizerObjectiveMode.value = null
+  }
+})
+watch(showOptimizerComparison, visible => { if (visible) mountedModals.optimizerComparison = true })
 
 function createModalAsyncComponent<T extends Component>(
   loader: () => Promise<{ default: T } | T>,
@@ -304,6 +325,10 @@ const DriveDiscPickerModal = createModalAsyncComponent(loadDriveDiscPickerModal,
 const OptimizerConfigModal = createModalAsyncComponent(loadOptimizerConfigModal, () => {
   showOptimizerConfig.value = false
   mountedModals.optimizerConfig = false
+})
+const OptimizerComparisonModal = createModalAsyncComponent(loadOptimizerComparisonModal, () => {
+  showOptimizerComparison.value = false
+  mountedModals.optimizerComparison = false
 })
 const OptimizerSetChoiceModal = createModalAsyncComponent(loadOptimizerSetChoiceModal, () => {
   showFourPieceSetModal.value = false
@@ -503,12 +528,14 @@ const optimizerReady = computed(() => inventoryReady.value && !!buildStore.agent
 const canTriggerOptimization = computed(() => Boolean(
   optimizerReady.value && buildStore.agentId
   && buildStore.wEngineId
-  && optimizerStore.fourPieceSetIds.length,
+  && optimizerStore.fourPieceSetIds.length
+  && !hasUnresolvedPriorityRules.value,
 ))
 const optimizerBlockedReason = computed(() => {
   if (!buildStore.agentId) return "请先选择角色"
   if (!buildStore.wEngineId) return "请先选择音擎"
   if (!optimizerStore.fourPieceSetIds.length) return "请至少选择一套限定 4 件套后开始优化"
+  if (hasUnresolvedPriorityRules.value) return "动态优化目标已失效，请打开优化条件修正或切换为伤害优先"
   return ""
 })
 const optimizerNeedsRerun = computed(() => Boolean(
@@ -786,6 +813,51 @@ const canSaveCurrentScheme = computed(() => {
   }
   return false
 })
+const defaultAgentObjectiveMode = computed<OptimizerObjectiveMode>(() => defaultObjectiveModeForAgent(selectedAgent.value))
+const recommendedAgentPriorities = computed(() => recommendedPrioritiesForAgent(selectedAgent.value))
+const priorityResolutionContext = computed(() => ({
+  agent: selectedAgent.value,
+  coreSkillLevel: String(buildStore.coreSkillLevel ?? ""),
+  cinemaLevel: Number(buildStore.cinemaLevel ?? 0),
+  potentialLevel: Number(buildStore.potentialLevel ?? 0),
+  skillLevelsByCategory: buildStore.skillLevels,
+  activeBuffIds: activeBuffIdsForPanel.value,
+  runtimeInputs: buildStore.runtimeInputs,
+}))
+const isPriorityObjectiveMode = computed(() => optimizerStore.objectiveMode === "priority")
+const unresolvedPriorityRules = computed(() => (
+  isPriorityObjectiveMode.value
+    ? findUnresolvedPriorityRules(optimizerStore.optimizationPriorities, priorityResolutionContext.value)
+    : []
+))
+const hasUnresolvedPriorityRules = computed(() => unresolvedPriorityRules.value.length > 0)
+const hasCustomPriorities = computed(() => isPriorityObjectiveMode.value
+  && optimizerStore.optimizationPriorities.length > 0
+  && (!recommendedAgentPriorities.value.length
+    || !sameOptimizationPriorities(optimizerStore.optimizationPriorities, recommendedAgentPriorities.value)))
+const priorityChainSummary = computed(() => {
+  if (!isPriorityObjectiveMode.value) return ""
+  if (hasUnresolvedPriorityRules.value) return "动态目标已失效 · 点击修正"
+  const text = formatPriorityChain(optimizerStore.optimizationPriorities, catalogStore.meta, priorityResolutionContext.value)
+  return text || "点击配置属性优先级"
+})
+
+function switchWorkbenchObjectiveMode(mode: OptimizerObjectiveMode) {
+  if (!optimizerReady.value || optimizerStore.isBusy) return
+  if (optimizerStore.objectiveMode === mode) return
+  if (mode === "priority"
+    && !hasActivePriorityObjectives("priority", optimizerStore.optimizationPriorities)
+    && !recommendedAgentPriorities.value.some(rule => rule.type !== "output")) {
+    pendingOptimizerObjectiveMode.value = "priority"
+    showOptimizerConfig.value = true
+    return
+  }
+  optimizerStore.setObjectiveMode(mode, selectedAgent.value, buildStore.agentId)
+  if (mode === "damage") {
+    optimizerStore.clearUnresolvedPriorityError()
+  }
+}
+
 const optimizerConditions = computed(() => {
   if (!optimizerReady.value) return { mainStats: "条件暂不可用", minimum: "", title: "请先加载库存" }
   const slots = ["4", "5", "6"].filter(slot => optimizerStore.mainStatLimits[slot]?.length)
@@ -793,10 +865,13 @@ const optimizerConditions = computed(() => {
     : slots.length === 3 ? "主词条已限定" : slots.join("、") + " 号位已限定"
   const limits = minimumSummary(optimizerStore.minimums)
   const first = limits[0] ?? "面板不限"
+  const constraintParts = [mainStats, ...(limits.length ? limits : [first])]
   return {
     mainStats,
     minimum: limits.length > 1 ? first + " 等 " + limits.length + " 项" : first,
-    title: [mainStats, ...(limits.length ? limits : [first])].join(" · "),
+    title: isPriorityObjectiveMode.value && priorityChainSummary.value
+      ? `${priorityChainSummary.value} · ${constraintParts.join(" · ")}`
+      : constraintParts.join(" · "),
   }
 })
 watch(topOptimizedResultSchemes, schemes => {
@@ -1331,7 +1406,60 @@ const optimalComparison = computed(() => evaluateOptimalComparison({
 const optimizerReferenceScore = computed<number | null>(() => (
   optimalComparison.value.visible ? optimalComparison.value.referenceScore : null
 ))
-const showDriveDiscComparisonPercentage = computed(() => optimalComparison.value.visible)
+const workbenchObjectiveDisplay = computed(() => evaluateWorkbenchObjectiveDisplay({
+  objectiveMode: optimizerStore.objectiveMode,
+  priorities: optimizerStore.optimizationPriorities,
+  agent: selectedAgent.value,
+  meta: catalogStore.meta,
+  priorityContext: priorityResolutionContext.value,
+  outOfCombatPanel: activeOutOfCombat.value?.panel ?? null,
+  currentDamage: unifiedDisplayScore.value,
+  referenceScheme: bestOptimizedScheme.value,
+  referenceValid: optimalComparisonContextValid.value,
+  sameAsReference: optimalComparison.value.sameLoadout,
+  isStale: buildStore.discMode === "optimized" && (optimizerResultsAreStale.value || optimizerInventoryStale.value),
+  isManualOutsideReference: buildStore.discMode !== "optimized",
+}))
+const showDriveDiscComparisonPercentage = computed(() => !workbenchObjectiveDisplay.value.active && optimalComparison.value.visible)
+const canOpenOptimizerComparison = computed(() => topOptimizedResultSchemes.value.length > 0 && !optimizerStore.resultsAreProvisional)
+const manualDiscsForComparison = computed(() => {
+  if (!showOptimizerComparison.value || !inventoryReady.value) return []
+  return inventoryStore.calculatorDriveDiscs({
+    mode: "manual",
+    idsBySlot: buildStore.manualDriveDiscIdsBySlot,
+    loadoutId: "",
+    agentId: buildStore.agentId,
+    optimizedDriveDiscs: [],
+  })
+})
+const manualComparisonSnapshot = computed(() => {
+  if (!showOptimizerComparison.value || !manualDiscsForComparison.value.length || !catalogStore.catalog || !catalogStore.meta) {
+    return { panel: null as Record<string, number> | null, score: null as number | null, setText: "" }
+  }
+  try {
+    const manualRuntime = activeDriveDisc4pcRuntimeInputs(catalogStore.catalog, manualDiscsForComparison.value, optimizerStore.settings)
+    const input = buildStore.buildInput(catalogStore.catalog, catalogStore.meta, manualDiscsForComparison.value, { runtimeInputs: manualRuntime })
+    const out = calculateOutOfCombatPanel(catalogStore.catalog, input)
+    const counts = new Map<string, { name: string, count: number }>()
+    for (const disc of manualDiscsForComparison.value) {
+      const id = String(disc?.setId ?? "")
+      if (!id) continue
+      const name = driveDiscSetName(disc)
+      const existing = counts.get(id)
+      if (existing) existing.count += 1
+      else counts.set(id, { name, count: 1 })
+    }
+    const setText = [...counts.values()]
+      .filter(item => item.count >= 2)
+      .sort((a, b) => b.count - a.count)
+      .map(item => `${item.name} ${item.count >= 4 ? "4" : "2"}`)
+      .join(" + ") || "散件"
+    const score = buildStore.discMode === "manual" ? currentDriveDiscScore.value : null
+    return { panel: out?.panel ?? null, score, setText }
+  } catch {
+    return { panel: null, score: null, setText: "" }
+  }
+})
 const selectedAgentImportantSubStats = computed(() => {
   const agentId = String(buildStore.agentId ?? "")
   const metaAgent = (catalogStore.meta?.agents ?? []).find((agent: any) => String(agent?.id ?? "") === agentId)
@@ -1391,6 +1519,7 @@ watch(isCustomPanelMode, customActive => {
       optimizerStore.cancel()
     }
     showOptimizerConfig.value = false
+    showOptimizerComparison.value = false
     showDriveDiscAnalysis.value = false
     showFourPieceSetModal.value = false
     showTwoPieceSetModal.value = false
@@ -1684,6 +1813,13 @@ async function runOptimization() {
   if (!luminescenceParametersValid.value) {
     optimizerStore.failBeforeRun(
       "请先填写有效的队友初始攻击力和耀变伤害占比。",
+      optimizerStore.settings,
+    )
+    return
+  }
+  if (hasUnresolvedPriorityRules.value) {
+    optimizerStore.failBeforeRun(
+      "存在已失效的动态优化目标，无法执行优化。请打开优化条件修正或恢复推荐，或切换为伤害优先模式。",
       optimizerStore.settings,
     )
     return
@@ -2434,16 +2570,51 @@ function formatPercentValue(value: any) {
       <template v-else>
       <section class="workbench-card workbench-section optimizer-constraint-panel card-opt-top">
         <div class="panel-header workbench-section-header opt-top-head">
-          <div class="workbench-card-title-group">
-            <SlidersHorizontal :size="15" class="workbench-card-title-icon" aria-hidden="true" />
-            <h2 class="panel-title">驱动盘优化</h2>
+          <div class="opt-head-left">
+            <div class="workbench-card-title-group">
+              <SlidersHorizontal :size="15" class="workbench-card-title-icon" aria-hidden="true" />
+              <h2 class="panel-title">驱动盘优化</h2>
+            </div>
+            <div
+              class="opt-mode-switch"
+              role="radiogroup"
+              aria-label="驱动盘优化目标模式"
+              data-testid="workbench-objective-mode-switch"
+            >
+              <button
+                type="button"
+                class="opt-mode-btn"
+                role="radio"
+                data-testid="workbench-objective-mode-damage"
+                :aria-checked="optimizerStore.objectiveMode === 'damage'"
+                :class="{ 'is-active': optimizerStore.objectiveMode === 'damage' }"
+                :disabled="!optimizerReady || optimizerStore.isBusy"
+                @click="switchWorkbenchObjectiveMode('damage')"
+              >
+                <span>伤害优先</span>
+                <em v-if="defaultAgentObjectiveMode === 'damage'" class="opt-mode-rec" title="该角色默认推荐">荐</em>
+              </button>
+              <button
+                type="button"
+                class="opt-mode-btn"
+                role="radio"
+                data-testid="workbench-objective-mode-priority"
+                :aria-checked="optimizerStore.objectiveMode === 'priority'"
+                :class="{ 'is-active': optimizerStore.objectiveMode === 'priority' }"
+                :disabled="!optimizerReady || optimizerStore.isBusy"
+                @click="switchWorkbenchObjectiveMode('priority')"
+              >
+                <span>属性优先</span>
+                <em v-if="defaultAgentObjectiveMode === 'priority'" class="opt-mode-rec" title="该角色默认推荐">荐</em>
+              </button>
+            </div>
           </div>
           <div
             class="opt-status-slot"
             :class="{
               'is-running': optimizerStore.isBusy,
               'is-error': !optimizerStore.isBusy && Boolean(optimizerStore.error),
-              'is-warn': !optimizerStore.isBusy && !optimizerStore.error && (optimizerStore.resultsAreProvisional || showExpiredNotice || optimizerResultsAreStale || optimizerInventoryStale || !canTriggerOptimization),
+              'is-warn': !optimizerStore.isBusy && !optimizerStore.error && (optimizerStore.resultsAreProvisional || showExpiredNotice || optimizerResultsAreStale || optimizerInventoryStale || !canTriggerOptimization || Boolean(workbenchObjectiveDisplay.unmetNotice)),
             }"
             data-testid="optimizer-status-slot"
             :data-status="optimizerUiStatus"
@@ -2523,6 +2694,13 @@ function formatPercentValue(value: any) {
                 {{ optimizerInventoryStale ? '驱动盘使用限制已更新，需重新优化。当前结果仍可查看和计算。' : '配置已更新，需重新优化' }}
               </span>
               <span class="opt-status-pill">需重跑</span>
+            </template>
+
+            <template v-else-if="workbenchObjectiveDisplay.unmetNotice">
+              <span class="opt-status-text" data-testid="optimizer-unmet-notice" :title="workbenchObjectiveDisplay.unmetNotice">
+                {{ workbenchObjectiveDisplay.unmetNotice }}
+              </span>
+              <span class="opt-status-pill">未全达标</span>
             </template>
 
             <template v-else-if="optimizerProgressVisible || restoredResultsNoteText">
@@ -2611,6 +2789,7 @@ function formatPercentValue(value: any) {
           <div class="opt-actions-row">
             <button
               class="opt-conditions-summary"
+              :class="{ 'opt-conditions-summary--dual': isPriorityObjectiveMode }"
               type="button"
               data-testid="optimizer-condition-summary"
               :disabled="!optimizerReady"
@@ -2620,9 +2799,22 @@ function formatPercentValue(value: any) {
               @focus="prefetchModal(loadOptimizerConfigModal)"
               @click="showOptimizerConfig = true"
             >
-              <span>{{ optimizerConditions.mainStats }}</span>
-              <span class="opt-minimum-summary">{{ optimizerConditions.minimum }}</span>
-              <ChevronRight :size="14" aria-hidden="true" />
+              <template v-if="isPriorityObjectiveMode">
+                <span class="opt-priority-line" data-testid="optimizer-priority-summary-line">
+                  <span v-if="hasCustomPriorities" class="opt-custom-badge">已自定义</span>
+                  <span class="opt-priority-chain">{{ priorityChainSummary }}</span>
+                  <ChevronRight :size="13" aria-hidden="true" />
+                </span>
+                <span class="opt-constraints-subline">
+                  <span>{{ optimizerConditions.mainStats }}</span>
+                  <span class="opt-minimum-summary">{{ optimizerConditions.minimum }}</span>
+                </span>
+              </template>
+              <template v-else>
+                <span>{{ optimizerConditions.mainStats }}</span>
+                <span class="opt-minimum-summary">{{ optimizerConditions.minimum }}</span>
+                <ChevronRight :size="14" aria-hidden="true" />
+              </template>
             </button>
             <NButton
               class="workbench-action-button workbench-action-button--optimizer"
@@ -2724,6 +2916,18 @@ function formatPercentValue(value: any) {
             </NPopover>
           </div>
           <div class="toolbar drive-disc-action-toolbar">
+            <NButton
+              v-if="canOpenOptimizerComparison"
+              class="drive-disc-compare-btn"
+              size="small"
+              data-testid="open-optimizer-comparison"
+              @pointerenter="prefetchModal(loadOptimizerComparisonModal)"
+              @focus="prefetchModal(loadOptimizerComparisonModal)"
+              @click="showOptimizerComparison = true"
+            >
+              <template #icon><Columns2 :size="14" /></template>
+              方案对比
+            </NButton>
             <NButton class="drive-disc-save-btn" size="small" :disabled="!canSaveCurrentScheme" @click="openSaveCurrentLoadout">
               <template #icon><Save :size="14" /></template>
               存为套装
@@ -2768,6 +2972,9 @@ function formatPercentValue(value: any) {
               :score-suffix="currentScoreSuffix"
               :score-digits="isLuminescenceScore ? 3 : 0"
               :effective-substat-counts="effectiveDriveDiscSubstats"
+              :objective-display="workbenchObjectiveDisplay"
+              :can-open-comparison="canOpenOptimizerComparison"
+              @open-comparison="showOptimizerComparison = true"
             />
           </div>
 
@@ -2913,6 +3120,7 @@ function formatPercentValue(value: any) {
       :selected-agent="selectedAgent"
       :selected-skill-catalog="selectedSkillCatalog"
       :calculation-context="resultColumnContext"
+      :objective-badges="workbenchObjectiveDisplay.active ? workbenchObjectiveDisplay.panelBadges : null"
       @open-luminescence="showLuminescenceModal = true"
     />
   </section>
@@ -3067,15 +3275,40 @@ function formatPercentValue(value: any) {
   <OptimizerConfigModal
     v-if="mountedModals.optimizerConfig || showOptimizerConfig"
     v-model:show="showOptimizerConfig"
-    :optimizer-config="optimizerStore.settings"
+    :optimizer-config="optimizerStore.modalConfig"
+    :initial-objective-mode="pendingOptimizerObjectiveMode"
     :recommendations="optimizerRecommendations"
     :available-main-stats="availableMainStats"
     :current-panel="activeOutOfCombat?.panel"
     :main-stat-options-by-slot="mainStatOptionsBySlot"
     :agent="selectedAgent"
+    :meta="catalogStore.meta"
+    :priority-context="priorityResolutionContext"
     :minimum-extras="optimizerStore.minimumExtras"
     :four-piece-runtime-buffs="fourPieceRuntimeBuffs"
     @save="saveOptimizerConfig"
+  />
+
+  <OptimizerComparisonModal
+    v-if="mountedModals.optimizerComparison || showOptimizerComparison"
+    v-model:show="showOptimizerComparison"
+    :schemes="topOptimizedResultSchemes"
+    :selected-rank="buildStore.selectedOptimizedRank"
+    :disc-mode="buildStore.discMode"
+    :objective-mode="optimizerStore.objectiveMode"
+    :priorities="optimizerStore.optimizationPriorities"
+    :results-stale="optimizerNeedsRerun"
+    :agent="selectedAgent"
+    :meta="catalogStore.meta"
+    :priority-context="priorityResolutionContext"
+    :drive-disc-sets="catalogStore.displayDriveDiscSets"
+    :manual-panel="manualComparisonSnapshot.panel"
+    :manual-score="manualComparisonSnapshot.score"
+    :manual-set-text="manualComparisonSnapshot.setText"
+    :has-manual-discs="manualDiscsForComparison.length > 0"
+    :is-luminescence-score="isLuminescenceScore"
+    :score-suffix="currentScoreSuffix"
+    @select-rank="rank => buildStore.selectOptimizedRank(rank)"
   />
 
   <DriveDiscAnalysisModal
@@ -3084,6 +3317,10 @@ function formatPercentValue(value: any) {
     :catalog="catalogStore.catalog"
     :meta="catalogStore.meta"
     :input="driveDiscAnalysisInput"
+    :objective-mode="optimizerStore.objectiveMode"
+    :optimization-priorities="optimizerStore.optimizationPriorities"
+    :agent="selectedAgent"
+    :priority-context="priorityResolutionContext"
   />
 </template>
 

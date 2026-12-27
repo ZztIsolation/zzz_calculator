@@ -27,6 +27,7 @@ export const CI_TEST_GROUPS = Object.freeze({
     calculation: [
         "test:formula",
         "test:damage-whitebox",
+        "test:hp-damage-multiplier",
         "test:custom-panel",
         "test:shared-combat",
         "test:custom-buffs",
@@ -88,6 +89,8 @@ export const CI_TEST_GROUPS = Object.freeze({
         "test:compiled-score",
         "test:compiled-panel-score",
         "test:optimizer",
+        "test:optimizer-objectives",
+        "test:optimizer-safety",
         "test:optimizer-progress",
         "test:optimizer-api",
         "test:browser-local-compute",

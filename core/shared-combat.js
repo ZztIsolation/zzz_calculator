@@ -183,6 +183,7 @@ export const DAMAGE_MODIFIER_KIND_LABELS = {
     windDefIgnore: "风属性伤害无视防御",
     skillMultiplierBonus: "技能倍率加算",
     skillMultiplierScaleBonus: "直伤技能倍率乘算",
+    hpDamageMultiplier: "生命附加倍率",
 }
 export const ANOMALY_EFFECT_LABELS = {
     assault: "强击",
@@ -325,6 +326,7 @@ export const FALLBACK_LABELS = {
     stunDmgMultiplierBonusFloorAlways: "紊乱特殊失衡易伤（未失衡加算/失衡保底）",
     skillMultiplierBonus: "技能倍率加算",
     skillMultiplierScaleBonus: "直伤技能倍率乘算",
+    hpDamageMultiplier: "生命附加倍率",
 }
 
 export const ENUM_LABELS = {
@@ -434,6 +436,7 @@ export const PERCENT_KEYS = new Set([
     "stunDmgMultiplierBonusFloorAlways",
     "skillMultiplierBonus",
     "skillMultiplierScaleBonus",
+    "hpDamageMultiplier",
 ])
 export const PERCENT_MODE_KEY = {
     hp: "hpPct",
@@ -510,6 +513,7 @@ export const STORED_PERCENT_STATS = new Set([
     "stunDmgMultiplierBonusFloorAlways",
     "skillMultiplierBonus",
     "skillMultiplierScaleBonus",
+    "hpDamageMultiplier",
 ])
 export const STORED_STAT_LABELS = {
     hpPct: "百分比生命值%",
@@ -595,6 +599,7 @@ export const STORED_STAT_LABELS = {
     stunDmgMultiplierBonusFloorAlways: "紊乱特殊失衡易伤（未失衡加算/失衡保底）%",
     skillMultiplierBonus: "技能倍率加算%",
     skillMultiplierScaleBonus: "直伤技能倍率乘算%",
+    hpDamageMultiplier: "生命附加倍率%",
 }
 
 export function nameOf(item) {

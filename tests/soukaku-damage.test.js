@@ -51,7 +51,7 @@ function buildInput(overrides = {}) {
         damage: {
             agentLevel: 60,
             skillLevelsByCategory: { ...baseSkillLevels },
-            events: resolveDefaultCalculationConfig(agent.defaultCalculationConfig, overrides.cinemaLevel ?? 0).events,
+            events: resolveDefaultCalculationConfig(agent.defaultCalculationConfig, overrides.cinemaLevel ?? 0, overrides.potentialLevel ?? 0).events,
         },
     }
     return {
@@ -115,6 +115,11 @@ for (const [kind, item] of [["agents", agent], ["agentSkills", skills], ["w-engi
     const cleaned = cleanMaintenanceItem(kind, structuredClone(item), catalog)
     assert.deepEqual(validateMaintenanceItem(kind, cleaned, catalog), { ok: true, errors: [] }, `${kind} cleaned validation`)
 }
+assert.deepEqual(
+    cleanMaintenanceItem("agents", structuredClone(agent), catalog).defaultCalculationConfig,
+    agent.defaultCalculationConfig,
+    "maintenance save roundtrip must preserve soukaku defaultCalculationConfig",
+)
 
 // 2. Verify all 13 moves / 44 rows / 16 levels match pinned source fixture verbatim + calibrated diffs & element conflicts
 let checkedMoves = 0
@@ -326,7 +331,7 @@ for (const [flatBonus, expectedOutAtk, expectedCoreAtk] of [
     approx(selfPlusTeammate.inCombat.panel.atk, selfOnly.inCombat.panel.atk, "Soukaku main must not add teammate Fly the Flag ATK")
     approx(selfPlusTeammate.inCombat.panel.iceDmg, selfOnly.inCombat.panel.iceDmg, "Soukaku main must not add teammate +20% Ice DMG")
     approx(selfPlusTeammate.damage.totalFinalDamage, selfOnly.damage.totalFinalDamage, "Soukaku main must not add teammate C4 Ice RES reduction")
-    assert.ok(selfOnly.damage.totalFinalDamage > 0, "default Ultimate deals damage")
+    assert.ok(selfOnly.damage.totalFinalDamage > 0, "default EX+flag+disorder axis deals damage")
 
     const miyabiEvent = {
         id: "miyabi_chain",
@@ -357,20 +362,86 @@ for (const [flatBonus, expectedOutAtk, expectedCoreAtk] of [
     )
 }
 
-// 5. Default calculation config resolution (0/4/6) & Scoring paths consistency
-for (const cinema of [0, 4, 6]) {
-    const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
-    assert.equal(resolved.mode, "single", `C${cinema} default mode must be single`)
-    assert.equal(resolved.name.zhCN, "0影单次失衡终结技", `C${cinema} default config name`)
-    assert.equal(resolved.events.length, 1, `C${cinema} default config has exactly 1 event`)
-    assert.equal(resolved.events[0].skillRef.moveId, "ultimate_jumbo_geese_and_duck", `C${cinema} default event is Ultimate`)
+// 5. Default calculation config resolution (0-6影) & independent hand calculation & Scoring paths consistency
+const expectedDefaultAxis = {
+    mode: "custom",
+    cinemaLevel: 0,
+    name: { zhCN: "0影三扇展旗＋霜寒紊乱" },
+    selectedEventId: "soukaku_default_ex_combo",
+}
+assert.equal(agent.defaultCalculationConfig.variants, undefined, "0影 default axis extends to 6影 without variants")
+for (const cinema of [0, 1, 4, 6]) {
+    const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema, 0)
+    assert.equal(resolved.mode, expectedDefaultAxis.mode, `C${cinema} default mode must be custom`)
+    assert.equal(resolved.cinemaLevel, 0, `C${cinema} resolved base cinemaLevel stays 0`)
+    assert.equal(resolved.name.zhCN, expectedDefaultAxis.name.zhCN, `C${cinema} default config name`)
+    assert.equal(resolved.selectedEventId, expectedDefaultAxis.selectedEventId, `C${cinema} selectedEventId`)
+    assert.equal(resolved.events.length, 4, `C${cinema} default config has 4 events (combo, wind field, quick flag, disorder)`)
+    const [combo, windField, quickFlag, disorder] = resolved.events
+    for (const [idx, ev] of resolved.events.entries()) {
+        assert.equal(ev.stunned, false, `C${cinema} default event ${idx} must be non-stunned`)
+        assert.equal(ev.count, [3, 3, 1, 1][idx], `C${cinema} default event ${idx} count`)
+    }
+    assert.deepEqual(combo.skillRef, { agentSkillId: "soukaku", categoryId: "special", moveId: "ex_special_fanning_mosquitoes", rowId: "combo" })
+    assert.deepEqual(windField.skillRef, { agentSkillId: "soukaku", categoryId: "special", moveId: "ex_special_fanning_mosquitoes", rowId: "wind_field" })
+    assert.deepEqual(quickFlag.skillRef, { agentSkillId: "soukaku", categoryId: "special", moveId: "special_gather_round", rowId: "quick_flag_plant" })
+    for (const ev of [combo, windField, quickFlag]) {
+        assert.equal(ev.kind, "direct")
+        assert.equal(ev.critMode, "expected")
+    }
+    assert.equal(disorder.id, "soukaku_default_frozen_disorder")
+    assert.equal(disorder.kind, "anomaly")
+    assert.equal(disorder.settlementType, "disorder")
+    assert.equal(disorder.anomalyEffect, "frozen", "disorder must be normal frozen, not frost_frozen or shatter")
+    assert.equal(disorder.disorderType, "normal", "disorderType normal (non-polarized)")
+    assert.equal(disorder.elapsedSeconds, 0)
+}
+
+// Independent hand calculation of the default non-stunned axis at 0影 (L12 multipliers from skill catalog)
+{
+    const target = {
+        defense: 952.8,
+        levelCoefficient: 794,
+        stunMultiplierPercent: 150,
+        resistanceByElement: { physical: 20, ice: 20, fire: 0, electric: 0, ether: 0, wind: 0 },
+    }
+    const defaultRes = calc({ cinemaLevel: 0, target, damage: { target }, includeWhiteBox: true })
+    const inAtk = 1611 * 1.48 // 2384.28: Core F 40% Vortex flag ATK + Bashful Demon R1 4-stack 8% out-of-combat atkPct
+    const defMult = 794 / (794 + 952.8)
+    approx(defaultRes.inCombat.panel.atk, inAtk, "default axis C0 in-combat ATK")
+    approx(defaultRes.damage.events[0].finalDamage, inAtk * 2.6265 * 1.35 * 1.1 * defMult * 0.8 * 1.0 * 3, "default combo x3 hand calc (unstunned stun=1)")
+    approx(defaultRes.damage.events[1].finalDamage, inAtk * 2.044 * 1.35 * 1.1 * defMult * 0.8 * 1.0 * 3, "default wind_field x3 hand calc (unstunned)")
+    approx(defaultRes.damage.events[2].finalDamage, inAtk * 2.809 * 1.35 * 1.1 * defMult * 0.8 * 1.0 * 1, "default quick_flag_plant x1 hand calc (unstunned)")
+    const disorderEv = defaultRes.damage.events[3]
+    assert.equal(disorderEv.label, "霜寒紊乱", "default disorder label is normal 霜寒紊乱")
+    assert.equal(disorderEv.input.anomalyEffect, "frozen", "default disorder input anomalyEffect is frozen (not frost_frozen)")
+    assert.equal(disorderEv.input.disorderType, "normal", "default disorder input disorderType is normal")
+    assert.equal(disorderEv.input.damageElement, "ice", "frozen disorder deals Ice damage")
+    approx(disorderEv.multipliers.baseMultiplier, 4.5 + 0.075 * 10, "frozen disorder at elapsedSeconds=0 base multiplier = fixed 4.5 + 0.075*10s")
+    approx(disorderEv.multipliers.stun, 1, "anomaly disorder settlement ignores stun multiplier")
+    approx(disorderEv.multipliers.dmg, 1.35, "frozen disorder inherits +35% Ice DMG (15% sig + 20% additional)")
+    assert.ok(disorderEv.finalDamage > 0, "frozen disorder deals positive damage")
+    approx(
+        defaultRes.damage.totalFinalDamage,
+        defaultRes.damage.events.reduce((sum, ev) => sum + ev.finalDamage, 0),
+        "default totalFinalDamage equals sum of event finalDamage (including counts)",
+    )
+    assert.ok(Array.isArray(defaultRes.damage.whiteBoxRows) && defaultRes.damage.whiteBoxRows.length > 0, "default axis includes whiteBoxRows")
+
+    // Explicit test-only single Ultimate keeps stunned burst coverage independent of the default config
+    const explicitUlt = calc({
+        target,
+        damage: { target, events: [skillEvent("chain", "ultimate_jumbo_geese_and_duck", "damage", { stunned: true })] },
+    })
+    approx(explicitUlt.damage.events[0].finalDamage, inAtk * 39.797 * 1.35 * 1.1 * defMult * 0.8 * 1.5, "explicit stunned Ultimate still matches L12 hand calc")
 }
 
 const statIds = ["atkPct", "atkFlat", "iceDmg", "physicalDmg", "penRatio", "penFlat", "critRate", "critDmg"]
-for (const [label, cinemaLevel, extraBuffs, fourSetId] of [
-    ["Single-Ult C0 Moonlight Lullaby", 0, [], "moonlight_lullaby"],
-    ["Single-Ult C4 Astral Voice", 4, ["agent:soukaku.cinema.4"], "zzz_wiki_1001"],
-    ["Single-Ult C6 Swing Jazz", 6, ["agent:soukaku.cinema.4", "agent:soukaku.cinema.6"], "swing_jazz"],
+for (const [label, cinemaLevel, extraBuffs, fourSetId, eventsOverride] of [
+    ["Default axis C0 Moonlight Lullaby", 0, [], "moonlight_lullaby"],
+    ["Default axis C4 Astral Voice", 4, ["agent:soukaku.cinema.4"], "zzz_wiki_1001"],
+    ["Default axis C6 Swing Jazz", 6, ["agent:soukaku.cinema.4", "agent:soukaku.cinema.6"], "swing_jazz"],
+    ["Explicit stunned Ultimate C0 Moonlight Lullaby", 0, [], "moonlight_lullaby", [skillEvent("chain", "ultimate_jumbo_geese_and_duck", "damage")]],
 ]) {
     const payload = buildInput({
         cinemaLevel,
@@ -378,7 +449,7 @@ for (const [label, cinemaLevel, extraBuffs, fourSetId] of [
             activeBuffIds: [...defaultActiveBuffIds, ...extraBuffs, `driveDisc4pc:${fourSetId}.team`],
         },
         damage: {
-            events: resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel).events,
+            events: eventsOverride ?? resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel).events,
         },
     })
     const prepared = createInCombatPanelCalculator(catalog, payload)
@@ -552,4 +623,4 @@ for (const entry of cappedResult.results) {
     assert.equal(expectedRes.damage.displayTotalDamage, undefined, "Expected mode must not attach deterministic displayTotalDamage")
 }
 
-console.log("Soukaku: 13 moves/44 rows source check, teammate icon & exclusions, Core none-F ATK/ER (flat base x ER%) & 2500 ATK cap, Ice/Physical & C4/C6 & Oni Mask & Bashful Demon R1/R5 matrix, teammate entry ignored for Soukaku but applied to Miyabi, single-Ultimate default, PR #159 rounding, map scoring paths (dense compiled and consistent), and exhaustive/Node Worker/minimums.atk=2500 passed")
+console.log("Soukaku: 13 moves/44 rows source check, teammate icon & exclusions, Core none-F ATK/ER (flat base x ER%) & 2500 ATK cap, Ice/Physical & C4/C6 & Oni Mask & Bashful Demon R1/R5 matrix, teammate entry ignored for Soukaku but applied to Miyabi, default 3x EX fan combo+wind / 1x quick flag / 1x frozen disorder axis (non-stunned, hand calc + maintenance roundtrip) and explicit Ultimate, PR #159 rounding, map scoring paths (dense compiled and consistent), and exhaustive/Node Worker/minimums.atk=2500 passed")

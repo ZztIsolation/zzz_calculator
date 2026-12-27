@@ -1,5 +1,34 @@
 import { evaluateFormulaExpression } from "./formulaEvaluator.js"
 
+function normalizeBoundDir(boundDir = 0) {
+    if (boundDir === true) return 1
+    const numeric = Number(boundDir)
+    return numeric > 0 ? 1 : numeric < 0 ? -1 : 0
+}
+
+function directionalBoundMargin(value) {
+    return Math.max(1e-12, Math.abs(value) * 1e-13)
+}
+
+function applyBoundDir(value, boundDir = 0) {
+    const dir = normalizeBoundDir(boundDir)
+    if (!dir || !Number.isFinite(value)) return value
+    const delta = directionalBoundMargin(value)
+    return dir > 0 ? value + delta : value - delta
+}
+
+function floorWithBoundDir(value, boundDir = 0) {
+    return Math.floor(applyBoundDir(value, boundDir))
+}
+
+function ceilWithBoundDir(value, boundDir = 0) {
+    return Math.ceil(applyBoundDir(value, boundDir))
+}
+
+function roundWithBoundDir(value, boundDir = 0) {
+    return Math.round(applyBoundDir(value, boundDir))
+}
+
 // Static panel values precede dynamic formulas. AP/CRIT Rate -> flat ATK conversions run
 // before damage/crit formulas; neither source can be produced by these rules. Output-only
 // damage and crit modifiers are excluded to prevent dependency cycles.
@@ -88,9 +117,9 @@ export function compileInitialMasteryAnomalyCritFormula(rule = {}) {
     } catch {
         return null
     }
-    const evaluate = rawMastery => {
+    const evaluate = (rawMastery, boundDir = 0) => {
         const value = Number(rawMastery ?? 0)
-        const x = Number.isFinite(value) ? value : 0
+        const x = Number.isFinite(value) ? applyBoundDir(value, boundDir) : 0
         return Math.max(0, Math.min(cap, base + Math.max(x - threshold, 0) * rate)) / 100
     }
     for (const x of [0, 50, 100, 154, 155, 155.5, 200, 255, 400]) {
@@ -121,7 +150,7 @@ export function compileInitialMasteryReleaseDamageFormula(rule = {}) {
     if (floorLinearMatch) {
         const [threshold, rate] = floorLinearMatch.slice(1).map(resolveToken)
         if ([threshold, rate].every(Number.isFinite) && rate >= 0) {
-            rawEvaluator = x => Math.max(Math.floor(x) - threshold, 0) * rate
+            rawEvaluator = (x, boundDir = 0) => Math.max(floorWithBoundDir(x, boundDir) - threshold, 0) * rate
         }
     }
     if (!rawEvaluator) {
@@ -138,7 +167,7 @@ export function compileInitialMasteryReleaseDamageFormula(rule = {}) {
         if (clampFloorMatch) {
             const [threshold, rate, cap] = clampFloorMatch.slice(1).map(resolveToken)
             if ([threshold, rate, cap].every(Number.isFinite) && rate >= 0 && cap >= 0) {
-                rawEvaluator = x => Math.max(0, Math.min(cap, Math.max(Math.floor(x) - threshold, 0) * rate))
+                rawEvaluator = (x, boundDir = 0) => Math.max(0, Math.min(cap, Math.max(floorWithBoundDir(x, boundDir) - threshold, 0) * rate))
             }
         }
     }
@@ -153,7 +182,7 @@ export function compileInitialMasteryReleaseDamageFormula(rule = {}) {
     }
     if (!rawEvaluator) return null
     const wrapped = wrapOutOfCombatFormulaEvaluator(rule, rawEvaluator, expression, variable, parameters)
-    return wrapped ? rawMastery => wrapped(rawMastery) / 100 : null
+    return wrapped ? (rawMastery, boundDir = 0) => wrapped(rawMastery, boundDir) / 100 : null
 }
 
 // A deliberately small, monotone subset of the existing expression language.
@@ -167,16 +196,19 @@ function wrapOutOfCombatFormulaEvaluator(rule, rawEvaluator, expression, variabl
     const min = source.min === undefined ? Number.NaN : Number(source.min)
     const max = source.max === undefined ? Number.NaN : Number(source.max)
     const percent = source.unit === "storedPercent"
-    const normalizedInput = rawValue => {
+    const normalizedInput = (rawValue, boundDir = 0) => {
+        const dir = normalizeBoundDir(boundDir)
         const value = Number(rawValue ?? 0)
-        const input = Number.isFinite(value) ? value * (percent ? 100 : 1) : 0
-        const rounded = source.integer === true ? Math.round(input) : input
+        const input = Number.isFinite(value) ? applyBoundDir(value * (percent ? 100 : 1), dir) : 0
+        const rounded = source.integer === true ? roundWithBoundDir(input, dir) : input
         return Math.max(Number.isFinite(min) ? min : rounded, Math.min(Number.isFinite(max) ? max : rounded, rounded))
     }
     const sampleInputs = [
         0, 0.5, 1.2, 1.4, 1.52, 1.56, 1.6, 1.76, 1.8, 2.496, 2.5, 2.808,
-        3.432, 3.588, 3.6, 3.68, 3.7, 3.744, 4.0, 50, 100, 110, 149.9,
+        3.432, 3.588, 3.6, 3.68, 3.7, 3.744, 4.0, 50, 70.4, 72, 100, 110, 149.9,
         150, 150.4, 150.9, 151, 155, 200, 248.64, 300,
+        1000, 1500, 2083, 2266, 2500, 2963, 3000, 3429, 3500, 5000,
+        15000, 16000, 20000, 24000, 25999, 26000, 27000, 30000,
     ]
     for (const x of sampleInputs) {
         let expected
@@ -185,12 +217,12 @@ function wrapOutOfCombatFormulaEvaluator(rule, rawEvaluator, expression, variabl
         } catch {
             return null
         }
-        const actual = rawEvaluator(x)
+        const actual = rawEvaluator(x, 0)
         if (!Number.isFinite(expected) || !Number.isFinite(actual) || Math.abs(actual - expected) > 1e-9) {
             return null
         }
     }
-    return rawValue => rawEvaluator(normalizedInput(rawValue))
+    return (rawValue, boundDir = 0) => rawEvaluator(normalizedInput(rawValue, boundDir), boundDir)
 }
 
 const MONOTONE_INITIAL_ENERGY_OUTPUT_STATS = new Set([
@@ -233,7 +265,7 @@ export function compileInitialEnergyFormula(rule = {}) {
         if (![threshold, step, epsilon, rate, cap].every(Number.isFinite) || step <= 0 || epsilon < 0 || rate < 0 || cap < 0) return null
         return wrapOutOfCombatFormulaEvaluator(
             rule,
-            x => Math.max(0, Math.min(cap, Math.floor(Math.max(x - threshold, 0) / step + epsilon) * rate)),
+            (x, boundDir = 0) => Math.max(0, Math.min(cap, floorWithBoundDir(Math.max(x - threshold, 0) / step + epsilon, boundDir) * rate)),
             expression,
             variable,
             parameters,
@@ -248,7 +280,7 @@ export function compileInitialEnergyFormula(rule = {}) {
         if (![threshold, mult, offset, rate, cap].every(Number.isFinite) || mult <= 0 || offset < 0 || rate < 0 || cap < 0) return null
         return wrapOutOfCombatFormulaEvaluator(
             rule,
-            x => Math.max(0, Math.min(cap, Math.floor(Math.max(x - threshold, 0) * mult + offset) * rate)),
+            (x, boundDir = 0) => Math.max(0, Math.min(cap, floorWithBoundDir(Math.max(x - threshold, 0) * mult + offset, boundDir) * rate)),
             expression,
             variable,
             parameters,
@@ -273,7 +305,7 @@ export function compileInitialEnergyFormula(rule = {}) {
             || step <= 0 || epsilon < 0 || rate < 0 || cap < minVal) return null
         return wrapOutOfCombatFormulaEvaluator(
             rule,
-            x => Math.max(minVal, Math.min(cap, Math.floor(Math.max(x - threshold, 0) / step + epsilon) * rate + base)),
+            (x, boundDir = 0) => Math.max(minVal, Math.min(cap, floorWithBoundDir(Math.max(x - threshold, 0) / step + epsilon, boundDir) * rate + base)),
             expression,
             variable,
             parameters,
@@ -329,7 +361,7 @@ export function compileMonotonicOutOfCombatFormula(rule = {}) {
         if (![threshold, rate].every(Number.isFinite) || rate < 0) return null
         const evaluate = wrapOutOfCombatFormulaEvaluator(
             rule,
-            x => Math.max(Math.floor(x) - threshold, 0) * rate,
+            (x, boundDir = 0) => Math.max(floorWithBoundDir(x, boundDir) - threshold, 0) * rate,
             expression,
             variable,
             parameters,
@@ -361,7 +393,7 @@ export function compileMonotonicOutOfCombatFormula(rule = {}) {
         if (![threshold, rate, cap].every(Number.isFinite) || rate < 0 || cap < 0) return null
         const evaluate = wrapOutOfCombatFormulaEvaluator(
             rule,
-            x => Math.max(0, Math.min(cap, Math.max(Math.floor(x) - threshold, 0) * rate)),
+            (x, boundDir = 0) => Math.max(0, Math.min(cap, Math.max(floorWithBoundDir(x, boundDir) - threshold, 0) * rate)),
             expression,
             variable,
             parameters,
@@ -385,7 +417,242 @@ export function compileMonotonicOutOfCombatFormula(rule = {}) {
         return evaluate ? { sourceStat, evaluate } : null
     }
 
+    // General structurally-proven monotonically non-decreasing compiler for linear/step/clamp formulas
+    // (covers Yaojiayin, Lucy, Robin, Lucia, Zhao, Qianxia, Youye, Rina P2+, etc.).
+    const generalRaw = compileMonotonicFormulaExpression(expression, variable, parameters)
+    if (generalRaw) {
+        const evaluate = wrapOutOfCombatFormulaEvaluator(
+            rule,
+            generalRaw,
+            expression,
+            variable,
+            parameters,
+        )
+        return evaluate ? { sourceStat, evaluate } : null
+    }
+
     return null
+}
+
+function tokenizeMonotonicFormula(expression) {
+    const tokens = []
+    let index = 0
+    while (index < expression.length) {
+        const char = expression[index]
+        if (/\s/.test(char)) {
+            index += 1
+            continue
+        }
+        if (/[0-9.]/.test(char)) {
+            const start = index
+            index += 1
+            while (index < expression.length && /[0-9.]/.test(expression[index])) index += 1
+            const raw = expression.slice(start, index)
+            if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw)) return null
+            tokens.push({ type: "number", value: Number(raw) })
+            continue
+        }
+        if (/[A-Za-z_]/.test(char)) {
+            const start = index
+            index += 1
+            while (index < expression.length && /[A-Za-z0-9_]/.test(expression[index])) index += 1
+            tokens.push({ type: "identifier", value: expression.slice(start, index) })
+            continue
+        }
+        if ("+-*/(),".includes(char)) {
+            tokens.push({ type: char, value: char })
+            index += 1
+            continue
+        }
+        return null
+    }
+    tokens.push({ type: "eof" })
+    return tokens
+}
+
+// Statically proves non-decreasing monotonicity in `variable` over all real inputs
+// via structural induction and compiles directly into a zero-allocation JS closure.
+// Rejects subtraction of variable expressions, negative multipliers, division by variable,
+// and nonlinear products (e.g. x * x).
+export function compileMonotonicFormulaExpression(expression, variable, parameters) {
+    const tokens = tokenizeMonotonicFormula(String(expression ?? ""))
+    if (!tokens) return null
+    let pos = 0
+    const peek = () => tokens[pos]
+    const consume = type => {
+        if (peek().type !== type) return false
+        pos += 1
+        return true
+    }
+    const constNode = value => (Number.isFinite(value) ? { isConst: true, value, fn: () => value } : null)
+    const varNode = () => ({ isConst: false, value: 0, fn: x => x })
+
+    function parseExpr() {
+        let left = parseTerm()
+        if (!left) return null
+        while (peek().type === "+" || peek().type === "-") {
+            const op = peek().type
+            pos += 1
+            const right = parseTerm()
+            if (!right) return null
+            if (left.isConst && right.isConst) {
+                left = constNode(op === "+" ? left.value + right.value : left.value - right.value)
+                if (!left) return null
+            } else if (op === "+") {
+                const lFn = left.fn
+                const rFn = right.fn
+                if (left.isConst) {
+                    const c = left.value
+                    left = { isConst: false, value: 0, fn: (x, boundDir = 0) => c + rFn(x, boundDir) }
+                } else if (right.isConst) {
+                    const c = right.value
+                    left = { isConst: false, value: 0, fn: (x, boundDir = 0) => lFn(x, boundDir) + c }
+                } else {
+                    left = { isConst: false, value: 0, fn: (x, boundDir = 0) => lFn(x, boundDir) + rFn(x, boundDir) }
+                }
+            } else {
+                // Subtracting a non-constant breaks guaranteed non-decreasing monotonicity.
+                if (!right.isConst) return null
+                const lFn = left.fn
+                const c = right.value
+                left = { isConst: false, value: 0, fn: (x, boundDir = 0) => lFn(x, boundDir) - c }
+            }
+        }
+        return left
+    }
+
+    function parseTerm() {
+        let left = parseUnary()
+        if (!left) return null
+        while (peek().type === "*" || peek().type === "/") {
+            const op = peek().type
+            pos += 1
+            const right = parseUnary()
+            if (!right) return null
+            if (left.isConst && right.isConst) {
+                if (op === "/" && right.value === 0) return null
+                left = constNode(op === "*" ? left.value * right.value : left.value / right.value)
+                if (!left) return null
+            } else if (op === "*") {
+                if (left.isConst && left.value >= 0) {
+                    const c = left.value
+                    const rFn = right.fn
+                    left = c === 0 ? constNode(0) : { isConst: false, value: 0, fn: (x, boundDir = 0) => c * rFn(x, boundDir) }
+                } else if (right.isConst && right.value >= 0) {
+                    const c = right.value
+                    const lFn = left.fn
+                    left = c === 0 ? constNode(0) : { isConst: false, value: 0, fn: (x, boundDir = 0) => lFn(x, boundDir) * c }
+                } else {
+                    return null
+                }
+            } else {
+                if (!right.isConst || right.value <= 0) return null
+                const c = right.value
+                const lFn = left.fn
+                left = { isConst: false, value: 0, fn: (x, boundDir = 0) => lFn(x, boundDir) / c }
+            }
+        }
+        return left
+    }
+
+    function parseUnary() {
+        if (consume("+")) return parseUnary()
+        if (consume("-")) {
+            const inner = parseUnary()
+            if (!inner || !inner.isConst) return null
+            return constNode(-inner.value)
+        }
+        return parsePrimary()
+    }
+
+    function parsePrimary() {
+        const tok = peek()
+        if (tok.type === "number") {
+            pos += 1
+            return constNode(tok.value)
+        }
+        if (tok.type === "(") {
+            pos += 1
+            const inner = parseExpr()
+            if (!inner || !consume(")")) return null
+            return inner
+        }
+        if (tok.type === "identifier") {
+            pos += 1
+            if (consume("(")) {
+                const args = []
+                if (!consume(")")) {
+                    do {
+                        const arg = parseExpr()
+                        if (!arg) return null
+                        args.push(arg)
+                    } while (consume(","))
+                    if (!consume(")")) return null
+                }
+                const name = tok.value
+                if ((name === "floor" || name === "ceil" || name === "round") && args.length === 1) {
+                    const op = name === "floor"
+                        ? floorWithBoundDir
+                        : name === "ceil"
+                            ? ceilWithBoundDir
+                            : roundWithBoundDir
+                    const a = args[0]
+                    return a.isConst ? constNode(op(a.value, 0)) : { isConst: false, value: 0, fn: (x, boundDir = 0) => op(a.fn(x, boundDir), boundDir) }
+                }
+                if ((name === "min" || name === "max") && args.length >= 1) {
+                    const op = Math[name]
+                    if (args.every(a => a.isConst)) return constNode(op(...args.map(a => a.value)))
+                    if (args.length === 2) {
+                        const a = args[0]
+                        const b = args[1]
+                        if (a.isConst) {
+                            const c = a.value
+                            const bFn = b.fn
+                            return { isConst: false, value: 0, fn: (x, boundDir = 0) => op(c, bFn(x, boundDir)) }
+                        }
+                        if (b.isConst) {
+                            const aFn = a.fn
+                            const c = b.value
+                            return { isConst: false, value: 0, fn: (x, boundDir = 0) => op(aFn(x, boundDir), c) }
+                        }
+                        const aFn = a.fn
+                        const bFn = b.fn
+                        return { isConst: false, value: 0, fn: (x, boundDir = 0) => op(aFn(x, boundDir), bFn(x, boundDir)) }
+                    }
+                    const fns = args.map(a => a.fn)
+                    return {
+                        isConst: false,
+                        value: 0,
+                        fn: (x, boundDir = 0) => {
+                            let acc = fns[0](x, boundDir)
+                            for (let i = 1; i < fns.length; i += 1) acc = op(acc, fns[i](x, boundDir))
+                            return acc
+                        },
+                    }
+                }
+                if (name === "clamp" && args.length === 3) {
+                    const [a, lo, hi] = args
+                    if (!lo.isConst || !hi.isConst || lo.value > hi.value) return null
+                    const loVal = lo.value
+                    const hiVal = hi.value
+                    if (a.isConst) return constNode(Math.max(loVal, Math.min(hiVal, a.value)))
+                    const aFn = a.fn
+                    return { isConst: false, value: 0, fn: (x, boundDir = 0) => Math.max(loVal, Math.min(hiVal, aFn(x, boundDir))) }
+                }
+                return null
+            }
+            if (tok.value === variable) return varNode()
+            if (Object.prototype.hasOwnProperty.call(parameters, tok.value)) {
+                return constNode(Number(parameters[tok.value]))
+            }
+            return null
+        }
+        return null
+    }
+
+    const root = parseExpr()
+    if (!root || peek().type !== "eof") return null
+    return root.fn
 }
 
 // Compiles proven-monotone inCombatStat dynamic formulas into zero-allocation JS functions.
@@ -453,7 +720,7 @@ export function compileMonotonicInCombatFormula(rule = {}) {
         if (m) {
             const [threshold, cap, rate] = m.slice(1).map(resolveToken)
             if ([threshold, cap, rate].every(Number.isFinite) && threshold > 0 && cap >= 0 && rate >= 0) {
-                rawEval = x => Math.max(0, Math.min(cap, Math.floor(x / threshold))) * rate
+                rawEval = (x, boundDir = 0) => Math.max(0, Math.min(cap, floorWithBoundDir(x / threshold, boundDir))) * rate
             }
         }
     }
@@ -464,7 +731,7 @@ export function compileMonotonicInCombatFormula(rule = {}) {
         if (m) {
             const [step, rate, cap] = m.slice(1).map(resolveToken)
             if ([step, rate, cap].every(Number.isFinite) && step > 0 && rate >= 0 && cap >= 0) {
-                rawEval = x => Math.max(0, Math.min(cap, Math.floor(Math.max(x, 0) / step) * rate))
+                rawEval = (x, boundDir = 0) => Math.max(0, Math.min(cap, floorWithBoundDir(Math.max(x, 0) / step, boundDir) * rate))
             }
         }
     }
@@ -482,6 +749,10 @@ export function compileMonotonicInCombatFormula(rule = {}) {
         }
     }
 
+    if (!rawEval) {
+        rawEval = compileMonotonicFormulaExpression(expression, "x", parameters)
+    }
+
     if (!rawEval) return null
 
     // Verify exact agreement against the reference formula interpreter on representative inputs.
@@ -493,7 +764,7 @@ export function compileMonotonicInCombatFormula(rule = {}) {
         } catch {
             return null
         }
-        const actual = rawEval(x)
+        const actual = rawEval(x, 0)
         if (!Number.isFinite(expected) || !Number.isFinite(actual) || Math.abs(actual - expected) > 1e-9) {
             return null
         }
@@ -504,10 +775,12 @@ export function compileMonotonicInCombatFormula(rule = {}) {
     return {
         sourceStat,
         sourceIsPercent,
-        evaluate(rawPanelValue) {
+        evaluate(rawPanelValue, boundDir = 0) {
+            const dir = normalizeBoundDir(boundDir)
             const numeric = Number(rawPanelValue ?? 0)
-            const sourceValue = Number.isFinite(numeric) ? (sourceIsPercent ? numeric * 100 : numeric) : 0
-            const formulaValue = rawEval(sourceValue)
+            const rawSource = Number.isFinite(numeric) ? (sourceIsPercent ? numeric * 100 : numeric) : 0
+            const sourceValue = applyBoundDir(rawSource, dir)
+            const formulaValue = rawEval(sourceValue, dir)
             return isStoredPercent ? formulaValue / 100 : formulaValue
         },
     }

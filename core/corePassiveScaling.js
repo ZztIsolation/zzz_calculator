@@ -27,11 +27,14 @@ export function corePassiveScalingRow(agent = {}, requestedLevel) {
 }
 
 export function materializeCorePassiveScalingRule(rule = {}, agent = {}, requestedLevel) {
-    if (rule?.valueSource?.kind !== "corePassiveScaling" && !rule?.formula?.parameterSources) return rule
+    const hasValueSource = rule?.valueSource?.kind === "corePassiveScaling"
+    const hasRatioSource = rule?.type === "derived" && rule?.ratioSource?.kind === "corePassiveScaling"
+    const hasParameterSources = Boolean(rule?.formula?.parameterSources)
+    if (!hasValueSource && !hasRatioSource && !hasParameterSources) return rule
     const scaling = corePassiveScalingRow(agent, requestedLevel)
     let next = rule
     const valueSource = rule?.valueSource
-    if (valueSource?.kind === "corePassiveScaling") {
+    if (hasValueSource) {
         const field = String(valueSource.field ?? "").trim()
         const value = Number(scaling?.[field])
         if (!field || !Number.isFinite(value)) {
@@ -44,6 +47,18 @@ export function materializeCorePassiveScalingRule(rule = {}, agent = {}, request
             ...(rule.type === "stacked" && rule.activationStacks == null
                 ? { valuePerStack: value, displayValuePerStack: value }
                 : {}),
+        }
+    }
+
+    if (hasRatioSource) {
+        const field = String(rule.ratioSource.field ?? "").trim()
+        const ratio = Number(scaling?.[field])
+        if (!field || !Number.isFinite(ratio)) {
+            throw new Error(`Invalid core passive ratio scaling source for ${agent?.id ?? "unknown"}: ${field || "missing field"}`)
+        }
+        next = {
+            ...next,
+            ratio,
         }
     }
 

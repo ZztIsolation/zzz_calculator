@@ -888,6 +888,20 @@ export const CUSTOM_BUFF_OPTION_DEFINITIONS = Object.freeze([
         skillCommonOrder: 4,
         aliases: Object.freeze(["倍率", "倍率乘算", "乘倍率"]),
     }),
+    Object.freeze({
+        id: "hpDamageMultiplier",
+        stat: "hpDamageMultiplier",
+        label: "生命附加倍率%",
+        group: "skillMultiplier",
+        uiCategory: "skillMultiplier",
+        unit: "pct",
+        step: 1,
+        mode: "flat",
+        basis: null,
+        scopes: Object.freeze(["skill"]),
+        skillCommonOrder: 5,
+        aliases: Object.freeze(["生命倍率", "生命附加", "生命附伤", "生命系数"]),
+    }),
 ])
 
 const OPTION_BY_ID = new Map(CUSTOM_BUFF_OPTION_DEFINITIONS.map(item => [item.id, item]))

@@ -52,7 +52,7 @@ function buildInput(overrides = {}) {
         damage: {
             agentLevel: 60,
             skillLevelsByCategory: { ...baseSkillLevels },
-            events: resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel).events,
+            events: resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel, overrides.potentialLevel ?? 0).events,
         },
     }
     return {
@@ -95,12 +95,12 @@ assert.equal(agent.attribute, "ether", "yaojiayin attribute must be ether")
 assert.equal(agent.images.portrait, "/assets/agents/yaojiayin-080b5fac.webp", "yaojiayin portrait path")
 assert.equal(agent.images.icon, undefined, "main agent entries must use images.portrait, not images.icon")
 assert.equal(agent.defaultTeammates, undefined, "yaojiayin must not preset default teammates")
-assert.equal(agent.skillGroups, undefined, "yaojiayin default single-Ultimate objective omits skillGroups")
+assert.equal(agent.skillGroups, undefined, "yaojiayin default single-Tremolo objective omits skillGroups")
 assert.equal(agent.preferredDriveDiscs.defaultTwoPieceSetIds, undefined, "yaojiayin should not preset extra 2pc drive disc restrictions")
 assert.deepEqual(
     agent.preferredDriveDiscs.defaultSetIds,
-    ["moonlight_lullaby", "zzz_wiki_1001", "swing_jazz"],
-    "yaojiayin recommended 4pc sets follow support gearing",
+    ["zzz_wiki_1001"],
+    "yaojiayin recommended 4pc set defaults to Astral Voice (静听嘉音)",
 )
 assert.equal(signature.relatedAgentId, "yaojiayin", "Elegant Vanity (zzz_wiki_1107) must link relatedAgentId to yaojiayin")
 
@@ -138,6 +138,11 @@ for (const [kind, item] of [["agents", agent], ["agentSkills", skills], ["w-engi
     const cleaned = cleanMaintenanceItem(kind, structuredClone(item), catalog)
     assert.deepEqual(validateMaintenanceItem(kind, cleaned, catalog), { ok: true, errors: [] }, `${kind} cleaned validation`)
 }
+assert.deepEqual(
+    cleanMaintenanceItem("agents", structuredClone(agent), catalog).defaultCalculationConfig,
+    agent.defaultCalculationConfig,
+    "maintenance save roundtrip must preserve yaojiayin defaultCalculationConfig",
+)
 
 // 2. Verify all 13 moves / 41 rows / 16 levels match pinned source fixture verbatim + calibrated typos & split
 assert.equal(fixture.corePassiveScaling.length, 7, "fixture corePassiveScaling must cover levels 1..7")
@@ -302,7 +307,7 @@ for (const [atkFlat, expectedOutAtk, expectedC0Bonus, expectedC2Bonus] of [
     approx(onRes.inCombat.panel.atk, 1999 * 1.25 + 699.65, "Hormone Punk 4pc +25% atkPct must NOT feed back into Core F")
 }
 
-// 4. Independent hand-calculated matrix: default C0 Ult, aria_buff toggle, R1 vs R5 sig, C1 RES reduction, C2 cap, C6 target isolation & exSpecial tag
+// 4. Independent hand-calculated matrix: default C0 non-stunned Tremolo, explicit stunned Ult, aria_buff toggle, R1 vs R5 sig, C1 RES reduction, C2 cap, C6 target isolation & exSpecial tag
 {
     const target = {
         defense: 952.8,
@@ -319,20 +324,34 @@ for (const [atkFlat, expectedOutAtk, expectedC0Bonus, expectedC2Bonus] of [
     const resMult0 = 0.80
     const resMultC1 = 0.98 // 1 - (0.20 - 0.18)
 
-    // 4a. Default C0 stunned Ultimate
+    // 4a. Default C0 single non-stunned Chord Tremolo + explicit test-only stunned Ultimate
     const c0 = calc({
         target,
         damage: { target },
         includeWhiteBox: true,
     })
-    assert.equal(c0.damage.events.length, 1, "default objective has exactly 1 event")
+    assert.equal(c0.damage.events.length, 1, "default objective has exactly 1 event (single Tremolo only)")
+    assert.equal(c0.damage.events[0].id, "yaojiayin_default_chord_tremolo")
+    assert.equal(c0.damage.events[0].count, 1)
+    approx(c0.damage.events[0].multipliers.stun, 1, "default Tremolo stun multiplier is 1 (non-stunned)")
     approx(c0.inCombat.panel.atk, c0InAtk, "C0 in-combat ATK")
     approx(c0.inCombat.panel.dmgBonus, 0.40, "C0 dmgBonus (+20% aria_buff + +20% R1 sig)")
     approx(c0.inCombat.panel.critDmg, 0.75, "C0 critDmg (50% base + 25% aria_buff)")
     approx(
         c0.damage.events[0].finalDamage,
+        c0InAtk * 0.922 * 1.40 * baseCritMult * defMult * resMult0 * 1.0,
+        "C0 default Chord Tremolo L12 hand calculation (92.2%, exSpecial tag, unstunned stun=1)",
+    )
+    assert.ok(Array.isArray(c0.damage.whiteBoxRows) && c0.damage.whiteBoxRows.length > 0, "default Tremolo includes whiteBoxRows")
+
+    const explicitUltC0 = calc({
+        target,
+        damage: { target, events: [skillEvent("chain", "ultimate_fantasy_sonata", "damage", { stunned: true })] },
+    })
+    approx(
+        explicitUltC0.damage.events[0].finalDamage,
         c0InAtk * 39.20 * 1.40 * baseCritMult * defMult * resMult0 * 1.5,
-        "C0 default Ultimate L12 hand calculation",
+        "explicit stunned Ultimate L12 hand calculation",
     )
 
     // 4b. aria_buff toggle off
@@ -352,7 +371,7 @@ for (const [atkFlat, expectedOutAtk, expectedC0Bonus, expectedC2Bonus] of [
             activeBuffIds: [...defaultActiveBuffIds],
             wEngineTeamModificationLevels: { "wEngine:zzz_wiki_1107.team": 5 },
         },
-        damage: { target },
+        damage: { target, events: [skillEvent("chain", "ultimate_fantasy_sonata", "damage")] },
     })
     approx(r5.inCombat.panel.dmgBonus, 0.52, "R5 sig (+32%) + aria_buff (+20%) = 52% dmgBonus")
     approx(r5.damage.events[0].multipliers.dmg, 1.52, "R5 sig Ultimate dmg multiplier = 1.52")
@@ -460,7 +479,7 @@ for (const [atkFlat, expectedOutAtk, expectedC0Bonus, expectedC2Bonus] of [
     approx(selfPlusTeammate.inCombat.panel.critDmg, selfOnly.inCombat.panel.critDmg, "yaojiayin main must not double-dip teammate critDmg")
     approx(selfPlusTeammate.damage.targetBreakdown.enemyResReduction, selfOnly.damage.targetBreakdown.enemyResReduction, "yaojiayin main must not double-dip teammate enemyResReduction")
     approx(selfPlusTeammate.damage.totalFinalDamage, selfOnly.damage.totalFinalDamage, "yaojiayin main total damage unchanged with own teammate buffs")
-    assert.ok(selfOnly.damage.totalFinalDamage > 0, "default Ultimate deals damage")
+    assert.ok(selfOnly.damage.totalFinalDamage > 0, "default Tremolo deals damage")
 
     const zyEvent = {
         id: "zy_ult",
@@ -489,20 +508,29 @@ for (const [atkFlat, expectedOutAtk, expectedC0Bonus, expectedC2Bonus] of [
     approx(zyBuffed.damage.events[0].multipliers.resistance, 0.98, "Zhu Yuan resistance multiplier lifted from 0.80 to 0.98")
 }
 
-// 5. Default calculation config resolution (0/1/2/6) & scoring paths consistency (dense declines outOfCombat atkFlat formula)
+// 5. Default calculation config resolution (0/1/2/6) & scoring paths consistency (compiled dense monotone outOfCombat atkFlat formula)
+assert.equal(agent.defaultCalculationConfig.variants, undefined, "0影 default extends to 6影 without variants")
 for (const cinema of [0, 1, 2, 6]) {
     const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
     assert.equal(resolved.mode, "single", `C${cinema} default mode must be single`)
-    assert.equal(resolved.name.zhCN, "0影单次失衡终结技", `C${cinema} default config name`)
+    assert.equal(resolved.name.zhCN, "0影单次追加震音", `C${cinema} default config name`)
+    assert.equal(resolved.selectedEventId, "yaojiayin_default_chord_tremolo", `C${cinema} selectedEventId`)
     assert.equal(resolved.events.length, 1, `C${cinema} default config has exactly 1 event`)
-    assert.equal(resolved.events[0].skillRef.moveId, "ultimate_fantasy_sonata", `C${cinema} default event is Ultimate`)
+    const [ev] = resolved.events
+    assert.equal(ev.kind, "direct")
+    assert.equal(ev.skillRef.moveId, "special_chord_tremolo", `C${cinema} default event is Chord Tremolo`)
+    assert.deepEqual(ev.skillRef, { agentSkillId: "yaojiayin", categoryId: "special", moveId: "special_chord_tremolo", rowId: "damage" })
+    assert.equal(ev.count, 1, `C${cinema} default Tremolo count is 1 (no Precision Assist / cluster extra triggers)`)
+    assert.equal(ev.stunned, false, `C${cinema} default Tremolo stunned=false`)
+    assert.equal(ev.critMode, "expected", `C${cinema} default Tremolo critMode expected`)
 }
 
 const statIds = ["hpFlat", "atkFlat", "defFlat", "atkPct", "etherDmg", "penRatio", "penFlat", "critRate", "critDmg", "energyRegen"]
-for (const [label, cinemaLevel, extraBuffs, fourSetId] of [
-    ["Single-Ult C0 Moonlight Lullaby", 0, [], "moonlight_lullaby"],
-    ["Single-Ult C2 Astral Voice (静听嘉音)", 2, ["agent:yaojiayin.cinema.1", "agent:yaojiayin.cinema.2"], "zzz_wiki_1001"],
-    ["Single-Ult C6 Swing Jazz", 6, ["agent:yaojiayin.cinema.1", "agent:yaojiayin.cinema.2", "agent:yaojiayin.cinema.6"], "swing_jazz"],
+for (const [label, cinemaLevel, extraBuffs, fourSetId, eventsOverride] of [
+    ["Single Tremolo C0 Moonlight Lullaby", 0, [], "moonlight_lullaby"],
+    ["Single Tremolo C2 Astral Voice (静听嘉音)", 2, ["agent:yaojiayin.cinema.1", "agent:yaojiayin.cinema.2"], "zzz_wiki_1001"],
+    ["Single Tremolo C6 Swing Jazz", 6, ["agent:yaojiayin.cinema.1", "agent:yaojiayin.cinema.2", "agent:yaojiayin.cinema.6"], "swing_jazz"],
+    ["Explicit stunned Ultimate C0 Moonlight Lullaby", 0, [], "moonlight_lullaby", [skillEvent("chain", "ultimate_fantasy_sonata", "damage")]],
 ]) {
     const twoSetId = fourSetId === "zzz_wiki_1001" ? "hormone_punk" : "zzz_wiki_1001"
     const payload = buildInput({
@@ -511,7 +539,7 @@ for (const [label, cinemaLevel, extraBuffs, fourSetId] of [
             activeBuffIds: [...defaultActiveBuffIds, ...extraBuffs, `driveDisc4pc:${fourSetId}.team`],
         },
         damage: {
-            events: resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel).events,
+            events: eventsOverride ?? resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel).events,
         },
     })
     const prepared = createInCombatPanelCalculator(catalog, payload)
@@ -542,13 +570,13 @@ for (const [label, cinemaLevel, extraBuffs, fourSetId] of [
     approx(prepared.scoreOnlyFromSummaryLegacy(summary, sets).finalDamage, truth, `${label} legacy`)
     approx(prepared.scoreOnlyFromSummary(summary, sets).finalDamage, truth, `${label} compiled`)
     approx(prepared.scoreOnlyFromIndexedSummary(values, statIds, setCounts, setIds, setIndexById).finalDamage, truth, `${label} indexed`)
-    // Core passive ATK -> atkFlat formula is not in DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS,
-    // so dense compilation returns null and the optimizer falls back to compiled scoring.
-    assert.equal(
-        prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById }),
-        null,
-        `${label} dense compile returns null (outOfCombat atkFlat formula)`,
-    )
+    const dense = prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+    assert.ok(dense, `${label} dense kernel compiles for monotone outOfCombat atkFlat formula`)
+    approx(dense.scoreDense(values, setCounts).finalDamage, truth, `${label} dense`)
+    const fixed = dense.compileForSetCounts(setCounts)
+    approx(fixed.scoreScalar(values).finalDamage, truth, `${label} fixed`)
+    approx(fixed.scoreObjectiveScalar(values).finalDamage, truth, `${label} objectiveScalar`)
+    approx(fixed.scoreCombinedScalar(values).finalDamage, truth, `${label} combinedScalar`)
 }
 
 // 6. Independent exhaustive Cartesian Top-10 oracle + browser runtime + Node Worker + minimums.atk (3429 C0 / 2963 C2)
@@ -735,7 +763,7 @@ for (const entry of c2Capped.results) {
     assert.equal(expectedRes.damage.displayTotalDamage, undefined, "Expected mode must not attach deterministic displayTotalDamage")
 }
 
-console.log("Yaojiayin: 13 moves/41 rows source check, teammate icon & exclusions, Core none-F flat base ER/ATK & 3429/2963 cap boundaries, C0-C6 matrix & exSpecial tag isolation, teammate coexistence, single-Ultimate default, PR #159 rounding, prepared/map scoring paths (dense returns null), and exhaustive/Node Worker/minimums.atk passed")
+console.log("Yaojiayin: 13 moves/41 rows source check, teammate icon & exclusions, Core none-F flat base ER/ATK & 3429/2963 cap boundaries, C0-C6 matrix & exSpecial tag isolation, teammate coexistence, default single non-stunned Chord Tremolo (0-6影, no precision-assist/cluster preset) and explicit Ultimate, PR #159 rounding, prepared/map/compiled-dense scoring paths, and exhaustive/Node Worker/minimums.atk passed")
 
 
 // 4E Yaojiayin: C1 enemy res reduction shared via mechanism while keeping layers/stackGroup/IDs, independent from C2/core coverage.

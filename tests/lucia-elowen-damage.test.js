@@ -33,12 +33,16 @@ const approx = (actual, expected, label = "value") => {
 }
 
 const baseSkillLevels = { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }
+// Legacy ATK-only comparison baseline: HP bonus buff deliberately omitted (explicit switch-off control).
 const defaultActiveBuffIds = [
     "agent:lucia_elowen.corePassive",
     "agent:lucia_elowen.additionalAbility",
     "agent:lucia_elowen.skill.darkbreaker",
     "wEngine:zzz_wiki_1611.team",
 ]
+const HP_BUFF = "agent:lucia_elowen.skill.chorus_hp_final_hit"
+const HP_EFF = "lucia-skill-chorus-hp-final-hit-damage"
+const defaultObjectiveActiveBuffIds = [...defaultActiveBuffIds, HP_BUFF]
 
 function buildInput(overrides = {}) {
     const cinemaLevel = overrides.cinemaLevel ?? 0
@@ -98,11 +102,11 @@ assert.ok(agent.hidden !== true, "lucia_elowen must be visible in workbench and 
 assert.equal(agent.images.portrait, "/assets/agents/lucia_elowen-fdcb15bd.webp", "lucia_elowen portrait path")
 assert.equal(agent.images.icon, undefined, "main agent entries must use images.portrait, not images.icon")
 assert.equal(agent.defaultTeammates, undefined, "lucia_elowen must not preset default teammates")
-assert.equal(agent.skillGroups, undefined, "lucia_elowen default single-Ultimate objective omits skillGroups")
+assert.equal(agent.skillGroups, undefined, "lucia_elowen default combo objective omits skillGroups")
 assert.equal(agent.preferredDriveDiscs.defaultTwoPieceSetIds, undefined, "lucia_elowen should not preset extra 2pc drive disc restrictions")
 assert.deepEqual(
     agent.preferredDriveDiscs.defaultSetIds,
-    ["moonlight_lullaby", "swing_jazz"],
+    ["moonlight_lullaby"],
     "lucia_elowen recommended 4pc sets follow support graduation priority",
 )
 assert.equal(signature.relatedAgentId, "lucia_elowen", "Dreamlit Hearth (zzz_wiki_1611) must link relatedAgentId to lucia_elowen")
@@ -336,7 +340,7 @@ for (const [coreLevel, erNodes, agentAtkBase, dreamSongDmg] of coreExpected) {
     }
 }
 
-// 4. Independent hand-calculated C0 default Ultimate, C1 allResIgnore, C2 [合唱] target isolation (11 vs 5) + sheerDmgBonus,
+// 4. Independent hand-calculated C0 default combo, C1 allResIgnore, C2 [合唱] target isolation (11 vs 5) + sheerDmgBonus,
 //    C6 HP->ATK (no feedback) + guaranteed crit on [合唱] only, Shadow Harmony 2pc isolation, and Dreamlit Hearth R5
 {
     const target = {
@@ -351,28 +355,44 @@ for (const [coreLevel, erNodes, agentAtkBase, dreamSongDmg] of coreExpected) {
     const c0DmgMult = 1 + 0.20 + 0.25 // Dream Song L7 + R1 Dreamlit Hearth = 1.45
     const c0CritMult = 1 + 0.05 * 0.80 // 5% crit, 50% base + 30% additionalAbility = 1.04
 
-    // 4a. C0 default Ultimate independent hand calculation + whiteBox checks
+    // 4a. C0 default combo (3x EX Daybreak non-stunned + Ultimate dash_hit & damage stunned) independent hand calculation + whiteBox checks.
+    // Explicit HP-bonus-off baseline (defaultActiveBuffIds excludes HP_BUFF).
     const c0 = calc({
         target,
         damage: { target },
         includeWhiteBox: true,
+        combatBuffs: { activeBuffIds: [...defaultActiveBuffIds], runtimeInputs: {} },
     })
-    assert.equal(c0.damage.events.length, 1, "default objective has exactly 1 event")
+    assert.equal(c0.damage.events.length, 3, "default objective has exactly 3 skill events")
+    assert.deepEqual(c0.damage.events.map(ev => ev.count), [3, 1, 1], "default objective event counts are 3, 1, 1")
     approx(c0.inCombat.panel.hp, outHp * 1.20, "C0 in-combat HP")
     approx(c0.inCombat.panel.atk, outAtk, "C0 in-combat ATK")
     approx(c0.inCombat.panel.critRate, 0.05, "C0 in-combat CRIT Rate")
     approx(c0.inCombat.panel.critDmg, 0.80, "C0 in-combat CRIT DMG")
     approx(c0.inCombat.panel.dmgBonus, 0.45, "C0 in-combat dmgBonus")
-    approx(
-        c0.damage.events[0].finalDamage,
-        outAtk * 38.057 * c0DmgMult * c0CritMult * defMult * 0.80 * 1.5,
-        "C0 default Ultimate L12 hand calculation",
-    )
-    const bonusDmgRow = c0.damage.events[0].whiteBoxRows.find(row => row.key === "bonus.damage")
-    assert.ok(bonusDmgRow, "whiteBox must expose bonus.damage row")
-    approx(bonusDmgRow.value, 1.45, "whiteBox bonus.damage = 1.45")
-    assert.ok(c0.damage.events[0].whiteBoxRows.some(row => row.label === "防御乘区"), "whiteBox must expose 防御乘区 row")
-    assert.ok(c0.damage.events[0].whiteBoxRows.some(row => row.label === "失衡乘区" && Number(row.value) === 1.5), "whiteBox must expose 失衡乘区 = 1.5")
+    const expectedExSingle = outAtk * 12.772 * c0DmgMult * c0CritMult * defMult * 0.80 * 1.0
+    const expectedDashSingle = outAtk * 1.865 * c0DmgMult * c0CritMult * defMult * 0.80 * 1.5
+    const expectedUltSingle = outAtk * 38.057 * c0DmgMult * c0CritMult * defMult * 0.80 * 1.5
+    approx(c0.damage.events[0].multipliers.stun, 1.0, "EX Daybreak non-stunned stun mult = 1.0")
+    approx(c0.damage.events[0].singleDamage, expectedExSingle, "C0 default EX Daybreak L12 single hand calculation")
+    approx(c0.damage.events[0].finalDamage, expectedExSingle * 3, "C0 default EX Daybreak x3 finalDamage")
+    for (let i = 0; i < 3; i++) {
+        approx(c0.damage.events[i].multipliers.hpDamageMultiplier, 0, `C0 legacy baseline (HP buff off) event #${i} has 0 HP multiplier`)
+        approx(c0.damage.events[i].multipliers.additionalHpDamage ?? c0.damage.events[i].additionalHpDamage, 0, `C0 legacy baseline event #${i} has 0 additionalHpDamage`)
+    }
+    approx(c0.damage.events[1].multipliers.stun, 1.5, "Ultimate dash_hit stunned stun mult = 1.5")
+    approx(c0.damage.events[1].finalDamage, expectedDashSingle, "C0 default Ultimate dash_hit L12 hand calculation")
+    approx(c0.damage.events[2].multipliers.stun, 1.5, "Ultimate damage stunned stun mult = 1.5")
+    approx(c0.damage.events[2].finalDamage, expectedUltSingle, "C0 default Ultimate damage L12 hand calculation")
+    approx(c0.damage.totalFinalDamage, expectedExSingle * 3 + expectedDashSingle + expectedUltSingle, "C0 default combo total hand calculation")
+    for (const idx of [0, 1, 2]) {
+        const bonusDmgRow = c0.damage.events[idx].whiteBoxRows.find(row => row.key === "bonus.damage")
+        assert.ok(bonusDmgRow, `whiteBox[${idx}] must expose bonus.damage row`)
+        approx(bonusDmgRow.value, 1.45, `whiteBox[${idx}] bonus.damage = 1.45`)
+        assert.ok(c0.damage.events[idx].whiteBoxRows.some(row => row.label === "防御乘区"), `whiteBox[${idx}] must expose 防御乘区 row`)
+    }
+    assert.ok(c0.damage.events[0].whiteBoxRows.some(row => row.label === "失衡乘区" && Number(row.value) === 1), "whiteBox[0] 失衡乘区 = 1.0")
+    assert.ok(c0.damage.events[2].whiteBoxRows.some(row => row.label === "失衡乘区" && Number(row.value) === 1.5), "whiteBox[2] 失衡乘区 = 1.5")
 
     // 4b. Full 18-event matrix covering all 11 [合唱] targets (12 events incl. Ultimate dash_hit) + 6 excluded non-[合唱] targets
     const matrixEvents = [
@@ -466,6 +486,39 @@ for (const [coreLevel, erNodes, agentAtkBase, dreamSongDmg] of coreExpected) {
         approx(c6.damage.events[idx].multipliers.crit, c0CritMult, `C6 NO non-[合唱] crit ${name}`)
         approx(c6.damage.events[idx].finalDamage, c6InAtk * mult * c0DmgMult * c0CritMult * defMult * c1ResMult * stun, `C6 NO non-[合唱] finalDamage ${name}`)
     })
+    for (let i = 0; i < matrixEvents.length; i++) {
+        approx(c6.damage.events[i].multipliers.hpDamageMultiplier, 0, `legacy C6 matrix (HP buff off) event #${i} hpDamageMultiplier = 0`)
+    }
+
+    // Same legacy isolation matrix with HP bonus explicitly ON: HP term (L12 70%) hits true chorus final rows only,
+    // never dash_hit / capriccio / hit_1 / non-chorus moves; C2 dmg & C6 crit still apply on dash_hit unchanged.
+    const c6Hp = calc({
+        cinemaLevel: 6,
+        target,
+        combatBuffs: {
+            activeBuffIds: [...defaultObjectiveActiveBuffIds, "agent:lucia_elowen.cinema.1", "agent:lucia_elowen.cinema.2", "agent:lucia_elowen.cinema.6"],
+        },
+        damage: { target, events: matrixEvents },
+    })
+    approx(c6Hp.inCombat.panel.atk, c6InAtk, "HP bonus on does not change C6 ATK panel")
+    approx(c6Hp.inCombat.panel.hp, outHp * 1.20, "C6 in-combat HP (1.20x outHp) used by HP term")
+    const inHpC6 = outHp * 1.20
+    chorusMults.forEach(([name, mult], i) => {
+        const hpRatio = i === 11 ? 0 : 0.70 // index 11 is ultimate dash_hit
+        approx(c6Hp.damage.events[i].multipliers.hpDamageMultiplier, hpRatio, `HP-on [合唱] hpDamageMultiplier ${name}`)
+        approx(c6Hp.damage.events[i].multipliers.dmg, c2ChorusDmgMult, `HP-on C2 dmg unchanged ${name}`)
+        approx(c6Hp.damage.events[i].multipliers.crit, c6ChorusCritMult, `HP-on C6 crit unchanged ${name}`)
+        approx(
+            c6Hp.damage.events[i].finalDamage,
+            (c6InAtk * mult + inHpC6 * hpRatio) * c2ChorusDmgMult * c6ChorusCritMult * defMult * c1ResMult * 1.5,
+            `HP-on C6 finalDamage hand calc ${name}`,
+        )
+    })
+    nonChorusMults.forEach(([name, mult, stun], offset) => {
+        const idx = chorusMults.length + offset
+        approx(c6Hp.damage.events[idx].multipliers.hpDamageMultiplier, 0, `HP-on non-[合唱] hpDamageMultiplier = 0 ${name}`)
+        approx(c6Hp.damage.events[idx].finalDamage, c6InAtk * mult * c0DmgMult * c0CritMult * defMult * c1ResMult * stun, `HP-on non-[合唱] finalDamage unchanged ${name}`)
+    })
 
     // 4c. Shadow Harmony 2pc (+15% followUp & dashAttack DMG) hits ONLY the 3 followUp moves + dodge_refraction
     const shRes = calc({
@@ -558,26 +611,48 @@ for (const [coreLevel, erNodes, agentAtkBase, dreamSongDmg] of coreExpected) {
 }
 
 // 6. Default calculation config resolution (0/1/2/6) & scoring paths consistency (explicit dense null vs non-null checks)
-for (const cinema of [0, 1, 2, 6]) {
-    const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
-    assert.equal(resolved.mode, "single", `C${cinema} default mode must be single`)
-    assert.equal(resolved.name.zhCN, "0影单次失衡终结技", `C${cinema} default config name`)
-    assert.equal(resolved.events.length, 1, `C${cinema} default config has exactly 1 event`)
-    assert.equal(resolved.events[0].skillRef.moveId, "ultimate_advance_big_armor", `C${cinema} default event is Ultimate`)
+{
+    const expectedDefaultEvents = [
+        { id: "lucia_ex_daybreak_non_stun", categoryId: "special", moveId: "ex_special_reaper_concerto_daybreak", rowId: "damage", count: 3, stunned: false },
+        { id: "lucia_ult_dash_hit_stun", categoryId: "chain", moveId: "ultimate_advance_big_armor", rowId: "dash_hit", count: 1, stunned: true },
+        { id: "lucia_ult_damage_stun", categoryId: "chain", moveId: "ultimate_advance_big_armor", rowId: "damage", count: 1, stunned: true },
+    ]
+    for (const cinema of [0, 1, 2, 3, 4, 5, 6]) {
+        const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
+        assert.equal(resolved.mode, "custom", `C${cinema} default mode must be custom`)
+        assert.equal(resolved.name.zhCN, "0影三次破晓＋失衡终结技", `C${cinema} default config name`)
+        assert.equal(resolved.selectedEventId, "lucia_ex_daybreak_non_stun", `C${cinema} selectedEventId`)
+        assert.ok(resolved.events.some(ev => ev.id === resolved.selectedEventId), `C${cinema} selectedEventId must reference an existing event`)
+        assert.equal(resolved.events.length, 3, `C${cinema} default config has exactly 3 events`)
+        resolved.events.forEach((ev, idx) => {
+            const exp = expectedDefaultEvents[idx]
+            assert.equal(ev.id, exp.id)
+            assert.equal(ev.kind, "direct")
+            assert.equal(ev.count, exp.count)
+            assert.equal(ev.stunned, exp.stunned)
+            assert.equal(ev.critMode, "expected")
+            assert.deepEqual(ev.skillRef, { agentSkillId: "lucia_elowen", categoryId: exp.categoryId, moveId: exp.moveId, rowId: exp.rowId })
+        })
+    }
+    const cleanedAgent = cleanMaintenanceItem("agents", structuredClone(agent), catalog)
+    assert.deepEqual(cleanedAgent.defaultCalculationConfig, agent.defaultCalculationConfig, "maintenance roundtrip preserves defaultCalculationConfig")
+    assert.equal(cleanedAgent.verification.defaultObjective, agent.verification.defaultObjective, "maintenance roundtrip preserves verification.defaultObjective")
+    assert.ok(agent.verification.defaultObjective.trim().length > 0)
 }
 
 const statIds = ["hpPct", "hpFlat", "atkPct", "atkFlat", "etherDmg", "penRatio", "penFlat", "critRate", "critDmg", "energyRegen"]
-for (const [label, cinemaLevel, extraBuffs, fourSetId, withDarkbreaker, withC6] of [
-    ["Ultimate C0 Moonlight Lullaby (with darkbreaker)", 0, [], "moonlight_lullaby", true, false],
-    ["Ultimate C2 Swing Jazz (with darkbreaker)", 2, ["agent:lucia_elowen.cinema.1", "agent:lucia_elowen.cinema.2"], "swing_jazz", true, false],
-    ["Ultimate C6 Moonlight Lullaby (with darkbreaker & C6)", 6, ["agent:lucia_elowen.cinema.1", "agent:lucia_elowen.cinema.2", "agent:lucia_elowen.cinema.6"], "moonlight_lullaby", true, true],
-    ["Ultimate C6 Swing Jazz (no darkbreaker, with C6)", 6, ["agent:lucia_elowen.cinema.1", "agent:lucia_elowen.cinema.2", "agent:lucia_elowen.cinema.6"], "swing_jazz", false, true],
-    ["Ultimate C0 Moonlight Lullaby (no darkbreaker, dense-ready)", 0, [], "moonlight_lullaby", false, false],
-    ["Ultimate C2 Swing Jazz (no darkbreaker, dense-ready)", 2, ["agent:lucia_elowen.cinema.1", "agent:lucia_elowen.cinema.2"], "swing_jazz", false, false],
+for (const [label, cinemaLevel, extraBuffs, fourSetId, withDarkbreaker, withC6, withHpBonus = true] of [
+    ["Default combo C0 Moonlight Lullaby (with darkbreaker & HP bonus)", 0, [], "moonlight_lullaby", true, false],
+    ["Default combo C2 Swing Jazz (with darkbreaker & HP bonus)", 2, ["agent:lucia_elowen.cinema.1", "agent:lucia_elowen.cinema.2"], "swing_jazz", true, false],
+    ["Default combo C6 Moonlight Lullaby (with darkbreaker, HP bonus & C6)", 6, ["agent:lucia_elowen.cinema.1", "agent:lucia_elowen.cinema.2", "agent:lucia_elowen.cinema.6"], "moonlight_lullaby", true, true],
+    ["Default combo C6 Swing Jazz (no darkbreaker, HP bonus, with C6)", 6, ["agent:lucia_elowen.cinema.1", "agent:lucia_elowen.cinema.2", "agent:lucia_elowen.cinema.6"], "swing_jazz", false, true],
+    ["Default combo C0 Moonlight Lullaby (HP bonus off, no darkbreaker)", 0, [], "moonlight_lullaby", false, false, false],
+    ["Default combo C2 Swing Jazz (HP bonus off, no darkbreaker)", 2, ["agent:lucia_elowen.cinema.1", "agent:lucia_elowen.cinema.2"], "swing_jazz", false, false, false],
 ]) {
     const activeBuffIds = [
         "agent:lucia_elowen.corePassive",
         "agent:lucia_elowen.additionalAbility",
+        ...(withHpBonus ? [HP_BUFF] : []),
         ...(withDarkbreaker ? ["agent:lucia_elowen.skill.darkbreaker"] : []),
         "wEngine:zzz_wiki_1611.team",
         ...extraBuffs,
@@ -618,18 +693,12 @@ for (const [label, cinemaLevel, extraBuffs, fourSetId, withDarkbreaker, withC6] 
     approx(prepared.scoreOnlyFromSummary(summary, sets).finalDamage, truth, `${label} compiled`)
     approx(prepared.scoreOnlyFromIndexedSummary(values, statIds, setCounts, setIds, setIndexById).finalDamage, truth, `${label} indexed`)
     const dense = prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
-    if (withDarkbreaker || withC6) {
-        // darkbreaker (HP -> sheerForceFlat) and C6 (HP -> atkFlat) are outside
-        // DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS, so dense compilation strictly returns null.
-        assert.equal(dense, null, `${label} dense compile returns null`)
-    } else {
-        assert.ok(dense, `${label} dense kernel must compile when darkbreaker and C6 are off`)
-        approx(dense.scoreDense(values, setCounts).finalDamage, truth, `${label} dense`)
-        const fixed = dense.compileForSetCounts(setCounts)
-        approx(fixed.scoreScalar(values).finalDamage, truth, `${label} fixed`)
-        approx(fixed.scoreObjectiveScalar(values).finalDamage, truth, `${label} objectiveScalar`)
-        approx(fixed.scoreCombinedScalar(values).finalDamage, truth, `${label} combinedScalar`)
-    }
+    assert.ok(dense, `${label} dense kernel compiles with monotone darkbreaker/C6 formulas`)
+    approx(dense.scoreDense(values, setCounts).finalDamage, truth, `${label} dense`)
+    const fixed = dense.compileForSetCounts(setCounts)
+    approx(fixed.scoreScalar(values).finalDamage, truth, `${label} fixed`)
+    approx(fixed.scoreObjectiveScalar(values).finalDamage, truth, `${label} objectiveScalar`)
+    approx(fixed.scoreCombinedScalar(values).finalDamage, truth, `${label} combinedScalar`)
 }
 
 // 7. Independent exhaustive Cartesian Top-10 oracle + browser runtime + Node Worker + minimums.hp=24000 threshold filter
@@ -694,7 +763,7 @@ const smallReq = {
     ...buildInput({
         cinemaLevel: 0,
         combatBuffs: {
-            activeBuffIds: [...defaultActiveBuffIds, "driveDisc4pc:moonlight_lullaby.team"],
+            activeBuffIds: [...defaultObjectiveActiveBuffIds, "driveDisc4pc:moonlight_lullaby.team"],
         },
     }),
     settings: {
@@ -820,7 +889,7 @@ for (const entry of cappedResult.results) {
     }
 
     // Support main's own damage never converts [破暗] into sheer damage; toggling darkbreaker leaves ultimate damage unchanged.
-    const ultEvent = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, 0).events
+    const ultEvent = [skillEvent("chain", "ultimate_advance_big_armor", "damage", { stunned: true })]
     const selfWithDark = calc({ combatBuffs: { activeBuffIds: [...defaultActiveBuffIds] }, damage: { events: ultEvent } })
     const selfWithoutDark = calc({ combatBuffs: { activeBuffIds: defaultActiveBuffIds.filter(id => id !== "agent:lucia_elowen.skill.darkbreaker") }, damage: { events: ultEvent } })
     approx(selfWithDark.damage.totalFinalDamage, selfWithoutDark.damage.totalFinalDamage, "Lucia own ultimate damage unaffected by [破暗] sheerForceFlat")
@@ -874,25 +943,24 @@ for (const entry of cappedResult.results) {
     })
     approx(teammateDream.inCombat.panel.dmgBonus, 0.20, "teammate Dream Song stays F=20%")
 
-    // Isolated unmodeled comparison fixture (modeled: false; NOT applied to production catalog):
-    // Chorus HP final-hit (12级 0.34+0.03*12 = 0.70 of HP on final segment) and C6 shared-condition evidence gap.
-    const unmodeledFixture = Object.freeze({
+    // HP bonus switch-off baseline stays ATK-only; C6 shared-condition evidence gap fixture remains unmodeled (modeled: false).
+    const c6ConditionEvidenceGapFixture = Object.freeze({
         modeled: false,
-        chorusHpTerm: { label: "未建模：合唱末段按最大生命值37%~82%额外提升伤害", level: 12, hpRatio: 0.34 + 0.03 * 12, scope: "last_segment_hypothesis_only" },
         c6Condition: { label: "未建模实机条件：转攻/必暴/暴伤同句帷幕条件与覆盖口径", effects: ["lucia-c6-ether-veil-hp-to-atk", "lucia-c6-chorus-crit-rate", "lucia-c6-chorus-crit-dmg"] },
     })
-    assert.equal(unmodeledFixture.modeled, false)
-    assert.ok(Math.abs(unmodeledFixture.chorusHpTerm.hpRatio - 0.7) < 1e-12)
+    assert.equal(c6ConditionEvidenceGapFixture.modeled, false)
     const baseCustom = customPanelValuesFromOutOfCombatPanel(calc({ combatBuffs: { activeBuffIds: [] } }).outOfCombat.panel)
-    const runChorusAtHp = hp => calculateCustomPanelInCombat(catalog, {
-        ...buildInput({ cinemaLevel: 0, combatBuffs: { activeBuffIds: [] }, damage: { events: ultEvent } }),
+    const runChorusAtHp = (hp, extraBuffs = []) => calculateCustomPanelInCombat(catalog, {
+        ...buildInput({ cinemaLevel: 0, combatBuffs: { activeBuffIds: [...extraBuffs], runtimeInputs: {} }, damage: { events: ultEvent } }),
         customPanel: { ...baseCustom, hp },
     }).damage.totalFinalDamage
     const chorusLowHp = runChorusAtHp(11021)
     const chorusHighHp = runChorusAtHp(20850)
-    approx(chorusLowHp, chorusHighHp, "UNMODELED baseline: chorus ultimate damage currently does not gain from max HP")
-    assert.ok(Math.abs(chorusHighHp * 1.7 - chorusHighHp) > 1, "control: 70% hypothetical is distinguishable from baseline")
-    assert.ok(Math.abs(chorusHighHp - chorusHighHp * (1 + 0.7)) > 1e-6, "UNMODELED guard: production never applies 70% as a final damage multiplier")
+    approx(chorusLowHp, chorusHighHp, "HP buff switch-off baseline: chorus ultimate damage ignores max HP when buff off")
+    const chorusBuffedLow = runChorusAtHp(11021, [HP_BUFF])
+    const chorusBuffedHigh = runChorusAtHp(20850, [HP_BUFF])
+    assert.ok(chorusBuffedHigh > chorusBuffedLow * 1.05, "HP bonus buff on: higher max HP raises chorus ultimate damage")
+    assert.ok(Math.abs(chorusHighHp - chorusHighHp * (1 + 0.7)) > 1e-6, "HP multiplier is never applied as a flat final damage multiplier")
 
     // C6 rules share the single cinema.6 switch/coverage by default; per-rule isolation only in this in-memory fixture.
     const c6Full = calc({ cinemaLevel: 6, combatBuffs: { activeBuffIds: [...defaultActiveBuffIds, "agent:lucia_elowen.cinema.6"] }, damage: { events: ultEvent } })
@@ -909,4 +977,283 @@ for (const entry of cappedResult.results) {
     assert.equal(c6IsolatedAtkOnly.inCombat.panel.critRate, 0.05, "isolated C6 rule toggle does not pollute panel critRate; catalog default untouched")
 }
 
-console.log("Lucia Elowen: 13 moves/46 rows source check, teammate icon & exclusions, Core none-F ER/ATK/Dream Song, darkbreaker L1-16/tier/boundary & non-feedback, C0-C6 [合唱] 11-vs-5 isolation, unmodeled chorus-HP/C6 fixture, Shadow Harmony 2pc isolation, Dreamlit Hearth R5, Yixuan Rupture cross-check, single-Ultimate default, PR #159 rounding, prepared/map scoring paths (dense null vs non-null), and exhaustive/Node Worker/minimums.hp=24000 passed")
+// 9. Modeled chorus HP final-hit bonus: data row contract, exhaustive all-damage-row target sweep, special-vs-chain level
+//    independence, HP delta oracle, switch/coverage no-residue, save roundtrip and scoring parity.
+{
+    const { materializeSelfMechanismSkillBuff } = await import("../core/sharedMechanism.js")
+    const { normalizeRuntimeForBuff } = await import("../core/shared-combat.js")
+
+    const expectedHpRows = [
+        ["basic", "basic_starlight_combo", "chorus"],
+        ["basic", "basic_starlight_combo_follow_up", "damage"],
+        ["dodge", "dodge_counter_stardust_echo", "chorus"],
+        ["assist", "assist_quick_mist_heavy_strike", "chorus"],
+        ["assist", "assist_quick_mist_heavy_strike_follow_up", "damage"],
+        ["assist", "assist_followup_dreamweaving_harmony", "damage"],
+        ["special", "special_reaper_concerto_storm", "chorus"],
+        ["special", "special_reaper_concerto_storm_follow_up", "damage"],
+        ["special", "ex_special_reaper_concerto_daybreak", "damage"],
+        ["chain", "chain_iridescent_theater", "damage"],
+        ["chain", "ultimate_advance_big_armor", "damage"],
+    ]
+    const expectedRowKeys = new Set(expectedHpRows.map(([c, m, r]) => `${c}.${m}.${r}`))
+
+    const diskLucia = JSON.parse(readFileSync(new URL("../data/agents.json", import.meta.url), "utf8")).agents.find(a => a.id === "lucia_elowen")
+    const diskBuff = diskLucia.combatBuffs.skillBuffs.find(b => b.id === "chorus_hp_final_hit")
+    assert.ok(diskBuff, "chorus_hp_final_hit skillBuff on disk")
+    assert.equal(diskBuff.defaultChecked, true, "HP final-hit skillBuff defaultChecked: true")
+    assert.deepEqual(diskBuff.effects, [])
+    assert.deepEqual(diskBuff.buffModifiers, [])
+    assert.deepEqual(diskBuff.mechanismRef, { mechanismId: "chorus_hp_final_hit" })
+    assert.deepEqual(diskBuff.effectIds, { chorus_hp_final_hit_damage: HP_EFF })
+    assert.deepEqual(diskBuff.sourceSkillRef, { agentSkillId: "lucia_elowen", categoryId: "special", moveId: "ex_special_reaper_concerto_daybreak" })
+
+    const mechanism = agent.combatBuffs.sharedMechanisms.find(m => m.id === "chorus_hp_final_hit")
+    assert.ok(mechanism, "chorus_hp_final_hit shared mechanism exists")
+    assert.deepEqual(mechanism.skillScaling, {
+        categoryId: "special",
+        parameters: { rate: [37, 40, 43, 46, 49, 52, 55, 58, 61, 64, 67, 70, 73, 76, 79, 82] },
+    })
+    assert.equal(mechanism.effects.length, 1)
+    const rule = mechanism.effects[0]
+    assert.equal(rule.type, "fixed")
+    assert.equal(rule.stat, "hpDamageMultiplier")
+    assert.equal(rule.mode, "flat")
+    assert.equal(rule.value, 70)
+    assert.equal(rule.skillScalingField, "rate")
+    assert.equal(rule.target.kind, "skill")
+    assert.equal(rule.target.skillTargets.length, 11)
+    for (const st of rule.target.skillTargets) {
+        assert.equal(st.kind, "specific")
+        assert.equal(typeof st.rowId, "string", `every HP skillTarget must pin exact rowId: ${JSON.stringify(st)}`)
+        assert.ok(expectedRowKeys.has(`${st.categoryId}.${st.moveId}.${st.rowId}`), `unexpected HP target row ${st.moveId}.${st.rowId}`)
+        assert.notEqual(st.rowId, "dash_hit", "dash_hit never targeted by HP bonus")
+    }
+    assert.equal(new Set(rule.target.skillTargets.map(st => `${st.categoryId}.${st.moveId}.${st.rowId}`)).size, 11, "11 unique HP target rows")
+
+    // C2 / C6 existing [合唱] buffs keep their original targets (incl. dash_hit via move-level targets) untouched.
+    const c2 = agent.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2)
+    const c6 = agent.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6)
+    assert.ok(c2.effects[0].target.skillTargets.some(t => t.moveId === "ultimate_advance_big_armor" && t.rowId === undefined), "C2 still targets ultimate move including dash_hit")
+    assert.ok(c6.effects[1].target.skillTargets.some(t => t.moveId === "ultimate_advance_big_armor" && t.rowId === undefined), "C6 critRate still targets ultimate move including dash_hit")
+
+    for (const level of [1, 12, 16]) {
+        const mat = materializeSelfMechanismSkillBuff(agent.combatBuffs.skillBuffs.find(b => b.id === "chorus_hp_final_hit"), { special: level })
+        assert.equal(mat.name.zhCN, `合唱末击生命附伤（${level}级）`)
+        assert.equal(mat.effects[0].value, 34 + 3 * level)
+    }
+
+    const cleanRaw = cleanMaintenanceItem("agents", structuredClone(diskLucia), catalog)
+    assert.deepEqual(cleanRaw.defaultCalculationConfig, agent.defaultCalculationConfig, "clean preserves defaultCalculationConfig")
+    assert.deepEqual(cleanRaw.combatBuffs.skillBuffs.find(b => b.id === "chorus_hp_final_hit"), diskBuff, "clean preserves chorus HP skillBuff")
+    assert.deepEqual(cleanRaw.combatBuffs.sharedMechanisms.find(m => m.id === "chorus_hp_final_hit"), mechanism, "clean preserves chorus HP sharedMechanism")
+
+    // Default 3 events with HP buff ON: independent hand-calculation (in-combat HP = 1.20 * outHp; dash_hit excluded)
+    const target = {
+        defense: 952.8,
+        levelCoefficient: 794,
+        stunMultiplierPercent: 150,
+        resistanceByElement: { physical: 20, ice: 20, fire: 0, electric: 0, ether: 20, wind: 0 },
+    }
+    const outHp = 11021
+    const outAtk = 1471
+    const defMult = 794 / (794 + 952.8)
+    const inHp = outHp * 1.20
+    {
+        const res = calc({ target, damage: { target }, combatBuffs: { activeBuffIds: [...defaultObjectiveActiveBuffIds], runtimeInputs: {} }, includeWhiteBox: true })
+        assert.equal(res.damage.events.length, 3)
+        approx(res.inCombat.panel.hp, inHp, "default C0 in-combat HP = 13225.2")
+        const exSingle = (outAtk * 12.772 + inHp * 0.70) * 1.45 * 1.04 * defMult * 0.80 * 1.0
+        const dashSingle = (outAtk * 1.865) * 1.45 * 1.04 * defMult * 0.80 * 1.5
+        const ultSingle = (outAtk * 38.057 + inHp * 0.70) * 1.45 * 1.04 * defMult * 0.80 * 1.5
+        approx(res.damage.events[0].multipliers.hpDamageMultiplier, 0.70, "default EX Daybreak hpDamageMultiplier 0.70")
+        approx(res.damage.events[0].multipliers.additionalHpDamage ?? res.damage.events[0].additionalHpDamage, inHp * 0.70, "default EX Daybreak additionalHpDamage base uses in-combat HP")
+        approx(res.damage.events[0].singleDamage, exSingle, "default EX Daybreak singleDamage with HP term")
+        approx(res.damage.events[0].finalDamage, exSingle * 3, "default EX Daybreak x3 finalDamage with HP term")
+        approx(res.damage.events[1].multipliers.hpDamageMultiplier, 0, "default Ultimate dash_hit gets NO HP term")
+        approx(res.damage.events[1].finalDamage, dashSingle, "default Ultimate dash_hit unchanged ATK-only damage")
+        approx(res.damage.events[2].multipliers.hpDamageMultiplier, 0.70, "default Ultimate damage gets HP term")
+        approx(res.damage.events[2].finalDamage, ultSingle, "default Ultimate damage hand calc with HP term")
+        approx(res.damage.totalFinalDamage, exSingle * 3 + dashSingle + ultSingle, "default total with HP term")
+        approx(calculateInCombatPanel(catalog, { ...buildInput({ target, damage: { target }, combatBuffs: { activeBuffIds: defaultObjectiveActiveBuffIds } }), driveDiscs: [], includeWhiteBox: true }).damage.totalFinalDamage, res.damage.totalFinalDamage, "default whiteBox total parity")
+
+        // Prove HP term uses in-combat HP (13225.2), not out-of-combat HP (11021)
+        const wrongOutHpFormula = (outAtk * 38.057 + outHp * 0.70) * 1.45 * 1.04 * defMult * 0.80 * 1.5
+        assert.ok(Math.abs(res.damage.events[2].finalDamage - wrongOutHpFormula) > 500, "HP term reads in-combat max HP rather than out-of-combat HP")
+    }
+
+    // Exhaustive sweep of EVERY damageMultiplier row in all 13 moves: exact 11 rows get ratio, all other rows get 0 (at C0 and C6)
+    const allDamageRowEvents = []
+    const allDamageRowMeta = []
+    for (const cat of skills.categories) {
+        for (const move of cat.moves) {
+            for (const row of move.rows) {
+                if (row.kind !== "damageMultiplier") continue
+                const idx = allDamageRowEvents.length
+                allDamageRowEvents.push({
+                    id: `sweep_${idx}`,
+                    kind: "direct",
+                    count: 1,
+                    stunned: false,
+                    critMode: "expected",
+                    skillRef: { agentSkillId: "lucia_elowen", categoryId: cat.id, moveId: move.id, rowId: row.id },
+                })
+                allDamageRowMeta.push({ key: `${cat.id}.${move.id}.${row.id}`, mult: row.values[11] / 100 })
+            }
+        }
+    }
+    assert.equal(allDamageRowMeta.length, 21, "sweeps all 21 damageMultiplier rows across 13 moves / 46 rows")
+    assert.equal(allDamageRowMeta.filter(meta => expectedRowKeys.has(meta.key)).length, 11, "all 11 expected HP target rows present in damage row sweep")
+    for (const [cinema, extraBuffs] of [
+        [0, []],
+        [6, ["agent:lucia_elowen.cinema.1", "agent:lucia_elowen.cinema.2", "agent:lucia_elowen.cinema.6"]],
+    ]) {
+        const res = calc({
+            cinemaLevel: cinema,
+            target,
+            combatBuffs: { activeBuffIds: [...defaultObjectiveActiveBuffIds, ...extraBuffs], runtimeInputs: {} },
+            damage: { target, events: allDamageRowEvents },
+        })
+        const sweepInHp = res.inCombat.panel.hp
+        const sweepAtk = res.inCombat.panel.atk
+        allDamageRowMeta.forEach((meta, i) => {
+            const isHp = expectedRowKeys.has(meta.key)
+            const ev = res.damage.events[i]
+            approx(ev.multipliers.hpDamageMultiplier, isHp ? 0.70 : 0, `C${cinema} row ${meta.key} hpDamageMultiplier`)
+            approx(ev.multipliers.additionalHpDamage ?? ev.additionalHpDamage, isHp ? sweepInHp * 0.70 : 0, `C${cinema} row ${meta.key} additionalHpDamage`)
+            const expectedFinal = (sweepAtk * meta.mult + (isHp ? sweepInHp * 0.70 : 0))
+                * ev.multipliers.dmg * ev.multipliers.crit * ev.multipliers.defense * ev.multipliers.resistance * ev.multipliers.stun
+            approx(ev.finalDamage, expectedFinal, `C${cinema} row ${meta.key} shared multipliers on combined base`)
+        })
+    }
+
+    // Special skill level L drives HP ratio, independent of chain/basic level (e.g. special L1 with chain L12)
+    for (const level of [1, 4, 9, 12, 15, 16]) {
+        const ratio = (34 + 3 * level) / 100
+        const res = calc({
+            target,
+            combatBuffs: { activeBuffIds: [...defaultObjectiveActiveBuffIds], runtimeInputs: {} },
+            damage: {
+                target,
+                skillLevelsByCategory: { ...baseSkillLevels, special: level, chain: 12, basic: 12 },
+                events: [
+                    skillEvent("special", "ex_special_reaper_concerto_daybreak", "damage", { stunned: false }),
+                    skillEvent("chain", "ultimate_advance_big_armor", "damage", { stunned: true }),
+                    skillEvent("chain", "ultimate_advance_big_armor", "dash_hit", { stunned: true }),
+                ],
+            },
+        })
+        approx(res.damage.events[0].multipliers.hpDamageMultiplier, ratio, `special L${level} EX daybreak HP ratio`)
+        approx(res.damage.events[1].multipliers.hpDamageMultiplier, ratio, `special L${level} ult damage HP ratio (reads special level, not chain level)`)
+        approx(res.damage.events[2].multipliers.hpDamageMultiplier, 0, `special L${level} dash_hit still 0`)
+        const atkMultUlt = moveRow("chain", "ultimate_advance_big_armor", "damage").values[11] / 100
+        const expectedUltSingle = (outAtk * atkMultUlt + inHp * ratio) * 1.45 * 1.04 * defMult * 0.80 * 1.5
+        approx(res.damage.events[1].finalDamage, expectedUltSingle, `special L${level} chain L12 ult damage independent hand calc`)
+    }
+
+    // Toggles, coverage & save/reload: turning HP buff off (or coverage 0) restores exact legacy ATK-only numbers at C0, C2, C6
+    for (const [cinema, extraBuffs] of [
+        [0, []],
+        [2, ["agent:lucia_elowen.cinema.1", "agent:lucia_elowen.cinema.2"]],
+        [6, ["agent:lucia_elowen.cinema.1", "agent:lucia_elowen.cinema.2", "agent:lucia_elowen.cinema.6"]],
+    ]) {
+        const activeOn = [...defaultObjectiveActiveBuffIds, ...extraBuffs]
+        const activeOff = [...defaultActiveBuffIds, ...extraBuffs]
+        const events = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema).events
+        const on = calc({ cinemaLevel: cinema, target, combatBuffs: { activeBuffIds: activeOn, runtimeInputs: {} }, damage: { target, events } })
+        const off = calc({ cinemaLevel: cinema, target, combatBuffs: { activeBuffIds: activeOff, runtimeInputs: {} }, damage: { target, events } })
+        assert.ok(on.damage.totalFinalDamage > off.damage.totalFinalDamage * 1.05, `C${cinema} HP buff on increases default total damage`)
+        for (const [rt, label] of [
+            [{ [HP_BUFF]: { effects: { [HP_EFF]: { coverage: 0 } } } }, "coverage 0"],
+            [{ [HP_BUFF]: { effects: { [HP_EFF]: { enabled: false } } } }, "enabled false"],
+        ]) {
+            const offRt = calc({ cinemaLevel: cinema, target, combatBuffs: { activeBuffIds: activeOn, runtimeInputs: rt }, damage: { target, events } })
+            approx(offRt.damage.totalFinalDamage, off.damage.totalFinalDamage, `C${cinema} HP off via ${label} equals switch-off legacy damage (no residue)`)
+            for (const ev of offRt.damage.events) approx(ev.multipliers.hpDamageMultiplier, 0, `C${cinema} ${label} hpDamageMultiplier 0`)
+        }
+        const half = calc({ cinemaLevel: cinema, target, combatBuffs: { activeBuffIds: activeOn, runtimeInputs: { [HP_BUFF]: { effects: { [HP_EFF]: { coverage: 0.5 } } } } }, damage: { target, events } })
+        approx(half.damage.events[2].multipliers.hpDamageMultiplier, 0.35, `C${cinema} half coverage HP ratio 0.35`)
+
+        // C2-only check: C2 +15% chorus dmg still applies on EX daybreak & Ult damage & dash_hit as before
+        if (cinema === 2) {
+            approx(on.damage.events[0].multipliers.dmg, 1.60, "C2 chorus dmgBonus 1.60 on EX daybreak unchanged")
+            approx(on.damage.events[1].multipliers.dmg, 1.60, "C2 chorus dmgBonus 1.60 on dash_hit unchanged")
+        }
+
+        // Workbench runtime save/reload roundtrip via normalizeRuntimeForBuff + JSON serialize
+        const projectedBuff = agent.combatBuffs.skillBuffs.find(b => b.id === "chorus_hp_final_hit")
+        const norm = normalizeRuntimeForBuff(projectedBuff, { effects: { [HP_EFF]: { coverage: 0 } } })
+        approx(norm.effects[HP_EFF].coverage, 0, "normalizeRuntimeForBuff keeps coverage 0 for chorus HP rule")
+        const reloaded = calc(JSON.parse(JSON.stringify(buildInput({
+            cinemaLevel: cinema,
+            target,
+            combatBuffs: { activeBuffIds: activeOn, runtimeInputs: { [HP_BUFF]: norm } },
+            damage: { target, events },
+        }))))
+        approx(reloaded.damage.totalFinalDamage, off.damage.totalFinalDamage, `C${cinema} save/reload coverage 0 preserves exact ATK-only baseline`)
+    }
+
+    // HP increase oracle: +2200 / +6000 flat HP raises in-combat HP by delta*1.20; ATK only changes via C6 outHp->ATK (no feedback from veil 5%)
+    for (const [cinema, extraBuffs] of [[0, []], [6, ["agent:lucia_elowen.cinema.1", "agent:lucia_elowen.cinema.2", "agent:lucia_elowen.cinema.6"]]]) {
+        const baseIds = [...defaultObjectiveActiveBuffIds, ...extraBuffs]
+        const ev = [skillEvent("chain", "ultimate_advance_big_armor", "damage", { stunned: true })]
+        for (const hpFlat of [0, 2200, 6000]) {
+            const driveDiscs = hpFlat > 0 ? [{ setId: "none", partition: 1, mainStat: { stat: "hpFlat", value: hpFlat } }] : []
+            const res = calc({ cinemaLevel: cinema, driveDiscs, target, combatBuffs: { activeBuffIds: baseIds, runtimeInputs: {} }, damage: { target, events: ev } })
+            const expectedOutHp = outHp + hpFlat
+            const expectedInHp = expectedOutHp * 1.20
+            const expectedAtk = cinema >= 6 ? outAtk + expectedOutHp * 0.02 : outAtk
+            approx(res.outOfCombat.panel.hp, expectedOutHp, `C${cinema} hpFlat ${hpFlat} outHp`)
+            approx(res.inCombat.panel.hp, expectedInHp, `C${cinema} hpFlat ${hpFlat} inHp (1.2x)`)
+            approx(res.inCombat.panel.atk, expectedAtk, `C${cinema} hpFlat ${hpFlat} ATK (C6 reads outHp, no feedback from +5% veil)`)
+            const dmgMult = cinema >= 6 ? 1.60 : 1.45
+            const critMult = cinema >= 6 ? 2.10 : 1.04
+            const resMult = cinema >= 6 ? 0.98 : 0.80
+            approx(res.damage.events[0].finalDamage, (expectedAtk * 38.057 + expectedInHp * 0.70) * dmgMult * critMult * defMult * resMult * 1.5, `C${cinema} hpFlat ${hpFlat} ultimate damage independent hand calc`)
+        }
+    }
+
+    // Prepared / summary / dense scoring parity also for non-default row-specific chorus events with HP buff active
+    {
+        const events = [
+            skillEvent("basic", "basic_starlight_combo", "chorus", { stunned: false, count: 2 }),
+            skillEvent("chain", "ultimate_advance_big_armor", "dash_hit", { stunned: true }),
+            skillEvent("chain", "ultimate_advance_big_armor", "damage", { stunned: true }),
+        ]
+        const payload = buildInput({
+            cinemaLevel: 6,
+            combatBuffs: { activeBuffIds: [...defaultObjectiveActiveBuffIds, "agent:lucia_elowen.cinema.1", "agent:lucia_elowen.cinema.2", "agent:lucia_elowen.cinema.6", "driveDisc4pc:moonlight_lullaby.team"] },
+            damage: { target, events },
+        })
+        const fourSetId = "moonlight_lullaby"
+        const statIdsLocal = ["hpPct", "hpFlat", "atkPct", "atkFlat", "etherDmg", "penRatio", "penFlat", "critRate", "critDmg", "energyRegen"]
+        const discs = [
+            { partition: 1, setId: fourSetId, mainStat: { stat: "hpFlat", value: 2200 }, subStats: [{ stat: "atkPct", value: 12 }] },
+            { partition: 2, setId: fourSetId, mainStat: { stat: "atkFlat", value: 316 }, subStats: [{ stat: "critRate", value: 16.8 }] },
+            { partition: 3, setId: fourSetId, mainStat: { stat: "defFlat", value: 0 }, subStats: [{ stat: "penFlat", value: 18 }] },
+            { partition: 4, setId: fourSetId, mainStat: { stat: "hpPct", value: 30 } },
+            { partition: 5, setId: "yunkui_tales", mainStat: { stat: "etherDmg", value: 30 } },
+            { partition: 6, setId: "yunkui_tales", mainStat: { stat: "energyRegen", value: 60 } },
+        ]
+        const values = statIdsLocal.map(s => discs.reduce((sum, d) => sum + (d.mainStat.stat === s ? d.mainStat.value : 0) + (d.subStats ?? []).filter(x => x.stat === s).reduce((a, b) => a + b.value, 0), 0))
+        const summary = new Map(statIdsLocal.map((s, i) => [s, values[i]]))
+        const setIds = [fourSetId, "yunkui_tales"], setCounts = [4, 2], setIndexById = new Map(setIds.map((s, i) => [s, i]))
+        const sets = new Map([[fourSetId, 4], ["yunkui_tales", 2]])
+        const truth = calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs }).damage.totalFinalDamage
+        approx(calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs, includeWhiteBox: true }).damage.totalFinalDamage, truth, "row-specific chorus whiteBox parity")
+        const prepared = createInCombatPanelCalculator(catalog, payload)
+        approx(prepared.calculate(discs).damage.totalFinalDamage, truth, "row-specific chorus prepared parity")
+        approx(prepared.scoreOnlyFromSummaryLegacy(summary, sets).finalDamage, truth, "row-specific chorus legacy parity")
+        approx(prepared.scoreOnlyFromSummary(summary, sets).finalDamage, truth, "row-specific chorus compiled parity")
+        approx(prepared.scoreOnlyFromIndexedSummary(values, statIdsLocal, setCounts, setIds, setIndexById).finalDamage, truth, "row-specific chorus indexed parity")
+        const dense = prepared.compileDensePanelScoreTarget({ statIds: statIdsLocal, setIds, setIndexById })
+        assert.ok(dense, "row-specific chorus dense compiles")
+        approx(dense.scoreDense(values, setCounts).finalDamage, truth, "row-specific chorus dense parity")
+        const fixed = dense.compileForSetCounts(setCounts)
+        approx(fixed.scoreScalar(values).finalDamage, truth, "row-specific chorus fixed scalar parity")
+        approx(fixed.scoreObjectiveScalar(values).finalDamage, truth, "row-specific chorus objectiveScalar parity")
+        approx(fixed.scoreCombinedScalar(values).finalDamage, truth, "row-specific chorus combinedScalar parity")
+    }
+}
+
+console.log("Lucia Elowen: 13 moves/46 rows source check, teammate icon & exclusions, Core none-F ER/ATK/Dream Song, darkbreaker L1-16/tier/boundary & non-feedback, C0-C6 [合唱] 11-vs-5 isolation (HP off and HP on incl. dash_hit exclusion), chorus HP final-hit L1-16 11-row exact targeting & 21-damage-row sweep & HP delta & save roundtrip, C6 condition-gap fixture, Shadow Harmony 2pc isolation, Dreamlit Hearth R5, Yixuan Rupture cross-check, default 3x EX non-stun + Ultimate stun combo (0-6, HP on/off scoring & maintenance roundtrip), PR #159 rounding, prepared/map/dense scoring paths, and exhaustive/Node Worker/minimums.hp=24000 passed")

@@ -27,11 +27,17 @@ const approx = (actual, expected, label = "value") => {
 }
 
 const baseSkillLevels = { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }
+// Legacy ATK-only baseline without HP skillBuff; HP tests add HP_BUFF explicitly.
 const defaultActiveBuffIds = [
     "agent:zhao.corePassive",
     "agent:zhao.additionalAbility",
     "wEngine:zzz_wiki_1753.team",
 ]
+const HP_BUFF = "agent:zhao.skill.charged_verdict"
+const VERDICT_HP_EFF = "zhao-charge-basic_final_verdict"
+const CHAIN_HP_EFF = "zhao-charge-chain_temporary_partnership"
+const ASSIST_HP_EFF = "zhao-charge-assist_followup_frostlight_reflection"
+const defaultObjectiveActiveBuffIds = [...defaultActiveBuffIds, HP_BUFF]
 
 function buildInput(overrides = {}) {
     const cinemaLevel = overrides.cinemaLevel ?? 0
@@ -273,24 +279,59 @@ for (const [hpFlat, expectedOutHp, expectedDmgBonus] of [
         skillEvent("special", "ex_special_flowing_frost", "damage", { stunned: true }),         // 11: EX Special (NO C4)
     ]
 
-    // 4a. C0 default Ultimate independent hand calculation
-    const c0 = calc({
-        target,
-        damage: { target, events: [matrixEvents[0]] },
-        includeWhiteBox: true,
-    })
+    // 4a. Explicit C0 Ultimate pure-ATK control + new default 2-event (Frost Burst + Final Verdict) HP-off / HP-on hand calculations
     const outHp = 13494
     const outAtk = 1478
     const c0InAtk = outAtk * 1.10 + 1000
     const c0CritRate = 0.05 + (outHp * 1.4) / 100000
     const c0CritMult = 1 + c0CritRate * 0.80
     const defMult = 794 / (794 + 952.8)
+    const c0 = calc({
+        target,
+        damage: { target, events: [matrixEvents[0]] },
+        includeWhiteBox: true,
+    })
     approx(c0.inCombat.panel.hp, outHp * 1.15, "C0 in-combat HP")
     approx(c0.inCombat.panel.atk, c0InAtk, "C0 in-combat ATK")
     approx(c0.inCombat.panel.critRate, c0CritRate, "C0 in-combat CRIT Rate")
     approx(c0.inCombat.panel.critDmg, 0.80, "C0 in-combat CRIT DMG")
     approx(c0.inCombat.panel.dmgBonus, 0.10, "C0 in-combat dmgBonus")
-    approx(c0.damage.events[0].finalDamage, c0InAtk * 43.752 * 1.10 * c0CritMult * defMult * 0.80 * 1.5, "C0 default Ult hand calculation")
+    approx(c0.damage.events[0].finalDamage, c0InAtk * 43.752 * 1.10 * c0CritMult * defMult * 0.80 * 1.5, "C0 explicit Ult hand calculation (HP buff off)")
+    approx(c0.damage.events[0].multipliers.hpDamageMultiplier, 0, "Explicit Ult never gets HP bonus")
+
+    const inHpC0 = outHp * 1.15
+    const c0Off = calc({
+        target,
+        damage: { target },
+        combatBuffs: { activeBuffIds: [...defaultActiveBuffIds], runtimeInputs: {} },
+        includeWhiteBox: true,
+    })
+    assert.equal(c0Off.damage.events.length, 2, "HP-off default objective has 2 events (Frost Burst + Final Verdict)")
+    const c0FrostSingle = c0InAtk * 13.612 * 1.10 * c0CritMult * defMult * 0.80 * 1.0
+    const c0VerdictAtkSingle = c0InAtk * 1.401 * 1.10 * c0CritMult * defMult * 0.80 * 1.0
+    approx(c0Off.damage.events[0].multipliers.stun, 1.0, "Frost Burst non-stunned stun = 1.0")
+    approx(c0Off.damage.events[0].finalDamage, c0FrostSingle, "HP-off Frost Burst L12 hand calculation (no HP bonus)")
+    approx(c0Off.damage.events[1].multipliers.stun, 1.0, "Final Verdict non-stunned stun = 1.0")
+    approx(c0Off.damage.events[1].finalDamage, c0VerdictAtkSingle, "HP-off Final Verdict L12 pure ATK hand calculation")
+    approx(c0Off.damage.totalFinalDamage, c0FrostSingle + c0VerdictAtkSingle, "HP-off default total hand calculation")
+    for (let i = 0; i < 2; i++) approx(c0Off.damage.events[i].multipliers.hpDamageMultiplier, 0, `HP-off default event #${i} hpDamageMultiplier = 0`)
+
+    const c0Hp = calc({
+        target,
+        damage: { target },
+        combatBuffs: { activeBuffIds: [...defaultObjectiveActiveBuffIds], runtimeInputs: {} },
+        includeWhiteBox: true,
+    })
+    const c0VerdictHpSingle = (c0InAtk * 1.401 + inHpC0 * 1.20) * 1.10 * c0CritMult * defMult * 0.80 * 1.0
+    approx(c0Hp.damage.events[0].multipliers.hpDamageMultiplier, 0, "Default Frost Burst never gets charge HP bonus")
+    approx(c0Hp.damage.events[0].finalDamage, c0FrostSingle, "Default HP-on Frost Burst unchanged (no HP bonus on 霜迸)")
+    approx(c0Hp.damage.events[1].multipliers.hpDamageMultiplier, 1.20, "Default Final Verdict full 5s L12 HP multiplier = 120% = 1.2")
+    approx(c0Hp.damage.events[1].multipliers.skill, 1.401, "HP bonus does not fold into multipliers.skill")
+    approx(c0Hp.damage.events[1].multipliers.additionalHpDamage ?? c0Hp.damage.events[1].additionalHpDamage, inHpC0 * 1.2, "Default Verdict additionalHpDamage = inCombatHp * 1.2")
+    approx(c0Hp.damage.events[1].singleDamage, c0VerdictHpSingle, "Default HP-on Final Verdict L12 full-5s hand calculation")
+    approx(c0Hp.damage.events[1].finalDamage, c0VerdictHpSingle, "Default Final Verdict count=1 finalDamage")
+    approx(c0Hp.damage.totalFinalDamage, c0FrostSingle + c0VerdictHpSingle, "Default HP-on total = Frost Burst + Verdict(HP)")
+    assert.ok(c0Hp.damage.events[1].whiteBoxRows.length > 0, "whiteBox rows present for HP-on Verdict")
 
     // 4b. C6 full matrix
     const c6 = calc({
@@ -330,6 +371,56 @@ for (const [hpFlat, expectedOutHp, expectedDmgBonus] of [
     approx(c6.damage.events[9].finalDamage, c6InAtk * 7.324 * 1.10 * baseCritMult * defMult * resMult * 1.5, "9: Assist Follow-up (NO C4)")
     approx(c6.damage.events[10].finalDamage, c6InAtk * 1.141 * 1.10 * baseCritMult * defMult * resMult * 1.0, "10: Unstunned Special (NO C4)")
     approx(c6.damage.events[11].finalDamage, c6InAtk * 24.219 * 1.10 * baseCritMult * defMult * resMult * 1.5, "11: EX Special (NO C4)")
+    for (let i = 0; i < matrixEvents.length; i++) {
+        approx(c6.damage.events[i].multipliers.hpDamageMultiplier, 0, `legacy C6 matrix (HP buff off) #${i} hpDamageMultiplier = 0`)
+    }
+
+    // Default-on HP buff at C6: only Final Verdict gets full-5s HP bonus (1.2 * 1.4 = 1.68); chain & assist rules default coverage 0.
+    const c6Hp = calc({
+        cinemaLevel: 6,
+        target,
+        combatBuffs: {
+            activeBuffIds: [...defaultObjectiveActiveBuffIds, "agent:zhao.cinema.1", "agent:zhao.cinema.2", "agent:zhao.cinema.4", "agent:zhao.cinema.6"],
+        },
+        damage: { target, events: matrixEvents },
+    })
+    approx(c6Hp.inCombat.panel.hp, outHp * 1.15, "C6 in-combat HP unchanged by HP bonus")
+    approx(c6Hp.damage.events[1].multipliers.hpDamageMultiplier, 0, "Chain HP rule default coverage 0 -> 0 HP multiplier")
+    approx(c6Hp.damage.events[9].multipliers.hpDamageMultiplier, 0, "Assist Follow-up HP rule default coverage 0 -> 0 HP multiplier")
+    approx(c6Hp.damage.events[2].multipliers.hpDamageMultiplier, 1.68, "Final Verdict C6 full-5s HP multiplier = 120% * 1.4 = 168% = 1.68")
+    approx(c6Hp.damage.events[1].finalDamage, c6InAtk * 15.419 * 1.10 * c4CritMult * defMult * resMult * 1.5, "Chain default coverage 0 keeps ATK-only damage (still C4 critDmg)")
+    approx(c6Hp.damage.events[9].finalDamage, c6InAtk * 7.324 * 1.10 * baseCritMult * defMult * resMult * 1.5, "Assist Follow-up default coverage 0 keeps ATK-only damage")
+    approx(c6Hp.damage.events[2].finalDamage, (c6InAtk * 1.401 + outHp * 1.15 * 1.68) * 1.10 * c4CritMult * defMult * resMult * 1.5, "C6 Final Verdict ATK + HP term shared C4 crit & multipliers")
+    for (const idx of [0, 3, 4, 5, 6, 7, 8, 10, 11]) {
+        approx(c6Hp.damage.events[idx].multipliers.hpDamageMultiplier, 0, `C6 HP-on non-charge target #${idx} gets 0 HP bonus (incl. 霜迸 #7 and 快速支援 #8)`)
+    }
+
+    // Manual coverage on all 3 rules: verdict 0.4 (=2s), chain 0.4 (=2s), assist 0.6 (=3s) — independent per-rule control
+    const manualRt = {
+        [HP_BUFF]: {
+            effects: {
+                ["zhao-charge-basic_final_verdict"]: { coverage: 0.4 },
+                ["zhao-charge-chain_temporary_partnership"]: { coverage: 0.4 },
+                ["zhao-charge-assist_followup_frostlight_reflection"]: { coverage: 0.6 },
+            },
+        },
+    }
+    const c6Manual = calc({
+        cinemaLevel: 6,
+        target,
+        combatBuffs: {
+            activeBuffIds: [...defaultObjectiveActiveBuffIds, "agent:zhao.cinema.1", "agent:zhao.cinema.2", "agent:zhao.cinema.4", "agent:zhao.cinema.6"],
+            runtimeInputs: manualRt,
+        },
+        damage: { target, events: matrixEvents },
+    })
+    const mInHp = outHp * 1.15
+    approx(c6Manual.damage.events[2].multipliers.hpDamageMultiplier, 1.2 * 0.4 * 1.4, "Manual Verdict 2s (0.4) C6 HP mult = 1.2*0.4*1.4")
+    approx(c6Manual.damage.events[1].multipliers.hpDamageMultiplier, 1.2 * 0.4 * 1.4, "Manual Chain 2s (0.4) C6 HP mult = 1.2*0.4*1.4")
+    approx(c6Manual.damage.events[9].multipliers.hpDamageMultiplier, 1.2 * 0.6 * 1.4, "Manual Assist 3s (0.6) C6 HP mult = 1.2*0.6*1.4")
+    approx(c6Manual.damage.events[2].finalDamage, (c6InAtk * 1.401 + mInHp * 1.2 * 0.4 * 1.4) * 1.10 * c4CritMult * defMult * resMult * 1.5, "Manual Verdict C6 hand calc")
+    approx(c6Manual.damage.events[1].finalDamage, (c6InAtk * 15.419 + mInHp * 1.2 * 0.4 * 1.4) * 1.10 * c4CritMult * defMult * resMult * 1.5, "Manual Chain C6 hand calc (C4 crit applies to combined base)")
+    approx(c6Manual.damage.events[9].finalDamage, (c6InAtk * 7.324 + mInHp * 1.2 * 0.6 * 1.4) * 1.10 * baseCritMult * defMult * resMult * 1.5, "Manual Assist C6 hand calc (no C4 critDmg on assist)")
 
     // 4c. Turning off corePassive removes C6 x1.25 CRIT Rate amplification cleanly (no phantom CRIT Rate)
     const c6NoCore = calc({
@@ -365,7 +456,7 @@ for (const [hpFlat, expectedOutHp, expectedDmgBonus] of [
     approx(selfPlusTeammate.inCombat.panel.dmgBonus, selfOnly.inCombat.panel.dmgBonus, "Zhao main must not add teammate Cohesion dmgBonus")
     approx(selfPlusTeammate.inCombat.panel.allResIgnore, selfOnly.inCombat.panel.allResIgnore, "Zhao main must not add teammate C1 allResIgnore")
     approx(selfPlusTeammate.damage.totalFinalDamage, selfOnly.damage.totalFinalDamage, "Zhao main total damage unchanged with own teammate buffs")
-    assert.ok(selfOnly.damage.totalFinalDamage > 0, "default Ultimate deals damage")
+    assert.ok(selfOnly.damage.totalFinalDamage > 0, "default Frost Burst and Final Verdict deal damage")
 
     const miyabiEvent = {
         id: "miyabi_chain",
@@ -396,13 +487,25 @@ for (const [hpFlat, expectedOutHp, expectedDmgBonus] of [
     approx(miyabiBuffed.inCombat.panel.allResIgnore - miyabiBase.inCombat.panel.allResIgnore, 0.15, "Miyabi receives teammate C1 +15% allResIgnore")
 }
 
-// 5. Default calculation config resolution (0/1/2/4/6) & scoring paths consistency (dense declines outOfCombat formula -> critRate / dmgBonus)
-for (const cinema of [0, 1, 2, 4, 6]) {
+// 5. Default calculation config resolution (0/1/2/4/6) & scoring paths consistency (default 2 events, HP bonus buff active)
+for (let cinema = 0; cinema <= 6; cinema++) {
     const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
-    assert.equal(resolved.mode, "single", `C${cinema} default mode must be single`)
-    assert.equal(resolved.name.zhCN, "0影单次失衡终结技", `C${cinema} default config name`)
-    assert.equal(resolved.events.length, 1, `C${cinema} default config has exactly 1 event`)
-    assert.equal(resolved.events[0].skillRef.moveId, "ultimate_bunny_combo", `C${cinema} default event is Ultimate`)
+    assert.equal(resolved.mode, "custom", `C${cinema} default mode must be custom`)
+    assert.equal(resolved.name.zhCN, "0影霜迸＋满蓄最终裁决", `C${cinema} default config name`)
+    assert.equal(resolved.selectedEventId, "zhao_final_verdict", `C${cinema} selectedEventId`)
+    assert.equal(resolved.events.length, 2, `C${cinema} default config has exactly 2 events`)
+    assert.equal(resolved.events[0].skillRef.moveId, "assist_entry_frost_burst", `C${cinema} default event 0 is 霜迸`)
+    assert.equal(resolved.events[1].skillRef.moveId, "basic_final_verdict", `C${cinema} default event 1 is 最终裁决`)
+    resolved.events.forEach(ev => {
+        assert.equal(ev.skillRef.rowId, "damage")
+        assert.equal(ev.count, 1)
+        assert.equal(ev.stunned, false)
+        assert.equal(ev.critMode, "expected")
+    })
+}
+{
+    const cleanedZhaoCfg = cleanMaintenanceItem("agents", structuredClone(agent), catalog)
+    assert.deepEqual(cleanedZhaoCfg.defaultCalculationConfig, agent.defaultCalculationConfig, "maintenance clean preserves Zhao defaultCalculationConfig")
 }
 
 const statIds = ["hpPct", "hpFlat", "atkPct", "atkFlat", "iceDmg", "penRatio", "penFlat", "critRate", "critDmg"]
@@ -414,7 +517,7 @@ for (const [label, cinemaLevel, extraBuffs, fourSetId] of [
     const payload = buildInput({
         cinemaLevel,
         combatBuffs: {
-            activeBuffIds: [...defaultActiveBuffIds, ...extraBuffs, `driveDisc4pc:${fourSetId}.team`],
+            activeBuffIds: [...defaultObjectiveActiveBuffIds, ...extraBuffs, `driveDisc4pc:${fourSetId}.team`],
         },
         damage: {
             events: resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel).events,
@@ -448,14 +551,13 @@ for (const [label, cinemaLevel, extraBuffs, fourSetId] of [
     approx(prepared.scoreOnlyFromSummaryLegacy(summary, sets).finalDamage, truth, `${label} legacy`)
     approx(prepared.scoreOnlyFromSummary(summary, sets).finalDamage, truth, `${label} compiled`)
     approx(prepared.scoreOnlyFromIndexedSummary(values, statIds, setCounts, setIds, setIndexById).finalDamage, truth, `${label} indexed`)
-    // Core passive HP -> critRate and Additional Cohesion HP -> dmgBonus omit source.min/max and their
-    // expressions are not in compileMonotonicOutOfCombatFormula's whitelist, so dense compilation returns
-    // null (no dense.compileForSetCounts fixed-set kernel exists) and the optimizer falls back to compiled scoring.
-    assert.equal(
-        prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById }),
-        null,
-        `${label} dense compile returns null (outOfCombat HP formulas)`,
-    )
+    const dense = prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+    assert.ok(dense, `${label} dense kernel compiles for monotone outOfCombat HP formulas`)
+    approx(dense.scoreDense(values, setCounts).finalDamage, truth, `${label} dense`)
+    const fixed = dense.compileForSetCounts(setCounts)
+    approx(fixed.scoreScalar(values).finalDamage, truth, `${label} fixed`)
+    approx(fixed.scoreObjectiveScalar(values).finalDamage, truth, `${label} objectiveScalar`)
+    approx(fixed.scoreCombinedScalar(values).finalDamage, truth, `${label} combinedScalar`)
 }
 
 // 6. Independent exhaustive Cartesian Top-10 oracle + browser runtime + Node Worker + minimums.hp=27000 threshold filter
@@ -518,7 +620,7 @@ const smallReq = {
     ...buildInput({
         cinemaLevel: 0,
         combatBuffs: {
-            activeBuffIds: [...defaultActiveBuffIds, "driveDisc4pc:zzz_wiki_1907.team"],
+            activeBuffIds: [...defaultObjectiveActiveBuffIds, "driveDisc4pc:zzz_wiki_1907.team"],
         },
     }),
     settings: {
@@ -526,7 +628,8 @@ const smallReq = {
         enableUpperBoundPruning: true,
         fourPieceSetIds: ["zzz_wiki_1907"],
         twoPieceSetIds: ["yunkui_tales"],
-        mainStatLimits: agent.preferredDriveDiscs.mainStatLimits,
+        // The same exhaustive pool is reused for Zhu Yuan, whose own defaults would filter it.
+        mainStatLimits: { 4: [], 5: [], 6: [] },
         topN: 10,
     },
 }
@@ -623,9 +726,6 @@ for (const entry of cappedResult.results) {
     assert.equal(expectedRes.damage.displayTotalDamage, undefined, "Expected mode must not attach deterministic displayTotalDamage")
 }
 
-console.log("Zhao: 13 moves/34 rows source check, teammate icon & exclusions (preserving split core/additional), Core none-F HP%/ATK & Cohesion 13494..27000 boundaries, C0-C6 matrix & off-core C6, teammate coexistence, single-Ultimate default, PR #159 rounding, prepared/map scoring paths (dense returns null), and exhaustive/Node Worker/minimums.hp=27000 passed")
-
-
 // 4E Zhao: C1 shared with legacy effect ID & allResIgnore stat; buff_7a09645b2f core inline (no HP->crit leak), C6 inline non-leak, parity & Top 10.
 {
     const { usesSharedMechanism, sharedMechanismCatalogReferenceIssues } = await import("../core/sharedMechanism.js")
@@ -636,13 +736,18 @@ console.log("Zhao: 13 moves/34 rows source check, teammate icon & exclusions (pr
     const rawZ = rawAgentsDoc.agents.find(a => a.id === "zhao")
     const rawGroup = rawBuffsDoc.teammates.find(g => g.id === "zhao")
 
-    assert.deepEqual(rawZ.combatBuffs.sharedMechanisms.map(m => m.id), ["cohesion", "cinema2_heal_atk", "off_field_all_res_ignore"])
+    assert.deepEqual(rawZ.combatBuffs.sharedMechanisms.map(m => m.id), ["cohesion", "cinema2_heal_atk", "off_field_all_res_ignore", "charged_verdict"])
     assert.equal(rawZ.combatBuffs.corePassive.mechanismRef, undefined, "Zhao self corePassive stays inline (HP->crit + veil 2 rules)")
     assert.deepEqual(rawZ.combatBuffs.corePassive.effects.map(e => e.id), ["zhao-core-hp-to-crit-rate", "zhao-core-ether-veil-hp-pct", "zhao-core-ether-veil-atk-flat"])
     const selfC6 = rawZ.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6)
     assert.equal(selfC6.mechanismRef, undefined, "Zhao C6 stays inline")
-    assert.equal(selfC6.buffModifiers.length, 1)
+    assert.equal(selfC6.buffModifiers.length, 2)
     assert.equal(selfC6.buffModifiers[0].id, "zhao-c6-core-crit-rate-amplify")
+    assert.equal(selfC6.buffModifiers[1].id, "zhao-c6-charge-amplify")
+    assert.equal(selfC6.buffModifiers[1].operation, "multiplyResolvedValue")
+    assert.equal(selfC6.buffModifiers[1].factor, 1.4)
+    assert.deepEqual(selfC6.buffModifiers[1].targetBuffIds, [HP_BUFF])
+    assert.deepEqual(selfC6.buffModifiers[1].targetEffectIds, [VERDICT_HP_EFF, CHAIN_HP_EFF, ASSIST_HP_EFF])
     assert.equal(selfC6.buffModifiers[0].factor, 1.25)
     assert.deepEqual(selfC6.buffModifiers[0].targetBuffIds, ["agent:zhao.corePassive"])
     assert.deepEqual(selfC6.buffModifiers[0].targetEffectIds, ["zhao-core-hp-to-crit-rate"])
@@ -800,3 +905,282 @@ console.log("Zhao: 13 moves/34 rows source check, teammate icon & exclusions (pr
         assert.ok(sharedMechanismCatalogReferenceIssues(rawAgentsDoc.agents.map(a => a.id === "zhao" ? broken : a), rawBuffsDoc.teammates).length > 0, "deleting linked Zhao C1 mechanism rejected")
     }
 }
+
+// 8. Zhao charge HP bonus: data contract (one skillBuff, 3 rules, default coverage 1/0/0), L1-16 basic scaling,
+//    all-damage-row target sweep, HP delta with core/crit/cohesion oracle, switch-off no residue, scoring & save roundtrip.
+{
+    const { materializeSelfMechanismSkillBuff } = await import("../core/sharedMechanism.js")
+    const { normalizeRuntimeForBuff } = await import("../core/shared-combat.js")
+
+    const diskZhao = JSON.parse(readFileSync(new URL("../data/agents.json", import.meta.url), "utf8")).agents.find(a => a.id === "zhao")
+    assert.equal(diskZhao.combatBuffs.skillBuffs.length, 1, "Zhao has exactly one skillBuff (charged_verdict)")
+    const diskBuff = diskZhao.combatBuffs.skillBuffs[0]
+    assert.equal(diskBuff.id, "charged_verdict")
+    assert.equal(diskBuff.defaultChecked, true)
+    assert.equal(diskBuff.scope, "inCombat")
+    assert.deepEqual(diskBuff.effects, [])
+    assert.deepEqual(diskBuff.buffModifiers, [])
+    assert.deepEqual(diskBuff.mechanismRef, { mechanismId: "charged_verdict" })
+    assert.deepEqual(diskBuff.effectIds, {
+        basic_final_verdict: VERDICT_HP_EFF,
+        chain_temporary_partnership: CHAIN_HP_EFF,
+        assist_followup_frostlight_reflection: ASSIST_HP_EFF,
+    })
+
+    const mechanism = agent.combatBuffs.sharedMechanisms.find(m => m.id === "charged_verdict")
+    assert.ok(mechanism, "charged_verdict mechanism exists")
+    assert.deepEqual(mechanism.skillScaling, {
+        categoryId: "basic",
+        parameters: { rate: Array.from({ length: 16 }, (_, i) => 5 * (12 + (i + 1))) },
+    })
+    assert.equal(mechanism.effects.length, 3)
+    const expectedRuleRows = [
+        ["basic_final_verdict", VERDICT_HP_EFF, "basic", "basic_final_verdict", 1],
+        ["chain_temporary_partnership", CHAIN_HP_EFF, "chain", "chain_temporary_partnership", 0],
+        ["assist_followup_frostlight_reflection", ASSIST_HP_EFF, "assist", "assist_followup_frostlight_reflection", 0],
+    ]
+    expectedRuleRows.forEach(([tplId, projId, cat, move, defCov], i) => {
+        const r = mechanism.effects[i]
+        assert.equal(r.id, tplId)
+        assert.equal(r.type, "fixed")
+        assert.equal(r.stat, "hpDamageMultiplier")
+        assert.equal(r.mode, "flat")
+        assert.equal(r.value, 120)
+        assert.equal(r.skillScalingField, "rate")
+        assert.deepEqual(r.target, {
+            kind: "skill",
+            skillTargets: [{ kind: "specific", agentSkillId: "zhao", categoryId: cat, skillType: cat, moveId: move, rowId: "damage" }],
+        })
+        assert.deepEqual(r.coverage, { default: defCov, min: 0, max: 1, step: 0.1 })
+    })
+
+    for (const level of [1, 12, 16]) {
+        const mat = materializeSelfMechanismSkillBuff(agent.combatBuffs.skillBuffs.find(b => b.id === "charged_verdict"), { basic: level })
+        assert.equal(mat.name.zhCN, `蓄力附伤（${level}级）`)
+        assert.deepEqual(mat.effects.map(e => e.value), [5 * (12 + level), 5 * (12 + level), 5 * (12 + level)])
+    }
+
+    const cleanRaw = cleanMaintenanceItem("agents", structuredClone(diskZhao), catalog)
+    assert.deepEqual(cleanRaw.defaultCalculationConfig, agent.defaultCalculationConfig)
+    assert.deepEqual(cleanRaw.combatBuffs.skillBuffs, diskZhao.combatBuffs.skillBuffs, "maintenance clean preserves disk skillBuff verbatim")
+    assert.deepEqual(cleanRaw.combatBuffs.sharedMechanisms.at(-1), mechanism, "maintenance clean preserves charge mechanism verbatim")
+
+    const target = {
+        defense: 952.8,
+        levelCoefficient: 794,
+        stunMultiplierPercent: 150,
+        resistanceByElement: { physical: 20, ice: 20, fire: 0, electric: 0, ether: 0, wind: 0 },
+    }
+    const defMult = 794 / (794 + 952.8)
+    const verdictRowValues = skills.categories.find(c => c.id === "basic").moves.find(m => m.id === "basic_final_verdict").rows.find(r => r.id === "damage").values
+    const frostRowValues = skills.categories.find(c => c.id === "assist").moves.find(m => m.id === "assist_entry_frost_burst").rows.find(r => r.id === "damage").values
+    const chainRowValues = skills.categories.find(c => c.id === "chain").moves.find(m => m.id === "chain_temporary_partnership").rows.find(r => r.id === "damage").values
+
+    // L1..16 sample x C0 / C4 / C6 default objective hand calculations
+    for (const level of [1, 3, 8, 11, 12, 14, 16]) {
+        for (const [cinema, extraBuffs] of [
+            [0, []],
+            [4, ["agent:zhao.cinema.4"]],
+            [6, ["agent:zhao.cinema.6"]],
+        ]) {
+            const c4Active = extraBuffs.includes("agent:zhao.cinema.4")
+            const ratio = (5 * (12 + level) / 100) * (cinema >= 6 ? 1.4 : 1)
+            const res = calc({
+                cinemaLevel: cinema,
+                target,
+                combatBuffs: { activeBuffIds: [...defaultObjectiveActiveBuffIds, ...extraBuffs], runtimeInputs: {} },
+                damage: { target, skillLevelsByCategory: { ...baseSkillLevels, basic: level }, events: resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema).events },
+            })
+            const inAtk = 1478 * 1.10 + 1000
+            const inHp = 13494 * 1.15
+            const critRate = 0.05 + (13494 * 1.4 * (cinema >= 6 ? 1.25 : 1)) / 100000
+            const baseCrit = 1 + critRate * 0.80
+            const verdictCrit = 1 + critRate * (0.80 + (c4Active ? 0.40 : 0))
+            const frostExpected = inAtk * (frostRowValues[11] / 100) * 1.10 * baseCrit * defMult * 0.80 * 1.0
+            const verdictExpected = (inAtk * (verdictRowValues[level - 1] / 100) + inHp * ratio) * 1.10 * verdictCrit * defMult * 0.80 * 1.0
+            approx(res.damage.events[0].multipliers.hpDamageMultiplier, 0, `C${cinema} L${level} Frost Burst 0 HP bonus`)
+            approx(res.damage.events[0].finalDamage, frostExpected, `C${cinema} L${level} Frost Burst hand calc (assist stays L12, unaffected by basic level L)`)
+            approx(res.damage.events[1].multipliers.hpDamageMultiplier, ratio, `C${cinema} L${level} Verdict HP ratio`)
+            approx(res.damage.events[1].finalDamage, verdictExpected, `C${cinema} L${level} Verdict ATK+HP hand calc`)
+        }
+    }
+
+    // All 15 damageMultiplier rows: default coverages hit ONLY basic_final_verdict.damage; manual chain/assist coverage hits only their damage rows
+    const allRows = []
+    const allMeta = []
+    for (const cat of skills.categories) {
+        for (const move of cat.moves) {
+            for (const row of move.rows) {
+                if (row.kind !== "damageMultiplier") continue
+                allRows.push({
+                    id: `zrow_${allRows.length}`,
+                    kind: "direct",
+                    count: 1,
+                    stunned: false,
+                    critMode: "expected",
+                    skillRef: { agentSkillId: "zhao", categoryId: cat.id, moveId: move.id, rowId: row.id },
+                })
+                allMeta.push({ key: `${cat.id}.${move.id}.${row.id}`, mult: row.values[11] / 100 })
+            }
+        }
+    }
+    assert.equal(allMeta.length, 15, "sweeps all 15 Zhao damageMultiplier rows")
+    {
+        const defRes = calc({ target, combatBuffs: { activeBuffIds: defaultObjectiveActiveBuffIds, runtimeInputs: {} }, damage: { target, events: allRows } })
+        allMeta.forEach((m, i) => {
+            const isVerdict = m.key === "basic.basic_final_verdict.damage"
+            approx(defRes.damage.events[i].multipliers.hpDamageMultiplier, isVerdict ? 1.2 : 0, `default coverages row ${m.key} HP ratio`)
+        })
+        const customRt = { [HP_BUFF]: { effects: { [VERDICT_HP_EFF]: { coverage: 0 }, [CHAIN_HP_EFF]: { coverage: 0.4 }, [ASSIST_HP_EFF]: { coverage: 0.2 } } } }
+        const customRes = calc({ target, combatBuffs: { activeBuffIds: defaultObjectiveActiveBuffIds, runtimeInputs: customRt }, damage: { target, events: allRows } })
+        const cInHp = customRes.inCombat.panel.hp
+        const cAtk = customRes.inCombat.panel.atk
+        allMeta.forEach((m, i) => {
+            const expectedRatio = m.key === "chain.chain_temporary_partnership.damage" ? 1.2 * 0.4
+                : m.key === "assist.assist_followup_frostlight_reflection.damage" ? 1.2 * 0.2
+                    : 0
+            const ev = customRes.damage.events[i]
+            approx(ev.multipliers.hpDamageMultiplier, expectedRatio, `custom coverages row ${m.key} HP ratio (chain/assist strict, verdict 0)`)
+            const expectedFinal = (cAtk * m.mult + cInHp * expectedRatio) * ev.multipliers.dmg * ev.multipliers.crit * ev.multipliers.defense * ev.multipliers.resistance * ev.multipliers.stun
+            approx(ev.finalDamage, expectedFinal, `custom coverages row ${m.key} shared multipliers`)
+        })
+    }
+
+    // HP increase oracle including Core HP->crit, Cohesion dmgBonus and in-combat HP (all derived independently from outHp)
+    for (const [cinema, extraBuffs] of [[0, []], [6, ["agent:zhao.cinema.6"]]]) {
+        const hpRatio = cinema >= 6 ? 1.2 * 1.4 : 1.2
+        const ev = [skillEvent("basic", "basic_final_verdict", "damage", { stunned: false })]
+        for (const hpFlat of [0, 2200, 14000]) {
+            const driveDiscs = hpFlat > 0 ? [{ setId: "none", partition: 1, mainStat: { stat: "hpFlat", value: hpFlat } }] : []
+            const on = calc({ cinemaLevel: cinema, driveDiscs, target, combatBuffs: { activeBuffIds: [...defaultObjectiveActiveBuffIds, ...extraBuffs], runtimeInputs: {} }, damage: { target, events: ev } })
+            const off = calc({ cinemaLevel: cinema, driveDiscs, target, combatBuffs: { activeBuffIds: [...defaultActiveBuffIds, ...extraBuffs], runtimeInputs: {} }, damage: { target, events: ev } })
+            const expectedOutHp = 13494 + hpFlat
+            const expectedInHp = expectedOutHp * 1.15
+            const cohesionDmg = Math.min(40, Math.max(10, Math.floor((expectedOutHp - 15000) / 400) + 10)) / 100
+            const critRate = 0.05 + (expectedOutHp * 1.4 * (cinema >= 6 ? 1.25 : 1)) / 100000
+            const critMult = 1 + critRate * 0.80
+            const inAtk = 1478 * 1.10 + 1000
+            approx(on.outOfCombat.panel.hp, expectedOutHp, `HP disc ${hpFlat} outHp`)
+            approx(on.inCombat.panel.hp, expectedInHp, `HP disc ${hpFlat} inHp = outHp*1.15`)
+            approx(on.inCombat.panel.atk, off.inCombat.panel.atk, "Zhao HP disc does not change in-combat ATK")
+            approx(on.inCombat.panel.critRate, critRate, "core HP->crit uses outHp with C6 x1.25 when active (unaffected by HP bonus buff)")
+            approx(on.damage.events[0].multipliers.hpDamageMultiplier, hpRatio, "HP disc does not change HP multiplier")
+            approx(off.damage.events[0].finalDamage, inAtk * 1.401 * (1 + cohesionDmg) * critMult * defMult * 0.8 * 1.0, `HP-off Verdict C${cinema} hpFlat ${hpFlat} pure ATK formula`)
+            approx(on.damage.events[0].finalDamage, (inAtk * 1.401 + expectedInHp * hpRatio) * (1 + cohesionDmg) * critMult * defMult * 0.8 * 1.0, `HP-on Verdict C${cinema} hpFlat ${hpFlat} full independent formula`)
+        }
+    }
+
+    // Switch-off no residue at C6 (C6 modifier present but buff off / coverage 0 / chain default 0); C6 modifier never touches core crit rule twice
+    {
+        const ev = [skillEvent("basic", "basic_final_verdict", "damage", { stunned: false })]
+        const activeOff = [...defaultActiveBuffIds, "agent:zhao.cinema.6"]
+        const off = calc({ cinemaLevel: 6, target, combatBuffs: { activeBuffIds: activeOff, runtimeInputs: {} }, damage: { target, events: ev } })
+        const covZero = calc({ cinemaLevel: 6, target, combatBuffs: { activeBuffIds: [...activeOff, HP_BUFF], runtimeInputs: { [HP_BUFF]: { effects: { [VERDICT_HP_EFF]: { coverage: 0 } } } } }, damage: { target, events: ev } })
+        approx(covZero.damage.totalFinalDamage, off.damage.totalFinalDamage, "C6 coverage 0 on Verdict leaves zero C6 x1.4 residue")
+        const onlyChainManual = calc({
+            cinemaLevel: 6,
+            target,
+            combatBuffs: { activeBuffIds: [...activeOff, HP_BUFF], runtimeInputs: { [HP_BUFF]: { effects: { [VERDICT_HP_EFF]: { coverage: 0 }, [CHAIN_HP_EFF]: { coverage: 1 } } } } },
+            damage: { target, events: [skillEvent("chain", "chain_temporary_partnership", "damage", { stunned: false }), skillEvent("basic", "basic_final_verdict", "damage", { stunned: false })] },
+        })
+        approx(onlyChainManual.damage.events[0].multipliers.hpDamageMultiplier, 1.2 * 1.4, "Chain manually set to 100% gets C6 x1.4")
+        approx(onlyChainManual.damage.events[1].multipliers.hpDamageMultiplier, 0, "Verdict set to 0% stays 0 while Chain is 100% (independent rules under one buff)")
+
+        // Projected C6 buffModifiers point to 3 skillBuff effect IDs only; corePassive critRate modifier untouched
+        assert.equal(agent.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6).buffModifiers.length, 2)
+        approx(off.inCombat.panel.critRate, 0.05 + 13494 * 1.4 * 1.25 / 100000, "C6 core crit x1.25 unchanged when HP skillBuff off")
+
+        // Save/reload via normalizeRuntimeForBuff and JSON
+        const projectedBuff = agent.combatBuffs.skillBuffs.find(b => b.id === "charged_verdict")
+        const norm = normalizeRuntimeForBuff(projectedBuff, { effects: { [VERDICT_HP_EFF]: { coverage: 0.4 }, [CHAIN_HP_EFF]: { coverage: 0.2 }, [ASSIST_HP_EFF]: { coverage: 0.6 } } })
+        approx(norm.effects[VERDICT_HP_EFF].coverage, 0.4, "normalizeRuntimeForBuff keeps verdict coverage 0.4")
+        approx(norm.effects[CHAIN_HP_EFF].coverage, 0.2, "normalizeRuntimeForBuff keeps chain coverage 0.2")
+        approx(norm.effects[ASSIST_HP_EFF].coverage, 0.6, "normalizeRuntimeForBuff keeps assist coverage 0.6")
+        const events = [
+            skillEvent("basic", "basic_final_verdict", "damage", { stunned: false }),
+            skillEvent("chain", "chain_temporary_partnership", "damage", { stunned: false }),
+            skillEvent("assist", "assist_followup_frostlight_reflection", "damage", { stunned: false }),
+        ]
+        const saved = JSON.parse(JSON.stringify(buildInput({
+            cinemaLevel: 6,
+            target,
+            combatBuffs: { activeBuffIds: [...activeOff, HP_BUFF], runtimeInputs: { [HP_BUFF]: norm } },
+            damage: { target, events },
+        })))
+        const direct = calc({ cinemaLevel: 6, target, combatBuffs: { activeBuffIds: [...activeOff, HP_BUFF], runtimeInputs: { [HP_BUFF]: norm } }, damage: { target, events } })
+        approx(calc(saved).damage.totalFinalDamage, direct.damage.totalFinalDamage, "JSON save/reload preserves runtime coverage behavior")
+        // Reloaded custom coverages with verdict 0.4 must NOT equal default verdict 1.0 damage (proves roundtrip actually carries state)
+        assert.ok(Math.abs(calc(saved).damage.totalFinalDamage - calc({ cinemaLevel: 6, target, combatBuffs: { activeBuffIds: [...activeOff, HP_BUFF], runtimeInputs: {} }, damage: { target, events } }).damage.totalFinalDamage) > 1, "reloaded custom coverage state is effective")
+    }
+
+    // Scoring parity with non-default coverages on 3 charge moves + Frost Burst
+    {
+        const rt = { [HP_BUFF]: { effects: { [VERDICT_HP_EFF]: { coverage: 0.6 }, [CHAIN_HP_EFF]: { coverage: 0.4 }, [ASSIST_HP_EFF]: { coverage: 0.2 } } } }
+        const events = [
+            skillEvent("assist", "assist_entry_frost_burst", "damage", { stunned: false }),
+            skillEvent("basic", "basic_final_verdict", "damage", { stunned: false }),
+            skillEvent("chain", "chain_temporary_partnership", "damage", { stunned: true }),
+            skillEvent("assist", "assist_followup_frostlight_reflection", "damage", { stunned: true }),
+        ]
+        const payload = buildInput({
+            cinemaLevel: 6,
+            target,
+            combatBuffs: { activeBuffIds: [...defaultObjectiveActiveBuffIds, "agent:zhao.cinema.1", "agent:zhao.cinema.2", "agent:zhao.cinema.4", "agent:zhao.cinema.6", "driveDisc4pc:zzz_wiki_1907.team"], runtimeInputs: rt },
+            damage: { target, events },
+        })
+        const fourSetId = "zzz_wiki_1907"
+        const discs = [
+            { setId: fourSetId, mainStat: { stat: "hpFlat", value: 2200 }, subStats: [{ stat: "critRate", value: 12 }] },
+            { setId: fourSetId, mainStat: { stat: "atkFlat", value: 316 }, subStats: [{ stat: "critDmg", value: 24 }] },
+            { setId: fourSetId, mainStat: { stat: "hpPct", value: 30 }, subStats: [{ stat: "atkPct", value: 12 }] },
+            { setId: fourSetId, mainStat: { stat: "iceDmg", value: 30 }, subStats: [{ stat: "penFlat", value: 18 }] },
+            { setId: "yunkui_tales", mainStat: { stat: "defFlat", value: 0 } },
+            { setId: "yunkui_tales", mainStat: { stat: "hpPct", value: 30 } },
+        ]
+        const statIdsLocal = ["hpPct", "hpFlat", "atkPct", "atkFlat", "iceDmg", "penRatio", "penFlat", "critRate", "critDmg"]
+        const values = statIdsLocal.map(s => discs.reduce((sum, d) => sum + (d.mainStat.stat === s ? d.mainStat.value : 0) + (d.subStats ?? []).filter(x => x.stat === s).reduce((a, b) => a + b.value, 0), 0))
+        const summary = new Map(statIdsLocal.map((s, i) => [s, values[i]]))
+        const setIds = [fourSetId, "yunkui_tales"], setCounts = [4, 2], setIndexById = new Map(setIds.map((s, i) => [s, i]))
+        const sets = new Map([[fourSetId, 4], ["yunkui_tales", 2]])
+        const truth = calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs }).damage.totalFinalDamage
+        approx(calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs, includeWhiteBox: true }).damage.totalFinalDamage, truth, "Zhao HP custom coverage whiteBox parity")
+        const prepared = createInCombatPanelCalculator(catalog, payload)
+        approx(prepared.calculate(discs).damage.totalFinalDamage, truth, "Zhao HP custom coverage prepared parity")
+        approx(prepared.scoreFromPreparedPanel(prepared.calculate(discs, { round: false }).outOfCombat, sets).finalDamage, truth, "Zhao HP custom coverage scoreFromPreparedPanel parity")
+        approx(prepared.scoreOnlyFromSummaryLegacy(summary, sets).finalDamage, truth, "Zhao HP custom coverage legacy parity")
+        approx(prepared.scoreOnlyFromSummary(summary, sets).finalDamage, truth, "Zhao HP custom coverage compiled parity")
+        approx(prepared.scoreOnlyFromIndexedSummary(values, statIdsLocal, setCounts, setIds, setIndexById).finalDamage, truth, "Zhao HP custom coverage indexed parity")
+        const dense = prepared.compileDensePanelScoreTarget({ statIds: statIdsLocal, setIds, setIndexById })
+        assert.ok(dense, "Zhao HP custom coverage dense compiles")
+        approx(dense.scoreDense(values, setCounts).finalDamage, truth, "Zhao HP custom coverage dense parity")
+        const fixed = dense.compileForSetCounts(setCounts)
+        approx(fixed.scoreScalar(values).finalDamage, truth, "Zhao HP custom coverage fixed scalar parity")
+        approx(fixed.scoreObjectiveScalar(values).finalDamage, truth, "Zhao HP custom coverage objectiveScalar parity")
+        approx(fixed.scoreCombinedScalar(values).finalDamage, truth, "Zhao HP custom coverage combinedScalar parity")
+    }
+}
+
+// One charge, three alternative consumers. Do not count it again on other attacks.
+{
+    const finishers = [
+        skillEvent("basic", "basic_final_verdict"),
+        skillEvent("chain", "chain_temporary_partnership"),
+        skillEvent("assist", "assist_followup_frostlight_reflection"),
+    ]
+    const events = [...finishers, skillEvent("chain", "ultimate_bunny_combo"), skillEvent("assist", "assist_entry_frost_burst")]
+    for (const cinemaLevel of [0, 6]) for (const basic of [1, 12, 16]) for (const selected of finishers) {
+        const buffs = [HP_BUFF, ...(cinemaLevel === 6 ? ["agent:zhao.cinema.6"] : [])]
+        const effects = Object.fromEntries(finishers.map(e => ["zhao-charge-" + e.skillRef.moveId,
+            { coverage: e === selected ? 0.6 : 0 }]))
+        const result = calc({
+            cinemaLevel, combatBuffs: { activeBuffIds: buffs, runtimeInputs: { [HP_BUFF]: { effects } } },
+            damage: { events, skillLevelsByCategory: { ...baseSkillLevels, basic } },
+        })
+        const ratio = 3 * (12 + basic) / 100 * (cinemaLevel === 6 ? 1.4 : 1)
+        result.damage.events.forEach((e, i) => {
+            approx(e.multipliers.additionalHpDamage, selected === events[i] ? 13494 * ratio : 0, "three seconds consumed once by " + selected.id)
+        })
+    }
+}
+
+console.log("Zhao: 13 moves/34 rows source check, teammate icon & exclusions (preserving split core/additional), Core none-F HP%/ATK & Cohesion 13494..27000 boundaries, C0-C6 matrix & off-core C6, teammate coexistence, non-stunned Frost Burst + full-charge Final Verdict default & charge HP bonus (3-rule coverage, C6 x1.4, no-residue, HP oracle, scoring & roundtrip), PR #159 rounding, prepared/map scoring paths (dense non-null with HP on/off), and exhaustive/Node Worker/minimums.hp=27000 passed")

@@ -662,8 +662,92 @@
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: calc(6px + 0.125 * var(--wb-breath)) 12px 6px;
+}
+
+.opt-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.opt-mode-switch {
+  display: inline-grid;
+  grid-template-columns: repeat(2, auto);
+  padding: 2px;
+  border: 1px solid var(--app-seg-track-border);
+  border-radius: 8px;
+  background: var(--app-seg-track-bg);
+  flex: 0 0 auto;
+}
+
+.opt-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.opt-mode-btn:hover:not(:disabled):not(.is-active) {
+  color: var(--app-text);
+}
+
+.opt-mode-btn.is-active {
+  border-color: var(--app-seg-thumb-border);
+  background: var(--app-seg-thumb-bg);
+  box-shadow: var(--app-seg-thumb-shadow);
+  color: var(--app-seg-thumb-ink);
+  font-weight: 750;
+}
+
+.opt-mode-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.opt-mode-btn:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+.opt-mode-rec {
+  display: inline-grid;
+  place-items: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 2.5px;
+  border-radius: 3.5px;
+  background: var(--app-accent);
+  color: var(--app-accent-on);
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+@container center-col (max-width: 560px) {
+  .opt-top-head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .opt-head-left {
+    justify-content: space-between;
+    width: 100%;
+  }
 }
 
 .opt-actions-row {
@@ -679,8 +763,8 @@
   justify-self: start;
   max-width: 100%;
   min-width: 0;
+  height: calc(40px + 0.125 * var(--wb-breath));
   padding: 0;
-  min-height: 32px;
   gap: 8px;
   border: none;
   background: transparent;
@@ -690,6 +774,63 @@
   color: var(--app-text-secondary);
   cursor: pointer;
   white-space: nowrap;
+}
+
+.opt-conditions-summary--dual {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+}
+
+.opt-priority-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--app-text);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.opt-priority-line > svg {
+  flex-shrink: 0;
+  color: var(--app-muted);
+}
+
+.opt-priority-chain {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.opt-custom-badge {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border: 1px solid var(--app-blue-line);
+  border-radius: 4px;
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+  font-size: 10.5px;
+  font-weight: 750;
+  line-height: 16px;
+}
+
+.opt-constraints-subline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.2;
 }
 
 .opt-conditions-summary > svg { flex-shrink: 0; }
@@ -1171,21 +1312,21 @@
   gap: 8px;
 }
 
-.drive-disc-action-toolbar :deep(.drive-disc-save-btn:not(.n-button--disabled)) {
+.drive-disc-action-toolbar :deep(:is(.drive-disc-save-btn, .drive-disc-compare-btn):not(.n-button--disabled)) {
   border: 1px solid var(--app-border);
   background: transparent;
   color: var(--app-text-secondary);
   font-weight: 600;
 }
 
-.drive-disc-action-toolbar :deep(.drive-disc-save-btn:not(.n-button--disabled):hover) {
+.drive-disc-action-toolbar :deep(:is(.drive-disc-save-btn, .drive-disc-compare-btn):not(.n-button--disabled):hover) {
   border-color: var(--app-border-strong);
   background: var(--app-panel-muted);
   color: var(--app-text);
 }
 
-.drive-disc-action-toolbar :deep(.drive-disc-save-btn .n-button__border),
-.drive-disc-action-toolbar :deep(.drive-disc-save-btn .n-button__state-border) {
+.drive-disc-action-toolbar :deep(:is(.drive-disc-save-btn, .drive-disc-compare-btn) .n-button__border),
+.drive-disc-action-toolbar :deep(:is(.drive-disc-save-btn, .drive-disc-compare-btn) .n-button__state-border) {
   display: none;
 }
 

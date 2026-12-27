@@ -33,6 +33,7 @@ const defaultActiveBuffIds = [
     "agent:robin.corePassive",
     "agent:robin.skill.guardian_aria",
     "agent:robin.skill.guardian_aria_beat",
+    "agent:robin.skill.resonant_chime_hp_bonus",
     "wEngine:zzz_wiki_2333.team",
 ]
 
@@ -95,12 +96,12 @@ assert.equal(agent.attribute, "ether", "robin attribute must be ether")
 assert.equal(agent.images.portrait, "/assets/agents/robin-95a2a044.webp", "robin portrait path must match generated webp asset")
 assert.equal(agent.images.icon, undefined, "robin agent entry must not duplicate images.icon")
 assert.equal(agent.defaultTeammates, undefined, "robin must not preset default teammates")
-assert.equal(agent.skillGroups, undefined, "robin default single-Ultimate objective omits skillGroups")
+assert.equal(agent.skillGroups, undefined, "Robin single Resonant Chime needs no skill group")
 assert.equal(agent.preferredDriveDiscs.defaultTwoPieceSetIds, undefined, "robin should not preset extra 2pc drive disc restrictions")
 assert.deepEqual(
     agent.preferredDriveDiscs.defaultSetIds,
-    ["zzz_wiki_1907", "proto_punk", "swing_jazz"],
-    "robin recommended 4pc sets follow defense support priority",
+    ["zzz_wiki_1907"],
+    "robin recommended 4pc set defaults to Snow Rabbit (雪兔梦游仙境)",
 )
 assert.equal(signature.relatedAgentId, "robin", "Starry Melody (zzz_wiki_2333) must link relatedAgentId to robin")
 for (const buff of agent.combatBuffs.cinemaBuffs ?? []) {
@@ -265,25 +266,35 @@ for (const [flatBonus, expectedHp, expectedBaseDefDelta] of [
     const resMult0 = 0.8
     const resMultC2 = 0.95
 
-    // Default calculation config: 0影单次失衡终结技 (4564.6% at Lv12)
+    // Default calculation config: 0影单次震律齐鸣 (L12 damage 1036.1% + max HP (44+8*12)% HP bonus, non-stunned)
     const defaultRes = calc({
         target,
         damage: { target },
         includeWhiteBox: true,
     })
+    const outHpBase = 12956
+    const inHpDefault = defaultRes.inCombat.panel.hp
+    approx(inHpDefault, outHpBase, "Robin default in-combat HP (no in-combat HP% buffs)")
+    approx(atk, 1463, "Robin default in-combat ATK")
     assert.equal(defaultRes.damage.events.length, 1, "default objective has exactly 1 event")
+    assert.equal(defaultRes.damage.events[0].id, "robin_ex_chime_non_stun", "default event id")
+    assert.equal(defaultRes.damage.events[0].input.skillSource.moveId, "ex_special_resonant_chime", "default event is EX Special Resonant Chime")
+    assert.equal(defaultRes.damage.events[0].input.skillSource.rowId, "damage", "default event row is damage")
+    approx(defaultRes.damage.events[0].multipliers.stun, 1.0, "default event non-stunned stun mult = 1.0")
+    approx(defaultRes.damage.events[0].multipliers.hpDamageMultiplier, 1.4, "default L12 HP damage multiplier = 140% = 1.4")
+    approx(defaultRes.damage.events[0].multipliers.additionalHpDamage ?? defaultRes.damage.events[0].additionalHpDamage, outHpBase * 1.4, "default additionalHpDamage base = inCombatHp * 1.4")
     approx(
         defaultRes.damage.events[0].finalDamage,
-        atk * 45.646 * (1 + 0.20 + 0.17) * critMult * defMult0 * resMult0 * 1.5,
-        "Default Ultimate L12 at C0",
+        (atk * 10.361 + inHpDefault * 1.4) * (1 + 0.20 + 0.17) * critMult * defMult0 * resMult0 * 1.0,
+        "Default non-stunned EX Special Resonant Chime L12 + HP term at C0",
     )
     assert.ok(Array.isArray(defaultRes.damage.whiteBoxRows) && defaultRes.damage.whiteBoxRows.length > 0, "defaultRes must include whiteBoxRows")
     const whiteSkillRow = defaultRes.damage.whiteBoxRows.find(row => row.label === "技能倍率")
     assert.ok(whiteSkillRow, "whiteBoxRows must include 技能倍率")
     assert.match(whiteSkillRow.formula ?? "", /LV12/, "技能倍率 whitebox row should reference LV12")
     assert.ok(
-        defaultRes.damage.whiteBoxRows.some(row => row.label === "失衡乘区" && Number(row.value) === 1.5),
-        "whiteBoxRows must expose 失衡乘区 = 1.5",
+        defaultRes.damage.whiteBoxRows.some(row => row.label === "失衡乘区" && Number(row.value) === 1),
+        "whiteBoxRows must expose non-stunned 失衡乘区 = 1.0",
     )
     const whiteDefRows = defaultRes.damage.whiteBoxRows.filter(row => row.label === "防御乘区")
     assert.equal(whiteDefRows.length, 1, "whiteBoxRows must include one 防御乘区 row")
@@ -321,13 +332,19 @@ for (const [flatBonus, expectedHp, expectedBaseDefDelta] of [
     // sharpDmgBonus is an event modifier (applies only to Sharp-settled events), so it is not on the panel.
     const activeSharp = result => result.inCombat.activeEffects.flatMap(item => item.effects ?? []).filter(effect => effect.stat === "sharpDmgBonus")
     assert.deepEqual(activeSharp(c6Res).map(effect => [effect.id, effect.value]), [["robin-c6-sharp-dmg", 15]], "C6 Guardian Aria provides +15% sharpDmgBonus")
+    approx(c6Res.inCombat.panel.hp, outHpBase, "C6 matrix in-combat HP = 12956")
+    approx(c6Res.damage.events[0].multipliers.hpDamageMultiplier, 0, "C6 Ultimate has no HP damage bonus")
+    approx(c6Res.damage.events[1].multipliers.hpDamageMultiplier, 2.8, "C6 EX Special HP damage multiplier doubled to 2.8")
+    approx(c6Res.damage.events[1].multipliers.additionalHpDamage ?? c6Res.damage.events[1].additionalHpDamage, outHpBase * 2.8, "C6 EX Special additionalHpDamage base = inCombatHp * 2.8")
     approx(c6Res.damage.events[0].finalDamage, atk * 45.646 * dmgMultC4 * critMult * defMultC1 * resMultC2 * 1.5, "0: C6 Ultimate uses 5% crit")
-    approx(c6Res.damage.events[1].finalDamage, atk * 10.361 * dmgMultC4 * 1.50 * defMultC1 * resMultC2 * 1.5, "1: C6 EX Special guaranteed crit (1.50)")
+    approx(c6Res.damage.events[1].finalDamage, (atk * 10.361 + outHpBase * 2.8) * dmgMultC4 * 1.50 * defMultC1 * resMultC2 * 1.5, "1: C6 EX Special guaranteed crit (1.50) on ATK + HP term")
+    approx(c6Res.damage.events[2].multipliers.hpDamageMultiplier, 0, "普通弦歌 special_strings_in_harmony never gets HP bonus even at C6")
     approx(c6Res.damage.events[2].finalDamage, atk * 2.808 * dmgMultC4 * critMult * defMultC1 * resMultC2 * 1.0, "2: C6 special_strings_in_harmony unstunned, 5% crit")
     approx(c6Res.damage.events[3].finalDamage, atk * 3.386 * dmgMultC4 * critMult * defMultC1 * resMultC2 * 1.5, "3: C6 special_all_sing_with_me uses 5% crit")
     // Lv12 (index 11) damage multiplier: assist_followup_perfect_beat = 318.5% (275% was Lv9 / index 8).
     // Hand calc: 1463 * 3.185 * (1 + 0.20 + 0.17 + 0.10) * (1 + 0.05 * 0.50) * (794 / (794 + 952.8 * 0.8)) * (1 - (0.20 - 0.15)) * 1.5 = 5104.50643828125
     approx(c6Res.damage.events[4].finalDamage, atk * 3.185 * dmgMultC4 * critMult * defMultC1 * resMultC2 * 1.5, "4: C6 assist_followup_perfect_beat uses 5% crit")
+    for (const idx of [0, 3, 4]) approx(c6Res.damage.events[idx].multipliers.hpDamageMultiplier, 0, `C6 non-EX-special event #${idx} gets 0 HP bonus`)
 
     // Shadow Harmony 2pc (+15% followUp & dashAttack DMG) hits ONLY the 3 followUp moves, NOT Ult or special_all_sing_with_me
     const shRes = calc({
@@ -428,9 +445,12 @@ for (const [flatBonus, expectedHp, expectedBaseDefDelta] of [
 for (const cinema of [0, 4, 6]) {
     const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
     assert.equal(resolved.mode, "single", `C${cinema} default mode must be single`)
-    assert.equal(resolved.name.zhCN, "0影单次失衡终结技", `C${cinema} default config name`)
+    assert.equal(resolved.name.zhCN, "0影单次震律齐鸣", `C${cinema} default config name`)
     assert.equal(resolved.events.length, 1, `C${cinema} default config has exactly 1 event`)
-    assert.equal(resolved.events[0].skillRef.moveId, "ultimate_starlight_concerto", `C${cinema} default event is Ultimate`)
+    assert.equal(resolved.events[0].skillRef.moveId, "ex_special_resonant_chime", `C${cinema} default event is EX Special Resonant Chime`)
+    assert.equal(resolved.events[0].skillRef.rowId, "damage", `C${cinema} default event row is damage`)
+    assert.equal(resolved.events[0].count, 1, `C${cinema} default event count is 1`)
+    assert.equal(resolved.events[0].stunned, false, `C${cinema} default event is non-stunned`)
 }
 
 const statIds = ["hpPct", "hpFlat", "atkPct", "atkFlat", "etherDmg", "penRatio", "penFlat", "critRate", "critDmg", "energyRegen"]
@@ -443,6 +463,7 @@ for (const [label, cinemaLevel, extraBuffs, fourSetId, withGuardianAria, eventsO
 ]) {
     const activeBuffIds = [
         "agent:robin.corePassive",
+        "agent:robin.skill.resonant_chime_hp_bonus",
         ...(withGuardianAria ? ["agent:robin.skill.guardian_aria", "agent:robin.skill.guardian_aria_beat"] : []),
         "wEngine:zzz_wiki_2333.team",
         ...extraBuffs,
@@ -482,18 +503,12 @@ for (const [label, cinemaLevel, extraBuffs, fourSetId, withGuardianAria, eventsO
     approx(prepared.scoreOnlyFromSummary(summary, sets).finalDamage, truth, `${label} compiled`)
     approx(prepared.scoreOnlyFromIndexedSummary(values, statIds, setCounts, setIds, setIndexById).finalDamage, truth, `${label} indexed`)
     const dense = prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
-    if (withGuardianAria) {
-        // Guardian Aria is an out-of-combat HP -> defFlat formula; defFlat is not in
-        // DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS, so dense declines and optimizer falls back to compiled scoring.
-        assert.equal(dense, null, `${label} dense compile returns null (defFlat out-of-combat formula)`)
-    } else {
-        assert.ok(dense, `${label} dense kernel must compile when Guardian Aria is off`)
-        approx(dense.scoreDense(values, setCounts).finalDamage, truth, `${label} dense`)
-        const fixed = dense.compileForSetCounts(setCounts)
-        approx(fixed.scoreScalar(values).finalDamage, truth, `${label} fixed`)
-        approx(fixed.scoreObjectiveScalar(values).finalDamage, truth, `${label} objectiveScalar`)
-        approx(fixed.scoreCombinedScalar(values).finalDamage, truth, `${label} combinedScalar`)
-    }
+    assert.ok(dense, `${label} dense kernel compiles with monotone Guardian Aria formula`)
+    approx(dense.scoreDense(values, setCounts).finalDamage, truth, `${label} dense`)
+    const fixed = dense.compileForSetCounts(setCounts)
+    approx(fixed.scoreScalar(values).finalDamage, truth, `${label} fixed`)
+    approx(fixed.scoreObjectiveScalar(values).finalDamage, truth, `${label} objectiveScalar`)
+    approx(fixed.scoreCombinedScalar(values).finalDamage, truth, `${label} combinedScalar`)
 }
 
 // 7. Independent exhaustive Cartesian Top-10 oracle + browser runtime + Node Worker + minimums.hp=26000 threshold filter
@@ -556,7 +571,8 @@ const smallReq = {
         enableUpperBoundPruning: true,
         fourPieceSetIds: ["zzz_wiki_1907"],
         twoPieceSetIds: ["yunkui_tales"],
-        mainStatLimits: agent.preferredDriveDiscs.mainStatLimits,
+        // The same exhaustive pool is reused for Zhu Yuan, whose own defaults would filter it.
+        mainStatLimits: { 4: [], 5: [], 6: [] },
         topN: 10,
     },
 }
@@ -608,9 +624,6 @@ for (const entry of cappedResult.results) {
     approx(panel.inCombat.panel.def, panel.outOfCombat.panel.def + 1000, "Passing HP >= 26000 maxes Guardian Aria + beat DEF (+1000 over out-of-combat DEF incl. slot-3 main)")
 }
 
-console.log("Robin: 14 moves/33 rows source check, teammate icon & exclusions, Core none-F HP%/ATK & Guardian Aria 1.25x, C1/C2/C4/C6 guaranteed crit isolation & sharpDmgBonus & followUp tags, whiteBox rows, Starry Melody R1/R5, anti-double-dip (incl. sharpDmgBonus & enemyDefIgnore) & Stun +800 ATK, scoring paths (incl. C6 directed crit, dense null with Guardian Aria / compiled without), and exhaustive/Node Worker/minimums.hp=26000 passed")
-
-
 // 4E Robin: 4 shared links (incl. team-only accent +800 ATK), C6 independent (no crit to team), scope split, parity & Top 10.
 {
     const { usesSharedMechanism, sharedMechanismCatalogReferenceIssues } = await import("../core/sharedMechanism.js")
@@ -621,7 +634,7 @@ console.log("Robin: 14 moves/33 rows source check, teammate icon & exclusions, C
     const rawRobin = rawAgentsDoc.agents.find(a => a.id === "robin")
     const rawGroup = rawBuffsDoc.teammates.find(g => g.id === "robin")
 
-    assert.equal(rawRobin.combatBuffs.sharedMechanisms.length, 6)
+    assert.equal(rawRobin.combatBuffs.sharedMechanisms.length, 7)
     assert.deepEqual(rawRobin.combatBuffs.sharedMechanisms.slice(0, 2).map(m => m.id), ["guardian_aria", "guardian_aria_beat"], "3B pilot mechanisms kept at original positions")
     // Core, C1, C2 self linked; self additionalAbility & self cinema.6 stay inline untouched.
     assert.equal(rawRobin.combatBuffs.corePassive.mechanismRef.mechanismId, "resonant_aria_dmg")
@@ -879,3 +892,233 @@ console.log("Robin: 14 moves/33 rows source check, teammate icon & exclusions, C
         // Zhao core inline & independent contract stays intact (verified also in shared-mechanism test).
     }
 }
+
+// 8. HP-scaled bonus on Resonant Chime: data contract, L1-16 scaling, C6 x2, target isolation, toggles without residue,
+//    HP delta oracle, count scaling, whiteBox/scoring parity and maintenance/runtime save roundtrip.
+{
+    const { materializeSelfMechanismSkillBuff, projectAgentSelfMechanismBuffs } = await import("../core/sharedMechanism.js")
+    const { normalizeRuntimeForBuff } = await import("../core/shared-combat.js")
+
+    const HP_BUFF = "agent:robin.skill.resonant_chime_hp_bonus"
+    const HP_EFF = "robin-skill-resonant-chime-hp-damage"
+    const diskRobin = JSON.parse(readFileSync(new URL("../data/agents.json", import.meta.url), "utf8")).agents.find(a => a.id === "robin")
+    const diskSkillBuff = diskRobin.combatBuffs.skillBuffs.find(buff => buff.id === "resonant_chime_hp_bonus")
+    const rawSkillBuff = agent.combatBuffs.skillBuffs.find(buff => buff.id === "resonant_chime_hp_bonus")
+    assert.ok(diskSkillBuff && rawSkillBuff, "resonant_chime_hp_bonus skillBuff exists on disk and projected catalog")
+    assert.equal(diskSkillBuff.defaultChecked, true, "HP bonus skillBuff is default-on")
+    assert.equal(diskSkillBuff.scope, "inCombat")
+    assert.deepEqual(diskSkillBuff.effects, [])
+    assert.deepEqual(diskSkillBuff.buffModifiers, [])
+    assert.deepEqual(diskSkillBuff.mechanismRef, { mechanismId: "resonant_chime_hp_bonus" })
+    assert.deepEqual(diskSkillBuff.effectIds, { resonant_chime_hp_damage: HP_EFF })
+    assert.deepEqual(diskSkillBuff.sourceSkillRef, { agentSkillId: "robin", categoryId: "special", moveId: "ex_special_resonant_chime" })
+
+    const mechanism = agent.combatBuffs.sharedMechanisms.find(item => item.id === "resonant_chime_hp_bonus")
+    assert.ok(mechanism, "resonant_chime_hp_bonus shared mechanism exists")
+    assert.deepEqual(mechanism.skillScaling, {
+        categoryId: "special",
+        parameters: { rate: Array.from({ length: 16 }, (_, i) => 44 + 8 * (i + 1)) },
+    })
+    assert.equal(mechanism.effects.length, 1)
+    const tplRule = mechanism.effects[0]
+    assert.equal(tplRule.type, "fixed")
+    assert.equal(tplRule.stat, "hpDamageMultiplier")
+    assert.equal(tplRule.mode, "flat")
+    assert.equal(tplRule.value, 140, "template value matches L12 rate 140")
+    assert.equal(tplRule.skillScalingField, "rate")
+    assert.deepEqual(tplRule.target, {
+        kind: "skill",
+        skillTargets: [{
+            kind: "specific",
+            agentSkillId: "robin",
+            categoryId: "special",
+            skillType: "special",
+            moveId: "ex_special_resonant_chime",
+            rowId: "damage",
+        }],
+    })
+
+    for (const level of [1, 12, 16]) {
+        const mat = materializeSelfMechanismSkillBuff(rawSkillBuff, { special: level })
+        assert.equal(mat.name.zhCN, `震律齐鸣生命附伤（${level}级）`)
+        assert.equal(mat.effects[0].value, 44 + 8 * level)
+    }
+
+    const c6Buff = agent.combatBuffs.cinemaBuffs.find(buff => buff.cinemaLevel === 6)
+    assert.equal(c6Buff.buffModifiers.length, 1)
+    assert.deepEqual(c6Buff.buffModifiers[0].targetBuffIds, [HP_BUFF])
+    assert.deepEqual(c6Buff.buffModifiers[0].targetEffectIds, [HP_EFF])
+    assert.equal(c6Buff.buffModifiers[0].operation, "multiplyResolvedValue")
+    assert.equal(c6Buff.buffModifiers[0].factor, 2)
+    assert.deepEqual(c6Buff.effects.map(e => [e.id, e.stat, e.value]), [
+        ["robin-c6-ex-special-guaranteed-crit", "critRate", 100],
+        ["robin-c6-sharp-dmg", "sharpDmgBonus", 15],
+    ], "C6 original guaranteed-crit and sharpDmg rules unchanged")
+
+    const hpTarget = {
+        defense: 952.8,
+        levelCoefficient: 794,
+        stunMultiplierPercent: 150,
+        resistanceByElement: { physical: 20, ether: 20, fire: 0, ice: 0, electric: 0, wind: 0 },
+    }
+    const defMult0 = 794 / (794 + 952.8)
+    const defMultC1 = 794 / (794 + 952.8 * 0.8)
+    const chimeRowValues = moveRow("special", "ex_special_resonant_chime", "damage").values
+    const cleanRawRobin = cleanMaintenanceItem("agents", structuredClone(diskRobin), catalog)
+    assert.deepEqual(cleanRawRobin.defaultCalculationConfig, agent.defaultCalculationConfig, "maintenance clean preserves defaultCalculationConfig")
+    assert.deepEqual(cleanRawRobin.combatBuffs.skillBuffs.find(b => b.id === "resonant_chime_hp_bonus"), diskSkillBuff, "maintenance clean preserves HP skillBuff")
+    assert.deepEqual(cleanRawRobin.combatBuffs.sharedMechanisms.find(m => m.id === "resonant_chime_hp_bonus"), mechanism, "maintenance clean preserves HP sharedMechanism")
+    assert.deepEqual(cleanRawRobin.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6).buffModifiers, c6Buff.buffModifiers, "maintenance clean preserves C6 buffModifiers")
+
+    // L1..16 x C0 / C4 / C6 independent hand calculations on default config and count=3 scaling
+    for (let level = 1; level <= 16; level++) {
+        const baseRate = 44 + 8 * level
+        for (const [cinema, extraBuffs, dmgMult, critMult, defMult, resMult] of [
+            [0, [], 1.37, 1.025, defMult0, 0.8],
+            [4, ["agent:robin.cinema.4"], 1.47, 1.025, defMult0, 0.8],
+            [6, ["agent:robin.cinema.1", "agent:robin.cinema.2", "agent:robin.cinema.4", "agent:robin.cinema.6"], 1.47, 1.5, defMultC1, 0.95],
+        ]) {
+            const ratio = (baseRate / 100) * (cinema >= 6 ? 2 : 1)
+            const activeBuffIds = [...defaultActiveBuffIds, ...extraBuffs]
+            const events = [{ ...skillEvent("special", "ex_special_resonant_chime", "damage", { stunned: false }), count: 3 }]
+            const res = calc({
+                cinemaLevel: cinema,
+                target: hpTarget,
+                damage: { target: hpTarget, skillLevelsByCategory: { ...baseSkillLevels, special: level }, events },
+                combatBuffs: { activeBuffIds, runtimeInputs: {} },
+                includeWhiteBox: true,
+            })
+            const inHp = res.inCombat.panel.hp
+            approx(inHp, 12956, `C${cinema} L${level} inCombatHp`)
+            approx(res.inCombat.panel.atk, 1463, `C${cinema} L${level} ATK`)
+            const ev = res.damage.events[0]
+            approx(ev.multipliers.hpDamageMultiplier, ratio, `C${cinema} L${level} multipliers.hpDamageMultiplier`)
+            approx(ev.multipliers.additionalHpDamage ?? ev.additionalHpDamage, inHp * ratio, `C${cinema} L${level} additionalHpDamage`)
+            approx(ev.singleDamage, (1463 * (chimeRowValues[level - 1] / 100) + inHp * ratio) * dmgMult * critMult * defMult * resMult * 1.0, `C${cinema} L${level} singleDamage hand calc`)
+            approx(ev.finalDamage, ev.singleDamage * 3, `C${cinema} L${level} count=3 scales HP term once per cast`)
+            approx(ev.whiteBoxRows.find(row => row.label === "最终伤害").value, ev.finalDamage, `C${cinema} L${level} whiteBox present`)
+        }
+    }
+
+    // Positive vs negative target isolation in one call (normal string harmony, auto special, ult, assist follow-up all excluded)
+    {
+        const events = [
+            skillEvent("special", "ex_special_resonant_chime", "damage", { stunned: false }),
+            skillEvent("special", "special_strings_in_harmony", "damage", { stunned: false }),
+            skillEvent("special", "special_all_sing_with_me", "damage", { stunned: false }),
+            skillEvent("chain", "ultimate_starlight_concerto", "damage", { stunned: true }),
+            skillEvent("assist", "assist_followup_perfect_beat", "damage", { stunned: true }),
+        ]
+        const res = calc({ target: hpTarget, damage: { target: hpTarget, events }, includeWhiteBox: true })
+        const inHp = res.inCombat.panel.hp
+        approx(res.damage.events[0].multipliers.hpDamageMultiplier, 1.4, "EX special damage row gets HP multiplier 1.4")
+        approx(res.damage.events[0].finalDamage, (1463 * 10.361 + inHp * 1.4) * 1.37 * 1.025 * defMult0 * 0.8 * 1.0, "EX special hand calc in mixed matrix")
+        for (const [i, mult, stun] of [[1, 2.808, 1.0], [2, 3.386, 1.0], [3, 45.646, 1.5], [4, 3.185, 1.5]]) {
+            approx(res.damage.events[i].multipliers.hpDamageMultiplier, 0, `excluded move #${i} has 0 hpDamageMultiplier`)
+            approx(res.damage.events[i].multipliers.additionalHpDamage ?? res.damage.events[i].additionalHpDamage, 0, `excluded move #${i} has 0 additionalHpDamage`)
+            approx(res.damage.events[i].finalDamage, 1463 * mult * 1.37 * 1.025 * defMult0 * 0.8 * stun, `excluded move #${i} pure ATK hand calc`)
+        }
+    }
+
+    // C6 toggle-off / runtime enabled:false / coverage 0 & 0.5 must leave zero residue of C6 x2
+    {
+        const cinemaBuffs = ["agent:robin.cinema.1", "agent:robin.cinema.2", "agent:robin.cinema.4", "agent:robin.cinema.6"]
+        const baseIds = [...defaultActiveBuffIds.filter(id => id !== HP_BUFF), ...cinemaBuffs]
+        const ev = [skillEvent("special", "ex_special_resonant_chime", "damage", { stunned: false })]
+        const pureBase = (atkPart) => {
+            const r = calc({ cinemaLevel: 6, target: hpTarget, combatBuffs: { activeBuffIds: baseIds, runtimeInputs: {} }, damage: { target: hpTarget, events: ev } })
+            approx(r.damage.events[0].multipliers.hpDamageMultiplier, 0, "HP buff switch off at C6 -> hpDamageMultiplier 0")
+            approx(r.damage.events[0].finalDamage, atkPart * 1.47 * 1.5 * defMultC1 * 0.95 * 1.0, "HP buff switch off at C6 -> pure ATK damage with no C6 x2 residue")
+            return r.damage.events[0].finalDamage
+        }
+        const offTotal = pureBase(1463 * 10.361)
+        const offByRuleToggle = calc({
+            cinemaLevel: 6,
+            target: hpTarget,
+            combatBuffs: { activeBuffIds: [...baseIds, HP_BUFF], runtimeInputs: { [HP_BUFF]: { effects: { [HP_EFF]: { enabled: false } } } } },
+            damage: { target: hpTarget, events: ev },
+        })
+        approx(offByRuleToggle.damage.totalFinalDamage, offTotal, "rule enabled:false equals buff switch off at C6")
+        const offByCoverage = calc({
+            cinemaLevel: 6,
+            target: hpTarget,
+            combatBuffs: { activeBuffIds: [...baseIds, HP_BUFF], runtimeInputs: { [HP_BUFF]: { effects: { [HP_EFF]: { coverage: 0 } } } } },
+            damage: { target: hpTarget, events: ev },
+        })
+        approx(offByCoverage.damage.totalFinalDamage, offTotal, "coverage 0 equals buff switch off at C6")
+
+        const halfCoverage = calc({
+            cinemaLevel: 6,
+            target: hpTarget,
+            combatBuffs: { activeBuffIds: [...baseIds, HP_BUFF], runtimeInputs: { [HP_BUFF]: { effects: { [HP_EFF]: { coverage: 0.5 } } } } },
+            damage: { target: hpTarget, events: ev },
+        })
+        approx(halfCoverage.damage.events[0].multipliers.hpDamageMultiplier, 1.4, "C6 factor 2 with 50% coverage yields net 1.4 HP multiplier")
+        const inHp = halfCoverage.inCombat.panel.hp
+        approx(halfCoverage.damage.events[0].finalDamage, (1463 * 10.361 + inHp * 1.4) * 1.47 * 1.5 * defMultC1 * 0.95 * 1.0, "half coverage hand calc")
+
+        // Stunned=true shares stun multiplier on ATK and HP parts (default is non-stunned)
+        const stunnedRes = calc({
+            target: hpTarget,
+            combatBuffs: { activeBuffIds: defaultActiveBuffIds, runtimeInputs: {} },
+            damage: { target: hpTarget, events: [skillEvent("special", "ex_special_resonant_chime", "damage", { stunned: true })] },
+        })
+        approx(stunnedRes.damage.events[0].multipliers.stun, 1.5, "stunned event stun mult = 1.5")
+        approx(stunnedRes.damage.events[0].finalDamage, (1463 * 10.361 + stunnedRes.inCombat.panel.hp * 1.4) * 1.37 * 1.025 * defMult0 * 0.8 * 1.5, "HP term also multiplies by stun 1.5 when stunned")
+
+        // Runtime input normalization (workbench save/reload) + JSON serialize roundtrip preserve toggles
+        const projected = projectAgentSelfMechanismBuffs(agent).combatBuffs.skillBuffs.find(b => b.id === "resonant_chime_hp_bonus")
+        const rawRt = { effects: { [HP_EFF]: { coverage: 0 } } }
+        const normalizedRt = normalizeRuntimeForBuff(projected, rawRt)
+        approx(normalizedRt.effects[HP_EFF].coverage, 0, "normalizeRuntimeForBuff preserves coverage 0")
+        approx(normalizeRuntimeForBuff(projected, { effects: { [HP_EFF]: { coverage: 0.5 } } }).effects[HP_EFF].coverage, 0.5, "normalizeRuntimeForBuff preserves coverage 0.5")
+        const savedPayload = JSON.parse(JSON.stringify(buildInput({
+            cinemaLevel: 6,
+            target: hpTarget,
+            combatBuffs: { activeBuffIds: [...baseIds, HP_BUFF], runtimeInputs: { [HP_BUFF]: normalizedRt } },
+            damage: { target: hpTarget, events: ev },
+        })))
+        const reloaded = calc(savedPayload)
+        approx(reloaded.damage.totalFinalDamage, offTotal, "reloaded normalized runtimeInputs with coverage 0 still suppresses C6 x2 HP bonus with zero residue")
+    }
+
+    // HP increase comparison: +2200 / +10000 flat HP on slot 1 (no set bonus) raises HP damage but leaves pure ATK damage unchanged
+    for (const [cinema, extraBuffs] of [[0, []], [6, ["agent:robin.cinema.1", "agent:robin.cinema.2", "agent:robin.cinema.4", "agent:robin.cinema.6"]]]) {
+        const ratio = cinema >= 6 ? 2.8 : 1.4
+        const baseIds = [...defaultActiveBuffIds, ...extraBuffs]
+        const ev = [skillEvent("special", "ex_special_resonant_chime", "damage", { stunned: false })]
+        for (const hpFlat of [0, 2200, 10000]) {
+            const driveDiscs = hpFlat > 0 ? [{ setId: "none", partition: 1, mainStat: { stat: "hpFlat", value: hpFlat } }] : []
+            const on = calc({ cinemaLevel: cinema, driveDiscs, target: hpTarget, combatBuffs: { activeBuffIds: baseIds, runtimeInputs: {} }, damage: { target: hpTarget, events: ev } })
+            const off = calc({ cinemaLevel: cinema, driveDiscs, target: hpTarget, combatBuffs: { activeBuffIds: baseIds.filter(id => id !== HP_BUFF), runtimeInputs: {} }, damage: { target: hpTarget, events: ev } })
+            const expectedOutHp = 12956 + hpFlat
+            approx(on.outOfCombat.panel.hp, expectedOutHp, `HP disc ${hpFlat} C${cinema} outHp`)
+            approx(on.inCombat.panel.hp, expectedOutHp, `HP disc ${hpFlat} C${cinema} inHp`)
+            approx(on.inCombat.panel.atk, off.inCombat.panel.atk, "HP disc does not change ATK")
+            approx(on.damage.events[0].multipliers.hpDamageMultiplier, ratio, "HP disc does not change HP multiplier")
+            approx(on.damage.events[0].multipliers.additionalHpDamage ?? on.damage.events[0].additionalHpDamage, expectedOutHp * ratio, "additionalHpDamage scales linearly with inCombat HP")
+            const offDmgMult = on.damage.events[0].multipliers.dmg
+            approx(off.damage.events[0].finalDamage, (1463 * 10.361) * offDmgMult * off.damage.events[0].multipliers.crit * off.damage.events[0].multipliers.defense * off.damage.events[0].multipliers.resistance * 1.0, "HP-off damage ignores HP increase (pure ATK control)")
+            approx(on.damage.events[0].finalDamage - off.damage.events[0].finalDamage, expectedOutHp * ratio * offDmgMult * on.damage.events[0].multipliers.crit * on.damage.events[0].multipliers.defense * on.damage.events[0].multipliers.resistance, "HP bonus delta = inCombatHp * ratio * shared multipliers")
+        }
+    }
+
+    // Scoring parity with HP buff toggled off at runtime via enabled:false (ensures scoring respects switch without residue)
+    {
+        const payload = buildInput({
+            combatBuffs: {
+                activeBuffIds: [...defaultActiveBuffIds, "agent:robin.cinema.4", "agent:robin.cinema.6"],
+                runtimeInputs: { [HP_BUFF]: { effects: { [HP_EFF]: { enabled: false } } } },
+            },
+        })
+        const discs = [
+            { setId: "zzz_wiki_1907", partition: 1, mainStat: { stat: "hpFlat", value: 2200 } },
+            { setId: "zzz_wiki_1907", partition: 4, mainStat: { stat: "hpPct", value: 30 } },
+        ]
+        const normal = calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs }).damage.totalFinalDamage
+        approx(calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs, includeWhiteBox: true }).damage.totalFinalDamage, normal, "HP enabled:false whiteBox parity")
+        approx(createInCombatPanelCalculator(catalog, payload).calculate(discs).damage.totalFinalDamage, normal, "HP enabled:false prepared parity")
+    }
+}
+
+console.log("Robin: 14 moves/33 rows source check, teammate icon & exclusions, Core none-F HP%/ATK & Guardian Aria 1.25x, C1/C2/C4/C6 guaranteed crit isolation & sharpDmgBonus & followUp tags, EX Special HP-scaled bonus L1-16 & C6 x2 no-residue toggles & target isolation (incl. normal strings_in_harmony) & HP delta & save roundtrip, whiteBox rows, Starry Melody R1/R5, anti-double-dip, non-stunned single EX Special default & scoring paths (incl. dense/objectiveScalar/combinedScalar with HP bonus on/off), and exhaustive/Node Worker/minimums.hp=26000 passed")
