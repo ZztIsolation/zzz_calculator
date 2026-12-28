@@ -1090,7 +1090,7 @@ textarea {
   border: 1px solid var(--app-border-strong);
   border-radius: 14px;
   box-shadow: var(--app-shadow);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .calculation-modal > .n-card-header,
@@ -1108,6 +1108,7 @@ textarea {
 .calculation-modal.n-card > .n-card-header {
   padding: 13px 18px 11px;
   border-bottom: 1px solid var(--app-border);
+  border-radius: 13px 13px 0 0;
 }
 
 .calculation-modal.n-card > .n-card-header .n-card-header__main {
@@ -1119,11 +1120,13 @@ textarea {
 .calculation-modal.n-card > .n-card__footer {
   padding: 10px 18px 12px;
   border-top: 1px solid var(--app-border);
+  border-radius: 0 0 13px 13px;
   background-color: var(--app-panel-muted);
 }
 
 .calculation-modal.n-card > .n-card-content,
 .calculation-modal.n-card > .n-card__content {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -1133,6 +1136,7 @@ textarea {
 }
 
 .calculation-modal-body {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;

@@ -637,6 +637,101 @@ test("drive-disc editor and analysis stay inside their modal surfaces", async ({
   await expect(page).toHaveURL(/\/discs$/)
 })
 
+test("drive-disc editor substat select menu stays unclipped and scrollable", async ({ page }) => {
+  await openApp(page, "/discs")
+  await page.getByTestId("open-drive-disc-editor").click()
+
+  const modal = page.locator(".calculation-modal.n-card").filter({ hasText: "新增驱动盘" })
+  await expect(modal).toBeVisible()
+  const modalBody = modal.locator(".calculation-modal-body")
+  const header = modal.locator(":scope > .n-card-header")
+  const footer = modal.locator(":scope > .n-card__footer")
+
+  const shellMetrics = await modal.evaluate(el => {
+    const card = el as HTMLElement
+    const hdr = card.querySelector(":scope > .n-card-header") as HTMLElement
+    const ftr = card.querySelector(":scope > .n-card__footer") as HTMLElement
+    const body = card.querySelector(".calculation-modal-body") as HTMLElement
+    return {
+      cardOverflow: getComputedStyle(card).overflow,
+      headerRadius: getComputedStyle(hdr).borderRadius,
+      footerRadius: getComputedStyle(ftr).borderRadius,
+      bodyOverflowY: getComputedStyle(body).overflowY,
+    }
+  })
+  expect(shellMetrics.cardOverflow).toBe("visible")
+  expect(shellMetrics.headerRadius).toBe("13px 13px 0px 0px")
+  expect(shellMetrics.footerRadius).toBe("0px 0px 13px 13px")
+  expect(["auto", "scroll"]).toContain(shellMetrics.bodyOverflowY)
+
+  const chooseModalOption = async (label: string, option: string) => {
+    await modal.getByLabel(label, { exact: true }).click()
+    const activeMenu = modal.locator(".n-base-select-menu:visible").last()
+    await expect(activeMenu).toBeVisible()
+    await activeMenu.locator(".n-base-select-option").filter({ hasText: option }).first().click()
+    await expect(modal.locator(".n-base-select-menu:visible")).toHaveCount(0)
+  }
+
+  // 切换到 3 号位（主词条默认固定防御力，占用 1 项副词条池，剩余 9 项）
+  await chooseModalOption("驱动盘位置", "3号位")
+  await expect(modal.getByLabel("驱动盘主词条", { exact: true })).toContainText("防御力")
+
+  // 场景一：未填满（0 条已选）时，副词条 4 下拉有 9 项超出默认限高，真实滚轮滚动后可点击末项「穿透值」
+  const row4Select = modal.getByLabel("副词条 4 类型", { exact: true })
+  await row4Select.click()
+  const menu = modal.locator(".n-base-select-menu:visible").last()
+  await expect(menu).toBeVisible()
+
+  const scrollContainer = menu.locator(".n-scrollbar-container, .v-vl").first()
+  const beforeScroll = await scrollContainer.evaluate(el => ({
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+    scrollTop: el.scrollTop,
+  }))
+  expect(beforeScroll.scrollHeight).toBeGreaterThan(beforeScroll.clientHeight)
+
+  const menuBox = await menu.boundingBox()
+  expect(menuBox).not.toBeNull()
+  await page.mouse.move(menuBox!.x + menuBox!.width / 2, menuBox!.y + menuBox!.height / 2)
+  await page.mouse.wheel(0, 800)
+  await expect.poll(async () => scrollContainer.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+
+  const penOptionUnfilled = menu.locator(".n-base-select-option").filter({ hasText: "穿透值" }).first()
+  await penOptionUnfilled.click()
+  await expect(modal.locator(".n-base-select-menu:visible")).toHaveCount(0)
+  await expect(row4Select).toContainText("穿透值")
+
+  // 填满四条：大防御 / 暴击率 / 暴击伤害 / 异常精通
+  await chooseModalOption("副词条 1 类型", "大防御")
+  await chooseModalOption("副词条 2 类型", "暴击率")
+  await chooseModalOption("副词条 3 类型", "暴击伤害")
+  await chooseModalOption("副词条 4 类型", "异常精通")
+  await expect(header).toBeVisible()
+  await expect(footer).toBeVisible()
+
+  // 场景二：四条选满后重开第 4 行（剩 6 项，低于默认限高不会出现滚动条），验证真实可点击末项「穿透值」
+  await row4Select.click()
+  const reopenedMenu = modal.locator(".n-base-select-menu:visible").last()
+  await expect(reopenedMenu).toBeVisible()
+
+  const penOptionFilled = reopenedMenu.locator(".n-base-select-option").filter({ hasText: "穿透值" }).first()
+  const viewport = page.viewportSize()
+  if (viewport && viewport.width === 1920 && viewport.height === 1080) {
+    const modalRect = await modal.boundingBox()
+    const penRect = await penOptionFilled.boundingBox()
+    expect(modalRect).not.toBeNull()
+    expect(penRect).not.toBeNull()
+    // 确认在 1920×1080 下确实触发了向下超出弹窗底边（回归原缺陷位置）
+    expect(penRect!.y + penRect!.height).toBeGreaterThan(modalRect!.y + modalRect!.height)
+  }
+
+  await penOptionFilled.click()
+  await expect(modal.locator(".n-base-select-menu:visible")).toHaveCount(0)
+  await expect(row4Select).toContainText("穿透值")
+  await expect(modalBody).toBeVisible()
+  await modal.getByRole("button", { name: "取消", exact: true }).click()
+})
+
 test("maintenance forms reflow within the editor container", { tag: "@maintenance" }, async ({ page }) => {
   await openApp(page, "/maintenance")
   await expect(page.locator(".maintenance-field").first()).toBeVisible()

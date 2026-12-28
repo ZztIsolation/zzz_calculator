@@ -385,7 +385,6 @@ function restoreRecommendations() {
             trigger="click"
             placement="bottom-end"
             :show-arrow="false"
-            :to="false"
           >
             <template #trigger>
               <button ref="addButton" class="add-minimum" type="button" :aria-expanded="adding">
