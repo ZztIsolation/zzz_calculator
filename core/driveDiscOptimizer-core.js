@@ -778,16 +778,17 @@ function probeCompiledDenseScoreKernel(panelCalculator, indexedData, denseTarget
             scoreOnlyFromMaps(probeState, probe.statTotals, probe.setCounts)
         }
 
+        const timingProbes = probes.slice(0, Math.min(16, probes.length))
         let denseSink = 0
         const denseStartedAt = nowMs()
-        for (const probe of probes) {
+        for (const probe of timingProbes) {
             denseSink += Number(denseTarget.scoreDense(probe.statValues, probe.setCountValues)?.finalDamage ?? 0)
         }
         result.scoreKernelDenseProbeMs = elapsedMsSince(denseStartedAt)
 
         let mapSink = 0
         const mapStartedAt = nowMs()
-        for (const probe of probes) {
+        for (const probe of timingProbes) {
             mapSink += Number(scoreOnlyFromMaps(probeState, probe.statTotals, probe.setCounts)?.finalDamage ?? 0)
         }
         result.scoreKernelMapProbeMs = elapsedMsSince(mapStartedAt)
@@ -802,13 +803,13 @@ function probeCompiledDenseScoreKernel(panelCalculator, indexedData, denseTarget
         if (denseMs > mapMs * 1.15) {
             result.scoreKernelFallbackReason = "notFaster"
             result.scoreKernelProbeMs = elapsedMsSince(startedAt)
-            result.avgScoreKernelMs = denseMs / Math.max(1, probes.length)
+            result.avgScoreKernelMs = denseMs / Math.max(1, timingProbes.length)
             return result
         }
 
         result.enabled = true
         result.scoreKernel = "compiled-dense"
-        result.avgScoreKernelMs = denseMs / Math.max(1, probes.length)
+        result.avgScoreKernelMs = denseMs / Math.max(1, timingProbes.length)
         result.scoreKernelProbeMs = elapsedMsSince(startedAt)
         return result
     } catch (error) {
@@ -1711,21 +1712,84 @@ function maxVectorForDiscs(discs, vectorById) {
     return max
 }
 
+function superVectorBloat(chunkMax, discVec, weights) {
+    let bloat = 0
+    for (const [stat, value] of discVec.entries()) {
+        const numeric = Number(value)
+        if (numeric <= 0) continue
+        const prev = chunkMax.get(stat) ?? 0
+        if (numeric > prev) {
+            const w = Number(weights?.[stat] ?? 0)
+            if (w > 0) bloat += (numeric - prev) * w
+        }
+    }
+    return bloat
+}
+
 function buildSuperBoundChunks(discs, state, chunkSize = SUPER_BOUND_CHUNK_SIZE) {
     if (!Array.isArray(discs) || discs.length <= chunkSize) {
         return []
     }
-    const chunks = []
-    for (let start = 0; start < discs.length; start += chunkSize) {
-        const chunkDiscs = discs.slice(start, start + chunkSize)
+    const weights = state.potentialWeights ?? DEFAULT_POTENTIAL_WEIGHTS
+    const makeChunk = (chunkDiscs, start) => {
         const superVector = maxVectorForDiscs(chunkDiscs, state.vectorById)
-        chunks.push({
+        return {
             start,
             end: start + chunkDiscs.length,
             discs: chunkDiscs,
+            discVectors: chunkDiscs.map(disc => state.indexedVectorById?.get(disc.id) ?? null),
+            discSetIndexes: chunkDiscs.map(disc => state.setIndexById?.get(disc.setId) ?? -1),
             superVector,
             indexedSuperVector: mapToIndexedVector(superVector, state.statIndexById ?? new Map()),
-        })
+        }
+    }
+    // For moderate-to-large slots, keep top chunkSize discs first for rapid cutoff tightening,
+    // then greedily cluster remaining discs to minimize weighted super-vector bloat (100% exact).
+    if (discs.length <= chunkSize * 2 || discs.length > 256) {
+        const chunks = []
+        for (let start = 0; start < discs.length; start += chunkSize) {
+            chunks.push(makeChunk(discs.slice(start, start + chunkSize), start))
+        }
+        return chunks
+    }
+    const chunks = []
+    chunks.push(makeChunk(discs.slice(0, chunkSize), 0))
+    const remainingCount = discs.length - chunkSize
+    const used = new Uint8Array(remainingCount)
+    const remDiscs = discs.slice(chunkSize)
+    const remVecs = remDiscs.map(disc => state.vectorById.get(disc.id) ?? new Map())
+    let cursor = 0
+    let emitted = chunkSize
+    while (emitted < discs.length) {
+        while (cursor < remainingCount && used[cursor]) cursor += 1
+        if (cursor >= remainingCount) break
+        used[cursor] = 1
+        const chunkDiscs = [remDiscs[cursor]]
+        const chunkMax = new Map(remVecs[cursor])
+        while (chunkDiscs.length < chunkSize && emitted + chunkDiscs.length < discs.length) {
+            let bestIdx = -1
+            let bestBloat = Number.POSITIVE_INFINITY
+            for (let i = cursor + 1; i < remainingCount; i += 1) {
+                if (used[i]) continue
+                const bloat = superVectorBloat(chunkMax, remVecs[i], weights)
+                if (bloat < bestBloat) {
+                    bestBloat = bloat
+                    bestIdx = i
+                    if (bloat === 0) break
+                }
+            }
+            if (bestIdx < 0) break
+            used[bestIdx] = 1
+            chunkDiscs.push(remDiscs[bestIdx])
+            for (const [stat, value] of remVecs[bestIdx].entries()) {
+                const numeric = Number(value)
+                if (numeric > 0 && numeric > (chunkMax.get(stat) ?? 0)) {
+                    chunkMax.set(stat, numeric)
+                }
+            }
+        }
+        chunks.push(makeChunk(chunkDiscs, emitted))
+        emitted += chunkDiscs.length
     }
     return chunks
 }
@@ -1735,10 +1799,10 @@ function adaptiveSuperBoundChunkSize(discs) {
     if (count <= SUPER_BOUND_CHUNK_SIZE) {
         return SUPER_BOUND_CHUNK_SIZE
     }
-    if (count <= 24) {
+    if (count <= 64) {
         return 4
     }
-    if (count >= 96) {
+    if (count >= 128) {
         return 16
     }
     return SUPER_BOUND_CHUNK_SIZE
@@ -1929,6 +1993,8 @@ function buildSuperBoundPlan(plan, state) {
             return {
                 mainStat,
                 discs: sortedDiscs,
+                discVectors: sortedDiscs.map(disc => state.indexedVectorById?.get(disc.id) ?? null),
+                discSetIndexes: sortedDiscs.map(disc => state.setIndexById?.get(disc.setId) ?? -1),
                 superVector,
                 indexedSuperVector: mapToIndexedVector(superVector, state.statIndexById ?? new Map()),
                 chunks: buildSuperBoundChunks(sortedDiscs, state, adaptiveSuperBoundChunkSize(sortedDiscs)),
@@ -1986,6 +2052,9 @@ function buildSuperBoundPlan(plan, state) {
     if (plan.freeTwoPieceMode && specializedScoreKernel) {
         state.metrics.freeSpecializedScorePlanCount += 1
     }
+    const extraTwoPieceBonusPotential = plan.extraSetId && plan.extraSetId !== state.settings.fourPieceSetId
+        ? Number(state.twoPiecePotentialBySetId?.get(plan.extraSetId) ?? 0)
+        : 0
     return {
         ...plan,
         completeSetCounts,
@@ -2000,7 +2069,7 @@ function buildSuperBoundPlan(plan, state) {
         suffixIndexedSuperVectors: suffixIndexedSuperVectors(orderedSlots, state.statIds?.length ?? 0),
         suffixCandidateProducts: suffixCandidateProducts(orderedSlots),
         groupCombinationCount: slotEntries.reduce((product, entry) => product * Math.max(1, entry.groupCount), 1),
-        bestPotentialScore: slotEntries.reduce((total, entry) => total + entry.bestPotentialScore, 0),
+        bestPotentialScore: slotEntries.reduce((total, entry) => total + entry.bestPotentialScore, 0) + extraTwoPieceBonusPotential,
     }
 }
 
@@ -2036,6 +2105,12 @@ function restrictedSlotEntryForGroup(slotEntry, groupIndex, state, discSlice = n
     const group = {
         ...sourceGroup,
         discs,
+        discVectors: discSlice
+            ? discs.map(disc => state.indexedVectorById?.get(disc.id) ?? null)
+            : sourceGroup.discVectors,
+        discSetIndexes: discSlice
+            ? discs.map(disc => state.setIndexById?.get(disc.setId) ?? -1)
+            : sourceGroup.discSetIndexes,
         superVector,
         indexedSuperVector: discSlice
             ? mapToIndexedVector(superVector, state.statIndexById ?? new Map())
@@ -2722,6 +2797,28 @@ export function suffixTopKReachableBoundScore(state, superPlan, nextOrderIndex, 
 
     const suffixFrontier = suffixFrontierForPlan(state, superPlan, nextOrderIndex, leafBudget)
     if (suffixFrontier) {
+        const directUpperFn = superPlan.specializedScoreKernel?.scoreUpperBoundScalar
+            ?? superPlan.specializedScoreKernel?.scoreCombinedScalar
+        if (typeof directUpperFn === "function" && state.selectedStatValues) {
+            for (let i = 0; i < suffixFrontier.length; i += 1) {
+                state.metrics.boundOracleChecks += 1
+                state.metrics.suffixFrontierScoreCalls += 1
+                const scoreCallCount = Number(state.metrics.denseScoreCalls ?? 0) + 1
+                state.metrics.denseScoreCalls = scoreCallCount
+                state.metrics.specializedScoreCalls += 1
+                const summary = directUpperFn(state.selectedStatValues, null, suffixFrontier[i], null)
+                const rawScore = finiteUpperBoundOrAbandon(summary)
+                if (!Number.isFinite(rawScore)) {
+                    state.metrics.safeBoundFallbacks += 1
+                    return null
+                }
+                const score = Number(rawScore.toFixed(12)) + SUFFIX_TOPK_SCORE_SAFETY_EPSILON
+                if (score > best) {
+                    best = score
+                }
+            }
+            return best
+        }
         if (!state.suffixScoreScratchBuffers) {
             state.suffixScoreScratchBuffers = []
         }
@@ -3210,17 +3307,28 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
     }
 }
 
+const reusableBoundPruneResult = { pruned: false, upperBound: Number.POSITIVE_INFINITY }
+
 function checkSuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVector, prunedLeafCount, kind = "unknown") {
     if (!state.pruningEnabled) {
-        return { pruned: false, upperBound: Number.POSITIVE_INFINITY }
+        reusableBoundPruneResult.pruned = false
+        reusableBoundPruneResult.upperBound = Number.POSITIVE_INFINITY
+        return reusableBoundPruneResult
     }
     if (state.hasPriorityObjectives) {
         return checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVector, prunedLeafCount, kind)
     }
-    const cutoffParts = pruningCutoffScoreParts(state)
-    const cutoff = pruningCutoffScore(state)
+    const resultCutoff = state.results.length >= RESULT_LIMIT
+        ? Number(state.results[state.results.length - 1]?.score ?? Number.NEGATIVE_INFINITY)
+        : Number.NEGATIVE_INFINITY
+    const seedCutoff = finiteScoreOrNegativeInfinity(state.seedCutoffScore)
+    const globalCutoff = finiteScoreOrNegativeInfinity(state.globalCutoffScore)
+    const localMax = resultCutoff >= seedCutoff ? resultCutoff : seedCutoff
+    const cutoff = localMax >= globalCutoff ? localMax : globalCutoff
     if (!Number.isFinite(cutoff)) {
-        return { pruned: false, upperBound: Number.POSITIVE_INFINITY }
+        reusableBoundPruneResult.pruned = false
+        reusableBoundPruneResult.upperBound = Number.POSITIVE_INFINITY
+        return reusableBoundPruneResult
     }
 
     let upperBound = Number.POSITIVE_INFINITY
@@ -3229,7 +3337,9 @@ function checkSuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVecto
         upperBound = superBoundScore(state, superPlan, nextOrderIndex, branchSuperVector)
     } catch {
         state.metrics.safeBoundFallbacks += 1
-        return { pruned: false, upperBound: Number.POSITIVE_INFINITY }
+        reusableBoundPruneResult.pruned = false
+        reusableBoundPruneResult.upperBound = Number.POSITIVE_INFINITY
+        return reusableBoundPruneResult
     }
     recordBoundCheckKind(state, kind, beforeChecks)
     let prunedBySuffixTopK = false
@@ -3262,20 +3372,26 @@ function checkSuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVecto
             state.metrics.prunedBySuffixTopKBound += count
         }
         if (
-            Number.isFinite(cutoffParts.globalCutoff)
-            && cutoffParts.globalCutoff >= Math.max(cutoffParts.resultCutoff, cutoffParts.seedCutoff)
-            && upperBound + scoreTieEpsilon(upperBound, cutoffParts.globalCutoff) < cutoffParts.globalCutoff
+            Number.isFinite(globalCutoff)
+            && globalCutoff >= localMax
+            && upperBound + scoreTieEpsilon(upperBound, globalCutoff) < globalCutoff
         ) {
             state.metrics.prunedByGlobalCutoff += count
         }
-        return { pruned: true, upperBound }
+        reusableBoundPruneResult.pruned = true
+        reusableBoundPruneResult.upperBound = upperBound
+        return reusableBoundPruneResult
     }
-    return { pruned: false, upperBound }
+    reusableBoundPruneResult.pruned = false
+    reusableBoundPruneResult.upperBound = upperBound
+    return reusableBoundPruneResult
 }
 
 // Both traversals call this after pushing the candidate. They still own
 // recursion, cancellation, yielding and restoring the selection stack.
 function pruneSelectedDisc(state, superPlan, nextOrderIndex, chunkSize, remainingProduct, branchUpperBound) {
+    state._lastDiscBoundChecked = false
+    state._lastDiscBoundUpper = Number.POSITIVE_INFINITY
     const skipDiscBoundCheck = chunkSize === 1
     if (skipDiscBoundCheck) {
         state.metrics.skippedDiscBoundChecks += 1
@@ -3285,7 +3401,10 @@ function pruneSelectedDisc(state, superPlan, nextOrderIndex, chunkSize, remainin
             if (!skipDiscBoundCheck) state.metrics.skippedDiscBoundChecksByPolicy += 1
             return false
         }
-        return checkSuperBoundPrune(state, superPlan, nextOrderIndex, null, remainingProduct, "disc").pruned
+        const res = checkSuperBoundPrune(state, superPlan, nextOrderIndex, null, remainingProduct, "disc")
+        state._lastDiscBoundChecked = !res.pruned
+        state._lastDiscBoundUpper = res.upperBound
+        return res.pruned
     }
     const allowSuffixTopKBound = remainingProduct >= 4
         && remainingProduct <= SUFFIX_TOPK_BOUND_MAX_LEAVES
@@ -3299,8 +3418,13 @@ function pruneSelectedDisc(state, superPlan, nextOrderIndex, chunkSize, remainin
     if (skipDiscBoundCheckByPolicy) {
         state.metrics.skippedDiscBoundChecksByPolicy += 1
     }
-    return !skipDiscBoundCheck && !skipDiscBoundCheckByPolicy
-        && checkSuperBoundPrune(state, superPlan, nextOrderIndex, null, remainingProduct, "disc").pruned
+    if (skipDiscBoundCheck || skipDiscBoundCheckByPolicy) {
+        return false
+    }
+    const res = checkSuperBoundPrune(state, superPlan, nextOrderIndex, null, remainingProduct, "disc")
+    state._lastDiscBoundChecked = !res.pruned
+    state._lastDiscBoundUpper = res.upperBound
+    return res.pruned
 }
 
 function shouldRunDiscBoundCheck(state, groupUpperBound, remainingProduct) {
@@ -3601,8 +3725,19 @@ function createOptimizerState(catalog, store, input = {}, options = {}) {
     const selectedStatValuesStack = useDenseSearchState
         ? Array.from({ length: SLOT_NUMBERS.length + 2 }, () => new Float64Array(indexedCandidateData.statIds.length))
         : null
+    const twoPiecePotentialBySetId = new Map()
+    for (const set of catalog.driveDiscSets ?? []) {
+        const entries = optimisticEffectStatEntries(set?.twoPiece)
+        if (!entries?.length) continue
+        let bonus = 0
+        for (const { stat, value } of entries) {
+            bonus += Number(value) * Number(potentialWeights[stat] ?? 0)
+        }
+        if (bonus > 0) twoPiecePotentialBySetId.set(set.id, bonus)
+    }
     const state = {
         isEmpty: false,
+        twoPiecePotentialBySetId,
         startedAtMs: Date.now(),
         settings,
         hasPriorityObjectives,
@@ -4139,49 +4274,103 @@ function evaluateSelected(catalog, input, state, superPlan = null) {
             }
         }
         const useUpperBoundLeaf = state.optimizerStatMetadata?.safeForSuperBound !== false
-        const fastSummary = scoreOnlyFromDenseState(
-            state,
-            leafStatValues,
-            superPlan.specializedScoreKernel
-                ? superPlan.completeSetCountsArray
-                : (state.selectedSetCountValues ?? superPlan.completeSetCountsArray),
-            superPlan.specializedScoreKernel,
-            { upperBoundRounding: true },
-        )
-        const fastPassesMinimums = passesMinimumScoreSummary(fastSummary, state)
-        if (!fastPassesMinimums) {
-            if (!passesConservativeMinimums(state, fastSummary, superPlan, leafStatValues)) {
-                state.metrics.evaluated += 1
-                state.metrics.rejectedByMinimums += 1
-                return
-            }
-            // Borderline loadout: fast path missed minimums while conservative upper bound passed.
-            // Skip fast-cutoff elimination and fall straight through to exact slot-order scoring.
-        } else if (state.hasPriorityObjectives) {
-            if (state.results.length >= RESULT_LIMIT) {
-                const cutoffVec = effectivePriorityCutoffVector(state)
-                if (cutoffVec) {
-                    const fastRanking = rankingFromSummary(fastSummary, state).rankingValues
-                    if (shouldPruneLeafPriority(
-                        state.priorityPanelChecks,
-                        fastRanking,
-                        cutoffVec,
-                        useUpperBoundLeaf,
-                        superPlan.specializedScoreKernel?.outOfCombatPanelUpperBoundValue,
-                        superPlan.specializedScoreKernel?.isStrictIntegerOutOfCombatStat,
-                        leafStatValues,
-                        fastSummary?.finalDamage,
-                    )) {
-                        state.metrics.evaluated += 1
-                        return
+        const specKernel = superPlan.specializedScoreKernel
+        const fastScalarUpperFn = specKernel?.scoreUpperBoundScalar ?? specKernel?.scoreObjectiveScalar
+        if (!state.hasPriorityObjectives
+            && state.minimumPanelChecks?.length > 0
+            && typeof specKernel?.outOfCombatPanelValue === "function"
+            && typeof fastScalarUpperFn === "function") {
+            const readOut = specKernel.outOfCombatPanelValue
+            const readOutUpper = typeof specKernel.outOfCombatPanelUpperBoundValue === "function"
+                ? specKernel.outOfCombatPanelUpperBoundValue
+                : readOut
+            const isStrictInt = specKernel.isStrictIntegerOutOfCombatStat
+            let allPassed = true
+            let conservativeFailed = false
+            for (let idx = 0; idx < state.minimumPanelChecks.length; idx += 1) {
+                const { stat, minimum } = state.minimumPanelChecks[idx]
+                const val = Number(readOut(stat, leafStatValues))
+                if (!meetsPanelMinimum(val, minimum)) {
+                    allPassed = false
+                    const useIntUpper = typeof isStrictInt === "function"
+                        && isStrictInt(stat) === true
+                        && typeof specKernel.outOfCombatPanelUpperBoundValue === "function"
+                    const upperVal = finiteScalarOrFallback(readOutUpper(stat, leafStatValues), Number.POSITIVE_INFINITY)
+                    if (!meetsConservativeMinimum(upperVal, minimum, useIntUpper, stat)) {
+                        conservativeFailed = true
+                        break
                     }
                 }
             }
-        } else if (useUpperBoundLeaf) {
-            const cutoff = pruningCutoffScore(state)
-            if (state.results.length >= RESULT_LIMIT && shouldPruneLeafDamage(fastSummary?.finalDamage, cutoff)) {
-                state.metrics.evaluated += 1
-                return
+            if (!allPassed) {
+                if (conservativeFailed) {
+                    state.metrics.evaluated += 1
+                    state.metrics.rejectedByMinimums += 1
+                    return
+                }
+                // Borderline loadout: fall through to exact slot-order scoring.
+            } else if (useUpperBoundLeaf && state.results.length >= RESULT_LIMIT) {
+                const cutoff = pruningCutoffScore(state)
+                const scoreCallCount = Number(state.metrics.denseScoreCalls ?? 0) + 1
+                state.metrics.denseScoreCalls = scoreCallCount
+                state.metrics.specializedScoreCalls += 1
+                const sample = hotMetricSample(state.metrics, "denseScoreMs", scoreCallCount)
+                let fastSummary
+                try {
+                    fastSummary = fastScalarUpperFn(leafStatValues, null, null, null)
+                } finally {
+                    finishHotMetricSample(state.metrics, "denseScoreMs", sample)
+                }
+                if (shouldPruneLeafDamage(fastSummary?.finalDamage, cutoff)) {
+                    state.metrics.evaluated += 1
+                    return
+                }
+            }
+        } else {
+            const fastSummary = scoreOnlyFromDenseState(
+                state,
+                leafStatValues,
+                specKernel
+                    ? superPlan.completeSetCountsArray
+                    : (state.selectedSetCountValues ?? superPlan.completeSetCountsArray),
+                specKernel,
+                { upperBoundRounding: true },
+            )
+            const fastPassesMinimums = passesMinimumScoreSummary(fastSummary, state)
+            if (!fastPassesMinimums) {
+                if (!passesConservativeMinimums(state, fastSummary, superPlan, leafStatValues)) {
+                    state.metrics.evaluated += 1
+                    state.metrics.rejectedByMinimums += 1
+                    return
+                }
+                // Borderline loadout: fast path missed minimums while conservative upper bound passed.
+                // Skip fast-cutoff elimination and fall straight through to exact slot-order scoring.
+            } else if (state.hasPriorityObjectives) {
+                if (state.results.length >= RESULT_LIMIT) {
+                    const cutoffVec = effectivePriorityCutoffVector(state)
+                    if (cutoffVec) {
+                        const fastRanking = rankingFromSummary(fastSummary, state).rankingValues
+                        if (shouldPruneLeafPriority(
+                            state.priorityPanelChecks,
+                            fastRanking,
+                            cutoffVec,
+                            useUpperBoundLeaf,
+                            specKernel?.outOfCombatPanelUpperBoundValue,
+                            specKernel?.isStrictIntegerOutOfCombatStat,
+                            leafStatValues,
+                            fastSummary?.finalDamage,
+                        )) {
+                            state.metrics.evaluated += 1
+                            return
+                        }
+                    }
+                }
+            } else if (useUpperBoundLeaf) {
+                const cutoff = pruningCutoffScore(state)
+                if (state.results.length >= RESULT_LIMIT && shouldPruneLeafDamage(fastSummary?.finalDamage, cutoff)) {
+                    state.metrics.evaluated += 1
+                    return
+                }
             }
         }
     }
@@ -4270,7 +4459,7 @@ export class OptimizerCancelledError extends Error {
     }
 }
 
-function pushSelectedDisc(state, disc) {
+function pushSelectedDiscFast(state, disc, indexedVector, setIndex) {
     const prevDepth = state.selected.length
     state.selected.push(disc)
     if (state.useDenseSearchState) {
@@ -4282,16 +4471,38 @@ function pushSelectedDisc(state, disc) {
             const prevBuffer = state.selectedStatValuesStack[prevDepth]
             const nextBuffer = state.selectedStatValuesStack[nextDepth]
             nextBuffer.set(prevBuffer)
-            addIndexedVectorToTotals(nextBuffer, state.indexedVectorById?.get(disc.id), 1)
+            addIndexedVectorToTotals(nextBuffer, indexedVector, 1)
             state.selectedStatValues = nextBuffer
         } else {
-            addIndexedVectorToTotals(state.selectedStatValues, state.indexedVectorById?.get(disc.id), 1)
+            addIndexedVectorToTotals(state.selectedStatValues, indexedVector, 1)
         }
-        const setIndex = state.setIndexById?.get(disc.setId)
-        if (setIndex !== undefined) {
+        if (setIndex >= 0) {
             state.selectedSetCountValues[setIndex] += 1
         }
     }
+}
+
+function popSelectedDiscFast(state, indexedVector, setIndex) {
+    const disc = state.selected.pop()
+    if (disc && state.useDenseSearchState) {
+        if (state.selectedStatValuesStack) {
+            state.selectedStatValues = state.selectedStatValuesStack[state.selected.length]
+        } else {
+            addIndexedVectorToTotals(state.selectedStatValues, indexedVector, -1)
+        }
+        if (setIndex >= 0) {
+            state.selectedSetCountValues[setIndex] -= 1
+        }
+    }
+}
+
+function pushSelectedDisc(state, disc) {
+    pushSelectedDiscFast(
+        state,
+        disc,
+        state.useDenseSearchState ? state.indexedVectorById?.get(disc.id) ?? null : null,
+        state.useDenseSearchState ? (state.setIndexById?.get(disc.setId) ?? -1) : -1,
+    )
 }
 
 function popSelectedDisc(state) {
@@ -4387,14 +4598,27 @@ function seedTopKCutoffForSuperBound(state, maxAttempts = DEFAULT_SEED_CUTOFF_AT
     }
     const perPassAttempts = Math.max(1, Math.floor(maxAttempts / weightSets.length))
     const activePlanCount = Math.min(plans.length, Math.max(1, perPassAttempts))
-    const baseBudget = activePlanCount > 0 ? Math.floor(perPassAttempts / activePlanCount) : 0
-    const remainder = activePlanCount > 0 ? perPassAttempts % activePlanCount : 0
+    // When free 2-piece generates hundreds of plans, concentrate 75% of the seed budget
+    // into the top 24 highest-potential plans so beam search finds a tight Top-10 cutoff immediately.
+    const focusPlanCount = activePlanCount > 24 && perPassAttempts >= 64 ? 24 : activePlanCount
+    const focusBudgetTotal = focusPlanCount < activePlanCount
+        ? Math.max(focusPlanCount, Math.floor(perPassAttempts * 0.75))
+        : perPassAttempts
+    const tailPlanCount = activePlanCount - focusPlanCount
+    const tailBudgetTotal = Math.max(0, perPassAttempts - focusBudgetTotal)
+    const focusBase = Math.floor(focusBudgetTotal / Math.max(1, focusPlanCount))
+    const focusRem = focusBudgetTotal % Math.max(1, focusPlanCount)
+    const tailBase = tailPlanCount > 0 ? Math.floor(tailBudgetTotal / tailPlanCount) : 0
+    const tailRem = tailPlanCount > 0 ? tailBudgetTotal % tailPlanCount : 0
     let maxBeamWidth = 0
 
     for (const weights of weightSets) {
         for (let planIndex = 0; planIndex < activePlanCount; planIndex += 1) {
             const superPlan = plans[planIndex]
-            const planBudget = Math.max(1, baseBudget + (planIndex < remainder ? 1 : 0))
+            const planBudget = planIndex < focusPlanCount
+                ? Math.max(1, focusBase + (planIndex < focusRem ? 1 : 0))
+                : tailBase + ((planIndex - focusPlanCount) < tailRem ? 1 : 0)
+            if (planBudget <= 0) continue
             const beamWidth = Math.min(96, planBudget)
             maxBeamWidth = Math.max(maxBeamWidth, beamWidth)
             let beam = [{ discs: [], potential: 0 }]
@@ -4410,6 +4634,7 @@ function seedTopKCutoffForSuperBound(state, maxAttempts = DEFAULT_SEED_CUTOFF_AT
                         || sourceOrder(left.disc) - sourceOrder(right.disc)
                         || String(left.disc.id).localeCompare(String(right.disc.id))
                     )
+                    .slice(0, Math.max(beamWidth, RESULT_LIMIT))
                 const expanded = []
                 for (const partial of beam) {
                     for (const candidate of candidates) {
@@ -4550,7 +4775,7 @@ function optimizeDriveDiscsSuperBoundExact(catalog, store, input = {}) {
     }
     seedTopKCutoffForSuperBound(state)
 
-    function walkPlan(superPlan, orderIndex) {
+    function walkPlan(superPlan, orderIndex, parentDiscBoundChecked = false, parentDiscBoundUpper = Number.POSITIVE_INFINITY) {
         if (orderIndex >= superPlan.orderedSlots.length) {
             evaluateSelected(catalog, input, state, superPlan)
             return
@@ -4558,20 +4783,29 @@ function optimizeDriveDiscsSuperBoundExact(catalog, store, input = {}) {
 
         const slotEntry = superPlan.orderedSlots[orderIndex]
         const remainingProduct = superPlan.suffixCandidateProducts[orderIndex + 1] ?? 1
+        const useDense = Boolean(state.useDenseSearchState)
+        const skipSingleGroupBound = parentDiscBoundChecked
+            && slotEntry.groups.length === 1
+            && Number.isFinite(parentDiscBoundUpper)
         for (const group of slotEntry.groups) {
-            const groupLeafCount = group.discs.length * remainingProduct
-            const branchSuperVector = state.useDenseSearchState ? group.indexedSuperVector : group.superVector
-            const groupBound = checkSuperBoundPrune(state, superPlan, orderIndex + 1, branchSuperVector, groupLeafCount, "group")
-            if (groupBound.pruned) {
-                continue
+            let groupUpperBound = parentDiscBoundUpper
+            if (!skipSingleGroupBound) {
+                const groupLeafCount = group.discs.length * remainingProduct
+                const branchSuperVector = useDense ? group.indexedSuperVector : group.superVector
+                const groupBound = checkSuperBoundPrune(state, superPlan, orderIndex + 1, branchSuperVector, groupLeafCount, "group")
+                if (groupBound.pruned) {
+                    continue
+                }
+                groupUpperBound = groupBound.upperBound
             }
 
-            const chunks = group.chunks?.length ? group.chunks : [{ discs: group.discs, upperBound: groupBound.upperBound }]
+            const hasRealChunks = Boolean(group.chunks?.length)
+            const chunks = hasRealChunks ? group.chunks : [group]
             for (const chunk of chunks) {
-                let branchUpperBound = Number(chunk.upperBound ?? groupBound.upperBound)
-                if (group.chunks?.length) {
+                let branchUpperBound = groupUpperBound
+                if (hasRealChunks) {
                     const chunkLeafCount = chunk.discs.length * remainingProduct
-                    const chunkSuperVector = state.useDenseSearchState ? chunk.indexedSuperVector : chunk.superVector
+                    const chunkSuperVector = useDense ? chunk.indexedSuperVector : chunk.superVector
                     const chunkBound = checkSuperBoundPrune(state, superPlan, orderIndex + 1, chunkSuperVector, chunkLeafCount, "chunk")
                     if (chunkBound.pruned) {
                         continue
@@ -4579,12 +4813,18 @@ function optimizeDriveDiscsSuperBoundExact(catalog, store, input = {}) {
                     branchUpperBound = chunkBound.upperBound
                 }
 
-                for (const disc of chunk.discs) {
-                    pushSelectedDisc(state, disc)
-                    if (!pruneSelectedDisc(state, superPlan, orderIndex + 1, chunk.discs.length, remainingProduct, branchUpperBound)) {
-                        walkPlan(superPlan, orderIndex + 1)
+                const discs = chunk.discs
+                const discVectors = chunk.discVectors
+                const discSetIndexes = chunk.discSetIndexes
+                for (let dIdx = 0; dIdx < discs.length; dIdx += 1) {
+                    const disc = discs[dIdx]
+                    const vec = useDense ? (discVectors ? discVectors[dIdx] : state.indexedVectorById?.get(disc.id) ?? null) : null
+                    const sIdx = useDense ? (discSetIndexes ? discSetIndexes[dIdx] : (state.setIndexById?.get(disc.setId) ?? -1)) : -1
+                    pushSelectedDiscFast(state, disc, vec, sIdx)
+                    if (!pruneSelectedDisc(state, superPlan, orderIndex + 1, discs.length, remainingProduct, branchUpperBound)) {
+                        walkPlan(superPlan, orderIndex + 1, state._lastDiscBoundChecked, state._lastDiscBoundUpper)
                     }
-                    popSelectedDisc(state)
+                    popSelectedDiscFast(state, vec, sIdx)
                 }
             }
         }
@@ -4882,6 +5122,13 @@ async function optimizeDriveDiscsSuperBoundExactAsync(catalog, store, input = {}
         if (force || enoughProgressTime) {
             options.onProgress?.(progressFromState(state, "running"))
             lastProgressAt = now
+            throwIfCancelled()
+        }
+        // When yieldIntervalMs > 0, avoid sleeping on setTimeout(0) every 3-5ms after fast chunks;
+        // progress and cancellation are still honored above, and event-loop yields run on schedule.
+        if (!force && yieldIntervalMs > 0 && !enoughYieldTime) {
+            lastYieldWork = currentWork
+            return
         }
 
         lastYieldWork = currentWork
@@ -4901,56 +5148,198 @@ async function optimizeDriveDiscsSuperBoundExactAsync(catalog, store, input = {}
     }
     await maybeYield(true)
 
-    async function walkPlan(superPlan, orderIndex) {
-        throwIfCancelled()
-        if (orderIndex >= superPlan.orderedSlots.length) {
-            evaluateSelected(catalog, input, state, superPlan)
-            await maybeYield()
-            return
-        }
+    const plans = state.superBoundPlans ?? []
+    const useDense = Boolean(state.useDenseSearchState)
+    const maxDepth = SLOT_NUMBERS.length
+    const frames = Array.from({ length: maxDepth }, () => ({
+        slotEntry: null,
+        remainingProduct: 1,
+        groups: null,
+        groupIndex: 0,
+        chunks: null,
+        hasRealChunks: false,
+        chunkIndex: 0,
+        groupUpperBound: Number.POSITIVE_INFINITY,
+        branchUpperBound: Number.POSITIVE_INFINITY,
+        discs: null,
+        discVectors: null,
+        discSetIndexes: null,
+        discIndex: 0,
+        pushedVector: null,
+        pushedSetIndex: -1,
+        hasPushed: false,
+        skipSingleGroupBound: false,
+        parentDiscBoundUpper: Number.POSITIVE_INFINITY,
+        stage: 0, // 0: next group, 1: next chunk, 2: next disc
+    }))
 
+    function resetFrame(frame, superPlan, orderIndex, parentDiscBoundChecked = false, parentDiscBoundUpper = Number.POSITIVE_INFINITY) {
         const slotEntry = superPlan.orderedSlots[orderIndex]
-        const remainingProduct = superPlan.suffixCandidateProducts[orderIndex + 1] ?? 1
-        for (const group of slotEntry.groups) {
-            const groupLeafCount = group.discs.length * remainingProduct
-            const branchSuperVector = state.useDenseSearchState ? group.indexedSuperVector : group.superVector
-            const groupBound = checkSuperBoundPrune(state, superPlan, orderIndex + 1, branchSuperVector, groupLeafCount, "group")
-            if (groupBound.pruned) {
-                await maybeYield()
-                continue
-            }
-
-            const chunks = group.chunks?.length ? group.chunks : [{ discs: group.discs, upperBound: groupBound.upperBound }]
-            for (const chunk of chunks) {
-                let branchUpperBound = Number(chunk.upperBound ?? groupBound.upperBound)
-                if (group.chunks?.length) {
-                    const chunkLeafCount = chunk.discs.length * remainingProduct
-                    const chunkSuperVector = state.useDenseSearchState ? chunk.indexedSuperVector : chunk.superVector
-                    const chunkBound = checkSuperBoundPrune(state, superPlan, orderIndex + 1, chunkSuperVector, chunkLeafCount, "chunk")
-                    if (chunkBound.pruned) {
-                        await maybeYield()
-                        continue
-                    }
-                    branchUpperBound = chunkBound.upperBound
-                }
-
-                for (const disc of chunk.discs) {
-                    pushSelectedDisc(state, disc)
-                    if (pruneSelectedDisc(state, superPlan, orderIndex + 1, chunk.discs.length, remainingProduct, branchUpperBound)) {
-                        popSelectedDisc(state)
-                        await maybeYield()
-                        continue
-                    }
-                    await walkPlan(superPlan, orderIndex + 1)
-                    popSelectedDisc(state)
-                    await maybeYield()
-                }
-            }
-        }
+        frame.slotEntry = slotEntry
+        frame.remainingProduct = superPlan.suffixCandidateProducts[orderIndex + 1] ?? 1
+        frame.groups = slotEntry.groups
+        frame.groupIndex = 0
+        frame.chunks = null
+        frame.hasRealChunks = false
+        frame.chunkIndex = 0
+        frame.groupUpperBound = Number.POSITIVE_INFINITY
+        frame.branchUpperBound = Number.POSITIVE_INFINITY
+        frame.discs = null
+        frame.discVectors = null
+        frame.discSetIndexes = null
+        frame.discIndex = 0
+        frame.pushedVector = null
+        frame.pushedSetIndex = -1
+        frame.hasPushed = false
+        frame.skipSingleGroupBound = parentDiscBoundChecked
+            && slotEntry.groups.length === 1
+            && Number.isFinite(parentDiscBoundUpper)
+        frame.parentDiscBoundUpper = parentDiscBoundUpper
+        frame.stage = 0
     }
 
-    for (const superPlan of state.superBoundPlans ?? []) {
-        await walkPlan(superPlan, 0)
+    for (let planIndex = 0; planIndex < plans.length; planIndex += 1) {
+        const superPlan = plans[planIndex]
+        const slotLen = superPlan.orderedSlots.length
+        if (slotLen === 0) {
+            evaluateSelected(catalog, input, state, superPlan)
+            await maybeYield()
+            continue
+        }
+        let depth = 0
+        resetFrame(frames[0], superPlan, 0)
+        let stepsSinceClockCheck = 0
+
+        while (depth >= 0) {
+            // Pure synchronous hot burst: zero Promises/microtasks until chunkSize or yieldIntervalMs is reached.
+            while (depth >= 0) {
+                const frame = frames[depth]
+                if (frame.hasPushed) {
+                    popSelectedDiscFast(state, frame.pushedVector, frame.pushedSetIndex)
+                    frame.hasPushed = false
+                    frame.discIndex += 1
+                }
+
+                if (frame.stage === 0) {
+                    if (frame.groupIndex >= frame.groups.length) {
+                        depth -= 1
+                        continue
+                    }
+                    const group = frame.groups[frame.groupIndex]
+                    let groupUpperBound = frame.parentDiscBoundUpper
+                    let groupPruned = false
+                    if (!frame.skipSingleGroupBound) {
+                        const groupLeafCount = group.discs.length * frame.remainingProduct
+                        const branchSuperVector = useDense ? group.indexedSuperVector : group.superVector
+                        const groupBound = checkSuperBoundPrune(state, superPlan, depth + 1, branchSuperVector, groupLeafCount, "group")
+                        groupPruned = groupBound.pruned
+                        groupUpperBound = groupBound.upperBound
+                    }
+                    if (groupPruned) {
+                        frame.groupIndex += 1
+                    } else {
+                        frame.hasRealChunks = Boolean(group.chunks?.length)
+                        frame.chunks = frame.hasRealChunks ? group.chunks : null
+                        frame.groupUpperBound = groupUpperBound
+                        frame.chunkIndex = 0
+                        if (!frame.hasRealChunks) {
+                            frame.branchUpperBound = Number(groupUpperBound)
+                            frame.discs = group.discs
+                            frame.discVectors = group.discVectors ?? null
+                            frame.discSetIndexes = group.discSetIndexes ?? null
+                            frame.discIndex = 0
+                            frame.stage = 2
+                        } else {
+                            frame.stage = 1
+                        }
+                    }
+                } else if (frame.stage === 1) {
+                    if (frame.chunkIndex >= frame.chunks.length) {
+                        frame.groupIndex += 1
+                        frame.stage = 0
+                        continue
+                    }
+                    const chunk = frame.chunks[frame.chunkIndex]
+                    const chunkLeafCount = chunk.discs.length * frame.remainingProduct
+                    const chunkSuperVector = useDense ? chunk.indexedSuperVector : chunk.superVector
+                    const chunkBound = checkSuperBoundPrune(state, superPlan, depth + 1, chunkSuperVector, chunkLeafCount, "chunk")
+                    if (chunkBound.pruned) {
+                        frame.chunkIndex += 1
+                    } else {
+                        frame.branchUpperBound = chunkBound.upperBound
+                        frame.discs = chunk.discs
+                        frame.discVectors = chunk.discVectors ?? null
+                        frame.discSetIndexes = chunk.discSetIndexes ?? null
+                        frame.discIndex = 0
+                        frame.stage = 2
+                    }
+                } else {
+                    const discs = frame.discs
+                    if (frame.discIndex >= discs.length) {
+                        if (frame.hasRealChunks) {
+                            frame.chunkIndex += 1
+                            frame.stage = 1
+                        } else {
+                            frame.groupIndex += 1
+                            frame.stage = 0
+                        }
+                        continue
+                    }
+                    const dIdx = frame.discIndex
+                    const disc = discs[dIdx]
+                    const vec = useDense ? (frame.discVectors ? frame.discVectors[dIdx] : state.indexedVectorById?.get(disc.id) ?? null) : null
+                    const sIdx = useDense ? (frame.discSetIndexes ? frame.discSetIndexes[dIdx] : (state.setIndexById?.get(disc.setId) ?? -1)) : -1
+                    pushSelectedDiscFast(state, disc, vec, sIdx)
+                    if (depth + 1 >= slotLen) {
+                        evaluateSelected(catalog, input, state, superPlan)
+                        popSelectedDiscFast(state, vec, sIdx)
+                        frame.discIndex += 1
+                    } else if (pruneSelectedDisc(state, superPlan, depth + 1, discs.length, frame.remainingProduct, frame.branchUpperBound)) {
+                        popSelectedDiscFast(state, vec, sIdx)
+                        frame.discIndex += 1
+                    } else {
+                        frame.pushedVector = vec
+                        frame.pushedSetIndex = sIdx
+                        frame.hasPushed = true
+                        depth += 1
+                        resetFrame(frames[depth], superPlan, depth, state._lastDiscBoundChecked, state._lastDiscBoundUpper)
+                    }
+                }
+
+                const currentWork = workUnits()
+                if (currentWork - lastYieldWork >= chunkSize) {
+                    if (yieldIntervalMs === 0) {
+                        break
+                    }
+                    refreshGlobalCutoffScore(state, options)
+                    throwIfCancelled()
+                    const now = Date.now()
+                    if (now - lastProgressAt >= progressIntervalMs) {
+                        options.onProgress?.(progressFromState(state, "running"))
+                        lastProgressAt = now
+                        throwIfCancelled()
+                    }
+                    lastYieldWork = currentWork
+                    if (now - lastYieldAt >= yieldIntervalMs) {
+                        break
+                    }
+                }
+                stepsSinceClockCheck += 1
+                if ((stepsSinceClockCheck & 1023) === 0) {
+                    if (Date.now() - lastYieldAt >= yieldIntervalMs) {
+                        break
+                    }
+                }
+            }
+
+            if (depth >= 0) {
+                await maybeYield(false)
+            }
+        }
+        throwIfCancelled()
+        if (workUnits() - lastYieldWork >= chunkSize || Date.now() - lastYieldAt >= yieldIntervalMs) {
+            await maybeYield(false)
+        }
     }
     const result = finalizeOptimizerResult(state)
     options.onProgress?.(progressFromState(state, "complete"))

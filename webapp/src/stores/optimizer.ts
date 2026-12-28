@@ -1396,7 +1396,7 @@ export const useOptimizerStore = defineStore("optimizer", {
         const { worker, id } = session
         const workerInput = this.inputWithSettings(input, store)
         const workerStore = optimizerStorePayload(store, workerInput.ownerId)
-        const workerCatalog = runtime.catalogForWorker(catalog)
+        const workerCatalog = runtime.catalogForWorker(catalog, this.catalogFingerprint)
         return { session, worker, id, workerInput, workerStore, workerCatalog }
       }
       let prepared: ReturnType<typeof prepare>
@@ -1530,7 +1530,7 @@ export const useOptimizerStore = defineStore("optimizer", {
           agentId: workerInput.agentId,
         })
         const workerStore = optimizerStorePayload(store, workerInput.ownerId)
-        const workerCatalog = runtime.catalogForWorker(catalog)
+        const workerCatalog = runtime.catalogForWorker(catalog, this.catalogFingerprint)
         const workerRequestInput = cloneWorkerPayload(workerInput)
         return { session, worker, id, workerInput, workerStore, workerCatalog, submittedSettingsFingerprint, submittedCalculationInputFingerprint, inventoryFingerprint, workerRequestInput }
       }
