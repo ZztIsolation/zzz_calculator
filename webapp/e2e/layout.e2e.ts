@@ -1260,6 +1260,7 @@ test("workbench objective mode toggle keeps zero vertical bounce, zero overflow,
   const compareSurface = page.locator('[data-layout-surface="optimizer-comparison"]')
   await expect(compareSurface).toBeVisible()
   await expect(compareSurface.getByTestId("comparison-row-1")).toBeVisible()
+  await expect(compareSurface.getByTestId("comparison-row-1").locator(".comparison-badge")).toHaveAttribute("title", /.+/)
   const compareOverflow = await compareSurface.evaluate(el => ({
     surface: el.scrollWidth - el.clientWidth,
     dialog: (el.closest('[role="dialog"]') as HTMLElement | null)?.scrollWidth
@@ -1282,6 +1283,43 @@ test("workbench objective mode toggle keeps zero vertical bounce, zero overflow,
   await expect(analysisSurface.getByTestId("analysis-goal-progress")).toHaveCount(0)
   await analysisSurface.getByRole("radio", { name: "目标进度", exact: true }).click()
   await expect(analysisSurface.getByTestId("analysis-goal-progress")).toBeVisible()
+  const goalTableWrap = analysisSurface.getByTestId("analysis-goal-progress")
+  const firstGoalRow = goalTableWrap.locator("tbody tr").first()
+  const firstGoalGuidance = firstGoalRow.locator("td").last()
+  await expect(firstGoalGuidance).not.toHaveText("")
+  await expect(firstGoalGuidance).not.toContainText("机制已满")
+  if ((page.viewportSize()?.width ?? 0) === 390) {
+    for (const cellIndex of [2, 3, 4, 5]) {
+      await expect(firstGoalRow.locator("td").nth(cellIndex)).toBeInViewport({ ratio: 1 })
+    }
+    await expect(firstGoalGuidance).toHaveCSS("white-space", "normal")
+    const narrowGoalMetrics = await goalTableWrap.evaluate(el => {
+      const firstRow = el.querySelector("tbody tr")
+      const cells = firstRow ? Array.from(firstRow.querySelectorAll("td")) : []
+      const criticalCells = cells.slice(2, 6).map(cell => {
+        const rect = cell.getBoundingClientRect()
+        return {
+          left: rect.left,
+          right: rect.right,
+          height: rect.height,
+          overflowX: cell.scrollWidth - cell.clientWidth,
+        }
+      })
+      return {
+        wrapOverflowX: el.scrollWidth - el.clientWidth,
+        viewportWidth: window.innerWidth,
+        criticalCells,
+      }
+    })
+    expect(narrowGoalMetrics.wrapOverflowX).toBeLessThanOrEqual(2)
+    expect(narrowGoalMetrics.criticalCells).toHaveLength(4)
+    for (const cell of narrowGoalMetrics.criticalCells) {
+      expect(cell.left).toBeGreaterThanOrEqual(0)
+      expect(cell.right).toBeLessThanOrEqual(narrowGoalMetrics.viewportWidth)
+      expect(cell.height).toBeGreaterThan(0)
+      expect(cell.overflowX).toBeLessThanOrEqual(2)
+    }
+  }
   await expectStableLayout(page, "drive-disc-analysis")
   await page.keyboard.press("Escape")
   await expect(analysisSurface).toHaveCount(0)

@@ -1372,7 +1372,7 @@ describe("optimizer store", () => {
       ["missing completed flag", {}, { enableUpperBoundPruning: undefined }],
       ["disabled completed flag", {}, { enableUpperBoundPruning: false }],
       ["string completed flag", {}, { enableUpperBoundPruning: "true" }],
-    ] as const)("rejects an incompatible v7 cache before normalization: %s", async (_, fingerprintChange, completedChange) => {
+    ] as const)("rejects an incompatible v8 cache before normalization: %s", async (_, fingerprintChange, completedChange) => {
       const key = "zzz-calculator.webapp.optimizer-results.v1"
       const store = useOptimizerStore()
       store.initialize(catalog)
@@ -1380,7 +1380,7 @@ describe("optimizer store", () => {
       await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: discs }])
       const cache = JSON.parse(localStorage.getItem(key)!)
       const entry = cache.entries["default::agent_a"]
-      expect(entry.calculationSemanticsVersion).toBe(7)
+      expect(entry.calculationSemanticsVersion).toBe(8)
       entry.completedSettingsFingerprint = JSON.stringify({
         ...JSON.parse(entry.completedSettingsFingerprint), ...fingerprintChange,
       })
@@ -1488,7 +1488,7 @@ describe("optimizer store", () => {
     it.each(["exact-super-bound", "exact-super-bound-parallel", "exact-legacy", "heuristic-potential",
       "unknown", null, "", undefined])("validates the saved result algorithm %s", algorithm => {
       const entry = {
-        calculationSemanticsVersion: 7, completedSettings: { algorithm, enableUpperBoundPruning: true },
+        calculationSemanticsVersion: 8, completedSettings: { algorithm, enableUpperBoundPruning: true },
         completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm, enableUpperBoundPruning: true }),
         resultSchemes: [{ rank: 1, score: 100, driveDiscs: sixSlots(disc("ok", 1)) }],
       }
@@ -1502,7 +1502,7 @@ describe("optimizer store", () => {
     it.each(["savedAt", "completedSettingsFingerprint", "completedInventoryFingerprint",
       "completedCalculationInputFingerprint", "catalogFingerprint"])("rejects corrupted %s before applying a cached result", field => {
       const valid = {
-        calculationSemanticsVersion: 7, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
+        calculationSemanticsVersion: 8, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
         completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
         resultSchemes: [{ rank: 1, score: 100, driveDiscs: sixSlots(disc("ok", 1)) }],
       }
@@ -1549,7 +1549,7 @@ describe("optimizer store", () => {
     it("drops malformed cached discs without losing valid ranks", () => {
       const good = disc("ok", 1)
       const entry = {
-        calculationSemanticsVersion: 7, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
+        calculationSemanticsVersion: 8, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
         completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
         resultSchemes: [
           { rank: 1, score: 1, driveDiscs: [null, ...sixSlots(good).slice(1)] },
@@ -1661,7 +1661,7 @@ describe("optimizer store", () => {
       expect(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")).toBe(persistedSettingsBefore)
 
       // Simulate v2 envelope with outdated calculationSemanticsVersion
-      for (const oldSemanticsVersion of [1, 2, 3, 4, 5, 6]) {
+      for (const oldSemanticsVersion of [1, 2, 3, 4, 5, 6, 7]) {
         localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
           version: 2,
           entries: {
@@ -1682,13 +1682,14 @@ describe("optimizer store", () => {
       const fresh = useOptimizerStore()
       await completeRun(fresh, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: sixSlots(disc("a", 1)) }])
       const parsedInputFp = JSON.parse(fresh.completedCalculationInputFingerprint)
-      expect(parsedInputFp.calculationSemanticsVersion).toBe(7)
-      // A v6 result can have valid settings but predate HP damage and source-specific disorder modifiers.
+      expect(parsedInputFp.calculationSemanticsVersion).toBe(8)
+      // A v7 result can have valid settings but predate unified formula source bounds.
       const key = "zzz-calculator.webapp.optimizer-results.v1"
       const old = JSON.parse(localStorage.getItem(key)!)
-      old.entries["default::agent_a"].calculationSemanticsVersion = 6
+      old.entries["default::agent_a"].calculationSemanticsVersion = 7
       localStorage.setItem(key, JSON.stringify(old))
       expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "agent_a", sixSlots(disc("a", 1)))).toBe(false)
+      expect(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")).toBe(persistedSettingsBefore)
       delete parsedInputFp.calculationSemanticsVersion
       fresh.completedCalculationInputFingerprint = JSON.stringify(parsedInputFp)
       expect(fresh.calculationInputChanged(optimizerInput())).toBe(true)
@@ -1704,7 +1705,7 @@ describe("optimizer store", () => {
         entries: {
           "default::agent_a": {
             savedAt: "2026-12-22T00:00:00.000Z",
-            calculationSemanticsVersion: 7,
+            calculationSemanticsVersion: 8,
             catalogFingerprint: "",
             completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
             completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),

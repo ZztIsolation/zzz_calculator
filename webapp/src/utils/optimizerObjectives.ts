@@ -9,6 +9,7 @@ import {
   type PriorityResolutionContext,
   type ResolvedOptimizationPriorityRule,
 } from "@core/optimizer-objectives.js"
+import { formatStoredStatValue } from "@core/shared-combat.js"
 import { formatNumber, statLabel } from "@/utils/format"
 import { formatPanelValue } from "@/utils/panelStats"
 
@@ -158,6 +159,137 @@ export interface WorkbenchObjectiveDisplay {
   panelBadges: Record<string, PriorityPanelBadge>
   allReached: boolean
   unmetNotice: string
+  unmetNoticeTitle: string
+  unmetNoticePill: string
+}
+
+export interface ObjectiveSchemeLike {
+  rank?: number | null
+  score?: number | null
+  objectiveValues?: Record<string, number> | null
+}
+
+export type ObjectiveProgressSnapshot = ReturnType<typeof evaluateObjectiveProgress>
+
+export interface ObjectiveBadgeInfo {
+  text: string
+  tone: "ok" | "warn" | "info"
+  title: string
+}
+
+export interface PrioritySchemeEvaluation<T extends ObjectiveSchemeLike> {
+  scheme: T
+  rank: number | null
+  hasValues: boolean
+  progress: ObjectiveProgressSnapshot | null
+}
+
+export function hasPriorityObjectiveValues(
+  panel: Record<string, unknown> | null | undefined,
+  resolved: ResolvedOptimizationPriorityRule[],
+): boolean {
+  if (!panel || typeof panel !== "object") return false
+  return resolved.every(rule => {
+    if (rule.type === "output") return true
+    if (!rule.stat) return false
+    const raw = panel[rule.stat]
+    return raw !== null && raw !== undefined && raw !== "" && Number.isFinite(Number(raw))
+  })
+}
+
+export function resolveRankOneScheme<T extends ObjectiveSchemeLike>(
+  reference: T | null | undefined,
+  schemes: readonly T[],
+): T | null {
+  const candidate = reference ?? schemes.find(item => Number(item?.rank) === 1) ?? null
+  if (!candidate) return null
+  return candidate.rank == null || Number(candidate.rank) === 1 ? candidate : null
+}
+
+export function evaluatePrioritySchemeList<T extends ObjectiveSchemeLike>(
+  resolved: ResolvedOptimizationPriorityRule[],
+  schemes: readonly T[],
+  reference: T | null,
+  enabled = true,
+): Array<PrioritySchemeEvaluation<T>> {
+  const refHasValues = Boolean(reference && hasPriorityObjectiveValues(reference.objectiveValues, resolved))
+  return schemes.map(scheme => {
+    const hasValues = hasPriorityObjectiveValues(scheme.objectiveValues, resolved)
+    return {
+      scheme,
+      rank: scheme.rank !== null && scheme.rank !== undefined && Number.isFinite(Number(scheme.rank)) ? Number(scheme.rank) : null,
+      hasValues,
+      progress: enabled
+        ? evaluateObjectiveProgress(
+            resolved,
+            scheme.objectiveValues ?? null,
+            scheme.score ?? null,
+            reference && refHasValues && scheme !== reference ? reference : null,
+          )
+        : null,
+    }
+  })
+}
+
+export function rankOneObjectiveBadge(progress: ObjectiveProgressSnapshot, meta?: any): ObjectiveBadgeInfo {
+  if (!progress.allReached && progress.firstUnmet?.stat && progress.firstUnmet.gap !== null) {
+    const stat = progress.firstUnmet.stat
+    const gapText = formatPriorityDelta(stat, progress.firstUnmet.gap)
+    return {
+      text: `${shortPriorityStatLabel(stat, meta)}差 ${gapText}`,
+      tone: "warn",
+      title: `首套${fullPriorityStatLabel(stat, meta)}差 ${gapText}`,
+    }
+  }
+  return { text: "目标最优", tone: "ok", title: "首套达标目标均已满足" }
+}
+
+export function objectiveDiffBadge(
+  progress: ObjectiveProgressSnapshot,
+  options?: { meta?: any; manualOutside?: boolean },
+): ObjectiveBadgeInfo {
+  const meta = options?.meta
+  if (!progress.firstDiff) {
+    if (progress.allReached) return { text: "与首套持平", tone: "ok", title: "与第 1 套排序值相同" }
+    if (progress.firstUnmet?.stat && progress.firstUnmet.gap !== null) {
+      const stat = progress.firstUnmet.stat
+      const gapText = formatPriorityDelta(stat, progress.firstUnmet.gap)
+      return { text: `${shortPriorityStatLabel(stat, meta)}差 ${gapText}`, tone: "warn", title: `与首套同分，${fullPriorityStatLabel(stat, meta)}差 ${gapText}` }
+    }
+    return { text: "未全达标", tone: "warn", title: "与首套同分，未全达标" }
+  }
+  const diff = progress.firstDiff
+  const metSuffix = progress.allReached ? "；本套已全达标" : ""
+  if (diff.diff < 0) {
+    if (diff.type === "reach" && diff.stat) {
+      const gap = progress.items[diff.index]?.gap ?? Math.abs(diff.diff)
+      const gapText = formatPriorityDelta(diff.stat, gap)
+      return {
+        text: `${shortPriorityStatLabel(diff.stat, meta)}差 ${gapText}`,
+        tone: "warn",
+        title: `首个差异（第 ${diff.index + 1} 优先级）：${fullPriorityStatLabel(diff.stat, meta)}差 ${gapText}${metSuffix}`,
+      }
+    }
+    if (diff.type === "maximize" && diff.stat) {
+      const deltaText = formatPriorityDelta(diff.stat, diff.diff)
+      return {
+        text: `${shortPriorityStatLabel(diff.stat, meta)}低 ${deltaText}`,
+        tone: "warn",
+        title: `首个差异（第 ${diff.index + 1} 优先级）：${fullPriorityStatLabel(diff.stat, meta)}较首套低 ${deltaText}${metSuffix}`,
+      }
+    }
+    const deltaText = formatPriorityDelta(null, diff.diff)
+    return {
+      text: `伤害低 ${deltaText}`,
+      tone: "info",
+      title: `首个差异（第 ${diff.index + 1} 优先级）：伤害较首套低 ${deltaText}${metSuffix}`,
+    }
+  }
+  return {
+    text: options?.manualOutside ? "超出筛选范围" : "高于参考",
+    tone: "info",
+    title: `首个差异（第 ${diff.index + 1} 优先级）高于首套${metSuffix}`,
+  }
 }
 
 export function evaluateWorkbenchObjectiveDisplay(input: {
@@ -168,11 +300,12 @@ export function evaluateWorkbenchObjectiveDisplay(input: {
   priorityContext?: PriorityResolutionContext
   outOfCombatPanel?: Record<string, number> | null
   currentDamage?: number | null
-  referenceScheme?: any | null
+  referenceScheme?: ObjectiveSchemeLike | null
   referenceValid?: boolean
   sameAsReference?: boolean
   isStale?: boolean
   isManualOutsideReference?: boolean
+  candidateSchemes?: ObjectiveSchemeLike[] | null
 }): WorkbenchObjectiveDisplay {
   const active = hasActivePriorityObjectives(input.objectiveMode, input.priorities)
   if (!active) {
@@ -184,6 +317,8 @@ export function evaluateWorkbenchObjectiveDisplay(input: {
       panelBadges: {},
       allReached: true,
       unmetNotice: "",
+      unmetNoticeTitle: "",
+      unmetNoticePill: "",
     }
   }
 
@@ -208,10 +343,29 @@ export function evaluateWorkbenchObjectiveDisplay(input: {
       panelBadges: {},
       allReached: false,
       unmetNotice: "动态目标已失效，请打开优化条件修正或恢复推荐",
+      unmetNoticeTitle: "请修正动态目标后重新优化",
+      unmetNoticePill: "目标失效",
     }
   }
-  const ref = input.referenceValid && input.referenceScheme ? input.referenceScheme : null
-  const progress = evaluateObjectiveProgress(resolved, input.outOfCombatPanel ?? null, input.currentDamage ?? null, ref)
+
+  const candidates = Array.isArray(input.candidateSchemes) ? input.candidateSchemes : []
+  const isStale = input.isStale === true
+  const rankOneCandidate = input.referenceValid ? resolveRankOneScheme(input.referenceScheme, candidates) : null
+  const ref = rankOneCandidate && hasPriorityObjectiveValues(rankOneCandidate.objectiveValues, resolved) ? rankOneCandidate : null
+  const currentHasValues = hasPriorityObjectiveValues(input.outOfCombatPanel, resolved)
+  const progress = evaluateObjectiveProgress(
+    resolved,
+    input.outOfCombatPanel ?? null,
+    input.currentDamage ?? null,
+    isStale || !ref ? null : ref,
+  )
+  const refProgress = ref && !isStale ? evaluateObjectiveProgress(resolved, ref.objectiveValues, ref.score, null) : null
+  const candidateEvaluations = evaluatePrioritySchemeList(resolved, candidates, ref, !isStale)
+  const metCandidateRanks = candidateEvaluations
+    .filter(entry => entry.hasValues && entry.progress?.allReached && entry.rank !== null && entry.rank !== 1)
+    .map(entry => entry.rank as number)
+    .sort((left, right) => left - right)
+  const allCandidatesEvaluated = candidateEvaluations.length > 0 && candidateEvaluations.every(entry => entry.hasValues)
 
   const chips: PriorityDisplayChip[] = []
   const panelBadges: Record<string, PriorityPanelBadge> = {}
@@ -252,91 +406,61 @@ export function evaluateWorkbenchObjectiveDisplay(input: {
     }
   }
 
+  const isRankOneCurrent = Boolean(ref && input.sameAsReference === true)
+  const allReached = currentHasValues && !isStale && progress.allReached
   let badge: PriorityDisplayBadge = { visible: false, text: "", tone: "info", title: "" }
-  if (input.outOfCombatPanel) {
-    if (ref) {
-      if (input.sameAsReference || !progress.firstDiff) {
-        if (!progress.allReached && progress.firstUnmet?.stat && progress.firstUnmet.gap !== null) {
-          const shortName = shortPriorityStatLabel(progress.firstUnmet.stat, input.meta)
-          const gapText = formatPriorityDelta(progress.firstUnmet.stat, progress.firstUnmet.gap)
-          badge = {
-            visible: true,
-            text: `${shortName}差 ${gapText}`,
-            tone: "warn",
-            title: `当前为本次搜索最接近目标的方案，但${fullPriorityStatLabel(progress.firstUnmet.stat, input.meta)}仍差 ${gapText}（点击查看方案对比）`,
-          }
-        } else {
-          badge = {
-            visible: true,
-            text: input.isStale ? "上次最优" : "目标最优",
-            tone: input.isStale ? "warn" : "ok",
-            title: "当前方案已达到本次多级优先级优化第 1 套（点击查看方案对比）",
-          }
-        }
-      } else if (progress.firstDiff.diff < 0) {
-        const diff = progress.firstDiff
-        if (diff.type === "reach" && diff.stat) {
-          const shortName = shortPriorityStatLabel(diff.stat, input.meta)
-          const gapText = formatPriorityDelta(diff.stat, progress.items[diff.index]?.gap ?? Math.abs(diff.diff))
-          badge = {
-            visible: true,
-            text: `${shortName}差 ${gapText}`,
-            tone: "warn",
-            title: `第 ${diff.index + 1} 优先级未达标：${fullPriorityStatLabel(diff.stat, input.meta)}还差 ${gapText}（点击查看方案对比）`,
-          }
-        } else if (diff.type === "maximize" && diff.stat) {
-          const shortName = shortPriorityStatLabel(diff.stat, input.meta)
-          const deltaText = formatPriorityDelta(diff.stat, diff.diff)
-          badge = {
-            visible: true,
-            text: `${shortName}低 ${deltaText}`,
-            tone: "warn",
-            title: `第 ${diff.index + 1} 优先级低于首套：${fullPriorityStatLabel(diff.stat, input.meta)}较最优低 ${deltaText}（点击查看方案对比）`,
-          }
-        } else {
-          const deltaText = formatPriorityDelta(null, diff.diff)
-          badge = {
-            visible: true,
-            text: `伤害低 ${deltaText}`,
-            tone: "info",
-            title: `前面属性目标均已持平，输出较首套低 ${deltaText}（点击查看方案对比）`,
-          }
-        }
-      } else {
+
+  if (isStale) {
+    badge = { visible: true, text: "结果已过期", tone: "warn", title: "请重新优化后查看目标结果" }
+  } else if (input.outOfCombatPanel) {
+    if (!currentHasValues) {
+      badge = { visible: true, text: "缺目标数据", tone: "info", title: "当前面板缺少目标属性数据" }
+    } else if (isRankOneCurrent) {
+      badge = { visible: true, ...rankOneObjectiveBadge(progress, input.meta) }
+    } else if (ref && refProgress) {
+      const content = objectiveDiffBadge(progress, { meta: input.meta, manualOutside: input.isManualOutsideReference })
+      badge = { visible: true, ...content }
+    } else {
+      const referenceNote = rankOneCandidate ? "首套缺目标数据 · " : candidates.length > 0 ? "缺首套基准 · " : ""
+      if (!progress.allReached && progress.firstUnmet?.stat && progress.firstUnmet.gap !== null) {
+        const stat = progress.firstUnmet.stat
+        const gapText = formatPriorityDelta(stat, progress.firstUnmet.gap)
         badge = {
           visible: true,
-          text: input.isManualOutsideReference ? "超出筛选范围" : "高于参考",
-          tone: "info",
-          title: "当前方案高于上次优化第 1 套（可能使用了不同套装或主词条限制，点击查看方案对比）",
+          text: `${shortPriorityStatLabel(stat, input.meta)}差 ${gapText}`,
+          tone: "warn",
+          title: `${referenceNote}${fullPriorityStatLabel(stat, input.meta)}差 ${gapText}`,
         }
-      }
-    } else if (!progress.allReached && progress.firstUnmet?.stat && progress.firstUnmet.gap !== null) {
-      const shortName = shortPriorityStatLabel(progress.firstUnmet.stat, input.meta)
-      const gapText = formatPriorityDelta(progress.firstUnmet.stat, progress.firstUnmet.gap)
-      badge = {
-        visible: true,
-        text: `${shortName}差 ${gapText}`,
-        tone: "warn",
-        title: `${fullPriorityStatLabel(progress.firstUnmet.stat, input.meta)}尚未达到目标，还差 ${gapText}`,
-      }
-    } else if (progress.items.some(item => item.type === "reach" && item.met === true)) {
-      badge = {
-        visible: true,
-        text: "目标已达标",
-        tone: "ok",
-        title: "当前面板已满足所有达标目标",
+      } else if (allReached && progress.items.some(item => item.type === "reach")) {
+        badge = { visible: true, text: "目标已达标", tone: "ok", title: `${referenceNote}当前面板已满足达标目标` }
       }
     }
   }
 
-  // Check if even the reference rank-1 build failed to reach all soft targets
   let unmetNotice = ""
-  if (ref && ref.objectiveValues && resolved.some(rule => rule.type === "reach")) {
-    const refProgress = evaluateObjectiveProgress(resolved, ref.objectiveValues, ref.score, null)
-    if (!refProgress.allReached && refProgress.firstUnmet?.stat) {
-      const statName = fullPriorityStatLabel(refProgress.firstUnmet.stat, input.meta)
-      const targetText = formatPriorityUiTarget(refProgress.firstUnmet.stat, refProgress.firstUnmet.uiTargetValue ?? 0)
-      unmetNotice = `当前背包未达到 ${statName} ${targetText}，已按最接近目标排序`
+  let unmetNoticeTitle = ""
+  let unmetNoticePill = ""
+  if (!isStale && refProgress && !refProgress.allReached && refProgress.firstUnmet?.stat && refProgress.firstUnmet.gap !== null) {
+    const stat = refProgress.firstUnmet.stat
+    const shortName = shortPriorityStatLabel(stat, input.meta)
+    const gapText = formatPriorityDelta(stat, refProgress.firstUnmet.gap)
+    const targetText = formatPriorityUiTarget(stat, refProgress.firstUnmet.uiTargetValue ?? 0)
+    if (!isRankOneCurrent && currentHasValues && progress.allReached && progress.firstDiff) {
+      unmetNotice = `首套${shortName}差 ${gapText}`
+      unmetNoticeTitle = `首套${shortName}差 ${gapText}，当前已达标`
+      unmetNoticePill = "当前已达标"
+    } else if (metCandidateRanks.length > 0) {
+      unmetNotice = `首套${shortName}差 ${gapText}，第 ${metCandidateRanks[0]} 套已达 ${targetText}`
+      unmetNoticeTitle = `首套${shortName}差 ${gapText}，第 ${metCandidateRanks[0]} 套已全达标`
+      unmetNoticePill = "首套未达标"
+    } else if (allCandidatesEvaluated) {
+      unmetNotice = `首套${shortName}差 ${gapText} · 列表无全达标方案`
+      unmetNoticeTitle = `首套${shortName}差 ${gapText}，列表中暂无全达标方案`
+      unmetNoticePill = "未全达标"
+    } else {
+      unmetNotice = `首套${shortName}差 ${gapText}（目标 ${targetText}）`
+      unmetNoticeTitle = `首套${shortName}差 ${gapText}`
+      unmetNoticePill = "未全达标"
     }
   }
 
@@ -346,7 +470,193 @@ export function evaluateWorkbenchObjectiveDisplay(input: {
     chips,
     badge,
     panelBadges,
-    allReached: progress.allReached,
+    allReached,
     unmetNotice,
+    unmetNoticeTitle,
+    unmetNoticePill,
   }
+}
+
+const GOAL_MAIN_EQUIVALENTS: Record<string, string[]> = {
+  hp: ["hpFlat", "hpPct"],
+  atk: ["atkFlat", "atkPct"],
+  def: ["defFlat", "defPct"],
+}
+
+function goalDiscStatLabel(stat: string, meta?: any): string {
+  if (stat === "hpPct" || stat === "atkPct" || stat === "defPct") {
+    const base = statLabel(stat, meta)
+    return base.endsWith("%") ? base : `${base}%`
+  }
+  if (stat === "hpFlat" || stat === "atkFlat" || stat === "defFlat") {
+    const base = statLabel(stat, meta)
+    return base.includes("固定") ? base : `${base}（固定）`
+  }
+  return statLabel(stat, meta)
+}
+
+interface GoalSetEffectLike {
+  type?: string
+  stat?: string
+  value?: number | string
+  target?: { kind?: string } | null
+}
+
+interface GoalDiscSetLike {
+  id?: string | null
+  name?: { zhCN?: string | null; en?: string | null } | string | null
+  twoPiece?: { effects?: GoalSetEffectLike[] } | GoalSetEffectLike[] | null
+}
+
+interface GoalDiscItemLike {
+  partition?: number | string | null
+  setId?: string | null
+  mainStat?: { stat?: string | null } | null
+}
+
+interface GoalDriveDiscRules {
+  mainStatPools?: Record<string, string[]>
+  subStatPool?: string[]
+}
+
+interface GoalCatalogLike {
+  statRules?: { driveDisc?: GoalDriveDiscRules }
+  driveDiscSets?: GoalDiscSetLike[]
+  sets?: GoalDiscSetLike[]
+}
+
+function setTwoPieceEffectValue(set: GoalDiscSetLike, stat: string): number | null {
+  const twoPiece = set.twoPiece
+  const effects: GoalSetEffectLike[] = Array.isArray(twoPiece)
+    ? twoPiece
+    : Array.isArray(twoPiece?.effects)
+      ? twoPiece.effects
+      : []
+  const effect = effects.find(item => (
+    item
+    && item.stat === stat
+    && Number(item.value) > 0
+    && (!item.type || item.type === "fixed")
+    && (!item.target?.kind || item.target.kind === "default")
+  ))
+  return effect ? Number(effect.value) : null
+}
+
+function inactiveTwoPieceSets(catalog: GoalCatalogLike | null | undefined, stat: string, driveDiscs: GoalDiscItemLike[]): Array<{ name: string, value: number }> {
+  const setCounts = new Map<string, number>()
+  for (const disc of driveDiscs) {
+    const id = String(disc?.setId ?? "")
+    if (id) setCounts.set(id, (setCounts.get(id) ?? 0) + 1)
+  }
+  const sets = Array.isArray(catalog?.driveDiscSets)
+    ? catalog.driveDiscSets
+    : Array.isArray(catalog?.sets)
+      ? catalog.sets
+      : []
+  const result: Array<{ name: string, value: number }> = []
+  for (const set of sets) {
+    const id = String(set?.id ?? "")
+    if (id && (setCounts.get(id) ?? 0) >= 2) continue
+    const value = setTwoPieceEffectValue(set, stat)
+    if (value === null) continue
+    const rawName = typeof set?.name === "string" ? set.name : set?.name?.zhCN ?? set?.name?.en ?? id
+    const name = String(rawName ?? "").trim()
+    if (name) result.push({ name, value })
+  }
+  return result
+}
+
+export function buildPriorityGoalGuidance(input: {
+  stat: string
+  type?: string
+  met?: boolean | null
+  gap?: number | null
+  uiTargetValue?: number | null
+  meta?: any
+  catalog?: GoalCatalogLike | null
+  driveDiscs?: GoalDiscItemLike[] | null
+  rule?: { unresolved?: boolean; dynamic?: boolean; mechanismName?: string | null } | null
+}): string {
+  const stat = String(input.stat ?? "").trim()
+  if (!stat) return ""
+  if (input.rule?.unresolved) return "动态目标已失效，请打开优化条件修正。"
+
+  const label = fullPriorityStatLabel(stat, input.meta)
+  const targetText = input.uiTargetValue != null && Number.isFinite(Number(input.uiTargetValue))
+    ? formatPriorityUiTarget(stat, Number(input.uiTargetValue))
+    : ""
+  if (input.type === "reach" && input.met === true) {
+    if (input.rule?.dynamic && input.rule?.mechanismName) {
+      return `已达「${input.rule.mechanismName}」对应的 ${targetText || "动态"} 门槛；多余词条可给后续优先级或输出。`
+    }
+    return `已达 ${targetText || "设定"} 目标，多余词条可给后续优先级或输出。`
+  }
+
+  const rules = input.catalog?.statRules?.driveDisc ?? (input.meta as GoalCatalogLike | undefined)?.statRules?.driveDisc ?? null
+  const equipped = Array.isArray(input.driveDiscs) ? input.driveDiscs : []
+  if (!rules || typeof rules !== "object") {
+    return "请核对主词条与套装效果"
+  }
+
+  const mainPools = rules.mainStatPools && typeof rules.mainStatPools === "object" ? rules.mainStatPools : {}
+  const subPool = Array.isArray(rules.subStatPool) ? rules.subStatPool : []
+  const mainKeys = GOAL_MAIN_EQUIVALENTS[stat] ?? [stat]
+  const mainBySlot = new Map<number, GoalDiscItemLike>()
+  for (const disc of equipped) {
+    const slot = Number(disc?.partition)
+    if (slot >= 1 && slot <= 6 && !mainBySlot.has(slot)) mainBySlot.set(slot, disc)
+  }
+
+  const mainOptions: string[] = []
+  const slots = Object.keys(mainPools)
+    .map(Number)
+    .filter(slot => Number.isInteger(slot) && slot >= 1 && slot <= 6)
+    .sort((left, right) => left - right)
+  for (const slot of slots) {
+    const pool = Array.isArray(mainPools[String(slot)]) ? mainPools[String(slot)] : []
+    const currentMain = mainBySlot.get(slot)?.mainStat?.stat
+    for (const mainKey of mainKeys) {
+      if (!pool.includes(mainKey) || currentMain === mainKey) continue
+      if (slot <= 3 && (mainKey === "hpFlat" || mainKey === "atkFlat" || mainKey === "defFlat")) continue
+      mainOptions.push(`${slot} 号位${goalDiscStatLabel(mainKey, input.meta)}`)
+    }
+  }
+
+  const subLabels = mainKeys
+    .filter(subKey => subPool.includes(subKey))
+    .map(subKey => goalDiscStatLabel(subKey, input.meta))
+  const mainSegment = mainOptions.length
+    ? `可换 ${mainOptions.slice(0, 4).join("、")}${mainOptions.length > 4 ? " 等" : ""}主词条`
+    : ""
+  const subSegment = subLabels.length ? `副词条可补 ${subLabels.join("、")}` : ""
+
+  if (stat === "penRatio") {
+    const penSets = inactiveTwoPieceSets(input.catalog, "penRatio", equipped).slice(0, 2)
+    const setSegment = penSets.length
+      ? `可组 ${penSets.map(item => `「${item.name}」2 件套（穿透率 +${formatStoredStatValue("penRatio", item.value)}）`).join("、")}`
+      : ""
+    return [
+      mainSegment,
+      setSegment,
+      "音擎等装备效果也可提供穿透率",
+      "穿透值不加穿透率",
+    ].filter(Boolean).join("；") + "。"
+  }
+
+  const setOptions = inactiveTwoPieceSets(input.catalog, stat, equipped).slice(0, 2)
+  const setSegment = setOptions.length
+    ? `可组 ${setOptions.map(item => `「${item.name}」2 件套`).join("、")}`
+    : ""
+
+  if (input.type === "maximize") {
+    const parts = [mainSegment, subSegment, setSegment].filter(Boolean)
+    parts.push(`前序达标后优先保留高${label}组合`)
+    return parts.join("；") + "。"
+  }
+
+  const parts = [mainSegment, subSegment, setSegment].filter(Boolean)
+  if (!mainSegment && !subSegment && !setSegment) {
+    parts.push("词条池无直接补充项，请查音擎或套装效果")
+  }
+  return parts.join("；") + "。"
 }

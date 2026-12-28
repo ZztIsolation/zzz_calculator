@@ -1389,6 +1389,59 @@ try {
     await remove(`/api/maintenance/teammate-buffs/${encodeURIComponent(generatedTeammate.teammateId)}`)
     assert.equal((await catalog()).combatBuffs.teammates.some(item => item.id === generatedTeammate.teammateId), false)
 
+    // Capacity warnings follow saved bytes and freshly published uncompressed response bytes;
+    // >1 MiB local saves still persist and catalog-refresh failure never reuses stale response size.
+    const seedLimit = 1024 * 1024
+    const t85 = Math.ceil(seedLimit * 0.85)
+    const t90 = Math.ceil(seedLimit * 0.9)
+    const buffsPath = path.join(tempDataDir, "combat_buffs.json")
+    const baselineField = (await catalog()).combatBuffs.fieldBuffs[0]
+
+    const rawBuffsBeforePad = await readFile(buffsPath, "utf8")
+    assert.ok(Buffer.byteLength(rawBuffsBeforePad, "utf8") < t85)
+    await writeFile(buffsPath, rawBuffsBeforePad + " ".repeat(t85 - Buffer.byteLength(rawBuffsBeforePad, "utf8")), "utf8")
+    const paddedOriginalBytes = (await readFile(buffsPath)).byteLength
+    const afterOriginal85 = await save("field-buffs", baselineField)
+    const shrunkSavedBytes = (await readFile(buffsPath)).byteLength
+    assert.equal(paddedOriginalBytes, t85)
+    assert.ok(shrunkSavedBytes < t85, "diagnostic comparison: save shrinks padded original file")
+    assert.equal(afterOriginal85.maintenanceWarning, undefined, "UI warning follows the new saved size rather than the old padded file")
+
+    const currentBuffsBytes = shrunkSavedBytes
+    const target85Bytes = t85 + 300
+    const fill85Field = cloneWithId(baselineField, "capacity_85")
+    fill85Field.description = { zhCN: "盘".repeat(Math.ceil((target85Bytes - currentBuffsBytes) / 3)) }
+    const save85 = await save("field-buffs", fill85Field)
+    const saved85Bytes = (await readFile(buffsPath)).byteLength
+    assert.ok(saved85Bytes >= t85 && saved85Bytes < t90, `85% fixture lands inside [${t85}, ${t90}): ${saved85Bytes}`)
+    assert.match(save85.maintenanceWarning, /容量提醒：combat_buffs\.json 保存后已达 1 MiB 上限的 85% 以上，建议控制后续新增内容。/)
+    assert.doesNotMatch(save85.maintenanceWarning, /磁盘原文件|阈值|891290/)
+    await remove(`/api/maintenance/field-buffs/${encodeURIComponent(fill85Field.id)}`)
+
+    const rawBuffsFor90 = await readFile(buffsPath, "utf8")
+    await writeFile(buffsPath, rawBuffsFor90 + " ".repeat(t90 - Buffer.byteLength(rawBuffsFor90, "utf8")), "utf8")
+    assert.equal((await readFile(buffsPath)).byteLength, t90)
+    const failedPublishWith90 = await withPublicationFailure("combat_buffs.json", () => save("field-buffs", baselineField))
+    assert.equal(failedPublishWith90.maintenanceWarning, undefined, "failed refresh must not fabricate capacity warnings from stale state")
+
+    const oversizedChineseField = cloneWithId(baselineField, "capacity_over_1mib")
+    oversizedChineseField.description = { zhCN: "盘".repeat(380000) }
+    const oversizeSave = await save("field-buffs", oversizedChineseField)
+    const savedBuffsBytes = (await readFile(buffsPath)).byteLength
+    assert.ok(savedBuffsBytes > seedLimit, `oversized Chinese save must exceed 1 MiB on disk (actual ${savedBuffsBytes})`)
+    assert.equal(oversizeSave.savedItem.description.zhCN, oversizedChineseField.description.zhCN)
+    assert.match(oversizeSave.maintenanceWarning, /保存后超过 1 MiB/)
+    assert.match(oversizeSave.maintenanceWarning, /本地资料已保存/)
+    assert.match(oversizeSave.maintenanceWarning, /生产发布单文件校验会失败/)
+    assert.doesNotMatch(oversizeSave.maintenanceWarning, /磁盘原文件|阈值/)
+    assert.equal((await fetchLocal("/api/catalog")).status, 200)
+
+    const deleteOversize = await remove(`/api/maintenance/field-buffs/${encodeURIComponent(oversizedChineseField.id)}`)
+    assert.equal(deleteOversize.maintenanceWarning, undefined, "warning clears once the saved file is back below 85%")
+    assert.ok(Buffer.byteLength(await readFile(buffsPath, "utf8")) < t85)
+
+    const liveCatalogResponse = await (await fetchLocal("/api/catalog")).text()
+    assert.ok(Buffer.byteLength(liveCatalogResponse, "utf8") < 4 * seedLimit, "uncompressed /api/catalog response stays below 4 MiB")
     assert.equal((await readdir(tempDataDir)).some(fileName => fileName.endsWith(".tmp")), false)
 
     // Compact serializer edge-case regression: escaped quotes, backslashes, long strings, nested objects, and < 1 MiB check.
@@ -1408,9 +1461,9 @@ try {
     }
     const serializedEdge = serializeDataFile("agents.json", edgePayload)
     assert.deepEqual(JSON.parse(serializedEdge), edgePayload)
-    assert.ok(serializedEdge.includes('{ "level": "F", "ratio": 0.35 }'), "primitive leaf objects should compact to one line")
-    assert.ok(Buffer.byteLength(await readFile(path.join(sourceDataDir, "agents.json"), "utf8")) < 1024 * 1024, "data/agents.json must remain < 1 MiB")
-    assert.ok(Buffer.byteLength(await readFile(path.join(sourceDataDir, "agent_skills.json"), "utf8")) < 1024 * 1024, "data/agent_skills.json must remain < 1 MiB")
+    assert.ok(serializedEdge.includes('{"level":"F","ratio":0.35}'), "short leaf objects should compact to one line")
+    assert.ok(Buffer.byteLength(await readFile(path.join(sourceDataDir, "agents.json"), "utf8")) <= 1024 * 1024, "data/agents.json must remain <= 1 MiB")
+    assert.ok(Buffer.byteLength(await readFile(path.join(sourceDataDir, "agent_skills.json"), "utf8")) <= 1024 * 1024, "data/agent_skills.json must remain <= 1 MiB")
 
     console.log("maintenance API integration: ok (8 resources, generated ids, teammate group delete, same-origin guard, atomic concurrent writes)")
 } finally {

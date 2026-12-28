@@ -74,7 +74,7 @@
     "test:compiled-panel-score": "node tests/compiled-panel-score.test.js",
     "test:optimizer": "node tests/optimizer.test.js",
     "test:optimizer-objectives": "node tests/optimizer-objectives.test.js",
-    "test:optimizer-safety": "node tests/optimizer-safety.test.js",
+    "test:optimizer-safety": "node tests/optimizer-leaf-bound-guard.test.js && node tests/optimizer-safety.test.js",
     "test:optimizer-progress": "node tests/optimizer-progress.test.js",
     "test:optimizer-api": "node tests/optimizer-job-api.test.js",
     "test:browser-local-compute": "node tests/browser-local-compute.test.js && node tests/module-dependencies.test.js",

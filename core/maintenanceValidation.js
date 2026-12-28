@@ -29,11 +29,13 @@ import {
 import { minimumCinemaLevelForReleaseProfile, validateAnomalyReleaseProfile, VELINA_RELEASE_SOURCES } from "./anomalyRelease.js"
 import { damageSkillRowsWithGeneratedTotals, skillEffectTargetRows, skillMoveMinimumCinemaLevel } from "./skillMultiplierCandidates.js"
 import {
+    applyFormulaSourceBounds,
     isAllowedInCombatFormulaOutput,
     IN_COMBAT_FORMULA_SOURCE_STATS,
     formulaExpressionVariables,
     isAllowedInCombatFormulaSourceStat,
     isAllowedInCombatFormulaSourceType,
+    parseFormulaSourceBound,
 } from "./effectFormula.js"
 import {
     ADD_FORMULA_PARAMETERS_OPERATION,
@@ -1114,19 +1116,24 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
             add(errors, `${path}.source.variable`, "首版公式只支持变量 x。")
         }
 
+        const hasDeclaredDefault = source.defaultValue !== undefined && source.defaultValue !== null && source.defaultValue !== ""
         const defaultValue = readsInCombatPanel || readsOutOfCombatPanel
-            ? 0
+            ? (hasDeclaredDefault ? requireFinite(errors, source.defaultValue, `${path}.source.defaultValue`) : null)
             : requireFinite(errors, source.defaultValue, `${path}.source.defaultValue`)
-        const min = source.min !== undefined && source.min !== null && source.min !== ""
-            ? requireFinite(errors, source.min, `${path}.source.min`)
-            : NaN
-        const max = source.max !== undefined && source.max !== null && source.max !== ""
-            ? requireFinite(errors, source.max, `${path}.source.max`)
-            : NaN
+        const minParsed = parseFormulaSourceBound(source.min)
+        const maxParsed = parseFormulaSourceBound(source.max)
+        if (!minParsed.valid) {
+            add(errors, `${path}.source.min`, "必须是有效数字。")
+        }
+        if (!maxParsed.valid) {
+            add(errors, `${path}.source.max`, "必须是有效数字。")
+        }
+        const min = minParsed.present && minParsed.valid ? minParsed.value : NaN
+        const max = maxParsed.present && maxParsed.valid ? maxParsed.value : NaN
         if (Number.isFinite(min) && Number.isFinite(max) && min > max) {
             add(errors, `${path}.source.min`, "来源数值下限不能大于上限。")
         }
-        if (Number.isFinite(defaultValue)) {
+        if (defaultValue !== null && Number.isFinite(defaultValue)) {
             if (Number.isFinite(min) && defaultValue < min) {
                 add(errors, `${path}.source.defaultValue`, "默认来源数值不能低于下限。")
             }
@@ -1263,9 +1270,13 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
                 validateFormulaExpression(expression, new Set(formulaExpressionVariables({
                     formula: { parameters },
                 })))
-                const x = Math.max(
-                    Number.isFinite(min) ? min : defaultValue,
-                    Math.min(Number.isFinite(max) ? max : defaultValue, defaultValue),
+                const sampleInput = defaultValue !== null && Number.isFinite(defaultValue) ? defaultValue : 0
+                const x = applyFormulaSourceBounds(
+                    sampleInput,
+                    Number.isFinite(min) ? min : null,
+                    Number.isFinite(max) ? max : null,
+                    source.integer === true,
+                    0,
                 )
                 evaluateFormulaExpression(expression, {
                     x,

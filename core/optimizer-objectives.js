@@ -1,7 +1,11 @@
 import { isPercentPanelStat } from "./panelStats.js"
 import { compareRankingScalar } from "./optimizer-ranking.js"
 import { evaluateFormulaExpression } from "./formulaEvaluator.js"
-import { compileMonotonicFormulaExpression } from "./effectFormula.js"
+import {
+    applyFormulaSourceBounds,
+    compileMonotonicFormulaExpression,
+    parseFormulaSourceBounds,
+} from "./effectFormula.js"
 import { materializeCorePassiveScalingEffect } from "./corePassiveScaling.js"
 import { materializePotentialVisionEffect, normalizePotentialLevel } from "./potentialVision.js"
 import {
@@ -142,18 +146,14 @@ function solveRuleCapThreshold(rule, statKey) {
     }
 
     const eps = Math.max(1e-9, Math.abs(capVal) * 1e-11)
+    const sourceBounds = parseFormulaSourceBounds(rule.source)
+    if (!sourceBounds.valid) return null
+    const sourceMin = sourceBounds.min
+    const sourceMax = sourceBounds.max
     const isIntegerInput = rule.source?.integer === true
-    const inputMin = Number(rule.source?.min)
-    const inputMax = Number(rule.source?.max)
-    const transformInput = x => {
-        const rounded = isIntegerInput ? Math.round(x) : x
-        const lo = Number.isFinite(inputMin) ? inputMin : rounded
-        const hi = Number.isFinite(inputMax) ? inputMax : rounded
-        return Math.min(Math.max(rounded, lo), hi)
-    }
     const evalAt = x => Number(evaluateFormulaExpression(rule.formula.expression, {
         ...parameters,
-        [variable]: transformInput(x),
+        [variable]: applyFormulaSourceBounds(x, sourceMin, sourceMax, isIntegerInput, 0),
     }))
 
     let atZero
@@ -200,7 +200,9 @@ function solveRuleCapThreshold(rule, statKey) {
     // outOfCombatStat percent stats are multiplied by 100 ONLY when source.unit === "storedPercent".
     // Otherwise x is the raw panel decimal (e.g. 0.72 for 72%), so solve in decimal space and
     // scale the solved UI threshold back to percent points (72).
-    const isDecimalPercentInput = isPercentPanelStat(statKey) && rule.source?.unit !== "storedPercent"
+    const isDecimalPercentInput = rule.source?.kind === "outOfCombatStat"
+        && isPercentPanelStat(statKey)
+        && rule.source?.unit !== "storedPercent"
     const scaleToUi = isDecimalPercentInput ? 100 : 1
     const solverPrecision = isDecimalPercentInput ? precision + 2 : precision
     const solverUnit = unit / scaleToUi

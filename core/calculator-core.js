@@ -143,9 +143,12 @@ import {
     isAllowedInCombatFormulaSourceType,
     isInCombatFormulaRule,
     isOutOfCombatFormulaRule,
+    applyFormulaSourceBounds,
     isInitialMasteryAnomalyCritRule,
     isInitialMasteryReleaseDamageRule,
     migrateLegacyBloodMarrowWEngine,
+    normalizeFormulaSourceInput,
+    parseFormulaSourceBounds,
 } from "./effectFormula.js"
 
 const BONUS_KEY_MAP = {
@@ -1364,28 +1367,14 @@ function resolveEffectRule(rule, effect, runtimeInput = {}, modifierContext = {}
         const inputSourceValue = readsOutOfCombatPanel
             ? panelSource.sourceValue
             : Number(runtime.sourceValue ?? source.defaultValue ?? rule.defaultSourceValue ?? 0)
-        const rawSourceValue = source.integer === true ? Math.round(inputSourceValue) : inputSourceValue
-        const min = Number(source.min)
-        const max = Number(source.max)
-        const sourceValue = clampNumber(
-            rawSourceValue,
-            Number.isFinite(min) ? min : rawSourceValue,
-            Number.isFinite(max) ? max : rawSourceValue,
-        )
+        const { rawSourceValue, sourceValue } = normalizeFormulaSourceInput(inputSourceValue, source, 0)
         const expression = rule.formula?.expression ?? ""
         const parameterValues = formulaParameterValues(rule)
         let formulaValue
         if (modifierContext.upperBoundRounding === true && readsOutOfCombatPanel) {
             const compiled = compileMonotonicFormulaExpression(expression, variable, parameterValues)
             if (compiled) {
-                const margin = Math.max(1e-12, Math.abs(inputSourceValue) * 1e-13)
-                const bumpedInput = inputSourceValue + margin
-                const bumpedRaw = source.integer === true ? Math.round(bumpedInput) : bumpedInput
-                const bumpedSource = clampNumber(
-                    bumpedRaw,
-                    Number.isFinite(min) ? min : bumpedRaw,
-                    Number.isFinite(max) ? max : bumpedRaw,
-                )
+                const { sourceValue: bumpedSource } = normalizeFormulaSourceInput(inputSourceValue, source, 1)
                 formulaValue = compiled(bumpedSource, 1)
             }
         }
@@ -10415,24 +10404,18 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     if (!dynamicApplies) return false
                     const compiled = compileMonotonicFormulaExpression(expr, variable, params)
                     if (!compiled) return true
+                    const src = rule.source ?? {}
+                    const srcBounds = parseFormulaSourceBounds(src)
+                    if (!srcBounds.valid) return true
+                    // Match resolveEffectRule: round BEFORE clamping to [min, max].
+                    const minSource = applyFormulaSourceBounds(0, srcBounds.min, srcBounds.max, src.integer === true, 0)
                     let calcMin
                     if (isInCombatFormulaRule(rule)) {
-                        const rawMin = compiled(0, 0)
+                        const rawMin = compiled(minSource, 0)
                         calcMin = (rule.formula?.valueUnit ?? "storedValue") === "storedPercent"
                             ? rawMin / 100
                             : rawMin
                     } else {
-                        const src = rule.source ?? {}
-                        const hasMin = src.min !== undefined && src.min !== null && src.min !== ""
-                        const hasMax = src.max !== undefined && src.max !== null && src.max !== ""
-                        const rawMin = hasMin ? Number(src.min) : Number.NaN
-                        const rawMax = hasMax ? Number(src.max) : Number.NaN
-                        if ((hasMin && !Number.isFinite(rawMin)) || (hasMax && !Number.isFinite(rawMax))) return true
-                        if (Number.isFinite(rawMin) && Number.isFinite(rawMax) && rawMax < rawMin) return true
-                        // Match resolveEffectRule: round BEFORE clamping to [min, max].
-                        let minSource = src.integer === true ? Math.round(0) : 0
-                        if (Number.isFinite(rawMin) && rawMin > minSource) minSource = rawMin
-                        if (Number.isFinite(rawMax) && rawMax < minSource) minSource = rawMax
                         calcMin = compiled(minSource, 0) / 100
                     }
                     if (!Number.isFinite(calcMin)) return true
@@ -10442,16 +10425,10 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 const compiled = compileMonotonicFormulaExpression(expr, variable, params)
                 if (!compiled) return true
                 const src = rule.source ?? {}
-                const hasMin = src.min !== undefined && src.min !== null && src.min !== ""
-                const hasMax = src.max !== undefined && src.max !== null && src.max !== ""
-                const rawMin = hasMin ? Number(src.min) : Number.NaN
-                const rawMax = hasMax ? Number(src.max) : Number.NaN
-                if ((hasMin && !Number.isFinite(rawMin)) || (hasMax && !Number.isFinite(rawMax))) return true
-                if (Number.isFinite(rawMin) && Number.isFinite(rawMax) && rawMax < rawMin) return true
+                const srcBounds = parseFormulaSourceBounds(src)
+                if (!srcBounds.valid) return true
                 // Match resolveEffectRule: round BEFORE clamping to [min, max].
-                let minSource = src.integer === true ? Math.round(0) : 0
-                if (Number.isFinite(rawMin) && rawMin > minSource) minSource = rawMin
-                if (Number.isFinite(rawMax) && rawMax < minSource) minSource = rawMax
+                const minSource = applyFormulaSourceBounds(0, srcBounds.min, srcBounds.max, src.integer === true, 0)
                 const rawMinVal = compiled(minSource, 0)
                 if (!Number.isFinite(rawMinVal)) return true
                 const effectiveMin = (rawMinVal + mod.baseAdd) * mod.baseFactor

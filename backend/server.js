@@ -4,7 +4,7 @@ import { createServer } from "node:http"
 import { normalizeAnomalyCritMode } from "../core/anomalyCrit.js"
 import { randomUUID } from "node:crypto"
 import { AgentMaintenanceError, AgentMaintenanceHistory, agentRevision, assertAgentRevision } from "./agentMaintenance.js"
-import { serializeDataFile } from "./data-file-serializer.js"
+import { collectCapacityWarnings, combineMaintenanceWarnings, serializeDataFile } from "./data-file-serializer.js"
 import { readFile, rename, rm, writeFile } from "node:fs/promises"
 import { createReadStream, existsSync, statSync } from "node:fs"
 import path from "node:path"
@@ -537,7 +537,8 @@ async function publishCatalog() {
 
 function mutateDataFile(fileName, mutation) {
     return queueMaintenance(async () => {
-        const payload = await readDataFile(fileName)
+        const originalBuffer = await readFile(path.join(dataDir, fileName))
+        const payload = JSON.parse(originalBuffer.toString("utf8"))
         if (fileName === "agents.json") {
             try { await agentHistory.recover(payload.agents ?? []) }
             catch (error) {
@@ -547,6 +548,7 @@ function mutateDataFile(fileName, mutation) {
         }
         const result = await mutation(payload)
         const contents = serializeDataFile(fileName, result.payload)
+        const savedFileBytes = Buffer.byteLength(contents, "utf8")
         let transaction = null
         if (result.agentChange && agentRevision(result.agentChange.before) !== agentRevision(result.agentChange.after)) {
             try { transaction = await agentHistory.prepare(result.agentChange.before, result.agentChange.after) }
@@ -561,8 +563,10 @@ function mutateDataFile(fileName, mutation) {
 
         // The replacement has already occurred. Never replay or roll back this mutation on reload failure.
         const receipt = { ...result.value }
+        let catalogResponseBytes = null
         try {
             await publishCatalog()
+            catalogResponseBytes = catalogs.response?.text ? Buffer.byteLength(catalogs.response.text, "utf8") : null
         } catch {
             catalogRefreshRequired = true
             const persisted = await readFile(path.join(dataDir, fileName), "utf8").catch(() => null)
@@ -572,10 +576,15 @@ function mutateDataFile(fileName, mutation) {
             }
             receipt.catalogRefreshRequired = true
         }
+        const warnings = [receipt.maintenanceWarning]
         if (transaction) {
             try { await agentHistory.commit(transaction) }
-            catch { receipt.maintenanceWarning = "资料已保存，历史待恢复；无需重复提交。" }
+            catch { warnings.push("资料已保存，历史待恢复；无需重复提交。") }
         }
+        warnings.push(...collectCapacityWarnings({ fileName, savedFileBytes, catalogResponseBytes }))
+        const maintenanceWarning = combineMaintenanceWarnings(warnings)
+        if (maintenanceWarning) receipt.maintenanceWarning = maintenanceWarning
+        else delete receipt.maintenanceWarning
         return receipt
     })
 }

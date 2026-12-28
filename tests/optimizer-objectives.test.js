@@ -4288,4 +4288,97 @@ const bfSig = rows => rows.map((r, idx) => ({
     }
 }
 
+// ST08: solveRuleCapThreshold unified source bounds (single-sided min/max, null, explicit 0, illegal bounds, storedPercent vs decimal, integer)
+{
+    const makeCapAgent = (mechId, source, expression, selfConsumed = false) => {
+        const base = JSON.parse(JSON.stringify(catalog.agentsMap.get("qianxia")))
+        base.combatBuffs.sharedMechanisms.push({
+            id: mechId,
+            name: { zhCN: mechId },
+            effects: [{
+                id: `${mechId}_eff`,
+                type: "formula",
+                stat: "atkFlat",
+                source: {
+                    kind: "outOfCombatStat",
+                    unit: "storedValue",
+                    variable: "x",
+                    label: { zhCN: "来源" },
+                    ...source,
+                },
+                formula: { expression, parameters: {} },
+            }],
+        })
+        if (selfConsumed) {
+            base.combatBuffs.skillBuffs = base.combatBuffs.skillBuffs ?? []
+            base.combatBuffs.skillBuffs.push({
+                id: `${mechId}_self_consumer`,
+                name: { zhCN: mechId },
+                description: { zhCN: "self" },
+                defaultChecked: true,
+                sourceSkillRef: { agentSkillId: base.id, categoryId: "special" },
+                mechanismRef: { mechanismId: mechId, beneficiary: "self" },
+            })
+        }
+        return base
+    }
+    const solveCap = (agent, mechId, stat) => resolveMechanismCapTarget(
+        agent,
+        { kind: "mechanismCap", mechanismId: mechId },
+        { stat, coreSkillLevel: "F" },
+    )
+    // Single-sided max=10000 reachable exactly at 10000 (team-only)
+    assert.equal(solveCap(makeCapAgent("cap_max_ok", { stat: "hp", max: 10000 }, "clamp(x * 0.02, 0, 200)"), "cap_max_ok", "hp")?.value, 10000)
+    // Single-sided max=10000 unreachable when cap requires 15000 (team-only)
+    assert.equal(solveCap(makeCapAgent("cap_max_no", { stat: "hp", max: 10000 }, "clamp(x * 0.02, 0, 300)"), "cap_max_no", "hp"), null)
+    // Self-consumed strips teammate-only max=10000 so cap requiring 15000 IS solvable
+    assert.equal(solveCap(makeCapAgent("cap_self_strip", { stat: "hp", max: 10000 }, "clamp(x * 0.02, 0, 300)", true), "cap_self_strip", "hp")?.value, 15000)
+    // Single-sided min=100 with max=null must NOT coerce max=null to 0
+    assert.equal(solveCap(makeCapAgent("cap_min_null_max", { stat: "hp", min: 100, max: null }, "clamp(x * 0.02, 0, 200)"), "cap_min_null_max", "hp")?.value, 10000)
+    // Explicit max=0 makes cap unreachable
+    assert.equal(solveCap(makeCapAgent("cap_max_zero", { stat: "hp", max: 0 }, "clamp(x * 0.02, 0, 200)"), "cap_max_zero", "hp"), null)
+    // Explicit min=0 with max=null solves cleanly
+    assert.equal(solveCap(makeCapAgent("cap_min_zero", { stat: "hp", min: 0, max: null }, "clamp(x * 0.02, 0, 200)"), "cap_min_zero", "hp")?.value, 10000)
+    // Illegal bounds rejected (NaN/Infinity strings survive JSON clone in sharedMechanism projection)
+    for (const bad of [true, false, [], [100], {}, "NaN", "Infinity", "-Infinity", "abc"]) {
+        assert.equal(solveCap(makeCapAgent("cap_bad", { stat: "hp", max: bad }, "clamp(x * 0.02, 0, 200)"), "cap_bad", "hp"), null, `reject bad max=${JSON.stringify(bad)}`)
+    }
+    assert.equal(solveCap(makeCapAgent("cap_inverted", { stat: "hp", min: 20000, max: 10000 }, "clamp(x * 0.02, 0, 200)"), "cap_inverted", "hp"), null)
+    // storedPercent vs decimal percent unit consistency
+    assert.equal(solveCap(makeCapAgent("cap_pct_stored", { stat: "penRatio", unit: "storedPercent", max: 72 }, "clamp(x * 0.5, 0, 36)"), "cap_pct_stored", "penRatio")?.value, 72)
+    assert.equal(solveCap(makeCapAgent("cap_pct_decimal", { stat: "penRatio", unit: "storedValue", max: 0.72 }, "clamp(x * 50, 0, 36)"), "cap_pct_decimal", "penRatio")?.value, 72)
+    // integer: true with min: null
+    assert.equal(solveCap(makeCapAgent("cap_int_null_min", { stat: "energyRegen", min: null, integer: true }, "clamp(x, 0, 2)"), "cap_int_null_min", "energyRegen")?.value, 1.5)
+
+    // Real catalog Rina manual penetration source: UI percent points stay 72 / 0.72 (must NOT scale x100 to 7200 / 72).
+    // Only outOfCombatStat percent sources without unit="storedPercent" solve in decimal space and scale x100.
+    const rinaCatalogCap = resolveMechanismCapTarget(
+        rina,
+        { kind: "mechanismCap", mechanismId: "core_pen_ratio_to_others" },
+        { stat: "penRatio", coreSkillLevel: "F" },
+    )
+    assert.equal(rinaCatalogCap?.value, 72, "rina manual core_pen_ratio_to_others solves to 72 (not 7200)")
+    assert.equal(rinaCatalogCap?.capValue, 30, "rina manual core_pen_ratio_to_others capValue is 30")
+    const rinaCatalogPriorities = resolveOptimizationPriorities(
+        [
+            { type: "reach", stat: "penRatio", targetSource: { kind: "mechanismCap", mechanismId: "core_pen_ratio_to_others" } },
+            { type: "output" },
+        ],
+        { agent: rina, coreSkillLevel: "F" },
+    )
+    assert.equal(rinaCatalogPriorities[0]?.value, 72, "rina manual priority value is 72")
+    assert.equal(rinaCatalogPriorities[0]?.targetValue, 0.72, "rina manual priority targetValue is 0.72")
+    // Candidate without explicit stat must NOT infer input stat from output rule.stat.
+    assert.equal(
+        resolveMechanismCapTarget(rina, { kind: "mechanismCap", mechanismId: "core_pen_ratio_to_others" }, { coreSkillLevel: "F" }),
+        null,
+        "manual mechanism without expected stat must not guess input stat from output penRatio",
+    )
+    assert.equal(
+        listMechanismCapCandidates(rina, { coreSkillLevel: "F" }).some(c => c.mechanismId === "core_pen_ratio_to_others"),
+        false,
+        "listMechanismCapCandidates must not infer manual penRatio mechanism without source stat",
+    )
+}
+
 console.log("optimizer-objectives.test.js EXTRA SUITE PASSED (1.92005 ER + 24 fuzz + P1/P2-1/P2-2 + 44-combo seed cutoff + 44/66 HP & 9/10/11 ATK hard/no-min + suffixTopK + yixuan sheerForce + step thresholds + Evelyn/Promeia/Thorned fallback + non-monotone cap guard + negative conditional formula guard + set effects & buffModifiers guard + multi-event bruteForce + A1/A2/A3/P1-B guards)")

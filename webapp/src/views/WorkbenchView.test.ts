@@ -809,7 +809,7 @@ describe("WorkbenchView runtime state & persistence guards", () => {
         driveDiscIdsBySlot: Object.fromEntries(discs.map(disc => [disc.partition, disc.id])),
       }]
       const entry = {
-        calculationSemanticsVersion: 7, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
+        calculationSemanticsVersion: 8, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
         completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
         catalogFingerprint: driveDiscImportFingerprint(catalogStore.meta),
         resultSchemes: [{ rank: 1, score: 200, driveDiscs: sampleDiscs("deleted") }, { rank: 2, score: 100, driveDiscs: discs }],
