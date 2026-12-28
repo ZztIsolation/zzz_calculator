@@ -993,7 +993,7 @@ function applySavedItem(savedItem: any, responsePayload: any = {}) {
 function showPendingRefresh(pending: PendingCatalogRefresh, reason: string) {
   pendingCatalogRefresh.value = pending
   saveState.value = pending.deleted ? "已删除，刷新失败" : "已保存，刷新失败"
-  saveHint.value = `${reason}；请点击刷新，无需重复提交。`
+  saveHint.value = [reason, pending.warning, "请点击刷新，无需重复提交。"].filter(Boolean).join("；")
 }
 
 async function refreshCatalogAndSelect(pending: PendingCatalogRefresh) {

@@ -7,6 +7,12 @@ import {
   analyzeDriveDiscSubstats,
 } from "@core/driveDiscAnalysis-core.js"
 
+const oocState = vi.hoisted(() => ({ panel: {} as Record<string, number> }))
+
+vi.mock("@core/calculator-core.js", () => ({
+  calculateOutOfCombatPanel: vi.fn(() => ({ panel: oocState.panel })),
+}))
+
 vi.mock("@core/driveDiscAnalysis-core.js", () => ({
   analyzeDriveDiscStatDiffs: vi.fn(() => ({
     baseline: { finalDamage: 1000 },
@@ -331,5 +337,121 @@ describe("DriveDiscAnalysisModal", () => {
     expect(analyzeDriveDiscStatDiffs.mock.calls.length).toBeGreaterThan(initialCalls)
     expect(analyzeDriveDiscSubstats).toHaveBeenCalled()
     expect(analyzeDriveDiscStatGains).toHaveBeenCalled()
+  })
+})
+
+describe("DriveDiscAnalysisModal ST12/ST13 goal guidance", () => {
+  const driveDiscCatalog = {
+    statRules: {
+      driveDisc: {
+        mainStatPools: {
+          1: ["hpFlat"],
+          2: ["atkFlat"],
+          3: ["defFlat"],
+          4: ["hpPct", "atkPct", "critRate"],
+          5: ["hpPct", "atkPct", "penRatio"],
+          6: ["energyRegen", "impact"],
+        },
+        subStatPool: ["hpFlat", "atkPct", "critRate", "penFlat"],
+        sRankMaxMainStat: { penRatio: 24, energyRegen: 60 },
+      },
+      statDisplay: {},
+    },
+    driveDiscSets: [
+      { id: "puffer_electro", name: { zhCN: "河豚电音" }, twoPiece: { effects: [{ type: "fixed", stat: "penRatio", value: 8 }] } },
+    ],
+  }
+  const goalMeta = { statRules: { statDisplay: { penRatio: { label: "穿透率" }, penFlat: { label: "穿透值" } } } }
+
+  it("shows actual penRatio gap with legal slot-5 and equipment advice, never penFlat", async () => {
+    oocState.panel = { penRatio: 0.704, hp: 24000 }
+    const wrapper = mount(DriveDiscAnalysisModal, {
+      props: {
+        show: true,
+        catalog: driveDiscCatalog,
+        meta: goalMeta,
+        input: {
+          ...input,
+          driveDiscs: [
+            ...input.driveDiscs.filter(d => d.partition !== 5),
+            { id: "slot5", partition: 5, mainStat: { stat: "atkPct", value: 30 }, subStats: [] },
+          ],
+        },
+        objectiveMode: "priority",
+        optimizationPriorities: [
+          { type: "reach", stat: "penRatio", value: 72 },
+          { type: "output" },
+        ],
+        agent: { id: "custom_agent", specialty: "support" },
+      },
+    })
+    await flushPromises()
+
+    const row = wrapper.get("[data-testid='analysis-goal-progress'] tbody tr")
+    expect(row.text()).toContain("72%")
+    expect(row.text()).toContain("差 1.6%")
+    expect(row.classes()).toBeTruthy()
+    expect(row.findAll("td").map(td => td.attributes("data-label"))).toEqual([
+      "优先级", "属性", "当前局外值", "推荐/设定目标", "状态与差距", "参考方向",
+    ])
+    const guidance = row.findAll("td").at(-1)!.text()
+    expect(guidance).not.toContain("还差")
+    expect(guidance).toContain("5 号位穿透率")
+    expect(guidance).not.toContain("4 号位穿透率")
+    expect(guidance).toContain("河豚电音")
+    expect(guidance).toContain("穿透值")
+    expect(guidance).not.toContain("4/5/6 号位")
+    wrapper.unmount()
+  })
+
+  it("does not repeat equipped slot-5 penRatio main or claim mechanism full at Rina default 72%", async () => {
+    oocState.panel = { penRatio: 0.72 }
+    const wrapper = mount(DriveDiscAnalysisModal, {
+      props: {
+        show: true,
+        catalog: driveDiscCatalog,
+        meta: goalMeta,
+        input: {
+          ...input,
+          driveDiscs: [
+            ...input.driveDiscs.filter(d => d.partition !== 5),
+            { id: "slot5", partition: 5, mainStat: { stat: "penRatio", value: 24 }, subStats: [] },
+          ],
+        },
+        objectiveMode: "priority",
+        optimizationPriorities: [{ type: "reach", stat: "penRatio", value: 72 }],
+        agent: { id: "rina", specialty: "support" },
+      },
+    })
+    await flushPromises()
+    const row = wrapper.get("[data-testid='analysis-goal-progress'] tbody tr")
+    expect(row.text()).toContain("已达标 ✓")
+    expect(row.text()).toContain("72%")
+    expect(row.text()).not.toContain("机制已满")
+    wrapper.unmount()
+
+    oocState.panel = { penRatio: 0.5 }
+    const unmetWrapper = mount(DriveDiscAnalysisModal, {
+      props: {
+        show: true,
+        catalog: driveDiscCatalog,
+        meta: goalMeta,
+        input: {
+          ...input,
+          driveDiscs: [
+            ...input.driveDiscs.filter(d => d.partition !== 5),
+            { id: "slot5", partition: 5, mainStat: { stat: "penRatio", value: 24 }, subStats: [] },
+          ],
+        },
+        objectiveMode: "priority",
+        optimizationPriorities: [{ type: "reach", stat: "penRatio", value: 72 }],
+        agent: { id: "rina", specialty: "support" },
+      },
+    })
+    await flushPromises()
+    const unmetGuidance = unmetWrapper.get("[data-testid='analysis-goal-progress'] tbody tr").findAll("td").at(-1)!.text()
+    expect(unmetGuidance).not.toContain("可换 5 号位穿透率")
+    expect(unmetGuidance).toContain("河豚电音")
+    unmetWrapper.unmount()
   })
 })

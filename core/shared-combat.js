@@ -20,9 +20,12 @@ import {
     evaluateInCombatFormulaRule,
     formulaSourceValue,
     formulaParameterValues,
+    applyFormulaSourceBounds,
     isInCombatFormulaRule,
     isOutOfCombatFormulaRule,
     materializeFormulaRuleForModificationLevel,
+    parseFormulaSourceBound,
+    parseFormulaSourceBounds,
 } from "./effectFormula.js"
 import {
     CUSTOM_BUFF_GROUPS,
@@ -1098,6 +1101,11 @@ function finiteSourceNumber(value, fallback = null) {
     return Number.isFinite(numeric) ? numeric : fallback
 }
 
+function parseOptionalSourceBound(value) {
+    const parsed = parseFormulaSourceBound(value)
+    return parsed.present && parsed.valid ? parsed.value : null
+}
+
 export function runtimeSourceConfigForRule(rule = {}) {
     if ((rule.type !== "derived" && rule.type !== "formula")
         || isInCombatFormulaRule(rule)
@@ -1108,8 +1116,8 @@ export function runtimeSourceConfigForRule(rule = {}) {
     return {
         label: localizedText(source.label ?? rule.sourceLabel) || "来源数值",
         defaultValue: finiteSourceNumber(source.defaultValue ?? rule.defaultSourceValue, 0),
-        min: finiteSourceNumber(source.min),
-        max: finiteSourceNumber(source.max),
+        min: parseOptionalSourceBound(source.min),
+        max: parseOptionalSourceBound(source.max),
         step: finiteSourceNumber(source.step),
         integer: source.integer === true,
     }
@@ -1661,8 +1669,16 @@ export function storedEffectRuleText(rule, runtime, effect, meta, displayContext
             if (panel && typeof panel === "object") {
                 try {
                     const sourceResult = formulaSourceValue(rule, panel)
+                    const sourceBounds = parseFormulaSourceBounds(source)
+                    const sourceValue = applyFormulaSourceBounds(
+                        sourceResult.sourceValue,
+                        sourceBounds.min,
+                        sourceBounds.max,
+                        source.integer === true,
+                        0,
+                    )
                     const formulaValue = evaluateFormulaExpression(rule.formula?.expression ?? "", {
-                        x: sourceResult.sourceValue,
+                        [source.variable ?? "x"]: sourceValue,
                         ...parameters,
                     })
                     const displayValue = Number(formulaValue) * coverage
@@ -1793,10 +1809,13 @@ export function storedEffectRuleText(rule, runtime, effect, meta, displayContext
             }
             return `${text}${ruleTargetText(rule, meta)}${requirementText}${coverageText}`
         }
-        const rawSourceValue = Number(ruleRuntime.sourceValue ?? source.defaultValue ?? 0)
-        const sourceValue = Math.max(
-            Number.isFinite(Number(source.min)) ? Number(source.min) : rawSourceValue,
-            Math.min(Number.isFinite(Number(source.max)) ? Number(source.max) : rawSourceValue, rawSourceValue),
+        const sourceBounds = parseFormulaSourceBounds(source)
+        const sourceValue = applyFormulaSourceBounds(
+            ruleRuntime.sourceValue ?? source.defaultValue ?? 0,
+            sourceBounds.min,
+            sourceBounds.max,
+            source.integer === true,
+            0,
         )
         const expression = rule.formula?.expression ?? ""
         try {

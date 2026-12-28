@@ -167,7 +167,7 @@ function makeCatalog() {
   }
 }
 
-async function mountView(options: { initialField?: any, uncertain?: boolean, initialRefresh?: boolean, refreshRequired?: boolean, failCatalogAfterSave?: boolean, delayFieldSave?: boolean, dynamicCore?: boolean, dynamicMismatch?: boolean, failAgentSave?: boolean, initialAgent?: any, initialDriveDiscSet?: any, turbulenceEffect?: any, expectedText?: string, initialTeammates?: any[], extraAgents?: any[], extraAgentSkills?: any[], extraDriveDiscSets?: any[] } = {}) {
+async function mountView(options: { initialField?: any, uncertain?: boolean, initialRefresh?: boolean, refreshRequired?: boolean, failCatalogAfterSave?: boolean, delayFieldSave?: boolean, dynamicCore?: boolean, dynamicMismatch?: boolean, failAgentSave?: boolean, initialAgent?: any, initialDriveDiscSet?: any, turbulenceEffect?: any, expectedText?: string, initialTeammates?: any[], extraAgents?: any[], extraAgentSkills?: any[], extraDriveDiscSets?: any[], saveWarning?: string } = {}) {
   let currentCatalog = structuredClone(makeCatalog())
   if (options.initialTeammates) currentCatalog.combatBuffs.teammates = structuredClone(options.initialTeammates)
   if (options.extraAgents) currentCatalog.agents.agents.push(...structuredClone(options.extraAgents))
@@ -241,7 +241,12 @@ async function mountView(options: { initialField?: any, uncertain?: boolean, ini
       delete savedItem._maintenanceOriginalId
       currentCatalog.combatBuffs.fieldBuffs = [savedItem]
       successfulSaveCount += 1
-      return jsonResponse({ ok: true, savedItem, catalogRefreshRequired: options.refreshRequired })
+      return jsonResponse({
+        ok: true,
+        savedItem,
+        catalogRefreshRequired: options.refreshRequired,
+        ...(options.saveWarning ? { maintenanceWarning: options.saveWarning } : {}),
+      })
     }
     if (url === "/api/maintenance/teammate-buffs" && init?.method === "POST") {
       const body = JSON.parse(String(init.body ?? "{}"))
@@ -1285,6 +1290,36 @@ describe("MaintenanceView structured editor", () => {
     await button(wrapper, "刷新").trigger("click")
     await vi.waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url === "/api/maintenance/catalog").length).toBeGreaterThan(2))
     expect(fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/field-buffs" && init?.method === "POST")).toHaveLength(1)
+  })
+
+  it("renders maintenanceWarning in the save hint and preserves it across refresh recovery", async () => {
+    const warning = "资料已保存，历史待恢复；无需重复提交。容量超限：agents.json 保存后超过 1 MiB，本地资料已保存，但生产发布单文件校验会失败；请先精简目录再发布。"
+    const options = { saveWarning: warning, refreshRequired: true }
+    const { wrapper } = await mountView(options)
+    await switchResource(wrapper, "field-buffs")
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("已保存，刷新失败"))
+    expect(wrapper.text()).toContain("资料已保存，历史待恢复；无需重复提交。")
+    expect(wrapper.text()).toContain("保存后超过 1 MiB")
+    expect(wrapper.text()).toContain("请点击刷新，无需重复提交。")
+
+    options.refreshRequired = false
+    await button(wrapper, "刷新").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("完整目录已刷新"))
+    expect(wrapper.text()).toContain("资料已保存，历史待恢复；无需重复提交。")
+    expect(wrapper.text()).toContain("生产发布单文件校验会失败")
+  })
+
+  it("shows capacity maintenanceWarning after a normal save refresh completes", async () => {
+    const { wrapper } = await mountView({ saveWarning: "容量提醒：agents.json 保存后已达 1 MiB 上限的 85% 以上，建议控制后续新增内容。" })
+    await switchResource(wrapper, "field-buffs")
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const text = wrapper.text()
+      expect(text).toContain("完整目录已刷新")
+      expect(text).toContain("容量提醒")
+      expect(text).toContain("85%")
+    })
   })
 
   it("invalidates the loaded workbench catalog after a successful maintenance save", async () => {

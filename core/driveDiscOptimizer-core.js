@@ -1220,7 +1220,7 @@ function passesConservativeMinimums(state, summary, superPlan = null, statValues
             && isStrictIntegerStat(stat) === true,
         )
         const val = hasUpper
-            ? Number(readUpper(stat, statValues))
+            ? finiteScalarOrFallback(readUpper(stat, statValues), Number.POSITIVE_INFINITY)
             : readOutOfCombatStatFromSummary(summary, stat, statIndex)
         if (!meetsConservativeMinimum(val, minimum, useIntegerUpper, stat)) {
             return false
@@ -2430,7 +2430,7 @@ function denseBoundScratch(state, nextOrderIndex) {
     return scratch
 }
 
-function superBoundScoreDense(state, superPlan, nextOrderIndex, branchIndexedSuperVector = null, scoreFn = scoreOnlyFromDenseState) {
+export function superBoundScoreDense(state, superPlan, nextOrderIndex, branchIndexedSuperVector = null, scoreFn = scoreOnlyFromDenseState) {
     if (superPlan.needsOptimisticFreeTwoPiece && !superPlan.freeTwoPieceOptimisticEntries) {
         return Number.POSITIVE_INFINITY
     }
@@ -2464,13 +2464,13 @@ function superBoundScoreDense(state, superPlan, nextOrderIndex, branchIndexedSup
                     const useIntegerUpper = typeof isStrictIntegerStat === "function"
                         && isStrictIntegerStat(stat) === true
                         && typeof readOutPanelUpper === "function"
-                    const panelVal = Number(readOutPanelForBound(
+                    const panelVal = finiteScalarOrFallback(readOutPanelForBound(
                         stat,
                         state.selectedStatValues,
                         suffixDenseVector,
                         branchIndexedSuperVector,
                         optimisticIndexedVector,
-                    ))
+                    ), Number.POSITIVE_INFINITY)
                     if (!meetsConservativeMinimum(panelVal, minimum, useIntegerUpper, stat)) {
                         state.metrics.superBoundChecks += 1
                         state.metrics.upperBoundChecks += 1
@@ -2500,7 +2500,7 @@ function superBoundScoreDense(state, superPlan, nextOrderIndex, branchIndexedSup
             } finally {
                 finishHotMetricSample(state.metrics, "denseScoreMs", scoreSample)
             }
-            return Number(summary.finalDamage ?? Number.NEGATIVE_INFINITY)
+            return finiteUpperBoundOrAbandon(summary)
         }
 
         const statTotals = denseBoundScratch(state, nextOrderIndex)
@@ -2529,17 +2529,29 @@ function superBoundScoreDense(state, superPlan, nextOrderIndex, branchIndexedSup
         if (!passesConservativeMinimums(state, summary, superPlan, statTotals)) {
             return Number.NEGATIVE_INFINITY
         }
-        return Number(summary.finalDamage ?? Number.NEGATIVE_INFINITY)
+        return finiteUpperBoundOrAbandon(summary)
     } finally {
         finishHotMetricSample(state.metrics, "boundCheckMs", sample)
     }
+}
+
+function finiteScalarOrFallback(value, fallback) {
+    if (value === undefined || value === null || value === "") {
+        return fallback
+    }
+    const numeric = Number(value)
+    return Number.isFinite(numeric) ? numeric : fallback
+}
+
+function finiteUpperBoundOrAbandon(summary) {
+    return finiteScalarOrFallback(summary?.finalDamage, Number.POSITIVE_INFINITY)
 }
 
 function superBoundScoreIndexed(state, superPlan, nextOrderIndex, branchIndexedSuperVector = null) {
     return superBoundScoreDense(state, superPlan, nextOrderIndex, branchIndexedSuperVector, scoreOnlyFromIndexedState)
 }
 
-function superBoundScore(state, superPlan, nextOrderIndex, branchSuperVector = null) {
+export function superBoundScore(state, superPlan, nextOrderIndex, branchSuperVector = null) {
     if (state.optimizerStatMetadata?.safeForSuperBound === false) {
         return Number.POSITIVE_INFINITY
     }
@@ -2587,7 +2599,7 @@ function superBoundScore(state, superPlan, nextOrderIndex, branchSuperVector = n
         if (!passesConservativeMinimums(state, summary, null, null)) {
             return Number.NEGATIVE_INFINITY
         }
-        return Number(summary.finalDamage ?? Number.NEGATIVE_INFINITY)
+        return finiteUpperBoundOrAbandon(summary)
     } finally {
         addMetricTime(state.metrics, "boundCheckMs", startedAt)
     }
@@ -2702,7 +2714,7 @@ function suffixFrontierForPlan(state, superPlan, nextOrderIndex, maxLeaves) {
     return frontier
 }
 
-function suffixTopKReachableBoundScore(state, superPlan, nextOrderIndex, maxLeaves = SUFFIX_TOPK_BOUND_MAX_LEAVES) {
+export function suffixTopKReachableBoundScore(state, superPlan, nextOrderIndex, maxLeaves = SUFFIX_TOPK_BOUND_MAX_LEAVES) {
     const leafBudget = Math.max(1, Number(maxLeaves ?? SUFFIX_TOPK_BOUND_MAX_LEAVES))
     let leaves = 0
     let best = Number.NEGATIVE_INFINITY
@@ -2730,10 +2742,12 @@ function suffixTopKReachableBoundScore(state, superPlan, nextOrderIndex, maxLeav
                 superPlan.specializedScoreKernel,
                 { upperBoundRounding: true },
             )
-            const rawScore = Number(summary.finalDamage ?? Number.NEGATIVE_INFINITY)
-            const score = Number.isFinite(rawScore)
-                ? Number(rawScore.toFixed(12)) + SUFFIX_TOPK_SCORE_SAFETY_EPSILON
-                : rawScore
+            const rawScore = finiteUpperBoundOrAbandon(summary)
+            if (!Number.isFinite(rawScore)) {
+                state.metrics.safeBoundFallbacks += 1
+                return null
+            }
+            const score = Number(rawScore.toFixed(12)) + SUFFIX_TOPK_SCORE_SAFETY_EPSILON
             if (score > best) {
                 best = score
             }
@@ -2757,10 +2771,11 @@ function suffixTopKReachableBoundScore(state, superPlan, nextOrderIndex, maxLeav
                     { upperBoundRounding: true },
                 )
                 : selectedScoreOnlySummary(state)
-            const rawScore = Number(summary.finalDamage ?? Number.NEGATIVE_INFINITY)
-            const score = Number.isFinite(rawScore)
-                ? Number(rawScore.toFixed(12)) + SUFFIX_TOPK_SCORE_SAFETY_EPSILON
-                : rawScore
+            const rawScore = finiteUpperBoundOrAbandon(summary)
+            if (!Number.isFinite(rawScore)) {
+                return false
+            }
+            const score = Number(rawScore.toFixed(12)) + SUFFIX_TOPK_SCORE_SAFETY_EPSILON
             if (score > best) {
                 best = score
             }
@@ -2988,7 +3003,10 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
 
         const readOptimisticOutStat = (stat, index) => {
             if (typeof readOutPanelForUpper === "function" && state.selectedStatValues) {
-                return Number(readOutPanelForUpper(stat, state.selectedStatValues, suffixDenseVector, indexedBranch, optimisticIndexedVector))
+                return finiteScalarOrFallback(
+                    readOutPanelForUpper(stat, state.selectedStatValues, suffixDenseVector, indexedBranch, optimisticIndexedVector),
+                    Number.POSITIVE_INFINITY,
+                )
             }
             const summary = getFallbackSummary()
             return summary ? readOutOfCombatStatFromSummary(summary, stat, index) : Number.POSITIVE_INFINITY
@@ -3058,7 +3076,12 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
                     : roundedPanelFallback
                         ? Math.max(1, Math.abs(rawStat) * 1e-12)
                         : Math.max(1e-12, Math.abs(rawStat) * 1e-12)
-                const upperMet = meetsReachTarget(rawStat + reachErr, rule.targetValue) ? 1 : 0
+                const optimisticReach = rawStat + reachErr
+                if (!Number.isFinite(optimisticReach)) {
+                    recordBoundCheckKind(state, kind, beforeChecks)
+                    return { pruned: false, upperBound: Number.POSITIVE_INFINITY }
+                }
+                const upperMet = meetsReachTarget(optimisticReach, rule.targetValue) ? 1 : 0
                 if (upperMet < cutoffMet) {
                     const count = Math.max(1, Number(prunedLeafCount ?? 1))
                     state.metrics.prunedBySuperBound += count
@@ -3114,7 +3137,7 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
                 }
                 let upperVal
                 if (fallbackSummary) {
-                    upperVal = Number(fallbackSummary.finalDamage ?? Number.NEGATIVE_INFINITY)
+                    upperVal = finiteUpperBoundOrAbandon(fallbackSummary)
                 } else if (typeof (superPlan.specializedScoreKernel?.scoreUpperBoundScalar ?? superPlan.specializedScoreKernel?.scoreCombinedScalar) === "function" && state.selectedStatValues) {
                     const upperFn = superPlan.specializedScoreKernel.scoreUpperBoundScalar
                         ?? superPlan.specializedScoreKernel.scoreCombinedScalar
@@ -3124,12 +3147,12 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
                         suffixDenseVector,
                         optimisticIndexedVector,
                     )
-                    upperVal = Number(summary?.finalDamage ?? Number.NEGATIVE_INFINITY)
+                    upperVal = finiteUpperBoundOrAbandon(summary)
                 } else {
                     const summary = getFallbackSummary()
-                    upperVal = Number(summary?.finalDamage ?? Number.POSITIVE_INFINITY)
+                    upperVal = finiteUpperBoundOrAbandon(summary)
                 }
-                if (!usableBoundScore(upperVal)) {
+                if (!Number.isFinite(upperVal)) {
                     recordBoundCheckKind(state, kind, beforeChecks)
                     return { pruned: false, upperBound: Number.POSITIVE_INFINITY }
                 }
@@ -3967,6 +3990,128 @@ function previewFromOptimizerState(state) {
     }
 }
 
+export function shouldPruneLeafPriority(
+    priorityPanelChecks,
+    fastRanking,
+    cutoffVec,
+    useUpperBoundLeaf,
+    readLeafUpper,
+    isStrictIntegerStat,
+    statValues,
+    rawFastDamage,
+) {
+    if (!Array.isArray(cutoffVec) || !Array.isArray(fastRanking) || cutoffVec.length !== fastRanking.length) {
+        return false
+    }
+    const hasRawFastDamage = arguments.length >= 8
+    let slotOffset = 0
+    for (let tier = 0; tier < priorityPanelChecks.length; tier += 1) {
+        const rule = priorityPanelChecks[tier]
+        if (rule?.type === "reach") {
+            const aMet = finiteScalarOrFallback(fastRanking[slotOffset], Number.NaN)
+            const aVal = finiteScalarOrFallback(fastRanking[slotOffset + 1], Number.NaN)
+            const bMet = finiteScalarOrFallback(cutoffVec[slotOffset], Number.NaN)
+            const bVal = finiteScalarOrFallback(cutoffVec[slotOffset + 1], Number.NaN)
+            slotOffset += 2
+            const discreteInteger = typeof isStrictIntegerStat === "function"
+                && isStrictIntegerStat(rule.stat) === true
+                && typeof readLeafUpper === "function"
+            const upperVal = typeof readLeafUpper === "function"
+                ? finiteScalarOrFallback(readLeafUpper(rule.stat, statValues), Number.NaN)
+                : aVal
+            if (!Number.isFinite(upperVal)
+                || !Number.isFinite(aMet)
+                || !Number.isFinite(aVal)
+                || !Number.isFinite(bMet)
+                || !Number.isFinite(bVal)) {
+                return false
+            }
+            const roundedPanelFallback = typeof readLeafUpper !== "function"
+                && CONSERVATIVE_INTEGER_MINIMUM_STATS.has(rule?.stat)
+            const statErr = discreteInteger
+                ? 0
+                : roundedPanelFallback
+                    ? Math.max(1, Math.max(Math.abs(aVal), Math.abs(bVal)) * 1e-12)
+                    : Math.max(1e-12, Math.max(Math.abs(aVal), Math.abs(bVal)) * 1e-12)
+            const optimisticReach = upperVal + statErr
+            if (!Number.isFinite(optimisticReach)) {
+                return false
+            }
+            const upperMet = (aMet === 1 || meetsReachTarget(optimisticReach, rule.targetValue)) ? 1 : 0
+            if (upperMet < bMet) {
+                return true
+            }
+            if (upperMet > bMet) {
+                return false
+            }
+            if (upperMet === 1 && bMet === 1) {
+                continue
+            }
+            const cmp = compareUpperBoundScalar(upperVal, bVal, statErr)
+            if (cmp === "prune") {
+                return true
+            }
+            if (cmp === "explore") {
+                return false
+            }
+            continue
+        }
+        const rawA = fastRanking[slotOffset]
+        const rawB = cutoffVec[slotOffset]
+        slotOffset += 1
+        if (rule?.type === "output") {
+            const effectiveRawA = hasRawFastDamage ? rawFastDamage : rawA
+            const a = finiteScalarOrFallback(effectiveRawA, Number.NaN)
+            const b = finiteScalarOrFallback(rawB, Number.NaN)
+            if (!useUpperBoundLeaf || !Number.isFinite(a) || !Number.isFinite(b)) {
+                return false
+            }
+            const dmgErr = Math.max(1e-4, scoreTieEpsilon(a, b) * 1000)
+            const cmp = compareUpperBoundScalar(a, b, dmgErr)
+            if (cmp === "prune") {
+                return true
+            }
+            if (cmp === "explore") {
+                return false
+            }
+            continue
+        }
+        const a = finiteScalarOrFallback(rawA, Number.NaN)
+        const b = finiteScalarOrFallback(rawB, Number.NaN)
+        const discreteInteger = typeof isStrictIntegerStat === "function"
+            && isStrictIntegerStat(rule?.stat) === true
+            && typeof readLeafUpper === "function"
+        const upperVal = typeof readLeafUpper === "function"
+            ? finiteScalarOrFallback(readLeafUpper(rule.stat, statValues), Number.NaN)
+            : a
+        const roundedPanelFallback = typeof readLeafUpper !== "function"
+            && CONSERVATIVE_INTEGER_MINIMUM_STATS.has(rule?.stat)
+        const statErr = discreteInteger
+            ? 0
+            : roundedPanelFallback
+                ? Math.max(1, Math.max(Math.abs(a), Math.abs(b)) * 1e-12)
+                : Math.max(1e-12, Math.max(Math.abs(a), Math.abs(b)) * 1e-12)
+        const cmp = compareUpperBoundScalar(upperVal, b, statErr)
+        if (cmp === "prune") {
+            return true
+        }
+        if (cmp === "explore") {
+            return false
+        }
+    }
+    return false
+}
+
+export function shouldPruneLeafDamage(fastScore, cutoff) {
+    const score = finiteScalarOrFallback(fastScore, Number.NaN)
+    const threshold = finiteScalarOrFallback(cutoff, Number.NaN)
+    if (!Number.isFinite(score) || !Number.isFinite(threshold)) {
+        return false
+    }
+    const margin = Math.max(1e-4, scoreTieEpsilon(score, threshold) * 1000)
+    return score + margin < threshold
+}
+
 function evaluateSelected(catalog, input, state, superPlan = null) {
     if (state.pruningEnabled
         && usesSuperBoundAlgorithm(state.settings.algorithm)
@@ -4017,105 +4162,24 @@ function evaluateSelected(catalog, input, state, superPlan = null) {
                 const cutoffVec = effectivePriorityCutoffVector(state)
                 if (cutoffVec) {
                     const fastRanking = rankingFromSummary(fastSummary, state).rankingValues
-                    if (cutoffVec.length === fastRanking.length) {
-                        const isStrictIntegerStat = superPlan.specializedScoreKernel?.isStrictIntegerOutOfCombatStat
-                        const readLeafUpper = superPlan.specializedScoreKernel?.outOfCombatPanelUpperBoundValue
-                        let strictlyWorse = false
-                        let slotOffset = 0
-                        for (let tier = 0; tier < state.priorityPanelChecks.length; tier += 1) {
-                            const rule = state.priorityPanelChecks[tier]
-                            if (rule?.type === "reach") {
-                                const aMet = Number(fastRanking[slotOffset])
-                                const aVal = Number(fastRanking[slotOffset + 1])
-                                const bMet = Number(cutoffVec[slotOffset])
-                                const bVal = Number(cutoffVec[slotOffset + 1])
-                                slotOffset += 2
-                                const discreteInteger = typeof isStrictIntegerStat === "function"
-                                    && isStrictIntegerStat(rule.stat) === true
-                                    && typeof readLeafUpper === "function"
-                                const upperVal = typeof readLeafUpper === "function"
-                                    ? Number(readLeafUpper(rule.stat, leafStatValues))
-                                    : aVal
-                                const roundedPanelFallback = typeof readLeafUpper !== "function"
-                                    && CONSERVATIVE_INTEGER_MINIMUM_STATS.has(rule?.stat)
-                                const statErr = discreteInteger
-                                    ? 0
-                                    : roundedPanelFallback
-                                        ? Math.max(1, Math.max(Math.abs(aVal), Math.abs(bVal)) * 1e-12)
-                                        : Math.max(1e-12, Math.max(Math.abs(aVal), Math.abs(bVal)) * 1e-12)
-                                const upperMet = (aMet === 1 || meetsReachTarget(upperVal + statErr, rule.targetValue)) ? 1 : 0
-                                if (upperMet < bMet) {
-                                    strictlyWorse = true
-                                    break
-                                }
-                                if (upperMet > bMet) {
-                                    break
-                                }
-                                if (upperMet === 1 && bMet === 1) {
-                                    continue
-                                }
-                                const cmp = compareUpperBoundScalar(upperVal, bVal, statErr)
-                                if (cmp === "prune") {
-                                    strictlyWorse = true
-                                    break
-                                }
-                                if (cmp === "explore") {
-                                    break
-                                }
-                                continue
-                            }
-                            const a = Number(fastRanking[slotOffset])
-                            const b = Number(cutoffVec[slotOffset])
-                            slotOffset += 1
-                            if (rule?.type === "output") {
-                                if (!useUpperBoundLeaf) {
-                                    break
-                                }
-                                const dmgErr = Math.max(1e-4, scoreTieEpsilon(a, b) * 1000)
-                                const cmp = compareUpperBoundScalar(a, b, dmgErr)
-                                if (cmp === "prune") {
-                                    strictlyWorse = true
-                                    break
-                                }
-                                if (cmp === "explore") {
-                                    break
-                                }
-                                continue
-                            }
-                            const discreteInteger = typeof isStrictIntegerStat === "function"
-                                && isStrictIntegerStat(rule?.stat) === true
-                                && typeof readLeafUpper === "function"
-                            const upperVal = typeof readLeafUpper === "function"
-                                ? Number(readLeafUpper(rule.stat, leafStatValues))
-                                : a
-                            const roundedPanelFallback = typeof readLeafUpper !== "function"
-                                && CONSERVATIVE_INTEGER_MINIMUM_STATS.has(rule?.stat)
-                            const statErr = discreteInteger
-                                ? 0
-                                : roundedPanelFallback
-                                    ? Math.max(1, Math.max(Math.abs(a), Math.abs(b)) * 1e-12)
-                                    : Math.max(1e-12, Math.max(Math.abs(a), Math.abs(b)) * 1e-12)
-                            const cmp = compareUpperBoundScalar(upperVal, b, statErr)
-                            if (cmp === "prune") {
-                                strictlyWorse = true
-                                break
-                            }
-                            if (cmp === "explore") {
-                                break
-                            }
-                        }
-                        if (strictlyWorse) {
-                            state.metrics.evaluated += 1
-                            return
-                        }
+                    if (shouldPruneLeafPriority(
+                        state.priorityPanelChecks,
+                        fastRanking,
+                        cutoffVec,
+                        useUpperBoundLeaf,
+                        superPlan.specializedScoreKernel?.outOfCombatPanelUpperBoundValue,
+                        superPlan.specializedScoreKernel?.isStrictIntegerOutOfCombatStat,
+                        leafStatValues,
+                        fastSummary?.finalDamage,
+                    )) {
+                        state.metrics.evaluated += 1
+                        return
                     }
                 }
             }
         } else if (useUpperBoundLeaf) {
-            const fastScore = Number(fastSummary.finalDamage ?? Number.NEGATIVE_INFINITY)
             const cutoff = pruningCutoffScore(state)
-            const margin = Math.max(1e-4, scoreTieEpsilon(fastScore, cutoff) * 1000)
-            if (state.results.length >= RESULT_LIMIT && Number.isFinite(cutoff) && fastScore + margin < cutoff) {
+            if (state.results.length >= RESULT_LIMIT && shouldPruneLeafDamage(fastSummary?.finalDamage, cutoff)) {
                 state.metrics.evaluated += 1
                 return
             }

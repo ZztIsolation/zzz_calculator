@@ -6,12 +6,22 @@ import {
     createInCombatPanelCalculator,
     loadCalculatorContext,
 } from "../backend/calculator.js"
-import { compileInitialEnergyFormula } from "../core/effectFormula.js"
+import {
+    applyFormulaSourceBounds,
+    compileInitialEnergyFormula,
+    compileInitialMasteryAnomalyCritFormula,
+    compileMonotonicInCombatFormula,
+    compileMonotonicOutOfCombatFormula,
+    parseFormulaSourceBound,
+    parseFormulaSourceBounds,
+} from "../core/effectFormula.js"
 import { optimizeDriveDiscs } from "../core/driveDiscOptimizer-core.js"
 import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
 import {
     defaultRuntimeForBuff,
     normalizeRuntimeForBuff,
+    runtimeSourceConfigForRule,
+    storedEffectRuleText,
 } from "../core/shared-combat.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
@@ -1496,6 +1506,348 @@ approx(normaAllBuffs.damage.multipliers.resistance, 1.15, "Norma cinema 1 should
             ]) approx(score.finalDamage, expected, tag + " score")
         }
     }
+}
+
+// ST06 independent counter-example: single-sided max bound (12956 HP, max 10000, x * 0.02 => 200, NOT 259.12)
+{
+    const maxOnlyCatalog = cloneCatalog(catalog)
+    const maxOnlyBuff = {
+        id: "test.st06.max_only_hp_to_atk",
+        name: { zhCN: "ST06 仅上限反例" },
+        description: { zhCN: "验证仅填来源上限时的公式夹紧" },
+        sourceType: "teammate",
+        scope: "inCombat",
+        effects: [
+            {
+                id: "hp_max_only",
+                type: "formula",
+                scope: "inCombat",
+                stat: "atkFlat",
+                mode: "flat",
+                target: { kind: "default" },
+                source: {
+                    kind: "outOfCombatStat",
+                    stat: "hp",
+                    unit: "storedValue",
+                    variable: "x",
+                    label: { zhCN: "局外生命值" },
+                    max: 10000,
+                },
+                formula: {
+                    expression: "x * 0.02",
+                    valueUnit: "storedValue",
+                },
+            },
+        ],
+    }
+    const maxOnlyValidation = validateMaintenanceItem("teammate-buffs", maxOnlyBuff, {
+        agents: maxOnlyCatalog.agents,
+        agentSkills: maxOnlyCatalog.agentSkills,
+    })
+    assert.equal(maxOnlyValidation.ok, true, `max-only formula should pass maintenance validation: ${maxOnlyValidation.errors.join("; ")}`)
+    maxOnlyCatalog.combatBuffs.push(maxOnlyBuff)
+    const baseHp = calculateInCombatPanel(maxOnlyCatalog, {
+        ...input,
+        driveDiscs: [],
+        combatBuffs: { activeBuffIds: [] },
+    }).outOfCombat.panel.hp
+    const targetHp = 12956
+    const maxOnlyInput = {
+        ...input,
+        driveDiscs: [{
+            id: "st06-hp-disc",
+            setId: "woodpecker_electro",
+            partition: 1,
+            rarity: "S",
+            level: 15,
+            mainStat: { stat: "hpFlat", value: targetHp - baseHp },
+            subStats: [],
+        }],
+        combatBuffs: {
+            activeBuffIds: ["test.st06.max_only_hp_to_atk"],
+        },
+    }
+    const maxOnlyResult = calculateInCombatPanel(maxOnlyCatalog, maxOnlyInput)
+    approx(maxOnlyResult.outOfCombat.panel.hp, 12956, "ST06 setup out-of-combat HP should be 12956")
+    const resolvedRule = maxOnlyResult.inCombat.activeEffects[0].resolvedStats[0]
+    approx(resolvedRule.rawSourceValue, 12956, "ST06 rawSourceValue")
+    approx(resolvedRule.sourceValue, 10000, "ST06 clamped sourceValue with max-only=10000")
+    approx(resolvedRule.value, 200, "ST06 max-only formula value (10000 * 0.02 = 200, not 259.12)")
+
+    // Preview (storedEffectRuleText) must agree with resolveEffectRule for outOfCombatStat max-only
+    const previewMaxOnly = storedEffectRuleText(
+        maxOnlyBuff.effects[0],
+        defaultRuntimeForBuff(maxOnlyBuff),
+        maxOnlyBuff,
+        { agents: maxOnlyCatalog.agents, agentSkills: maxOnlyCatalog.agentSkills },
+        { outOfCombatPanel: maxOnlyResult.outOfCombat.panel },
+    )
+    assert.match(previewMaxOnly, /\+200\b/u, `ST06 outOfCombat preview must show +200, got: ${previewMaxOnly}`)
+
+    // Compiled / dense / fixed scalar / whitebox parity for max-only, min-only, explicit 0, dual-sided, integer
+    const makeOocFormulaCase = (id, source, expression = "x * 0.02", valueUnit = "storedValue") => ({
+        id,
+        name: { zhCN: id },
+        description: { zhCN: "ST07/ST08 test" },
+        sourceType: "teammate",
+        scope: "inCombat",
+        effects: [{
+            id: `${id}_rule`,
+            type: "formula",
+            scope: "inCombat",
+            stat: "atkFlat",
+            mode: "flat",
+            target: { kind: "default" },
+            source: {
+                kind: "outOfCombatStat",
+                stat: "hp",
+                unit: "storedValue",
+                variable: "x",
+                label: { zhCN: "局外生命值" },
+                ...source,
+            },
+            formula: { expression, valueUnit },
+        }],
+    })
+    const oocCases = [
+        ["max-only", { max: 10000 }, 10000, 200, true],
+        ["min-only-below", { min: 15000 }, 15000, 300, true],
+        ["min-only-above", { min: 10000 }, 12956, 259.12, true],
+        ["dual-below", { min: 15000, max: 20000 }, 15000, 300, true],
+        ["dual-inside", { min: 10000, max: 20000 }, 12956, 259.12, true],
+        ["dual-above", { min: 5000, max: 10000 }, 10000, 200, true],
+        ["explicit-max-zero", { max: 0 }, 0, 0, true],
+        ["explicit-min-zero", { min: 0 }, 12956, 259.12, true],
+        ["null-min-with-max", { min: null, max: 10000 }, 10000, 200, false],
+        ["empty-min-with-max", { min: "", max: 10000 }, 10000, 200, false],
+        ["null-max-with-min", { min: 10000, max: null }, 12956, 259.12, false],
+        ["integer-clamp", { max: 10000, integer: true }, 10000, 200, true],
+    ]
+    const baseDisc = {
+        id: "st06-hp-disc",
+        setId: "woodpecker_electro",
+        partition: 1,
+        rarity: "S",
+        level: 15,
+        mainStat: { stat: "hpFlat", value: targetHp - baseHp },
+        subStats: [],
+    }
+    for (const [label, source, expectedSrc, expectedVal, expectCompiled] of oocCases) {
+        const buff = makeOocFormulaCase(`test.st07.${label}`, source)
+        const validation = validateMaintenanceItem("teammate-buffs", buff, {
+            agents: maxOnlyCatalog.agents,
+            agentSkills: maxOnlyCatalog.agentSkills,
+        })
+        assert.equal(validation.ok, true, `ST07 maintenance validation [${label}]: ${validation.errors.join("; ")}`)
+
+        const compiled = compileMonotonicOutOfCombatFormula(buff.effects[0])
+        assert.equal(Boolean(compiled), expectCompiled, `ST07 compileMonotonicOutOfCombatFormula [${label}]`)
+        if (compiled) {
+            approx(compiled.evaluate(12956, 0), expectedVal, `ST07 compiled [${label}] boundDir=0`)
+            assert.ok(compiled.evaluate(12956, 1) >= compiled.evaluate(12956, 0) - 1e-12, `ST07 compiled [${label}] upper >= exact`)
+            assert.ok(compiled.evaluate(12956, -1) <= compiled.evaluate(12956, 0) + 1e-12, `ST07 compiled [${label}] lower <= exact`)
+        }
+
+        const cat = cloneCatalog(catalog)
+        cat.combatBuffs.push(buff)
+        const caseInput = {
+            ...input,
+            driveDiscs: [baseDisc],
+            combatBuffs: { activeBuffIds: [buff.id] },
+        }
+        const full = calculateInCombatPanel(cat, caseInput)
+        const resolved = full.inCombat.activeEffects[0].resolvedStats[0]
+        approx(resolved.sourceValue, expectedSrc, `ST07 resolveEffectRule sourceValue [${label}]`)
+        approx(resolved.value, expectedVal, `ST07 resolveEffectRule value [${label}]`)
+
+        const preview = storedEffectRuleText(
+            buff.effects[0],
+            defaultRuntimeForBuff(buff),
+            buff,
+            { agents: cat.agents, agentSkills: cat.agentSkills },
+            { outOfCombatPanel: full.outOfCombat.panel },
+        )
+        assert.ok(preview.includes(`+${Number(expectedVal.toFixed(2))}`) || preview.includes(`+${expectedVal}`), `ST07 preview [${label}] should contain +${expectedVal}, got: ${preview}`)
+
+        const prep = createInCombatPanelCalculator(cat, caseInput)
+        const stats = new Map([["hpFlat", targetHp - baseHp]])
+        const sets = new Map([["woodpecker_electro", 1]])
+        const index = new Map([["woodpecker_electro", 0]])
+        const values = Float64Array.of(targetHp - baseHp)
+        const counts = Int16Array.of(1)
+        const scorePaths = [
+            ["legacy", prep.scoreOnlyFromSummaryLegacy(stats, sets)],
+            ["summary", prep.scoreOnlyFromSummary(stats, sets)],
+            ["indexed", prep.scoreOnlyFromIndexedSummary(values, ["hpFlat"], counts, ["woodpecker_electro"], index)],
+        ]
+        const dense = prep.compileDensePanelScoreTarget({ statIds: ["hpFlat"], setIds: ["woodpecker_electro"], setIndexById: index })
+        if (expectCompiled) {
+            assert.ok(dense, `ST08 dense compiler should compile [${label}]`)
+            const fixed = dense.compileForSetCounts(counts)
+            scorePaths.push(
+                ["dense", dense.scoreDense(values, counts)],
+                ["scalar", fixed.scoreScalar(values)],
+                ["objective", fixed.scoreObjectiveScalar(values)],
+                ["combined", fixed.scoreCombinedScalar(values)],
+            )
+        } else {
+            assert.equal(dense, null, `ST08 dense compiler should fail closed on null/empty bound [${label}]`)
+        }
+        for (const [k, score] of scorePaths) {
+            approx(score.finalDamage, full.damage.totalFinalDamage, `ST08 parity [${label}/${k}]`)
+        }
+    }
+
+    // ST07: maintenanceValidation allows outOfCombatStat with min > 0 and no defaultValue, rejects declared defaultValue < min
+    assert.equal(
+        validateMaintenanceItem("teammate-buffs", makeOocFormulaCase("test.st07.min_only_no_default", { min: 100 }), {
+            agents: maxOnlyCatalog.agents,
+            agentSkills: maxOnlyCatalog.agentSkills,
+        }).ok,
+        true,
+        "outOfCombatStat formula with min=100 and no defaultValue should pass validation",
+    )
+    assert.equal(
+        validateMaintenanceItem("teammate-buffs", makeOocFormulaCase("test.st07.min_bad_default", { min: 100, defaultValue: 50 }), {
+            agents: maxOnlyCatalog.agents,
+            agentSkills: maxOnlyCatalog.agentSkills,
+        }).ok,
+        false,
+        "outOfCombatStat formula with declared defaultValue=50 < min=100 should fail validation",
+    )
+
+    // ST07: storedPercent unit + integer rounding + directed rounding + compileInitialMasteryAnomalyCritFormula bounds
+    approx(applyFormulaSourceBounds(1.4999999999999, null, null, true, 1), 2, "integer directed round +1 at 1.5-eps")
+    approx(applyFormulaSourceBounds(1.5000000000001, null, null, true, -1), 1, "integer directed round -1 at 1.5+eps")
+    approx(applyFormulaSourceBounds(12956, null, 10000, false, 1), 10000, "upper bound rounding never exceeds max")
+    approx(applyFormulaSourceBounds(500, 1000, null, false, -1), 1000, "lower bound rounding never drops below min")
+    approx(applyFormulaSourceBounds(100, 0, null, false, 0), 100, "explicit min=0 keeps 100")
+    approx(applyFormulaSourceBounds(-5, 0, null, false, 0), 0, "explicit min=0 clamps -5 to 0")
+    approx(applyFormulaSourceBounds(5, null, 0, false, 0), 0, "explicit max=0 clamps 5 to 0")
+    approx(applyFormulaSourceBounds(-5, null, 0, false, 0), -5, "explicit max=0 keeps -5")
+
+    const pctRule = {
+        type: "formula",
+        scope: "inCombat",
+        stat: "atkFlat",
+        source: { kind: "outOfCombatStat", stat: "penRatio", unit: "storedPercent", max: 72, integer: true },
+        formula: { expression: "x * 10", valueUnit: "storedValue" },
+    }
+    const pctCompiled = compileMonotonicOutOfCombatFormula(pctRule)
+    assert.ok(pctCompiled, "storedPercent rule with max=72 and integer=true compiles")
+    approx(pctCompiled.evaluate(0.716, 0), 720, "storedPercent 0.716 -> 71.6 -> round 72 -> 720")
+    approx(pctCompiled.evaluate(0.85, 0), 720, "storedPercent 0.85 -> 85 -> clamp max 72 -> 720")
+
+    const anomalyCritBoundedRule = {
+        type: "formula",
+        scope: "inCombat",
+        stat: "anomalyCritRate",
+        mode: "flat",
+        target: { kind: "anomaly", settlementTypes: ["attribute", "release"] },
+        source: { kind: "outOfCombatStat", stat: "anomalyMastery", unit: "storedValue", max: 180 },
+        formula: { expression: "clamp(10 + max(x - 100, 0) * 0.5, 0, 100)", valueUnit: "storedPercent" },
+    }
+    const anomalyCritFn = compileInitialMasteryAnomalyCritFormula(anomalyCritBoundedRule)
+    assert.ok(anomalyCritFn, "bounded initialMasteryAnomalyCrit rule compiles")
+    approx(anomalyCritFn(250, 0), 0.5, "compileInitialMasteryAnomalyCritFormula honors source.max=180 => (10 + 40)/100 = 0.5")
+    assert.equal(
+        compileInitialMasteryAnomalyCritFormula({
+            ...anomalyCritBoundedRule,
+            source: { ...anomalyCritBoundedRule.source, max: false },
+        }),
+        null,
+        "compileInitialMasteryAnomalyCritFormula rejects boolean max",
+    )
+
+    // ST07: runtime preview & normalizeRuntimeForBuff must not coerce null/"" to 0 or break max-only
+    const runtimeBuff = {
+        id: "test.st07.runtime_bounds",
+        name: { zhCN: "运行时单边边界" },
+        description: { zhCN: "测试" },
+        sourceType: "teammate",
+        scope: "inCombat",
+        effects: [
+            {
+                id: "rt_max_only",
+                type: "formula",
+                stat: "atkFlat",
+                mode: "flat",
+                source: { label: { zhCN: "来源" }, defaultValue: 5000, min: null, max: 10000, integer: true },
+                formula: { expression: "x * 0.02", valueUnit: "storedValue" },
+            },
+            {
+                id: "rt_min_only",
+                type: "formula",
+                stat: "atkFlat",
+                mode: "flat",
+                source: { label: { zhCN: "来源2" }, defaultValue: 5000, min: 1000, max: null, integer: true },
+                formula: { expression: "x * 0.02", valueUnit: "storedValue" },
+            },
+        ],
+    }
+    assert.equal(runtimeSourceConfigForRule(runtimeBuff.effects[0]).min, null, "runtimeSourceConfigForRule min: null stays null")
+    assert.equal(runtimeSourceConfigForRule(runtimeBuff.effects[0]).max, 10000, "runtimeSourceConfigForRule max stays 10000")
+    assert.equal(runtimeSourceConfigForRule(runtimeBuff.effects[1]).min, 1000, "runtimeSourceConfigForRule min stays 1000")
+    assert.equal(runtimeSourceConfigForRule(runtimeBuff.effects[1]).max, null, "runtimeSourceConfigForRule max: null stays null")
+    const rtNorm = normalizeRuntimeForBuff(runtimeBuff, {
+        effects: { rt_max_only: { sourceValue: 12956 }, rt_min_only: { sourceValue: 5000 } },
+    })
+    assert.equal(rtNorm.effects.rt_max_only.sourceValue, 10000, "normalizeRuntimeForBuff clamps max-only integer to 10000")
+    assert.equal(rtNorm.effects.rt_min_only.sourceValue, 5000, "normalizeRuntimeForBuff min-only max:null must not coerce to 0")
+    const rtPreview = storedEffectRuleText(runtimeBuff.effects[0], rtNorm, runtimeBuff, { agents: [], agentSkills: [] })
+    assert.match(rtPreview, /\+200\b/u, `runtime max-only preview must show +200, got: ${rtPreview}`)
+
+    // ST07: illegal bounds (boolean, empty array, array, object, NaN, Infinity, min > max) must be rejected
+    for (const badBound of [true, false, [], [100], {}, NaN, Infinity, -Infinity, "abc"]) {
+        const parsed = parseFormulaSourceBound(badBound)
+        assert.equal(parsed.valid, false, `parseFormulaSourceBound must reject ${JSON.stringify(badBound)}`)
+        const badBuff = makeOocFormulaCase("test.st07.bad", { max: badBound })
+        const badVal = validateMaintenanceItem("teammate-buffs", badBuff, {
+            agents: maxOnlyCatalog.agents,
+            agentSkills: maxOnlyCatalog.agentSkills,
+        })
+        assert.equal(badVal.ok, false, `validateMaintenanceItem must reject illegal max=${JSON.stringify(badBound)}`)
+        assert.equal(compileMonotonicOutOfCombatFormula(badBuff.effects[0]), null, `compiler must reject illegal max=${JSON.stringify(badBound)}`)
+        const badCat = cloneCatalog(catalog)
+        badCat.combatBuffs.push(badBuff)
+        const badMeta = createInCombatPanelCalculator(badCat, {
+            ...input,
+            driveDiscs: [baseDisc],
+            combatBuffs: { activeBuffIds: [badBuff.id] },
+        }).optimizerStatMetadata()
+        assert.equal(badMeta.safeForSuperBound, false, `safeForSuperBound must be false for illegal max=${JSON.stringify(badBound)}`)
+    }
+    assert.equal(parseFormulaSourceBounds({ min: 200, max: 100 }).valid, false, "min > max must be invalid")
+    assert.equal(
+        compileMonotonicInCombatFormula({
+            type: "formula",
+            scope: "inCombat",
+            stat: "dmgBonus",
+            mode: "flat",
+            target: { kind: "default" },
+            source: { kind: "inCombatStat", stat: "critRate", unit: "storedPercent", max: false },
+            formula: { expression: "max(x - 100, 0) * 0.5", valueUnit: "storedPercent" },
+        }),
+        null,
+        "compileMonotonicInCombatFormula must reject boolean max",
+    )
+
+    // Verify existing catalog formula rules with source bounds all have valid bounds
+    let catalogBoundedCount = 0
+    const walkBounds = obj => {
+        if (!obj || typeof obj !== "object") return
+        if (Array.isArray(obj)) { obj.forEach(walkBounds); return }
+        if (obj.type === "formula" && obj.source && (obj.source.min !== undefined || obj.source.max !== undefined || obj.source.integer !== undefined)) {
+            catalogBoundedCount += 1
+            assert.equal(parseFormulaSourceBounds(obj.source).valid, true, `Catalog formula bounds must be valid: ${obj.id ?? obj.stat}`)
+        }
+        for (const v of Object.values(obj)) walkBounds(v)
+    }
+    walkBounds(catalog.agents)
+    walkBounds(catalog.combatBuffs)
+    walkBounds(catalog.wEngines)
+    walkBounds(catalog.driveDiscSets)
+    assert.ok(catalogBoundedCount >= 40, `Expected existing catalog bounded formula rules >= 40, got ${catalogBoundedCount}`)
 }
 
 console.log("formula tests passed")

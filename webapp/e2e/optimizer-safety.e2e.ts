@@ -126,7 +126,7 @@ test("workbench restores only compatible Worker results and keeps the user's con
     await expect(status).toHaveAttribute("data-status", "done")
     const saved = await readEntry()
     expect(saved.resultSchemes).toHaveLength(10)
-    expect(saved.calculationSemanticsVersion).toBe(7)
+    expect(saved.calculationSemanticsVersion).toBe(8)
     expect(JSON.parse(saved.completedSettingsFingerprint)).toMatchObject({
       constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true,
     })
@@ -142,7 +142,7 @@ test("workbench restores only compatible Worker results and keeps the user's con
     await page.evaluate(({ resultsKey, mode }) => {
       const cache = JSON.parse(localStorage.getItem(resultsKey)!)
       const entry = cache.entries["default::yaojiayin"]
-      if (mode === "priority") entry.calculationSemanticsVersion = 6
+      if (mode === "priority") entry.calculationSemanticsVersion = 7
       else entry.completedSettings.enableUpperBoundPruning = false
       localStorage.setItem(resultsKey, JSON.stringify(cache))
     }, { resultsKey, mode })

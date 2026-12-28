@@ -29,6 +29,77 @@ function roundWithBoundDir(value, boundDir = 0) {
     return Math.round(applyBoundDir(value, boundDir))
 }
 
+export function parseFormulaSourceBound(value) {
+    if (value === undefined || value === null || value === "") {
+        return { present: false, value: null, valid: true }
+    }
+    if (typeof value === "string") {
+        const trimmed = value.trim()
+        if (trimmed === "") {
+            return { present: false, value: null, valid: true }
+        }
+        const numeric = Number(trimmed)
+        if (!Number.isFinite(numeric)) {
+            return { present: true, value: Number.NaN, valid: false }
+        }
+        return { present: true, value: numeric, valid: true }
+    }
+    if (typeof value === "number") {
+        if (!Number.isFinite(value)) {
+            return { present: true, value: Number.NaN, valid: false }
+        }
+        return { present: true, value, valid: true }
+    }
+    return { present: true, value: Number.NaN, valid: false }
+}
+
+export function parseFormulaSourceBounds(source = {}) {
+    const minBound = parseFormulaSourceBound(source?.min)
+    const maxBound = parseFormulaSourceBound(source?.max)
+    const hasExplicitBlankOrNull = source?.min === null || source?.max === null
+        || (typeof source?.min === "string" && source.min.trim() === "")
+        || (typeof source?.max === "string" && source.max.trim() === "")
+    const valid = minBound.valid && maxBound.valid
+        && (minBound.value === null || maxBound.value === null || minBound.value <= maxBound.value)
+    return {
+        min: minBound.value,
+        max: maxBound.value,
+        hasMin: minBound.present,
+        hasMax: maxBound.present,
+        hasExplicitBlankOrNull,
+        valid,
+    }
+}
+
+function clampOptionalMinMax(value, min, max) {
+    let result = value
+    if (max !== null && max < result) {
+        result = max
+    }
+    if (min !== null && min > result) {
+        result = min
+    }
+    return result
+}
+
+function normalizeSourceScalar(inputValue, integer, boundDir) {
+    const dir = normalizeBoundDir(boundDir)
+    const numeric = Number(inputValue ?? 0)
+    const finite = Number.isFinite(numeric) ? numeric : 0
+    return integer ? roundWithBoundDir(finite, dir) : applyBoundDir(finite, dir)
+}
+
+export function applyFormulaSourceBounds(inputValue, min = null, max = null, integer = false, boundDir = 0) {
+    return clampOptionalMinMax(normalizeSourceScalar(inputValue, integer, boundDir), min, max)
+}
+
+export function normalizeFormulaSourceInput(inputValue, source = {}, boundDir = 0) {
+    const bounds = parseFormulaSourceBounds(source)
+    const rawSourceValue = normalizeSourceScalar(inputValue, source?.integer === true, boundDir)
+    const sourceValue = clampOptionalMinMax(rawSourceValue, bounds.min, bounds.max)
+    return { rawSourceValue, sourceValue }
+}
+
 // Static panel values precede dynamic formulas. AP/CRIT Rate -> flat ATK conversions run
 // before damage/crit formulas; neither source can be produced by these rules. Output-only
 // damage and crit modifiers are excluded to prevent dependency cycles.
@@ -117,18 +188,9 @@ export function compileInitialMasteryAnomalyCritFormula(rule = {}) {
     } catch {
         return null
     }
-    const evaluate = (rawMastery, boundDir = 0) => {
-        const value = Number(rawMastery ?? 0)
-        const x = Number.isFinite(value) ? applyBoundDir(value, boundDir) : 0
-        return Math.max(0, Math.min(cap, base + Math.max(x - threshold, 0) * rate)) / 100
-    }
-    for (const x of [0, 50, 100, 154, 155, 155.5, 200, 255, 400]) {
-        const expected = evaluateFormulaExpression(expression, { [variable]: x, ...parameters })
-        if (!Number.isFinite(expected) || Math.abs(evaluate(x) * 100 - expected) > 1e-9) {
-            return null
-        }
-    }
-    return evaluate
+    const rawEvaluator = x => Math.max(0, Math.min(cap, base + Math.max(x - threshold, 0) * rate))
+    const wrapped = wrapOutOfCombatFormulaEvaluator(rule, rawEvaluator, expression, variable, parameters)
+    return wrapped ? (rawMastery, boundDir = 0) => wrapped(rawMastery, boundDir) / 100 : null
 }
 
 // Compiles proven-monotone initial-mastery -> anomalyDamageBonus formulas (e.g. Promeia core passive)
@@ -190,23 +252,19 @@ export function compileInitialMasteryReleaseDamageFormula(rule = {}) {
 // Unsupported expressions must retain the ordinary calculator fallback.
 function wrapOutOfCombatFormulaEvaluator(rule, rawEvaluator, expression, variable, parameters) {
     const source = rule.source ?? {}
-    if (source.min === null || source.max === null || source.min === "" || source.max === "") {
+    const bounds = parseFormulaSourceBounds(source)
+    if (!bounds.valid || bounds.hasExplicitBlankOrNull) {
         return null
     }
-    const min = source.min === undefined ? Number.NaN : Number(source.min)
-    const max = source.max === undefined ? Number.NaN : Number(source.max)
+    const min = bounds.min
+    const max = bounds.max
+    const integer = source.integer === true
     const percent = source.unit === "storedPercent"
-    const normalizedInput = (rawValue, boundDir = 0) => {
-        const dir = normalizeBoundDir(boundDir)
-        const value = Number(rawValue ?? 0)
-        const input = Number.isFinite(value) ? applyBoundDir(value * (percent ? 100 : 1), dir) : 0
-        const rounded = source.integer === true ? roundWithBoundDir(input, dir) : input
-        return Math.max(Number.isFinite(min) ? min : rounded, Math.min(Number.isFinite(max) ? max : rounded, rounded))
-    }
+    const scale = percent ? 100 : 1
     const sampleInputs = [
         0, 0.5, 1.2, 1.4, 1.52, 1.56, 1.6, 1.76, 1.8, 2.496, 2.5, 2.808,
         3.432, 3.588, 3.6, 3.68, 3.7, 3.744, 4.0, 50, 70.4, 72, 100, 110, 149.9,
-        150, 150.4, 150.9, 151, 155, 200, 248.64, 300,
+        150, 150.4, 150.9, 151, 154, 155, 155.5, 200, 248.64, 255, 300, 400,
         1000, 1500, 2083, 2266, 2500, 2963, 3000, 3429, 3500, 5000,
         15000, 16000, 20000, 24000, 25999, 26000, 27000, 30000,
     ]
@@ -222,7 +280,12 @@ function wrapOutOfCombatFormulaEvaluator(rule, rawEvaluator, expression, variabl
             return null
         }
     }
-    return (rawValue, boundDir = 0) => rawEvaluator(normalizedInput(rawValue, boundDir), boundDir)
+    return (rawValue, boundDir = 0) => {
+        const dir = normalizeBoundDir(boundDir)
+        const value = Number(rawValue ?? 0)
+        const scaled = Number.isFinite(value) ? value * scale : 0
+        return rawEvaluator(applyFormulaSourceBounds(scaled, min, max, integer, dir), dir)
+    }
 }
 
 const MONOTONE_INITIAL_ENERGY_OUTPUT_STATS = new Set([
@@ -770,7 +833,14 @@ export function compileMonotonicInCombatFormula(rule = {}) {
         }
     }
 
+    const sourceBounds = parseFormulaSourceBounds(rule.source)
+    if (!sourceBounds.valid || sourceBounds.hasExplicitBlankOrNull) return null
+    const min = sourceBounds.min
+    const max = sourceBounds.max
+    const integer = rule.source?.integer === true
+
     const sourceIsPercent = sourceUnitIsPercent(rule.source)
+    const sourceScale = sourceIsPercent ? 100 : 1
     const isStoredPercent = (rule.formula?.valueUnit ?? "storedValue") === "storedPercent"
     return {
         sourceStat,
@@ -778,8 +848,8 @@ export function compileMonotonicInCombatFormula(rule = {}) {
         evaluate(rawPanelValue, boundDir = 0) {
             const dir = normalizeBoundDir(boundDir)
             const numeric = Number(rawPanelValue ?? 0)
-            const rawSource = Number.isFinite(numeric) ? (sourceIsPercent ? numeric * 100 : numeric) : 0
-            const sourceValue = applyBoundDir(rawSource, dir)
+            const rawSource = Number.isFinite(numeric) ? numeric * sourceScale : 0
+            const sourceValue = applyFormulaSourceBounds(rawSource, min, max, integer, dir)
             const formulaValue = rawEval(sourceValue, dir)
             return isStoredPercent ? formulaValue / 100 : formulaValue
         },
@@ -932,16 +1002,24 @@ export function evaluateInCombatFormulaRule(rule = {}, panel = {}) {
     }
     const expression = String(rule.formula?.expression ?? "").trim()
     const source = inCombatFormulaSourceValue(rule, panel)
+    const bounds = parseFormulaSourceBounds(rule.source)
+    const sourceValue = applyFormulaSourceBounds(
+        source.sourceValue,
+        bounds.min,
+        bounds.max,
+        rule.source?.integer === true,
+        0,
+    )
     const parameterValues = formulaParameterValues(rule)
     const formulaValue = evaluateFormulaExpression(expression, {
-        x: source.sourceValue,
+        x: sourceValue,
         ...parameterValues,
     })
     const valueUnit = rule.formula?.valueUnit ?? "storedValue"
     const value = valueUnit === "storedPercent" ? formulaValue / 100 : formulaValue
     return {
         ...rule,
-        sourceValue: source.sourceValue,
+        sourceValue,
         rawSourceValue: source.rawSourceValue,
         sourceUnit: source.sourceUnit,
         parameterValues,

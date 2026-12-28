@@ -1,4 +1,13 @@
-import { serializeDataFile } from "../backend/data-file-serializer.js"
+import {
+    COMPACT_INLINE_MAX_BYTES,
+    CATALOG_RESPONSE_LIMIT_BYTES,
+    SEED_FILE_LIMIT_BYTES,
+    capacityThresholdBytes,
+    capacityTier,
+    collectCapacityWarnings,
+    combineMaintenanceWarnings,
+    serializeDataFile,
+} from "../backend/data-file-serializer.js"
 import { spawnSync } from "node:child_process"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
@@ -799,6 +808,8 @@ for (const file of [...expectedValidationCatalogs, "user_drive_discs.example.jso
     checkSeedSize(source, file)
     const payload = JSON.parse(source)
     const saved = serializeDataFile(file, payload)
+    checkSeedSize(saved, file)
+    assert.ok(saved.endsWith("\n") && !saved.endsWith("\n\n"), `${file} must keep one trailing LF`)
     assert.deepEqual(JSON.parse(saved), payload)
     assert.equal(serializeDataFile(file, JSON.parse(saved)), saved)
     // The release copies each tracked seed byte-for-byte. A source archive may lack Git history.
@@ -816,6 +827,93 @@ function checkSeedSize(content, file) {
 const boundary = "盘" + " ".repeat(seedLimit - 3)
 checkSeedSize(boundary, "limit")
 assert.throws(() => checkSeedSize(boundary + " ", "oversize"), /1048577 bytes/)
+
+{
+    const sizedInline = targetBytes => ({ k: "x".repeat(targetBytes - Buffer.byteLength('{"k":""}', "utf8")) })
+    const exactText = serializeDataFile("agents.json", sizedInline(COMPACT_INLINE_MAX_BYTES))
+    assert.ok(!exactText.slice(0, -1).includes("\n"), "240-byte inline value must stay on one line")
+    assert.equal(Buffer.byteLength(exactText.trimEnd(), "utf8"), COMPACT_INLINE_MAX_BYTES)
+    assert.ok(serializeDataFile("agents.json", sizedInline(COMPACT_INLINE_MAX_BYTES + 1)).slice(0, -1).includes("\n"), "241-byte value must expand to multiple lines")
+    let chineseFit = 0
+    while (Buffer.byteLength(serializeDataFile("agents.json", { k: "盘".repeat(chineseFit + 1) }).trimEnd(), "utf8") <= COMPACT_INLINE_MAX_BYTES) chineseFit += 1
+    const chineseFitBytes = Buffer.byteLength(serializeDataFile("agents.json", { k: "盘".repeat(chineseFit) }).trimEnd(), "utf8")
+    assert.ok(chineseFitBytes <= COMPACT_INLINE_MAX_BYTES && chineseFitBytes + 3 > COMPACT_INLINE_MAX_BYTES)
+    assert.ok(!serializeDataFile("agents.json", { k: "盘".repeat(chineseFit) }).trimEnd().includes("\n"), "Chinese string within 240 UTF-8 bytes stays inline")
+    assert.ok(serializeDataFile("agents.json", { k: "盘".repeat(chineseFit + 1) }).slice(0, -1).includes("\n"), "one more 3-byte Chinese character crosses the 240-byte line budget")
+
+    const special = {
+        zLast: "中文与 emoji 🚀 保持 UTF-8",
+        aFirst: [3, 1, 0.30000000000000004, 1e-7, -12.345678901234567, true, null, { b: 2, a: 1 }],
+        nested: { inner: [{ k: "v", n: 1.2345678901234567 }] },
+        longLeaf: { label: "盘".repeat(100), value: 1 },
+    }
+    const specialText = serializeDataFile("agent_skills.json", special)
+    assert.deepEqual(JSON.parse(specialText), special)
+    assert.equal(serializeDataFile("agent_skills.json", JSON.parse(specialText)), specialText)
+    assert.deepEqual(Object.keys(JSON.parse(specialText)), ["zLast", "aFirst", "nested", "longLeaf"])
+    assert.ok(specialText.includes("中文与 emoji 🚀 保持 UTF-8"))
+    assert.ok(specialText.includes('{"k":"v","n":1.2345678901234567}'), "short nested containers stay compact on one line")
+    assert.ok(specialText.split("\n").some(line => line.includes('"longLeaf": {')), "oversized inline container expands across lines")
+
+    const sparse = new Array(80)
+    sparse[1] = { pad: "值".repeat(80) }
+    const nonJson = { list: sparse, omitted: undefined, fn: () => 1 }
+    const nonJsonText = serializeDataFile("agents.json", nonJson)
+    assert.deepEqual(JSON.parse(nonJsonText), JSON.parse(JSON.stringify(nonJson)), "sparse arrays and undefined fields serialize through native JSON semantics")
+}
+
+{
+    const t85 = capacityThresholdBytes(SEED_FILE_LIMIT_BYTES, 0.85)
+    const t90 = capacityThresholdBytes(SEED_FILE_LIMIT_BYTES, 0.9)
+    assert.equal(t85, 891290)
+    assert.equal(t90, 943719)
+    assert.equal(capacityTier(t85 - 1, SEED_FILE_LIMIT_BYTES), null)
+    assert.equal(capacityTier(t85, SEED_FILE_LIMIT_BYTES), "85")
+    assert.equal(capacityTier(t90 - 1, SEED_FILE_LIMIT_BYTES), "85")
+    assert.equal(capacityTier(t90, SEED_FILE_LIMIT_BYTES), "90")
+    assert.equal(capacityTier(SEED_FILE_LIMIT_BYTES, SEED_FILE_LIMIT_BYTES), "90")
+    assert.equal(capacityTier(SEED_FILE_LIMIT_BYTES + 1, SEED_FILE_LIMIT_BYTES), "over")
+
+    const warn = input => collectCapacityWarnings(input).join("；")
+    assert.equal(warn({ fileName: "agents.json", savedFileBytes: t85 - 1 }), "")
+    assert.match(warn({ fileName: "agents.json", savedFileBytes: t85 }), /^容量提醒：agents\.json 保存后已达 1 MiB 上限的 85% 以上/)
+    assert.match(warn({ fileName: "agents.json", savedFileBytes: t90 - 1 }), /85% 以上/)
+    assert.doesNotMatch(warn({ fileName: "agents.json", savedFileBytes: t90 - 1 }), /90% 以上/)
+    assert.match(warn({ fileName: "agents.json", savedFileBytes: t90 }), /容量警告：.*90% 以上/)
+    const exactLimitWarning = warn({ fileName: "agents.json", savedFileBytes: SEED_FILE_LIMIT_BYTES })
+    assert.match(exactLimitWarning, /90% 以上/)
+    assert.doesNotMatch(exactLimitWarning, /校验会失败/)
+
+    const overWarning = warn({ fileName: "agent_skills.json", savedFileBytes: SEED_FILE_LIMIT_BYTES + 1 })
+    assert.match(overWarning, /保存后超过 1 MiB/)
+    assert.match(overWarning, /本地资料已保存/)
+    assert.match(overWarning, /生产发布单文件校验会失败/)
+    assert.doesNotMatch(overWarning, /磁盘原文件|阈值|1048577|943719/)
+    assert.ok(overWarning.length < 100, `file warning stays concise for the UI: ${overWarning}`)
+
+    const r85 = capacityThresholdBytes(CATALOG_RESPONSE_LIMIT_BYTES, 0.85)
+    const r90 = capacityThresholdBytes(CATALOG_RESPONSE_LIMIT_BYTES, 0.9)
+    assert.equal(collectCapacityWarnings({ fileName: "agents.json", savedFileBytes: 100, catalogResponseBytes: r85 - 1 }).length, 0)
+    assert.match(warn({ fileName: "agents.json", savedFileBytes: 100, catalogResponseBytes: r85 }), /目录响应.*85% 以上/)
+    assert.match(warn({ fileName: "agents.json", savedFileBytes: 100, catalogResponseBytes: r90 }), /目录响应.*90% 以上/)
+    assert.doesNotMatch(warn({ fileName: "agents.json", savedFileBytes: 100, catalogResponseBytes: CATALOG_RESPONSE_LIMIT_BYTES - 1 }), /严格小于/)
+    const exactResponseLimit = warn({ fileName: "agents.json", savedFileBytes: 100, catalogResponseBytes: CATALOG_RESPONSE_LIMIT_BYTES })
+    assert.match(exactResponseLimit, /达到或超过 4 MiB/)
+    assert.match(exactResponseLimit, /严格小于 4 MiB/)
+    const overResponse = warn({ fileName: "agents.json", savedFileBytes: 100, catalogResponseBytes: CATALOG_RESPONSE_LIMIT_BYTES + 1 })
+    assert.match(overResponse, /达到或超过 4 MiB/)
+    assert.match(overResponse, /本地资料已保存/)
+
+    const combined = combineMaintenanceWarnings(
+        "资料已保存，历史待恢复；无需重复提交。",
+        collectCapacityWarnings({ fileName: "agents.json", savedFileBytes: t85 }),
+        "资料已保存，历史待恢复；无需重复提交。",
+    )
+    assert.ok(combined.includes("资料已保存，历史待恢复；无需重复提交。"))
+    assert.ok(combined.includes("容量提醒："))
+    assert.ok(!combined.includes("。；"), "combined warnings must not produce awkward 。； punctuation")
+    assert.equal(combined.indexOf("资料已保存，历史待恢复"), combined.lastIndexOf("资料已保存，历史待恢复"), "duplicate warnings are deduplicated without dropping distinct ones")
+}
 includes(validationWorker, "trap cleanup EXIT")
 includes(validationWorker, "trap on_signal HUP INT TERM")
 assert.match(validationWorker, /on_signal\(\)[\s\S]*trap '' HUP INT TERM[\s\S]*exit 128/)

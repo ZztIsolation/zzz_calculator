@@ -19,6 +19,7 @@ import {
 import { formatStoredStatValue } from "@core/shared-combat.js"
 import { formatNumber, formatPercent, statLabel } from "@/utils/format"
 import {
+  buildPriorityGoalGuidance,
   formatPriorityDelta,
   formatPriorityPanelStat,
   formatPriorityUiTarget,
@@ -147,13 +148,19 @@ const goalProgressRows = computed(() => {
           : hasGap
             ? `差 ${formatPriorityDelta(stat, item.gap!)}`
             : "—"
-        const guidance = item.met === true
-          ? "已满足本级门槛，多余词条可用于后续优先级属性或输出提升。"
-          : !hasGap
-            ? "暂无当前局外面板数据，请先选择驱动盘。"
-            : stat === "energyRegen"
-              ? "优先检查 6 号位回能主词条及 2 件套回能套装。"
-              : `可从 4/5/6 号位主词条或对应副词条补足剩余 ${formatPriorityDelta(stat, item.gap!)}。`
+        const guidance = item.met !== true && !hasGap
+          ? "暂无当前局外面板数据，请先选择驱动盘。"
+          : buildPriorityGoalGuidance({
+              stat,
+              type: item.type,
+              met: item.met,
+              gap: item.gap,
+              uiTargetValue: item.uiTargetValue,
+              meta: props.meta,
+              catalog: props.catalog,
+              driveDiscs: props.input?.driveDiscs,
+              rule: resolved[index],
+            })
         return {
           key: `goal-${index}-${stat}`,
           rank: index + 1,
@@ -175,9 +182,15 @@ const goalProgressRows = computed(() => {
         targetText: "最大化",
         gapText: "—",
         met: true,
-        guidance: stat === "energyRegen"
-          ? "查看 6 号位回能主词条及摇摆爵士/月光骑士颂等 2 件套组合。"
-          : "在满足前序达标门槛后，尽量保留该属性更高的驱动盘组合。",
+        guidance: buildPriorityGoalGuidance({
+          stat,
+          type: "maximize",
+          met: true,
+          meta: props.meta,
+          catalog: props.catalog,
+          driveDiscs: props.input?.driveDiscs,
+          rule: resolved[index],
+        }),
       }
     })
   } catch {
@@ -576,8 +589,8 @@ function lastPoint(item: any) {
 
       <template v-else-if="activeView === 'goals'">
         <div v-if="!goalProgressRows.length" class="empty-state">当前未配置属性优先目标。</div>
-        <div v-else class="analysis-table-wrap" data-testid="analysis-goal-progress">
-          <table class="data-table analysis-table">
+        <div v-else class="analysis-table-wrap analysis-goal-table-wrap" data-testid="analysis-goal-progress">
+          <table class="data-table analysis-table analysis-goal-table">
             <thead>
               <tr>
                 <th>优先级</th>
@@ -590,12 +603,12 @@ function lastPoint(item: any) {
             </thead>
             <tbody>
               <tr v-for="row in goalProgressRows" :key="row.key">
-                <td class="num">#{{ row.rank }} {{ row.kindLabel }}</td>
-                <td><strong>{{ row.statLabel }}</strong></td>
-                <td class="num">{{ row.currentText }}</td>
-                <td class="num">{{ row.targetText }}</td>
-                <td class="num" :class="row.met ? 'goal-cell-ok' : 'goal-cell-warn'">{{ row.gapText }}</td>
-                <td class="goal-guidance-cell">{{ row.guidance }}</td>
+                <td class="num" data-label="优先级">#{{ row.rank }} {{ row.kindLabel }}</td>
+                <td data-label="属性"><strong>{{ row.statLabel }}</strong></td>
+                <td class="num" data-label="当前局外值">{{ row.currentText }}</td>
+                <td class="num" data-label="推荐/设定目标">{{ row.targetText }}</td>
+                <td class="num" :class="row.met ? 'goal-cell-ok' : 'goal-cell-warn'" data-label="状态与差距">{{ row.gapText }}</td>
+                <td class="goal-guidance-cell" data-label="参考方向">{{ row.guidance }}</td>
               </tr>
             </tbody>
           </table>
@@ -1304,5 +1317,63 @@ function lastPoint(item: any) {
   min-width: 240px;
   line-height: 1.45;
   color: var(--app-text-secondary);
+}
+</style>
+
+<style scoped>
+@container ui-layout (max-width: 520px) {
+  .analysis-goal-table-wrap {
+    overflow-x: visible;
+  }
+
+  .analysis-goal-table,
+  .analysis-goal-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .analysis-goal-table thead {
+    display: none;
+  }
+
+  .analysis-goal-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: 8px 10px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--app-border);
+  }
+
+  .analysis-goal-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .analysis-goal-table td,
+  .analysis-table td.goal-guidance-cell {
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    min-width: 0;
+    padding: 0;
+    border-bottom: 0;
+    font-size: 12px;
+    line-height: 1.4;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .analysis-goal-table td::before {
+    content: attr(data-label);
+    color: var(--app-muted);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: normal;
+  }
+
+  .analysis-goal-table td.goal-guidance-cell {
+    grid-column: 1 / -1;
+  }
 }
 </style>

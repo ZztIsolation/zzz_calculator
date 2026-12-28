@@ -1419,6 +1419,7 @@ const workbenchObjectiveDisplay = computed(() => evaluateWorkbenchObjectiveDispl
   sameAsReference: optimalComparison.value.sameLoadout,
   isStale: buildStore.discMode === "optimized" && (optimizerResultsAreStale.value || optimizerInventoryStale.value),
   isManualOutsideReference: buildStore.discMode !== "optimized",
+  candidateSchemes: topOptimizedResultSchemes.value,
 }))
 const showDriveDiscComparisonPercentage = computed(() => !workbenchObjectiveDisplay.value.active && optimalComparison.value.visible)
 const canOpenOptimizerComparison = computed(() => topOptimizedResultSchemes.value.length > 0 && !optimizerStore.resultsAreProvisional)
@@ -2697,10 +2698,10 @@ function formatPercentValue(value: any) {
             </template>
 
             <template v-else-if="workbenchObjectiveDisplay.unmetNotice">
-              <span class="opt-status-text" data-testid="optimizer-unmet-notice" :title="workbenchObjectiveDisplay.unmetNotice">
+              <span class="opt-status-text" data-testid="optimizer-unmet-notice" :title="workbenchObjectiveDisplay.unmetNoticeTitle || workbenchObjectiveDisplay.unmetNotice">
                 {{ workbenchObjectiveDisplay.unmetNotice }}
               </span>
-              <span class="opt-status-pill">未全达标</span>
+              <span class="opt-status-pill">{{ workbenchObjectiveDisplay.unmetNoticePill || '未全达标' }}</span>
             </template>
 
             <template v-else-if="optimizerProgressVisible || restoredResultsNoteText">

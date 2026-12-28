@@ -16,6 +16,8 @@
 
 ## 计算与 Buff
 
+- [公式来源范围](modeling.md#公式来源范围)须用独立算例覆盖无界、单边、双边、零、百分比和整数临界输入。分别核对实际生效值、预览、白盒、编译评分与反解门槛。自动面板来源未声明默认值时，不得用虚构的零值拒绝正下限。队友手填数值与主控投影分别验证。入口见[公式测试](../tests/formula.test.js)和[优化目标](../tests/optimizer-objectives.test.js)。
+
 生命附伤测试应在固定攻击力时分开改变局内生命、技能等级和影画，核对末击与非末击。紊乱定向测试应在相同基底下比较不同技能来源及手填倍率。见[知更鸟](../tests/robin-damage.test.js)、[照](../tests/zhao-damage.test.js)、[卢西娅](../tests/lucia-elowen-damage.test.js)、[卡芙卡](../tests/kafka-damage.test.js)及[优化器穷举对照](../tests/fixtures/optimizer-safety-cases.js)。
 
 验证入口：[公式](../tests/formula.test.js)、[效果目标](../tests/effect-rule-targets.test.js)、[白盒](../tests/damage-whitebox.test.js)、[自定义 Buff](../tests/custom-buffs.test.js)、[Buff 组件](../webapp/src/components/BuffPickerModal.test.ts)。
@@ -47,7 +49,7 @@
 - 新建角色在首次提交前把内部编号保存到草稿，恢复后沿用相同编号和条件创建请求。未提供编号的直接 API 请求仍由后端分配。保存或删除时连接中断、回执无法解析或缺少成功凭据，维护页提示核对并阻止再次提交。明确已落盘但目录刷新失败时只允许重试刷新。
 - 目录规范化成功但元数据构建失败时，同一请求的目录和元数据缓存一起失效。重试必须能重新下载，迟到的旧请求不能清除新缓存。
 
-`test:production-deploy-manager` 按 UTF-8 字节核对每个验证种子文件的 1 MiB 上限，同列工作区相对 HEAD 的变化和维护序列化大小。`test:catalog-loader` 单独核对未压缩目录响应小于 4 MiB。模拟 gzip、浏览器实际传输、JSON 解析和重建索引分别记录，浏览器测量见[优化器基准](#优化器)。
+`test:production-deploy-manager` 按 UTF-8 字节分别核对磁盘文件和维护保存结果的 1 MiB 上限。角色、技能目录只紧凑排版，保留键序、数组顺序、值和单个末尾换行，再次保存应逐字节一致。保存后的文件和成功刷新后的目录响应分别在占用达到 85%、90% 时提醒，超过发布限制不阻断本地保存。容量提示不能覆盖历史恢复和刷新失败信息。`test:catalog-loader` 单独核对未压缩目录响应小于 4 MiB。模拟 gzip、浏览器实际传输、JSON 解析和重建索引分别记录，浏览器测量见[优化器基准](#优化器)。
 
 验证入口：[维护校验](../tests/maintenance-validation.test.js)、[角色 API](../tests/agent-maintenance-api.test.js)、[维护界面](../webapp/src/views/MaintenanceView.test.ts)、[真实浏览器保存](../webapp/e2e/agent-maintenance.e2e.ts)。布局细节见[布局契约](frontend-layout-contract.md)。
 
@@ -137,6 +139,7 @@
 
 - 浏览器固定使用 `exact-super-bound`，默认开启严格白名单安全上界剪枝（`enableUpperBoundPruning: true`）。忽略请求注入的分片、内部任务和全局截止值，未命中白名单或未证明安全的规则（未知规则类型、未知修饰器操作、未知门槛字段、带上限门槛、未知公式来源或负值增益）自动回退到精确 `map` 评分并完整枚举。Node 保留公开算法名、输入输出、进度和取消契约，`exact-legacy` 用于完整枚举对照。关闭剪枝记为 `pruning-disabled`，未通过白名单/上界判定记为 `unproven-bound`。
 - [独立穷举](../tests/optimizer-safety.test.js) 用普通计算逐套核对全目录全部可见角色（输出优先）及 13 位辅助推荐目标和合成白名单 fail-closed 反例的伤害、详情与完整排名，动态门槛使用夹具给出的独立值。回能的原始精度另用[跨舍入边界用例](../tests/optimizer-objectives.test.js)核对。构建后用[浏览器对照](../webapp/e2e/optimizer-safety.e2e.ts)及既有 Worker E2E 直接复验正式产物。
+- [上界异常对照](../tests/optimizer-leaf-bound-guard.test.js)覆盖属性达标、最大化、输出及有限值相加溢出。不能用无效上界淘汰候选或跳到后续优先级，只有证实硬下限不可达到时才允许按下限失败淘汰。有效零分与缺少评分必须区分。
 - 排名按每个分数独立取排序值，同一排序值以盘序及 ID 决定先后。绝对值小于一万时排序保留八位小数，其余保留十三位有效数字。仅排序使用此口径，展示分数、实际伤害与剪枝保护容差不变。在现有排序键相同的极少数情况下按原始盘号逐槽区分。验证临界近分、并行任务不同完成顺序及穷举一致性，最后一个四件套分支报告进度后再检查取消。
 - Node 并行合并结果前再次核实取消状态，已取消的任务不发布完成结果。开发与生产模式按同一个原始 Store 对象识别会话，不同 Pinia 实例各自拥有浏览器 Worker，切换到预估或释放运行环境时清除临时榜与等待状态。允许优化无解时返回空列表。单个方案须有合法排名、有限分数和非空驱动盘列表，逐项核对盘 ID（含整数 ID），稀疏数组不能替代实际结果。
 - “严格精准”必须保持完整 Top 10 驱动盘 ID、稳定顺序和浮点误差契约，合法方案不足 10 套时返回全部。`exact-legacy`、`exact-super-bound`、Node 并行和浏览器 Worker 在各类合法筛选后必须保留完整候选，不得在枚举前执行未经证明的单盘 dominance 删除，`candidateCountsBySlot` 与 `estimatedCombinationCount` 以完整合法空间为基准；非精准 `heuristic-potential` 可压缩候选，但等属性盘的稳定比较与最终结果统一用“来源顺序、驱动盘 ID”字典序，不得形成互相支配或空槽。完整候选空间仍可使用已声明安全的普通上界、后缀 Top-K 上界和异放 `releaseIntervalBound` 剪枝。

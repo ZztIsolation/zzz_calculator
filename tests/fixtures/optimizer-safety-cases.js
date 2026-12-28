@@ -218,7 +218,9 @@ export function safetyCases(catalog) {
     const derived = { ...shared, type: "derived", ratio: 2 }
     const formula = { ...shared, type: "formula", source: { ...shared.source, variable: "x" },
         formula: { expression: "x * 0.02", valueUnit: "storedValue" } }
+    const cappedFormula = { ...formula, source: { ...formula.source, max: 10000 } }
     const skillCatalog = withRobinSkill(catalog, rawRobin, derived)
+    const cappedFormulaSkillCatalog = withRobinSkill(catalog, rawRobin, cappedFormula)
     const manual = rule => ({
         activeBuffIds: ["agent:robin.corePassive"],
         manualEffects: [{ id: "manual-conversion", scope: "inCombat", effects: [rule] }],
@@ -241,6 +243,18 @@ export function safetyCases(catalog) {
             }
         }
     }
+    cases.push({
+        label: "skill-formula-max-only 15+1 damage",
+        catalog: cappedFormulaSkillCatalog,
+        store: robinStore(15, 1),
+        input: robinInput({}, null),
+        targets: {},
+        expectedCount: 10,
+        expectedFirstId: "high-0",
+        expectedScore: 144230.920038,
+        expectedAtk: 1779 + 10000 * 0.02,
+        requiresFallback: false,
+    })
 
     const frenzy = "agent:jane_doe.skill.frenzy"
     for (const low of [15, 64]) {
