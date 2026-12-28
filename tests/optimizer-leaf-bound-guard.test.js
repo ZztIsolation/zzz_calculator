@@ -373,4 +373,132 @@ const finiteScores = [0, 42.5]
     }
 }
 
+// 5. Static external negative debuffs (Boss encounters) and runtimeParameter teammate buffs
+// must preserve safeForSuperBound pruning and exact Top-10 parity, while manual negative buffs
+// and monotonicity-inverting debuffs must remain fail-closed.
+{
+    const { fileURLToPath } = await import("node:url")
+    const { loadCalculatorContext, createInCombatPanelCalculator } = await import("../backend/calculator.js")
+    const { createDriveDiscOptimizerRuntime, optimizeDriveDiscs } = await import("../core/driveDiscOptimizer-core.js")
+    const { resolveDefaultCalculationConfig } = await import("../core/defaultCalculationConfig.js")
+
+    const catalog = await loadCalculatorContext(fileURLToPath(new URL("../", import.meta.url)))
+    const sunbringer = catalog.agentsMap.get("sunbringer")
+    assert.ok(sunbringer, "sunbringer agent must exist in catalog")
+    const sunbringerWEngine = catalog.wEngines.find(w => w.specialty === sunbringer.specialty)?.id ?? catalog.wEngines[0].id
+    const sunbringerCalc = resolveDefaultCalculationConfig(sunbringer.defaultCalculationConfig, 0, 0)
+    const [fourA, fourB] = sunbringer.preferredDriveDiscs.defaultSetIds
+
+    // Verify all catalog Boss encounters & runtimeParameter teammate buffs stay safeForSuperBound=true
+    const mustStaySafeBuffIds = [
+        "boss_encounter.newborn_knot_nameless_vessel.v3_4.p1",
+        "boss_encounter.kusariku.v3_4.p3",
+        "boss_encounter.scorched_horizon_phaethon.v3_4.p1",
+        "boss_encounter.molten_hunt.v3_3.p3",
+        "juhufu.potential.fierce_tiger",
+        "rina.potential.perfect_service",
+        "koleda.potential.demolition_operation",
+        "remielle_dan.core_passive.alienation",
+        "remielle_dan.additional.fragrant_invitation",
+        "kafka.additional.forgiveness_not_mercy",
+    ]
+    for (const buffId of mustStaySafeBuffIds) {
+        assert.ok(catalog.combatBuffs.some(b => b.id === buffId), `catalog buff must exist: ${buffId}`)
+        const calc = createInCombatPanelCalculator(catalog, {
+            agentId: "sunbringer", coreSkillLevel: "F", cinemaLevel: 0, potentialLevel: 0,
+            wEngineId: sunbringerWEngine, wEngineModificationLevel: 1,
+            combatBuffs: { activeBuffIds: [buffId, `driveDisc4pc:${fourA}.self`] },
+            damage: sunbringerCalc,
+        })
+        const meta = calc.optimizerStatMetadata({ minimums: {} })
+        assert.equal(meta.safeForSuperBound, true, `buff ${buffId} must keep safeForSuperBound=true`)
+    }
+
+    // Manual negative buffs must remain fail-closed (regression contract)
+    {
+        const calc = createInCombatPanelCalculator(catalog, {
+            agentId: "sunbringer", coreSkillLevel: "F", cinemaLevel: 0, potentialLevel: 0,
+            wEngineId: sunbringerWEngine, wEngineModificationLevel: 1,
+            combatBuffs: {
+                activeBuffIds: [`driveDisc4pc:${fourA}.self`],
+                manualStats: [{ id: "neg-manual", stat: "critDmg", value: -10, mode: "flat" }],
+            },
+            damage: sunbringerCalc,
+        })
+        const meta = calc.optimizerStatMetadata({ minimums: {} })
+        assert.equal(meta.safeForSuperBound, false, "manual negative buff must remain fail-closed")
+        assert.equal(meta.strictMonotonic, false, "manual negative buff must disable strictMonotonic")
+    }
+
+    // Extreme monotonicity-inverting static boss debuffs must also fail-closed
+    for (const [stat, value] of [["critDmg", -80], ["anomalyDamageBonus", -150]]) {
+        const fakeBoss = {
+            id: `boss_encounter.synthetic_invert_${stat}`,
+            name: { zhCN: "反号测试敌情" },
+            sourceType: "boss",
+            scope: "inCombat",
+            effects: [{ id: "inv", type: "fixed", stat, mode: "flat", value, target: { kind: "default" } }],
+        }
+        const syntheticCatalog = {
+            ...catalog,
+            combatBuffs: [...catalog.combatBuffs, fakeBoss],
+            combatBuffsMap: new Map(catalog.combatBuffsMap).set(fakeBoss.id, fakeBoss),
+        }
+        const calc = createInCombatPanelCalculator(syntheticCatalog, {
+            agentId: "sunbringer", coreSkillLevel: "F", cinemaLevel: 0, potentialLevel: 0,
+            wEngineId: sunbringerWEngine, wEngineModificationLevel: 1,
+            combatBuffs: { activeBuffIds: [fakeBoss.id, `driveDisc4pc:${fourA}.self`] },
+            damage: sunbringerCalc,
+        })
+        const meta = calc.optimizerStatMetadata({ minimums: {} })
+        assert.equal(meta.safeForSuperBound, false, `inverting boss debuff (${stat}=${value}) must fail-closed`)
+    }
+
+    // Sunbringer multi-4pc + free-2pc + Boss + minimums: sync, iterative async, and brute-force must match Top-10 identically
+    const smallDiscs = []
+    let seq = 1
+    const mains = { 1: ["hpFlat", 2200], 2: ["atkFlat", 316], 3: ["defFlat", 184], 4: ["critDmg", 48], 5: ["fireDmg", 30], 6: ["defPct", 30] }
+    for (const setId of [fourA, fourB, "woodpecker_electro"]) {
+        for (let slot = 1; slot <= 6; slot += 1) {
+            const count = setId === "woodpecker_electro" ? 1 : 2
+            for (let i = 0; i < count; i += 1) {
+                smallDiscs.push({
+                    id: `sb-parity-${seq}`, ownerId: "default", setId, partition: slot, rarity: "S", level: 15,
+                    mainStat: { stat: mains[slot][0], value: mains[slot][1] },
+                    subStats: [
+                        { stat: "defPct", value: 4.8 * (1 + ((seq + slot) % 3)) },
+                        { stat: "critRate", value: 2.4 * (1 + ((seq + i) % 4)) },
+                        { stat: "critDmg", value: 4.8 * (1 + ((seq * 2) % 4)) },
+                        { stat: "penFlat", value: 9 * (1 + (seq % 3)) },
+                    ],
+                    source: { type: "test", sequence: seq++ },
+                })
+            }
+        }
+    }
+    const store = { version: 1, currentOwnerId: "default", owners: [{ id: "default" }], driveDiscs: smallDiscs, imports: [], driveDiscLoadouts: [] }
+    const baseInput = {
+        agentId: "sunbringer", coreSkillLevel: "F", cinemaLevel: 0, potentialLevel: 0,
+        wEngineId: sunbringerWEngine, wEngineModificationLevel: 1,
+        combatBuffs: { activeBuffIds: ["boss_encounter.newborn_knot_nameless_vessel.v3_4.p1", "juhufu.potential.fierce_tiger"] },
+        damage: sunbringerCalc,
+        settings: {
+            fourPieceSetIds: [fourA, fourB], twoPieceSetIds: [],
+            minimums: { critRate: 50 }, minimumPercentUnit: "percent",
+            algorithm: "exact-super-bound", disableParallel: true,
+        },
+    }
+    const brute = optimizeDriveDiscs(catalog, store, { ...baseInput, settings: { ...baseInput.settings, enableUpperBoundPruning: false } })
+    const prunedSync = optimizeDriveDiscs(catalog, store, { ...baseInput, settings: { ...baseInput.settings, enableUpperBoundPruning: true } })
+    const runtime = createDriveDiscOptimizerRuntime({ yieldControl: () => Promise.resolve() })
+    const prunedAsync = await runtime.createJob(catalog, store, { ...baseInput, settings: { ...baseInput.settings, enableUpperBoundPruning: true } }).run({ chunkSize: 16, yieldIntervalMs: 0 })
+
+    const sigOf = res => res.results.map(r => `${r.fourPieceSetId}:${r.driveDiscs.map(d => d.id).join(",")}:${r.score.toFixed(6)}`)
+    assert.ok(brute.results.length === 10, "sunbringer parity store must produce 10 results")
+    assert.ok(prunedSync.metrics.prunedBySuperBound > 0, "sunbringer with boss+teammate buffs must prune")
+    assert.ok(prunedAsync.metrics.prunedBySuperBound > 0, "sunbringer async with boss+teammate buffs must prune")
+    assert.deepEqual(sigOf(prunedSync), sigOf(brute), "sunbringer pruned sync must match brute-force Top-10")
+    assert.deepEqual(sigOf(prunedAsync), sigOf(brute), "sunbringer iterative async must match brute-force Top-10")
+}
+
 console.log("optimizer-leaf-bound-guard passed")

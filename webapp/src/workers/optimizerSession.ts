@@ -71,9 +71,12 @@ function createSession() {
     }
   }
 
-  function catalogForWorker(catalog: object) {
+  function catalogForWorker(catalog: object, knownFingerprint = "") {
     const rawCatalog = toRaw(catalog)
-    const fingerprint = JSON.stringify(rawCatalog, (_key, value) => value instanceof Map
+    if (knownFingerprint && rawCatalog === catalogSource && knownFingerprint === catalogFingerprint) {
+      return undefined
+    }
+    const fingerprint = knownFingerprint || JSON.stringify(rawCatalog, (_key, value) => value instanceof Map
       ? { mapEntries: [...value] } : value instanceof Set ? { setValues: [...value] } : value)
     if (rawCatalog === catalogSource && fingerprint === catalogFingerprint) {
       return undefined

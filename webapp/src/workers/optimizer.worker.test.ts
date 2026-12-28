@@ -106,3 +106,21 @@ it("returns an explicit error reply for malformed start/preview requests with a 
   await send("preview", "bad-prev", { input: [] })
   expect(messages().at(-1)).toMatchObject({ type: "error", runId: "bad-prev", error: expect.stringContaining("无效") })
 })
+
+it("reuses worker catalog without JSON.stringify when a matching knownFingerprint is supplied", async () => {
+  const { optimizerSession } = await import("./optimizerSession")
+  const storeKey = {}
+  const session = optimizerSession(storeKey)
+  const catalog = { agents: [{ id: "sunbringer" }] }
+  const stringifySpy = vi.spyOn(JSON, "stringify")
+  try {
+    expect(session.catalogForWorker(catalog, "fp-v1")).toEqual(catalog)
+    expect(stringifySpy).not.toHaveBeenCalled()
+    expect(session.catalogForWorker(catalog, "fp-v1")).toBeUndefined()
+    expect(stringifySpy).not.toHaveBeenCalled()
+    expect(session.catalogForWorker(catalog, "fp-v2")).toEqual(catalog)
+    expect(stringifySpy).not.toHaveBeenCalled()
+  } finally {
+    stringifySpy.mockRestore()
+  }
+})

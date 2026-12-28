@@ -2309,7 +2309,7 @@ function evaluateDerivedOutOfCombatRule(entry, rawSourceValue) {
     const uncappedValue = sourceValue * entry.ratio
     const cappedValue = entry.hasCap ? Math.min(uncappedValue, entry.cap) : uncappedValue
     const value = cappedValue * entry.coverage
-    return Number.isFinite(value) ? toCalcValue(entry.stat, value, entry.mode) : 0
+    return Number.isFinite(value) ? value * entry.calcScale : 0
 }
 
 function compileOutOfCombatEffect(effect, agent) {
@@ -2358,6 +2358,7 @@ function compileOutOfCombatEffect(effect, agent) {
                 hasCap: Number.isFinite(Number(rule.cap)),
                 cap: Number.isFinite(Number(rule.cap)) ? Number(rule.cap) : 0,
                 coverage: coverageFromRuntime(rule, effect, normalizedRuntimeInput),
+                calcScale: toCalcValue(stat, 1, mode),
             }
             compiledRules.push(entry)
             if (!rulesByStat.has(stat)) {
@@ -9110,153 +9111,312 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
             compileForSetCounts(setCountValues = []) {
                 const fixedBonusValues = new Float64Array(baseBonusValues)
                 addDenseSetBonuses(fixedBonusValues, setCountValues, compiledSetBonuses)
+                const statCount = (statIds ?? []).length
+                const combinedScratch = new Float64Array(statCount)
+                const activeIndexes = Int32Array.from(
+                    candidateStatIndexes?.length ? candidateStatIndexes : allStatIndexes,
+                )
+                const activeIndexCount = activeIndexes.length
+                const allActiveCompact = activeIndexCount === statCount
 
-                function indexedVectorValue(vector, statIndex) {
-                    if (!vector) {
-                        return 0
+                function prepareCombinedStats(statValues, denseVector = null, indexedVectorA = null, indexedVectorB = null) {
+                    if (!denseVector && !indexedVectorA && !indexedVectorB) {
+                        return statValues
                     }
-                    for (let cursor = 0; cursor < vector.indexes.length; cursor += 1) {
-                        if (vector.indexes[cursor] === statIndex) {
-                            return Number(vector.values[cursor] ?? 0)
+                    if (denseVector) {
+                        if (allActiveCompact) {
+                            for (let i = 0; i < statCount; i += 1) {
+                                combinedScratch[i] = (statValues[i] ?? 0) + (denseVector[i] ?? 0)
+                            }
+                        } else {
+                            for (let c = 0; c < activeIndexCount; c += 1) {
+                                const i = activeIndexes[c]
+                                combinedScratch[i] = (statValues[i] ?? 0) + (denseVector[i] ?? 0)
+                            }
+                        }
+                    } else if (allActiveCompact) {
+                        for (let i = 0; i < statCount; i += 1) {
+                            combinedScratch[i] = statValues[i] ?? 0
+                        }
+                    } else {
+                        for (let c = 0; c < activeIndexCount; c += 1) {
+                            const i = activeIndexes[c]
+                            combinedScratch[i] = statValues[i] ?? 0
                         }
                     }
-                    return 0
+                    if (indexedVectorA) {
+                        const idxs = indexedVectorA.indexes
+                        const vals = indexedVectorA.values
+                        for (let c = 0; c < idxs.length; c += 1) {
+                            const i = idxs[c]
+                            combinedScratch[i] += vals[c]
+                        }
+                    }
+                    if (indexedVectorB) {
+                        const idxs = indexedVectorB.indexes
+                        const vals = indexedVectorB.values
+                        for (let c = 0; c < idxs.length; c += 1) {
+                            const i = idxs[c]
+                            combinedScratch[i] += vals[c]
+                        }
+                    }
+                    return combinedScratch
                 }
 
-                function bonusValue(statValues, key, denseVector = null, indexedVectorA = null, indexedVectorB = null) {
-                    const bonusIndex = BONUS_KEY_INDEX.get(key)
-                    if (bonusIndex === undefined) {
-                        return 0
+                // Store all bonus terms in monomorphic typed arrays so V8 can inline without megamorphic closures.
+                const bonusCount = BONUS_KEYS.length
+                const bTermKind = new Uint8Array(bonusCount) // 0=const, 1=single, 2=double, 3=multi
+                const bIdx0 = new Int32Array(bonusCount)
+                const bFac0 = new Float64Array(bonusCount)
+                const bIdx1 = new Int32Array(bonusCount)
+                const bFac1 = new Float64Array(bonusCount)
+                const bMultiIdxs = new Array(bonusCount)
+                const bMultiFacs = new Array(bonusCount)
+                for (let bIdx = 0; bIdx < bonusCount; bIdx += 1) {
+                    const terms = statTermsByBonusIndex[bIdx]
+                    if (!terms || terms.length === 0) {
+                        bTermKind[bIdx] = 0
+                    } else if (terms.length === 1) {
+                        bTermKind[bIdx] = 1
+                        bIdx0[bIdx] = terms[0].statIndex
+                        bFac0[bIdx] = terms[0].factor
+                    } else if (terms.length === 2) {
+                        bTermKind[bIdx] = 2
+                        bIdx0[bIdx] = terms[0].statIndex
+                        bFac0[bIdx] = terms[0].factor
+                        bIdx1[bIdx] = terms[1].statIndex
+                        bFac1[bIdx] = terms[1].factor
+                    } else {
+                        bTermKind[bIdx] = 3
+                        bMultiIdxs[bIdx] = Int32Array.from(terms, t => t.statIndex)
+                        bMultiFacs[bIdx] = Float64Array.from(terms, t => t.factor)
                     }
-                    let value = Number(fixedBonusValues[bonusIndex] ?? 0)
-                    for (const term of statTermsByBonusIndex[bonusIndex]) {
-                        const statIndex = term.statIndex
-                        const statValue = Number(statValues[statIndex] ?? 0)
-                            + Number(denseVector?.[statIndex] ?? 0)
-                            + indexedVectorValue(indexedVectorA, statIndex)
-                            + indexedVectorValue(indexedVectorB, statIndex)
-                        value += statValue * term.factor
+                }
+                function readBonusAt(v, bIdx) {
+                    const kind = bTermKind[bIdx]
+                    const fixedVal = fixedBonusValues[bIdx]
+                    if (kind === 0) return fixedVal
+                    if (kind === 1) return fixedVal + v[bIdx0[bIdx]] * bFac0[bIdx]
+                    if (kind === 2) return fixedVal + v[bIdx0[bIdx]] * bFac0[bIdx] + v[bIdx1[bIdx]] * bFac1[bIdx]
+                    const idxs = bMultiIdxs[bIdx]
+                    const facs = bMultiFacs[bIdx]
+                    let acc = fixedVal
+                    for (let i = 0; i < idxs.length; i += 1) {
+                        acc += v[idxs[i]] * facs[i]
                     }
-                    return value
+                    return acc
+                }
+                const zeroBonusReader = () => 0
+                function bonusReaderForKey(key) {
+                    const bIdx = BONUS_KEY_INDEX.get(key)
+                    if (bIdx === undefined) return zeroBonusReader
+                    const kind = bTermKind[bIdx]
+                    const fixedVal = fixedBonusValues[bIdx]
+                    if (kind === 0) return () => fixedVal
+                    if (kind === 1) {
+                        const i0 = bIdx0[bIdx]
+                        const f0 = bFac0[bIdx]
+                        return v => fixedVal + v[i0] * f0
+                    }
+                    return v => readBonusAt(v, bIdx)
                 }
 
-                function rawPanelValue(statValues, key, denseVector = null, indexedVectorA = null, indexedVectorB = null, boundDir = 0) {
-                    if (key === "hp") {
-                        const raw = base.hp * (1 + bonusValue(statValues, "hpPct", denseVector, indexedVectorA, indexedVectorB))
-                            + bonusValue(statValues, "hpFlat", denseVector, indexedVectorA, indexedVectorB)
-                        return boundDir > 0
-                            ? ceilPanelStatIntegerUpper(raw)
-                            : boundDir < 0
-                                ? ceilPanelStatIntegerLower(raw)
-                                : ceilPanelStatInteger(raw)
-                    }
-                    if (key === "atk") {
-                        const raw = base.atk * (1 + bonusValue(statValues, "atkPct", denseVector, indexedVectorA, indexedVectorB))
-                            + bonusValue(statValues, "atkFlat", denseVector, indexedVectorA, indexedVectorB)
-                        return boundDir > 0
-                            ? floorPanelStatIntegerUpper(raw)
-                            : boundDir < 0
-                                ? floorPanelStatIntegerLower(raw)
-                                : floorPanelStatInteger(raw)
-                    }
-                    if (key === "def") return base.def * (1 + bonusValue(statValues, "defPct", denseVector, indexedVectorA, indexedVectorB))
-                        + bonusValue(statValues, "defFlat", denseVector, indexedVectorA, indexedVectorB)
-                    if (key === "critRate") return basePanelStats.critRate
-                        + bonusValue(statValues, "critRate", denseVector, indexedVectorA, indexedVectorB)
-                    if (key === "critDmg") return basePanelStats.critDmg
-                        + bonusValue(statValues, "critDmg", denseVector, indexedVectorA, indexedVectorB)
-                    if (key === "lacerationDmg") return basePanelStats.lacerationDmg
-                        + bonusValue(statValues, "lacerationDmg", denseVector, indexedVectorA, indexedVectorB)
-                    if (key === "impact") return basePanelStats.impact
-                        * (1 + bonusValue(statValues, "impactPct", denseVector, indexedVectorA, indexedVectorB))
-                        + bonusValue(statValues, "impactFlat", denseVector, indexedVectorA, indexedVectorB)
-                    if (key === "anomalyProficiency") return basePanelStats.anomalyProficiency
-                        + bonusValue(statValues, "anomalyProficiencyFlat", denseVector, indexedVectorA, indexedVectorB)
-                    if (key === "anomalyMastery") return calculateAnomalyMastery(
-                        basePanelStats.anomalyMastery,
-                        bonusValue(statValues, "anomalyMasteryPct", denseVector, indexedVectorA, indexedVectorB),
-                        bonusValue(statValues, "anomalyMasteryFlat", denseVector, indexedVectorA, indexedVectorB),
+                const BI_HP_PCT = BONUS_KEY_INDEX.get("hpPct")
+                const BI_HP_FLAT = BONUS_KEY_INDEX.get("hpFlat")
+                const BI_ATK_PCT = BONUS_KEY_INDEX.get("atkPct")
+                const BI_ATK_FLAT = BONUS_KEY_INDEX.get("atkFlat")
+                const BI_DEF_PCT = BONUS_KEY_INDEX.get("defPct")
+                const BI_DEF_FLAT = BONUS_KEY_INDEX.get("defFlat")
+                const BI_CRIT_RATE = BONUS_KEY_INDEX.get("critRate")
+                const BI_CRIT_DMG = BONUS_KEY_INDEX.get("critDmg")
+                const BI_LAC_DMG = BONUS_KEY_INDEX.get("lacerationDmg")
+                const BI_IMP_PCT = BONUS_KEY_INDEX.get("impactPct")
+                const BI_IMP_FLAT = BONUS_KEY_INDEX.get("impactFlat")
+                const BI_AP_FLAT = BONUS_KEY_INDEX.get("anomalyProficiencyFlat")
+                const BI_AM_PCT = BONUS_KEY_INDEX.get("anomalyMasteryPct")
+                const BI_AM_FLAT = BONUS_KEY_INDEX.get("anomalyMasteryFlat")
+                const BI_ER_PCT = BONUS_KEY_INDEX.get("energyRegenPct")
+                const BI_PEN_FLAT = BONUS_KEY_INDEX.get("penFlat")
+                const BI_PEN_RATIO = BONUS_KEY_INDEX.get("penRatio")
+                const BI_DMG_BONUS = BONUS_KEY_INDEX.get("dmgBonus")
+                const BI_SF_FLAT = BONUS_KEY_INDEX.get("sheerForceFlat")
+
+                const baseHp = base.hp
+                const baseAtk = base.atk
+                const baseDef = base.def
+                const baseCritRate = basePanelStats.critRate
+                const baseCritDmg = basePanelStats.critDmg
+                const baseLacerationDmg = basePanelStats.lacerationDmg
+                const baseImpact = basePanelStats.impact
+                const baseAp = basePanelStats.anomalyProficiency
+                const baseAm = basePanelStats.anomalyMastery
+                const baseEr = basePanelStats.energyRegen
+                const basePenFlat = basePanelStats.penFlat
+                const basePenRatio = basePanelStats.penRatio
+                const baseDmgBonus = basePanelStats.dmgBonus
+
+                function rawHpFromVec(v, boundDir = 0) {
+                    const raw = baseHp * (1 + readBonusAt(v, BI_HP_PCT)) + readBonusAt(v, BI_HP_FLAT)
+                    return boundDir > 0
+                        ? ceilPanelStatIntegerUpper(raw)
+                        : boundDir < 0
+                            ? ceilPanelStatIntegerLower(raw)
+                            : ceilPanelStatInteger(raw)
+                }
+                function rawAtkFromVec(v, boundDir = 0) {
+                    const raw = baseAtk * (1 + readBonusAt(v, BI_ATK_PCT)) + readBonusAt(v, BI_ATK_FLAT)
+                    return boundDir > 0
+                        ? floorPanelStatIntegerUpper(raw)
+                        : boundDir < 0
+                            ? floorPanelStatIntegerLower(raw)
+                            : floorPanelStatInteger(raw)
+                }
+                function rawDefFromVec(v) {
+                    return baseDef * (1 + readBonusAt(v, BI_DEF_PCT)) + readBonusAt(v, BI_DEF_FLAT)
+                }
+                function rawCritRateFromVec(v) {
+                    return baseCritRate + readBonusAt(v, BI_CRIT_RATE)
+                }
+                function rawCritDmgFromVec(v) {
+                    return baseCritDmg + readBonusAt(v, BI_CRIT_DMG)
+                }
+                function rawLacerationDmgFromVec(v) {
+                    return baseLacerationDmg + readBonusAt(v, BI_LAC_DMG)
+                }
+                function rawImpactFromVec(v) {
+                    return baseImpact * (1 + readBonusAt(v, BI_IMP_PCT)) + readBonusAt(v, BI_IMP_FLAT)
+                }
+                function rawApFromVec(v) {
+                    return baseAp + readBonusAt(v, BI_AP_FLAT)
+                }
+                function rawAmFromVec(v) {
+                    return calculateAnomalyMastery(baseAm, readBonusAt(v, BI_AM_PCT), readBonusAt(v, BI_AM_FLAT))
+                }
+                function rawErFromVec(v) {
+                    return baseEr * (1 + readBonusAt(v, BI_ER_PCT))
+                }
+                function rawPenFlatFromVec(v) {
+                    return basePenFlat + readBonusAt(v, BI_PEN_FLAT)
+                }
+                function rawPenRatioFromVec(v) {
+                    return basePenRatio + readBonusAt(v, BI_PEN_RATIO)
+                }
+                function rawDmgBonusFromVec(v) {
+                    return baseDmgBonus + readBonusAt(v, BI_DMG_BONUS)
+                }
+                function rawSheerForceFlatFromVec(v) {
+                    return isRupture ? readBonusAt(v, BI_SF_FLAT) : 0
+                }
+                function rawSheerForceFromVec(v, boundDir = 0) {
+                    if (!isRupture) return 0
+                    return outOfCombatSheerForceFromRoundedValues(
+                        rawHpFromVec(v, boundDir),
+                        rawAtkFromVec(v, boundDir),
+                        readBonusAt(v, BI_SF_FLAT),
                     )
-                    if (key === "energyRegen") return basePanelStats.energyRegen
-                        * (1 + bonusValue(statValues, "energyRegenPct", denseVector, indexedVectorA, indexedVectorB))
-                    if (key === "penFlat") return basePanelStats.penFlat
-                        + bonusValue(statValues, "penFlat", denseVector, indexedVectorA, indexedVectorB)
-                    if (key === "penRatio") return basePanelStats.penRatio
-                        + bonusValue(statValues, "penRatio", denseVector, indexedVectorA, indexedVectorB)
-                    if (key === "dmgBonus") return basePanelStats.dmgBonus
-                        + bonusValue(statValues, "dmgBonus", denseVector, indexedVectorA, indexedVectorB)
-                    if (key === "sheerForceFlat") return isRupture
-                        ? bonusValue(statValues, "sheerForceFlat", denseVector, indexedVectorA, indexedVectorB)
-                        : 0
-                    if (key === "sheerForce") {
-                        if (!isRupture) return 0
-                        const rawHp = base.hp * (1 + bonusValue(statValues, "hpPct", denseVector, indexedVectorA, indexedVectorB))
-                            + bonusValue(statValues, "hpFlat", denseVector, indexedVectorA, indexedVectorB)
-                        const rawAtk = base.atk * (1 + bonusValue(statValues, "atkPct", denseVector, indexedVectorA, indexedVectorB))
-                            + bonusValue(statValues, "atkFlat", denseVector, indexedVectorA, indexedVectorB)
-                        const hp = boundDir > 0
-                            ? ceilPanelStatIntegerUpper(rawHp)
-                            : boundDir < 0
-                                ? ceilPanelStatIntegerLower(rawHp)
-                                : ceilPanelStatInteger(rawHp)
-                        const atk = boundDir > 0
-                            ? floorPanelStatIntegerUpper(rawAtk)
-                            : boundDir < 0
-                                ? floorPanelStatIntegerLower(rawAtk)
-                                : floorPanelStatInteger(rawAtk)
-                        const sfFlat = bonusValue(statValues, "sheerForceFlat", denseVector, indexedVectorA, indexedVectorB)
-                        return outOfCombatSheerForceFromRoundedValues(hp, atk, sfFlat)
-                    }
-                    return bonusValue(statValues, key, denseVector, indexedVectorA, indexedVectorB)
                 }
 
-                function panelValueWithBound(statValues, key, denseVector = null, indexedVectorA = null, indexedVectorB = null, boundDir = 0) {
-                    const raw = rawPanelValue(statValues, key, denseVector, indexedVectorA, indexedVectorB, boundDir)
-                    if (!compiledCoreOutOfCombat.hasRules) {
-                        return raw
+                function rawPanelFromVec(v, key, boundDir = 0) {
+                    switch (key) {
+                    case "hp": return rawHpFromVec(v, boundDir)
+                    case "atk": return rawAtkFromVec(v, boundDir)
+                    case "def": return rawDefFromVec(v)
+                    case "critRate": return rawCritRateFromVec(v)
+                    case "critDmg": return rawCritDmgFromVec(v)
+                    case "lacerationDmg": return rawLacerationDmgFromVec(v)
+                    case "impact": return rawImpactFromVec(v)
+                    case "anomalyProficiency": return rawApFromVec(v)
+                    case "anomalyMastery": return rawAmFromVec(v)
+                    case "energyRegen": return rawErFromVec(v)
+                    case "penFlat": return rawPenFlatFromVec(v)
+                    case "penRatio": return rawPenRatioFromVec(v)
+                    case "dmgBonus": return rawDmgBonusFromVec(v)
+                    case "sheerForceFlat": return rawSheerForceFlatFromVec(v)
+                    case "sheerForce": return rawSheerForceFromVec(v, boundDir)
+                    default: {
+                        const bIdx = BONUS_KEY_INDEX.get(key)
+                        return bIdx === undefined ? 0 : readBonusAt(v, bIdx)
                     }
-                    if (compiledCoreOutOfCombat.fallback) {
+                    }
+                }
+
+                const hasCoreRules = compiledCoreOutOfCombat.hasRules
+                const coreFallback = compiledCoreOutOfCombat.fallback
+                function applyCoreRulesToRaw(v, key, raw, boundDir = 0) {
+                    if (!hasCoreRules) return raw
+                    if (coreFallback) {
                         if (key === "critRate") {
-                            const panel = {
-                                critRate: raw,
-                                critDmg: rawPanelValue(statValues, "critDmg", denseVector, indexedVectorA, indexedVectorB, boundDir),
-                            }
+                            const panel = { critRate: raw, critDmg: rawCritDmgFromVec(v) }
                             applyOutOfCombatEffectToPanel(panel, agent.combatBuffs?.corePassive, agent, null, null)
                             return panel.critRate
                         }
                         if (key === "lacerationDmg") {
-                            const panel = {
-                                critRate: rawPanelValue(statValues, "critRate", denseVector, indexedVectorA, indexedVectorB, boundDir),
-                                critDmg: rawPanelValue(statValues, "critDmg", denseVector, indexedVectorA, indexedVectorB, boundDir),
-                                lacerationDmg: raw,
-                            }
+                            const panel = { critRate: rawCritRateFromVec(v), critDmg: rawCritDmgFromVec(v), lacerationDmg: raw }
                             applyOutOfCombatEffectToPanel(panel, agent.combatBuffs?.corePassive, agent, null, null)
                             return panel.lacerationDmg
                         }
                         return raw
                     }
-                    if (!compiledCoreOutOfCombat.affectedStats.has(key)) {
-                        return raw
-                    }
-                    let total = raw
                     const rules = compiledCoreOutOfCombat.rulesByStat.get(key)
+                    if (!rules) return raw
+                    let total = raw
                     for (let i = 0; i < rules.length; i += 1) {
                         const entry = rules[i]
                         if (entry.kind === "constant") {
                             total += entry.calcDelta
                         } else {
-                            const rawSource = rawPanelValue(
-                                statValues,
-                                entry.sourceStat,
-                                denseVector,
-                                indexedVectorA,
-                                indexedVectorB,
-                                boundDir,
-                            )
-                            total += evaluateDerivedOutOfCombatRule(entry, rawSource)
+                            total += evaluateDerivedOutOfCombatRule(entry, rawPanelFromVec(v, entry.sourceStat, boundDir))
                         }
                     }
                     return total
+                }
+
+                function makeFastPanelReader(key, rawFn) {
+                    if (!hasCoreRules) return rawFn
+                    if (!coreFallback && !compiledCoreOutOfCombat.affectedStats.has(key)) return rawFn
+                    if (!coreFallback) {
+                        const rules = compiledCoreOutOfCombat.rulesByStat.get(key)
+                        const compiledTerms = rules.map(entry => entry.kind === "constant"
+                            ? { kind: "constant", calcDelta: entry.calcDelta }
+                            : { kind: "derived", entry, readSource: (v, dir) => rawPanelFromVec(v, entry.sourceStat, dir) })
+                        if (compiledTerms.length === 1 && compiledTerms[0].kind === "derived") {
+                            const { entry, readSource } = compiledTerms[0]
+                            return (v, boundDir = 0) => rawFn(v, boundDir) + evaluateDerivedOutOfCombatRule(entry, readSource(v, boundDir))
+                        }
+                        return (v, boundDir = 0) => {
+                            let total = rawFn(v, boundDir)
+                            for (let i = 0; i < compiledTerms.length; i += 1) {
+                                const term = compiledTerms[i]
+                                if (term.kind === "constant") total += term.calcDelta
+                                else total += evaluateDerivedOutOfCombatRule(term.entry, term.readSource(v, boundDir))
+                            }
+                            return total
+                        }
+                    }
+                    return (v, boundDir = 0) => applyCoreRulesToRaw(v, key, rawFn(v, boundDir), boundDir)
+                }
+
+                const readHp = makeFastPanelReader("hp", rawHpFromVec)
+                const readAtk = makeFastPanelReader("atk", rawAtkFromVec)
+                const readDef = makeFastPanelReader("def", rawDefFromVec)
+                const readCritRate = makeFastPanelReader("critRate", rawCritRateFromVec)
+                const readCritDmg = makeFastPanelReader("critDmg", rawCritDmgFromVec)
+                const readLacerationDmg = makeFastPanelReader("lacerationDmg", rawLacerationDmgFromVec)
+                const readAnomalyProficiency = makeFastPanelReader("anomalyProficiency", rawApFromVec)
+                const readAnomalyMastery = makeFastPanelReader("anomalyMastery", rawAmFromVec)
+                const readPenFlat = makeFastPanelReader("penFlat", rawPenFlatFromVec)
+                const readPenRatio = makeFastPanelReader("penRatio", rawPenRatioFromVec)
+                const readDmgBonus = makeFastPanelReader("dmgBonus", rawDmgBonusFromVec)
+                const readSheerForceFlat = makeFastPanelReader("sheerForceFlat", rawSheerForceFlatFromVec)
+
+                function readPanelByKey(v, key, boundDir = 0) {
+                    const raw = rawPanelFromVec(v, key, boundDir)
+                    return hasCoreRules ? applyCoreRulesToRaw(v, key, raw, boundDir) : raw
+                }
+
+                function panelValueWithBound(statValues, key, denseVector = null, indexedVectorA = null, indexedVectorB = null, boundDir = 0) {
+                    const v = prepareCombinedStats(statValues, denseVector, indexedVectorA, indexedVectorB)
+                    return readPanelByKey(v, key, boundDir)
                 }
 
                 function panelValue(statValues, key, denseVector = null, indexedVectorA = null, indexedVectorB = null) {
@@ -9279,6 +9439,21 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
 
                 return {
                     base,
+                    prepareCombinedStats,
+                    bonusReaderForKey,
+                    readHp,
+                    readAtk,
+                    readDef,
+                    readCritRate,
+                    readCritDmg,
+                    readLacerationDmg,
+                    readAnomalyProficiency,
+                    readAnomalyMastery,
+                    readPenFlat,
+                    readPenRatio,
+                    readDmgBonus,
+                    readSheerForceFlat,
+                    readPanelByKey,
                     panelValue,
                     isStrictIntegerStat,
                     panelUpperBoundValue,
@@ -10294,7 +10469,21 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             "eventDamageKind",
             "minPotentialLevel",
             "maxPotentialLevel",
+            "runtimeParameter",
         ])
+        const STATIC_EXTERNAL_SOURCE_TYPES = new Set(["boss", "field", "teammate"])
+        const STATIC_NON_INVERTING_NEGATIVE_STATS = new Set([
+            "anomalyDamageBonus",
+            "disorderDamageBonus",
+            "turbulenceDamageBonus",
+            "critDmg",
+        ])
+        const staticNegativeOffsets = {
+            anomalyDamageBonus: 0,
+            disorderDamageBonus: 0,
+            turbulenceDamageBonus: 0,
+            critDmg: 0,
+        }
         const SAFE_OUT_OF_COMBAT_REQ_KEYS = new Set(["stat", "min", "max"])
         const SAFE_DERIVED_SOURCE_KINDS = new Set(["", "outOfCombatStat"])
         const SAFE_FORMULA_SOURCE_KINDS = new Set(["", "outOfCombatStat", "inCombatStat"])
@@ -10371,9 +10560,9 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     if (!Number.isFinite(factor) || factor < 1) return { unsafe: true }
                 }
             }
-            return { unsafe: false, baseAdd, baseFactor }
+            return { unsafe: false, baseAdd, baseFactor, hasCond4pc: condMatching.length > 0 }
         }
-        const isRuleOutputUnsafeOrNegative = (rule, effect, normalizedRuntime = {}, sourceKey = "", sourceType = "") => {
+        const isRuleOutputUnsafeOrNegative = (rule, effect, normalizedRuntime = {}, sourceKey = "", sourceType = "", allowStaticExternalNegative = false) => {
             if (!effectRuleEnabled(rule, normalizedRuntime)) return false
             const coverage = coverageFromRuntime(rule, effect, normalizedRuntime)
             if (!Number.isFinite(coverage)) return true
@@ -10455,7 +10644,27 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     outOfCombat: { panel: {} },
                 })
                 const val = Number(resolved?.value)
-                return !Number.isFinite(val) || val < 0
+                if (!Number.isFinite(val)) return true
+                if (val < 0) {
+                    // Unconditional static boss/field/teammate debuffs (e.g. Boss -40% anomaly dmg,
+                    // -25% crit dmg) apply identically to every disc loadout. Allow them when they
+                    // cannot invert monotonicity (multiplier stays >= 0); manual custom negative
+                    // buffs remain fail-closed per regression contract.
+                    const canonicalStat = canonicalBuffStat(rule?.stat)
+                    if (allowStaticExternalNegative
+                        && !mod.hasCond4pc
+                        && STATIC_EXTERNAL_SOURCE_TYPES.has(sourceType)
+                        && (type === "fixed" || type === "stacked")
+                        && STATIC_NON_INVERTING_NEGATIVE_STATS.has(canonicalStat)) {
+                        const calcDelta = toCalcValue(canonicalStat, val, rule?.mode) * coverage
+                        if (Number.isFinite(calcDelta)) {
+                            staticNegativeOffsets[canonicalStat] += calcDelta
+                            return false
+                        }
+                    }
+                    return true
+                }
+                return false
             } catch {
                 return true
             }
@@ -10548,7 +10757,14 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     hasNonMonotonicOutOfCombatRequirement = true
                 }
                 const requirement = outOfCombatStatRequirement(rule?.requirement)
-                const ruleUnsafe = isRuleOutputUnsafeOrNegative(rule, effect, normalizedRuntime, key, sourceType)
+                const ruleUnsafe = isRuleOutputUnsafeOrNegative(
+                    rule,
+                    effect,
+                    normalizedRuntime,
+                    key,
+                    sourceType,
+                    !requirement && !isConditional4pc,
+                )
                 if (requirement) {
                     hasAnyOutOfCombatRequirement = true
                     panelStats.add(requirement.stat)
@@ -10711,6 +10927,12 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             }
         }
 
+        if (1 + staticNegativeOffsets.anomalyDamageBonus < 0
+            || 1 + staticNegativeOffsets.disorderDamageBonus < 0
+            || 1 + staticNegativeOffsets.turbulenceDamageBonus < 0
+            || 0.5 + staticNegativeOffsets.critDmg < 0) {
+            hasUnsafeNegativeRule = true
+        }
         const relevantStatIds = new Set()
         for (const panelStat of panelStats) {
             for (const stat of OPTIMIZER_INPUT_STATS_BY_PANEL_STAT[panelStat] ?? [panelStat]) {
@@ -11435,6 +11657,60 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
 
             const hasCond = conditionalStats.length > 0
             const hasHpAdditional = compiledEvents.some(event => event.hpDamageMultiplier !== 0)
+            const hasInitialFormulas = initialFormulas.length > 0
+            const hasAtkFormulas = dynamicPlan.atkFormulas.length > 0
+            const hasDefaultDmgFormulas = dynamicPlan.defaultDmgFormulas.length > 0
+            const hasEventCritDmgFormulas = dynamicPlan.eventCritDmgFormulas.length > 0
+            const hasEventSkillScaleFormulas = dynamicPlan.eventSkillScaleFormulas.length > 0
+            const hasEventDmgFormulas = dynamicPlan.eventDmgFormulas.length > 0
+            const outBaseAtk = Number(fixedOutOfCombatTarget.base.atk ?? 0)
+            const outBaseHp = Number(fixedOutOfCombatTarget.base.hp ?? 0)
+            const cCritRate = denseCombatValue(fixedCombatValues, "critRate")
+            const cCritDmg = denseCombatValue(fixedCombatValues, "critDmg")
+            const cAmPct = denseCombatValue(fixedCombatValues, "anomalyMasteryPct")
+            const cAmFlat = denseCombatValue(fixedCombatValues, "anomalyMasteryFlat")
+            const cApFlat = denseCombatValue(fixedCombatValues, "anomalyProficiencyFlat")
+            const cApPerAm140 = denseCombatValue(fixedCombatValues, "anomalyProficiencyPerMasteryAbove140")
+            const cAtkStatic = denseCombatValue(fixedCombatValues, "atkFlat")
+                + outBaseAtk * (denseCombatValue(fixedCombatValues, "atkPct") + denseCombatValue(fixedCombatValues, "atkPctBase"))
+            const cAtkPctOut = denseCombatValue(fixedCombatValues, "atkPctOutOfCombat")
+            const cHpStatic = denseCombatValue(fixedCombatValues, "hpFlat")
+                + outBaseHp * (denseCombatValue(fixedCombatValues, "hpPct") + denseCombatValue(fixedCombatValues, "hpPctBase"))
+            const cHpPctOut = denseCombatValue(fixedCombatValues, "hpPctOutOfCombat")
+            const cPenFlat = denseCombatValue(fixedCombatValues, "penFlat")
+            const cPenRatio = denseCombatValue(fixedCombatValues, "penRatio")
+            const cDmgBonus = denseCombatValue(fixedCombatValues, "dmgBonus")
+            const cAllResIgnore = denseCombatValue(fixedCombatValues, ALL_RES_IGNORE_KEY)
+            const readAllResIgnore = fixedOutOfCombatTarget.bonusReaderForKey(ALL_RES_IGNORE_KEY)
+            const allResistanceFixedOne = compiledEvents.every(event => event.resistanceFixedOne)
+            for (let i = 0; i < compiledEvents.length; i += 1) {
+                const ev = compiledEvents[i]
+                const dmgKey = OUTPUT_PANEL_KEYS[ev.damageIndex]
+                const resKey = OUTPUT_PANEL_KEYS[ev.resIgnoreIndex]
+                ev.elementBonusReader = dmgKey ? fixedOutOfCombatTarget.bonusReaderForKey(dmgKey) : null
+                ev.cElementDmg = dmgKey ? denseCombatValue(fixedCombatValues, dmgKey) : 0
+                ev.resIgnoreBonusReader = !ev.resistanceFixedOne && resKey ? fixedOutOfCombatTarget.bonusReaderForKey(resKey) : null
+                ev.cResIgnore = !ev.resistanceFixedOne && resKey ? denseCombatValue(fixedCombatValues, resKey) : 0
+                ev.staticPreFactor = ev.imbuementMultiplier * ev.finalDamageMultiplier * ev.stunMultiplier * ev.damageScale * ev.count
+            }
+            const {
+                prepareCombinedStats,
+                readHp,
+                readAtk,
+                readCritRate,
+                readCritDmg,
+                readAnomalyMastery,
+                readAnomalyProficiency,
+                readPenFlat,
+                readPenRatio,
+                readDmgBonus,
+                readPanelByKey,
+            } = fixedOutOfCombatTarget
+            let curV = null
+            let curBoundDir = 0
+            const outPanelValue = key => readPanelByKey(curV, key, curBoundDir)
+            const eventCount = compiledEvents.length
+
             function scoreObjectiveScalar(
                 statValues = [],
                 suffixDenseVector = null,
@@ -11443,141 +11719,135 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 useUpperBoundPanel = false,
             ) {
                 scalarResult.outOfCombatPanelValues = null
-                const outPanelValue = useUpperBoundPanel && typeof fixedOutOfCombatTarget.panelUpperBoundValue === "function"
-                    ? key => fixedOutOfCombatTarget.panelUpperBoundValue(
-                        statValues,
-                        key,
-                        suffixDenseVector,
-                        branchIndexedVector,
-                        optimisticIndexedVector,
-                    )
-                    : key => fixedOutOfCombatTarget.panelValue(
-                        statValues,
-                        key,
-                        suffixDenseVector,
-                        branchIndexedVector,
-                        optimisticIndexedVector,
-                    )
                 const boundDir = useUpperBoundPanel === true ? 1 : 0
-                const outBase = fixedOutOfCombatTarget.base
-                const rawCritRate = outPanelValue("critRate")
-                    + denseCombatValue(fixedCombatValues, "critRate")
-                    + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "critRate", outPanelValue, boundDir) : 0)
+                const v = prepareCombinedStats(statValues, suffixDenseVector, branchIndexedVector, optimisticIndexedVector)
+                curV = v
+                curBoundDir = boundDir
+                const rawCritRate = readCritRate(v, boundDir)
+                    + cCritRate
+                    + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "critRate", outPanelValue, boundDir) : 0)
                     + (hasCond ? conditionalStatBonus(conditionalStats, "critRate", outPanelValue, useUpperBoundPanel) : 0)
-                const critRate = clampNumber(rawCritRate, 0, 1)
-                const critDmg = outPanelValue("critDmg")
-                    + denseCombatValue(fixedCombatValues, "critDmg")
-                    + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "critDmg", outPanelValue, boundDir) : 0)
+                const critRate = rawCritRate <= 0 ? 0 : rawCritRate >= 1 ? 1 : rawCritRate
+                const critDmg = readCritDmg(v, boundDir)
+                    + cCritDmg
+                    + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "critDmg", outPanelValue, boundDir) : 0)
                     + (hasCond ? conditionalStatBonus(conditionalStats, "critDmg", outPanelValue, useUpperBoundPanel) : 0)
                 let anomalyProficiency = 0
                 if (dynamicPlan.needsProficiencySource) {
-                    const masteryBonus = initialFormulas.length
+                    const masteryBonus = hasInitialFormulas
                         ? initialFormulaBonus(initialFormulas, "anomalyMasteryFlat", outPanelValue, boundDir)
                         : 0
                     const anomalyMastery = calculateAnomalyMastery(
-                        outPanelValue("anomalyMastery"),
-                        denseCombatValue(fixedCombatValues, "anomalyMasteryPct"),
-                        denseCombatValue(fixedCombatValues, "anomalyMasteryFlat")
+                        readAnomalyMastery(v, boundDir),
+                        cAmPct,
+                        cAmFlat
                             + masteryBonus
                             + (hasCond ? conditionalStatBonus(conditionalStats, "anomalyMasteryFlat", outPanelValue, useUpperBoundPanel) : 0),
                     )
-                    anomalyProficiency = outPanelValue("anomalyProficiency")
-                        + denseCombatValue(fixedCombatValues, "anomalyProficiencyFlat")
-                        + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "anomalyProficiencyFlat", outPanelValue, boundDir) : 0)
+                    anomalyProficiency = readAnomalyProficiency(v, boundDir)
+                        + cApFlat
+                        + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "anomalyProficiencyFlat", outPanelValue, boundDir) : 0)
                         + (hasCond ? conditionalStatBonus(conditionalStats, "anomalyProficiencyFlat", outPanelValue, useUpperBoundPanel) : 0)
-                        + calculateMasteryConvertedProficiency(
-                            anomalyMastery,
-                            denseCombatValue(fixedCombatValues, "anomalyProficiencyPerMasteryAbove140"),
-                            useUpperBoundPanel,
-                        )
+                        + calculateMasteryConvertedProficiency(anomalyMastery, cApPerAm140, useUpperBoundPanel)
                 }
-                const outAtk = outPanelValue("atk")
+                const outAtk = readAtk(v, boundDir)
                 let atk = outAtk
-                    + denseCombatValue(fixedCombatValues, "atkFlat")
-                    + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "atkFlat", outPanelValue, boundDir) : 0)
+                    + cAtkStatic
+                    + outAtk * cAtkPctOut
+                    + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "atkFlat", outPanelValue, boundDir) : 0)
                     + (hasCond ? conditionalStatBonus(conditionalStats, "atkFlat", outPanelValue, useUpperBoundPanel) : 0)
-                    + Number(outBase.atk ?? 0) * (
-                        denseCombatValue(fixedCombatValues, "atkPct")
-                        + denseCombatValue(fixedCombatValues, "atkPctBase")
-                    )
-                    + outAtk * denseCombatValue(fixedCombatValues, "atkPctOutOfCombat")
-                for (let i = 0; i < dynamicPlan.atkFormulas.length; i += 1) {
-                    const f = dynamicPlan.atkFormulas[i]
-                    atk += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                if (hasAtkFormulas) {
+                    for (let i = 0; i < dynamicPlan.atkFormulas.length; i += 1) {
+                        const f = dynamicPlan.atkFormulas[i]
+                        atk += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                    }
                 }
-                const outHp = hasHpAdditional ? outPanelValue("hp") : 0
-                const hp = hasHpAdditional
-                    ? outHp
-                        + denseCombatValue(fixedCombatValues, "hpFlat")
+                let hp = 0
+                if (hasHpAdditional) {
+                    const outHp = readHp(v, boundDir)
+                    hp = outHp
+                        + cHpStatic
+                        + outHp * cHpPctOut
                         + (hasCond ? conditionalStatBonus(conditionalStats, "hpFlat", outPanelValue, useUpperBoundPanel) : 0)
-                        + Number(outBase.hp ?? 0) * (
-                            denseCombatValue(fixedCombatValues, "hpPct")
-                            + denseCombatValue(fixedCombatValues, "hpPctBase")
-                        )
-                        + outHp * denseCombatValue(fixedCombatValues, "hpPctOutOfCombat")
-                    : 0
-                const penFlat = outPanelValue("penFlat")
-                    + denseCombatValue(fixedCombatValues, "penFlat")
-                    + (hasCond ? conditionalStatBonus(conditionalStats, "penFlat", outPanelValue, useUpperBoundPanel) : 0)
-                const penRatio = outPanelValue("penRatio")
-                    + denseCombatValue(fixedCombatValues, "penRatio")
-                    + (hasCond ? conditionalStatBonus(conditionalStats, "penRatio", outPanelValue, useUpperBoundPanel) : 0)
-                let dmgBonus = outPanelValue("dmgBonus")
-                    + denseCombatValue(fixedCombatValues, "dmgBonus")
-                    + (hasCond ? conditionalStatBonus(conditionalStats, "dmgBonus", outPanelValue, useUpperBoundPanel) : 0)
-                    + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "dmgBonus", outPanelValue, boundDir) : 0)
-                for (let i = 0; i < dynamicPlan.defaultDmgFormulas.length; i += 1) {
-                    const f = dynamicPlan.defaultDmgFormulas[i]
-                    dmgBonus += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
                 }
+                const penFlat = readPenFlat(v, boundDir)
+                    + cPenFlat
+                    + (hasCond ? conditionalStatBonus(conditionalStats, "penFlat", outPanelValue, useUpperBoundPanel) : 0)
+                const penRatio = readPenRatio(v, boundDir)
+                    + cPenRatio
+                    + (hasCond ? conditionalStatBonus(conditionalStats, "penRatio", outPanelValue, useUpperBoundPanel) : 0)
+                let dmgBonus = readDmgBonus(v, boundDir)
+                    + cDmgBonus
+                    + (hasCond ? conditionalStatBonus(conditionalStats, "dmgBonus", outPanelValue, useUpperBoundPanel) : 0)
+                    + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "dmgBonus", outPanelValue, boundDir) : 0)
+                if (hasDefaultDmgFormulas) {
+                    for (let i = 0; i < dynamicPlan.defaultDmgFormulas.length; i += 1) {
+                        const f = dynamicPlan.defaultDmgFormulas[i]
+                        dmgBonus += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                    }
+                }
+                const allResIgnore = allResistanceFixedOne ? 0 : readAllResIgnore(v) + cAllResIgnore
                 let total = 0
-                for (let eventIndex = 0; eventIndex < compiledEvents.length; eventIndex += 1) {
+                let lastDmgIndex = -1
+                let cachedElementDmg = 0
+                let lastResIndex = -1
+                let cachedResIgnore = 0
+                let lastDefTarget = -1
+                let lastDefPen = -1
+                let lastDefLevel = -1
+                let cachedDefMult = 1
+                for (let eventIndex = 0; eventIndex < eventCount; eventIndex += 1) {
                     const event = compiledEvents[eventIndex]
-                    const resIgnoreKey = OUTPUT_PANEL_KEYS[event.resIgnoreIndex]
-                    const damageKey = OUTPUT_PANEL_KEYS[event.damageIndex]
-                    const resIgnore = event.resistanceFixedOne
-                        ? 0
-                        : outPanelValue(ALL_RES_IGNORE_KEY)
-                            + denseCombatValue(fixedCombatValues, ALL_RES_IGNORE_KEY)
-                            + outPanelValue(resIgnoreKey)
-                            + denseCombatValue(fixedCombatValues, resIgnoreKey)
-                    const elementDmg = damageKey
-                        ? outPanelValue(damageKey) + denseCombatValue(fixedCombatValues, damageKey)
-                        : 0
-                    let defAfterReduction = event.targetDefenseAfterReduction
+                    if (event.damageIndex !== lastDmgIndex) {
+                        lastDmgIndex = event.damageIndex
+                        cachedElementDmg = event.elementBonusReader ? event.elementBonusReader(v) + event.cElementDmg : 0
+                    }
+                    let resistanceMultiplier = 1
+                    if (!event.resistanceFixedOne) {
+                        if (event.resIgnoreIndex !== lastResIndex) {
+                            lastResIndex = event.resIgnoreIndex
+                            cachedResIgnore = event.resIgnoreBonusReader ? event.resIgnoreBonusReader(v) + event.cResIgnore : 0
+                        }
+                        const r = 1 - (event.targetResistance - event.enemyResReduction - (allResIgnore + cachedResIgnore + event.modifierResIgnore))
+                        resistanceMultiplier = r <= 0.01 ? 0.01 : r >= 2 ? 2 : r
+                    }
+                    let defenseMultiplier
                     if (event.initialDefIgnoreFormulas.length) {
                         let dynDefIgnore = 0
                         for (let i = 0; i < event.initialDefIgnoreFormulas.length; i += 1) {
                             const f = event.initialDefIgnoreFormulas[i]
                             dynDefIgnore += f.evaluate(outPanelValue(f.sourceStat), boundDir)
                         }
-                        defAfterReduction = Math.max(
+                        const defAfterReduction = Math.max(
                             0,
                             event.rawTargetDefense * (1 - (event.staticDefReduction + dynDefIgnore)) - event.enemyDefFlatReduction,
                         )
+                        const effectiveDefense = Math.max(0, defAfterReduction * (1 - (penRatio + event.targetedPenRatio)) - penFlat)
+                        defenseMultiplier = Math.min(1, event.levelCoefficient / (event.levelCoefficient + effectiveDefense))
+                    } else if (event.targetDefenseAfterReduction === lastDefTarget
+                        && event.targetedPenRatio === lastDefPen
+                        && event.levelCoefficient === lastDefLevel) {
+                        defenseMultiplier = cachedDefMult
+                    } else {
+                        lastDefTarget = event.targetDefenseAfterReduction
+                        lastDefPen = event.targetedPenRatio
+                        lastDefLevel = event.levelCoefficient
+                        const effDef = event.targetDefenseAfterReduction * (1 - (penRatio + event.targetedPenRatio)) - penFlat
+                        cachedDefMult = effDef <= 0 ? 1 : event.levelCoefficient / (event.levelCoefficient + effDef)
+                        defenseMultiplier = cachedDefMult
                     }
-                    const effectiveDefense = Math.max(
-                        0,
-                        defAfterReduction * (1 - (penRatio + event.targetedPenRatio)) - penFlat,
-                    )
-                    const defenseMultiplier = Math.min(1, event.levelCoefficient / (event.levelCoefficient + effectiveDefense))
-                    const resistanceMultiplier = event.resistanceFixedOne
-                        ? 1
-                        : clampNumber(
-                            1 - (event.targetResistance - event.enemyResReduction - (resIgnore + event.modifierResIgnore)),
-                            0.01,
-                            2,
-                        )
                     let eventDynCritDmg = 0
-                    for (let i = 0; i < dynamicPlan.eventCritDmgFormulas.length; i += 1) {
-                        const f = dynamicPlan.eventCritDmgFormulas[i]
-                        if (f.hitByEvent[eventIndex]) {
-                            eventDynCritDmg += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                    if (hasEventCritDmgFormulas) {
+                        for (let i = 0; i < dynamicPlan.eventCritDmgFormulas.length; i += 1) {
+                            const f = dynamicPlan.eventCritDmgFormulas[i]
+                            if (f.hitByEvent[eventIndex]) {
+                                eventDynCritDmg += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                            }
                         }
                     }
                     const critMultiplier = fixedEventCritMultiplier(event, critRate, critDmg, eventDynCritDmg)
                     let eventSkillMultiplier = event.effectiveSkillMultiplier
-                    if (dynamicPlan.eventSkillScaleFormulas.length) {
+                    if (hasEventSkillScaleFormulas) {
                         let dynScale = 0
                         for (let i = 0; i < dynamicPlan.eventSkillScaleFormulas.length; i += 1) {
                             const f = dynamicPlan.eventSkillScaleFormulas[i]
@@ -11594,22 +11864,20 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                         }
                     }
                     let eventDynDmg = 0
-                    for (let i = 0; i < dynamicPlan.eventDmgFormulas.length; i += 1) {
-                        const f = dynamicPlan.eventDmgFormulas[i]
-                        if (f.hitByEvent[eventIndex]) {
-                            eventDynDmg += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                    if (hasEventDmgFormulas) {
+                        for (let i = 0; i < dynamicPlan.eventDmgFormulas.length; i += 1) {
+                            const f = dynamicPlan.eventDmgFormulas[i]
+                            if (f.hitByEvent[eventIndex]) {
+                                eventDynDmg += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                            }
                         }
                     }
                     total += (atk * eventSkillMultiplier + hp * event.hpDamageMultiplier)
-                        * event.imbuementMultiplier
-                        * event.finalDamageMultiplier
-                        * (1 + dmgBonus + elementDmg + event.directDamageBonus + eventDynDmg)
+                        * event.staticPreFactor
+                        * (1 + dmgBonus + cachedElementDmg + event.directDamageBonus + eventDynDmg)
                         * defenseMultiplier
                         * resistanceMultiplier
-                        * event.stunMultiplier
                         * critMultiplier
-                        * event.damageScale
-                        * event.count
                 }
                 scalarResult.selectedDmgBonus = dmgBonus
                 scalarResult.finalDamage = total
@@ -12017,11 +12285,85 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             const allResistanceFixedOne = compiledEvents.every(event => event.resistanceFixedOne)
             const hasCond = conditionalStats.length > 0
 
+            const {
+                prepareCombinedStats,
+                bonusReaderForKey,
+                readHp,
+                readAtk,
+                readDef,
+                readCritRate,
+                readCritDmg,
+                readLacerationDmg,
+                readAnomalyMastery,
+                readAnomalyProficiency,
+                readPenFlat,
+                readPenRatio,
+                readDmgBonus,
+                readSheerForceFlat,
+                readPanelByKey,
+            } = fixedOutOfCombatTarget
+            const hasInitialFormulas = initialFormulas.length > 0
+            const hasAtkFormulas = dynamicPlan.atkFormulas.length > 0
+            const hasDefaultDmgFormulas = dynamicPlan.defaultDmgFormulas.length > 0
+            const hasEventDmgFormulas = dynamicPlan.eventDmgFormulas.length > 0
+            const hasEventCritDmgFormulas = dynamicPlan.eventCritDmgFormulas.length > 0
+            const hasEventSkillScaleFormulas = dynamicPlan.eventSkillScaleFormulas.length > 0
+            const outBaseAtk = Number(fixedOutOfCombatTarget.base.atk ?? 0)
+            const outBaseHp = Number(fixedOutOfCombatTarget.base.hp ?? 0)
+            const outBaseDef = Number(fixedOutOfCombatTarget.base.def ?? 0)
+            const cCritRate = denseCombatValue(fixedCombatValues, "critRate")
+            const cCritDmg = denseCombatValue(fixedCombatValues, "critDmg")
+            const cLacerationDmg = denseCombatValue(fixedCombatValues, "lacerationDmg")
+            const cAmPct = denseCombatValue(fixedCombatValues, "anomalyMasteryPct")
+            const cAmFlat = denseCombatValue(fixedCombatValues, "anomalyMasteryFlat")
+            const cApFlat = denseCombatValue(fixedCombatValues, "anomalyProficiencyFlat")
+            const cApPerAm140 = denseCombatValue(fixedCombatValues, "anomalyProficiencyPerMasteryAbove140")
+            const cAtkStatic = denseCombatValue(fixedCombatValues, "atkFlat")
+                + outBaseAtk * (denseCombatValue(fixedCombatValues, "atkPct") + denseCombatValue(fixedCombatValues, "atkPctBase"))
+            const cAtkPctOut = denseCombatValue(fixedCombatValues, "atkPctOutOfCombat")
+            const cHpStatic = denseCombatValue(fixedCombatValues, "hpFlat")
+                + outBaseHp * (denseCombatValue(fixedCombatValues, "hpPct") + denseCombatValue(fixedCombatValues, "hpPctBase"))
+            const cHpPctOut = denseCombatValue(fixedCombatValues, "hpPctOutOfCombat")
+            const cDefStatic = denseCombatValue(fixedCombatValues, "defFlat")
+                + outBaseDef * (denseCombatValue(fixedCombatValues, "defPct") + denseCombatValue(fixedCombatValues, "defPctBase"))
+            const cDefPctOut = denseCombatValue(fixedCombatValues, "defPctOutOfCombat")
+            const cPenFlat = denseCombatValue(fixedCombatValues, "penFlat")
+            const cPenRatio = denseCombatValue(fixedCombatValues, "penRatio")
+            const cDmgBonus = denseCombatValue(fixedCombatValues, "dmgBonus")
+            const cSheerForceFlat = denseCombatValue(fixedCombatValues, "sheerForceFlat")
+            const cAllResIgnore = denseCombatValue(fixedCombatValues, ALL_RES_IGNORE_KEY)
+            const readAllResIgnore = bonusReaderForKey(ALL_RES_IGNORE_KEY)
+            for (let i = 0; i < compiledEvents.length; i += 1) {
+                const ev = compiledEvents[i]
+                ev.elementBonusReader = ev.damageKey ? bonusReaderForKey(ev.damageKey) : null
+                ev.cElementDmg = ev.damageKey ? denseCombatValue(fixedCombatValues, ev.damageKey) : 0
+                ev.resIgnoreBonusReader = !ev.resistanceFixedOne && ev.resIgnoreKey ? bonusReaderForKey(ev.resIgnoreKey) : null
+                ev.cResIgnore = !ev.resistanceFixedOne && ev.resIgnoreKey ? denseCombatValue(fixedCombatValues, ev.resIgnoreKey) : 0
+                if (ev.kind === "sharp") {
+                    ev.staticSharpFactor = ev.effectiveSkillMultiplier
+                        * ev.imbuementMultiplier
+                        * ev.finalDamageMultiplier
+                        * (1 + Number(ev.sharpDmgBonus ?? 0))
+                        * ev.stunMultiplier
+                        * ev.damageScale
+                        * ev.count
+                } else if (ev.kind === "sheer") {
+                    ev.staticSheerFactor = ev.effectiveSkillMultiplier
+                        * ev.imbuementMultiplier
+                        * ev.finalDamageMultiplier
+                        * (1 + ev.sheerDmgBonus)
+                        * ev.stunMultiplier
+                        * ev.damageScale
+                        * ev.count
+                }
+            }
+            const eventCount = compiledEvents.length
+
             // Reusable release panel proxies avoid allocating 2-4 Proxy objects per score call.
             let curStatValues = null
-            let curSuffixDense = null
-            let curBranchIndexed = null
-            let curOptimisticIndexed = null
+            let curCombinedV = null
+            let curBoundDir = 0
+            let curLowerBoundDir = 0
             let curAtk = 0
             let curLowerAtk = 0
             let curAM = 0
@@ -12030,17 +12372,8 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             let curLowerAP = 0
             let curDmgBonus = 0
             let curLowerDmgBonus = 0
-            let curUseUpperBound = false
-            const readUpperOut = key => (curUseUpperBound && typeof fixedOutOfCombatTarget.panelUpperBoundValue === "function"
-                ? fixedOutOfCombatTarget.panelUpperBoundValue(
-                    curStatValues, key, curSuffixDense, curBranchIndexed, curOptimisticIndexed,
-                )
-                : fixedOutOfCombatTarget.panelValue(
-                    curStatValues, key, curSuffixDense, curBranchIndexed, curOptimisticIndexed,
-                ))
-            const readLowerOut = key => (curUseUpperBound && typeof fixedOutOfCombatTarget.panelLowerBoundValue === "function"
-                ? fixedOutOfCombatTarget.panelLowerBoundValue(curStatValues, key)
-                : fixedOutOfCombatTarget.panelValue(curStatValues, key))
+            const readUpperOut = key => readPanelByKey(curCombinedV, key, curBoundDir)
+            const readLowerOut = key => readPanelByKey(curStatValues, key, curLowerBoundDir)
             const sharedOutOfCombatPanel = needsRelease
                 ? new Proxy({}, {
                     get(_t, prop) { return typeof prop === "string" ? readUpperOut(prop) : undefined },
@@ -12089,137 +12422,118 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 useUpperBoundPanel = false,
             ) {
                 scalarResult.outOfCombatPanelValues = null
-                curStatValues = statValues
-                curSuffixDense = suffixDenseVector
-                curBranchIndexed = branchIndexedVector
-                curOptimisticIndexed = optimisticIndexedVector
-                curUseUpperBound = useUpperBoundPanel === true
                 const hasFormulaInterval = Boolean(suffixDenseVector || branchIndexedVector || optimisticIndexedVector)
                 const boundDir = useUpperBoundPanel === true ? 1 : 0
                 const lowerBoundDir = useUpperBoundPanel === true ? -1 : 0
+                const v = prepareCombinedStats(statValues, suffixDenseVector, branchIndexedVector, optimisticIndexedVector)
+                curStatValues = statValues
+                curCombinedV = v
+                curBoundDir = boundDir
+                curLowerBoundDir = lowerBoundDir
                 const outPanelValue = readUpperOut
                 const lowerOutPanelValue = readLowerOut
-                const masteryBonus = initialFormulas.length
+                const masteryBonus = hasInitialFormulas
                     ? initialFormulaBonus(initialFormulas, "anomalyMasteryFlat", outPanelValue, boundDir)
                     : 0
-                const lowerMasteryBonus = initialFormulas.length && (hasFormulaInterval || useUpperBoundPanel)
+                const lowerMasteryBonus = hasInitialFormulas && (hasFormulaInterval || useUpperBoundPanel)
                     ? initialFormulaBonus(initialFormulas, "anomalyMasteryFlat", lowerOutPanelValue, lowerBoundDir)
                     : masteryBonus
-                const outBase = fixedOutOfCombatTarget.base
                 const rawCritRate = (needsCrit || needsSharp)
-                    ? outPanelValue("critRate")
-                        + denseCombatValue(fixedCombatValues, "critRate")
-                        + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "critRate", outPanelValue, boundDir) : 0)
+                    ? readCritRate(v, boundDir)
+                        + cCritRate
+                        + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "critRate", outPanelValue, boundDir) : 0)
                         + (hasCond ? conditionalStatBonus(conditionalStats, "critRate", outPanelValue, useUpperBoundPanel) : 0)
                     : 0
-                const critRate = needsCrit ? clampNumber(rawCritRate, 0, 1) : 0
+                const critRate = needsCrit ? (rawCritRate <= 0 ? 0 : rawCritRate >= 1 ? 1 : rawCritRate) : 0
                 const critDmg = needsCrit
-                    ? outPanelValue("critDmg")
-                        + denseCombatValue(fixedCombatValues, "critDmg")
-                        + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "critDmg", outPanelValue, boundDir) : 0)
+                    ? readCritDmg(v, boundDir)
+                        + cCritDmg
+                        + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "critDmg", outPanelValue, boundDir) : 0)
                         + (hasCond ? conditionalStatBonus(conditionalStats, "critDmg", outPanelValue, useUpperBoundPanel) : 0)
                     : 0
                 const baseSharpCritRate = needsSharp ? rawCritRate : 0
                 const baseLacerationDmg = needsSharp
-                    ? outPanelValue("lacerationDmg")
-                        + denseCombatValue(fixedCombatValues, "lacerationDmg")
+                    ? readLacerationDmg(v, boundDir)
+                        + cLacerationDmg
                         + (hasCond ? conditionalStatBonus(conditionalStats, "lacerationDmg", outPanelValue, useUpperBoundPanel) : 0)
                     : 0
                 const anomalyMastery = needsAnomaly
                     ? calculateAnomalyMastery(
-                        outPanelValue("anomalyMastery"),
-                        denseCombatValue(fixedCombatValues, "anomalyMasteryPct"),
-                        denseCombatValue(fixedCombatValues, "anomalyMasteryFlat")
+                        readAnomalyMastery(v, boundDir),
+                        cAmPct,
+                        cAmFlat
                             + masteryBonus
                             + (hasCond ? conditionalStatBonus(conditionalStats, "anomalyMasteryFlat", outPanelValue, useUpperBoundPanel) : 0),
                     )
                     : 0
                 const anomalyProficiency = needsAnomaly
-                    ? outPanelValue("anomalyProficiency")
-                        + denseCombatValue(fixedCombatValues, "anomalyProficiencyFlat")
-                        + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "anomalyProficiencyFlat", outPanelValue, boundDir) : 0)
+                    ? readAnomalyProficiency(v, boundDir)
+                        + cApFlat
+                        + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "anomalyProficiencyFlat", outPanelValue, boundDir) : 0)
                         + (hasCond ? conditionalStatBonus(conditionalStats, "anomalyProficiencyFlat", outPanelValue, useUpperBoundPanel) : 0)
-                        + calculateMasteryConvertedProficiency(
-                            anomalyMastery,
-                            denseCombatValue(fixedCombatValues, "anomalyProficiencyPerMasteryAbove140"),
-                            useUpperBoundPanel,
-                        )
+                        + calculateMasteryConvertedProficiency(anomalyMastery, cApPerAm140, useUpperBoundPanel)
                     : 0
-                const outAtk = needsAtk ? outPanelValue("atk") : 0
+                const outAtk = needsAtk ? readAtk(v, boundDir) : 0
                 let inCombatAtkDelta = needsAtk
-                    ? denseCombatValue(fixedCombatValues, "atkFlat")
-                        + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "atkFlat", outPanelValue, boundDir) : 0)
+                    ? cAtkStatic
+                        + outAtk * cAtkPctOut
+                        + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "atkFlat", outPanelValue, boundDir) : 0)
                         + (hasCond ? conditionalStatBonus(conditionalStats, "atkFlat", outPanelValue, useUpperBoundPanel) : 0)
-                        + Number(outBase.atk ?? 0) * (
-                            denseCombatValue(fixedCombatValues, "atkPct")
-                            + denseCombatValue(fixedCombatValues, "atkPctBase")
-                        )
-                        + outAtk * denseCombatValue(fixedCombatValues, "atkPctOutOfCombat")
                     : 0
-                for (let i = 0; i < dynamicPlan.atkFormulas.length; i += 1) {
-                    const f = dynamicPlan.atkFormulas[i]
-                    inCombatAtkDelta += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                if (hasAtkFormulas) {
+                    for (let i = 0; i < dynamicPlan.atkFormulas.length; i += 1) {
+                        const f = dynamicPlan.atkFormulas[i]
+                        inCombatAtkDelta += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                    }
                 }
                 const atk = needsAtk ? outAtk + inCombatAtkDelta : 0
                 let hp = 0
                 if (needsHp) {
-                    const outHp = outPanelValue("hp")
+                    const outHp = readHp(v, boundDir)
                     hp = outHp
-                        + denseCombatValue(fixedCombatValues, "hpFlat")
+                        + cHpStatic
+                        + outHp * cHpPctOut
                         + (hasCond ? conditionalStatBonus(conditionalStats, "hpFlat", outPanelValue, useUpperBoundPanel) : 0)
-                        + Number(outBase.hp ?? 0) * (
-                            denseCombatValue(fixedCombatValues, "hpPct")
-                            + denseCombatValue(fixedCombatValues, "hpPctBase")
-                        )
-                        + outHp * denseCombatValue(fixedCombatValues, "hpPctOutOfCombat")
                 }
-                const outDef = needsDef ? outPanelValue("def") : 0
+                const outDef = needsDef ? readDef(v, boundDir) : 0
                 const def = needsDef
                     ? outDef
-                        + denseCombatValue(fixedCombatValues, "defFlat")
-                        + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "defFlat", outPanelValue, boundDir) : 0)
+                        + cDefStatic
+                        + outDef * cDefPctOut
+                        + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "defFlat", outPanelValue, boundDir) : 0)
                         + (hasCond ? conditionalStatBonus(conditionalStats, "defFlat", outPanelValue, useUpperBoundPanel) : 0)
-                        + Number(outBase.def ?? 0) * (
-                            denseCombatValue(fixedCombatValues, "defPct")
-                            + denseCombatValue(fixedCombatValues, "defPctBase")
-                        )
-                        + outDef * denseCombatValue(fixedCombatValues, "defPctOutOfCombat")
                     : 0
                 const penFlat = needsDefense
-                    ? outPanelValue("penFlat")
-                        + denseCombatValue(fixedCombatValues, "penFlat")
+                    ? readPenFlat(v, boundDir)
+                        + cPenFlat
                         + (hasCond ? conditionalStatBonus(conditionalStats, "penFlat", outPanelValue, useUpperBoundPanel) : 0)
                     : 0
                 const penRatio = needsDefense
-                    ? outPanelValue("penRatio")
-                        + denseCombatValue(fixedCombatValues, "penRatio")
+                    ? readPenRatio(v, boundDir)
+                        + cPenRatio
                         + (hasCond ? conditionalStatBonus(conditionalStats, "penRatio", outPanelValue, useUpperBoundPanel) : 0)
                     : 0
-                let dmgBonus = outPanelValue("dmgBonus")
-                    + denseCombatValue(fixedCombatValues, "dmgBonus")
+                let dmgBonus = readDmgBonus(v, boundDir)
+                    + cDmgBonus
                     + (hasCond ? conditionalStatBonus(conditionalStats, "dmgBonus", outPanelValue, useUpperBoundPanel) : 0)
-                    + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "dmgBonus", outPanelValue, boundDir) : 0)
-                for (let i = 0; i < dynamicPlan.defaultDmgFormulas.length; i += 1) {
-                    const f = dynamicPlan.defaultDmgFormulas[i]
-                    dmgBonus += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                    + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "dmgBonus", outPanelValue, boundDir) : 0)
+                if (hasDefaultDmgFormulas) {
+                    for (let i = 0; i < dynamicPlan.defaultDmgFormulas.length; i += 1) {
+                        const f = dynamicPlan.defaultDmgFormulas[i]
+                        dmgBonus += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                    }
                 }
-                const allResIgnore = allResistanceFixedOne
-                    ? 0
-                    : outPanelValue(ALL_RES_IGNORE_KEY) + denseCombatValue(fixedCombatValues, ALL_RES_IGNORE_KEY)
+                const allResIgnore = allResistanceFixedOne ? 0 : readAllResIgnore(v) + cAllResIgnore
                 let sheerForce = 0
                 if (needsSheer && compiledDamageTarget.isRuptureAgent) {
-                    const outHp = outPanelValue("hp")
-                    const inCombatHpDelta = denseCombatValue(fixedCombatValues, "hpFlat")
+                    const outHp = readHp(v, boundDir)
+                    const inCombatHpDelta = cHpStatic
+                        + outHp * cHpPctOut
                         + (hasCond ? conditionalStatBonus(conditionalStats, "hpFlat", outPanelValue, useUpperBoundPanel) : 0)
-                        + Number(outBase.hp ?? 0) * (
-                            denseCombatValue(fixedCombatValues, "hpPct")
-                            + denseCombatValue(fixedCombatValues, "hpPctBase")
-                        )
-                        + outHp * denseCombatValue(fixedCombatValues, "hpPctOutOfCombat")
-                    const outSheerForceFlat = outPanelValue("sheerForceFlat")
+                    const outSheerForceFlat = readSheerForceFlat(v, boundDir)
                     const outSheerForce = outOfCombatSheerForceFromRoundedValues(outHp, outAtk, outSheerForceFlat)
-                    const combatSheerForceFlat = denseCombatValue(fixedCombatValues, "sheerForceFlat")
-                        + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "sheerForceFlat", outPanelValue, boundDir) : 0)
+                    const combatSheerForceFlat = cSheerForceFlat
+                        + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "sheerForceFlat", outPanelValue, boundDir) : 0)
                     sheerForce = inCombatSheerForceFromDeltas(
                         outSheerForce,
                         inCombatHpDelta,
@@ -12235,30 +12549,22 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     curDmgBonus = dmgBonus
                     if (hasFormulaInterval || useUpperBoundPanel) {
                         curLowerAM = calculateAnomalyMastery(
-                            lowerOutPanelValue("anomalyMastery"),
-                            denseCombatValue(fixedCombatValues, "anomalyMasteryPct"),
-                            denseCombatValue(fixedCombatValues, "anomalyMasteryFlat") + lowerMasteryBonus,
+                            readAnomalyMastery(statValues, lowerBoundDir),
+                            cAmPct,
+                            cAmFlat + lowerMasteryBonus,
                         )
-                        curLowerAP = lowerOutPanelValue("anomalyProficiency")
-                            + denseCombatValue(fixedCombatValues, "anomalyProficiencyFlat")
-                            + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "anomalyProficiencyFlat", lowerOutPanelValue, lowerBoundDir) : 0)
-                            + calculateMasteryConvertedProficiency(
-                                curLowerAM,
-                                denseCombatValue(fixedCombatValues, "anomalyProficiencyPerMasteryAbove140"),
-                                lowerBoundDir,
-                            )
-                        const lowerOutAtk = lowerOutPanelValue("atk")
+                        curLowerAP = readAnomalyProficiency(statValues, lowerBoundDir)
+                            + cApFlat
+                            + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "anomalyProficiencyFlat", lowerOutPanelValue, lowerBoundDir) : 0)
+                            + calculateMasteryConvertedProficiency(curLowerAM, cApPerAm140, lowerBoundDir)
+                        const lowerOutAtk = readAtk(statValues, lowerBoundDir)
                         curLowerAtk = lowerOutAtk
-                            + denseCombatValue(fixedCombatValues, "atkFlat")
-                            + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "atkFlat", lowerOutPanelValue, lowerBoundDir) : 0)
-                            + Number(outBase.atk ?? 0) * (
-                                denseCombatValue(fixedCombatValues, "atkPct")
-                                + denseCombatValue(fixedCombatValues, "atkPctBase")
-                            )
-                            + lowerOutAtk * denseCombatValue(fixedCombatValues, "atkPctOutOfCombat")
-                        curLowerDmgBonus = lowerOutPanelValue("dmgBonus")
-                            + denseCombatValue(fixedCombatValues, "dmgBonus")
-                            + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "dmgBonus", lowerOutPanelValue, lowerBoundDir) : 0)
+                            + cAtkStatic
+                            + lowerOutAtk * cAtkPctOut
+                            + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "atkFlat", lowerOutPanelValue, lowerBoundDir) : 0)
+                        curLowerDmgBonus = readDmgBonus(statValues, lowerBoundDir)
+                            + cDmgBonus
+                            + (hasInitialFormulas ? initialFormulaBonus(initialFormulas, "dmgBonus", lowerOutPanelValue, lowerBoundDir) : 0)
                     } else {
                         curLowerAtk = atk
                         curLowerAM = anomalyMastery
@@ -12269,18 +12575,26 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
 
                 const dynamicCritValues = dynamicCritSources.length
                     ? dynamicCritSources.map(source =>
-                        ((source.evaluate(outPanelValue("anomalyMastery"), boundDir) * source.coverage) * source.modifierFactor))
+                        ((source.evaluate(readAnomalyMastery(v, boundDir), boundDir) * source.coverage) * source.modifierFactor))
                     : null
                 const dynamicReleaseDamageValues = dynamicReleaseDamageSources.length
                     ? dynamicReleaseDamageSources.map(source =>
-                        ((source.evaluate(outPanelValue("anomalyMastery"), boundDir) * source.coverage) * source.modifierFactor))
+                        ((source.evaluate(readAnomalyMastery(v, boundDir), boundDir) * source.coverage) * source.modifierFactor))
                     : null
                 let total = 0
                 let cachedDamageKey = null
                 let cachedElementDmg = 0
                 let cachedResIgnoreKey = null
                 let cachedElementResIgnore = 0
-                for (let eventIndex = 0; eventIndex < compiledEvents.length; eventIndex += 1) {
+                let lastDefTarget = -1
+                let lastDefPen = -1
+                let lastDefLevel = -1
+                let cachedDefMult = 1
+                let lastSharpCritBonus = NaN
+                let lastSharpLacBonus = NaN
+                let lastSharpCritMode = null
+                let cachedSharpCrit = 1
+                for (let eventIndex = 0; eventIndex < eventCount; eventIndex += 1) {
                     const event = compiledEvents[eventIndex]
                     if (event.isLuminescence) {
                         const danInitialAtk = Math.max(0, outAtk)
@@ -12298,73 +12612,75 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     }
                     if (event.damageKey !== cachedDamageKey) {
                         cachedDamageKey = event.damageKey
-                        cachedElementDmg = outPanelValue(cachedDamageKey) + denseCombatValue(fixedCombatValues, cachedDamageKey)
+                        cachedElementDmg = event.elementBonusReader ? event.elementBonusReader(v) + event.cElementDmg : 0
                     }
                     const elementDmg = cachedElementDmg
                     let resistanceMultiplier = 1
                     if (!event.resistanceFixedOne) {
                         if (event.resIgnoreKey !== cachedResIgnoreKey) {
                             cachedResIgnoreKey = event.resIgnoreKey
-                            cachedElementResIgnore = outPanelValue(cachedResIgnoreKey)
-                                + denseCombatValue(fixedCombatValues, cachedResIgnoreKey)
+                            cachedElementResIgnore = event.resIgnoreBonusReader ? event.resIgnoreBonusReader(v) + event.cResIgnore : 0
                         }
                         const resIgnore = allResIgnore + cachedElementResIgnore + event.modifierResIgnore
-                        resistanceMultiplier = clampNumber(
-                            1 - (event.targetResistance - event.enemyResReduction - resIgnore),
-                            0.01,
-                            2,
-                        )
+                        const r = 1 - (event.targetResistance - event.enemyResReduction - resIgnore)
+                        resistanceMultiplier = r <= 0.01 ? 0.01 : r >= 2 ? 2 : r
                     }
                     let eventDynDmg = 0
-                    for (let i = 0; i < dynamicPlan.eventDmgFormulas.length; i += 1) {
-                        const f = dynamicPlan.eventDmgFormulas[i]
-                        if (f.hitByEvent[eventIndex]) {
-                            eventDynDmg += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                    if (hasEventDmgFormulas) {
+                        for (let i = 0; i < dynamicPlan.eventDmgFormulas.length; i += 1) {
+                            const f = dynamicPlan.eventDmgFormulas[i]
+                            if (f.hitByEvent[eventIndex]) {
+                                eventDynDmg += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                            }
                         }
                     }
                     let eventDynCritDmg = 0
-                    for (let i = 0; i < dynamicPlan.eventCritDmgFormulas.length; i += 1) {
-                        const f = dynamicPlan.eventCritDmgFormulas[i]
-                        if (f.hitByEvent[eventIndex]) {
-                            eventDynCritDmg += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                    if (hasEventCritDmgFormulas) {
+                        for (let i = 0; i < dynamicPlan.eventCritDmgFormulas.length; i += 1) {
+                            const f = dynamicPlan.eventCritDmgFormulas[i]
+                            if (f.hitByEvent[eventIndex]) {
+                                eventDynCritDmg += f.evaluate(readInlineDynamicSourceStat(f.sourceStat, rawCritRate, critDmg, anomalyProficiency), boundDir)
+                            }
                         }
                     }
                     if (event.kind === "sheer") {
                         const critMultiplier = fixedEventCritMultiplier(event, critRate, critDmg, eventDynCritDmg)
                         total += sheerForce
-                            * event.effectiveSkillMultiplier
-                            * event.imbuementMultiplier
-                            * event.finalDamageMultiplier
+                            * event.staticSheerFactor
                             * critMultiplier
                             * (1 + dmgBonus + elementDmg + event.skillDamageBonus + eventDynDmg)
                             * resistanceMultiplier
-                            * (1 + event.sheerDmgBonus)
-                            * event.stunMultiplier
-                            * event.damageScale
-                            * event.count
                         continue
                     }
-                    let defAfterReduction = event.targetDefenseAfterReduction
+                    let defenseMultiplier
                     if (event.initialDefIgnoreFormulas.length) {
                         let dynDefIgnore = 0
                         for (let i = 0; i < event.initialDefIgnoreFormulas.length; i += 1) {
                             const f = event.initialDefIgnoreFormulas[i]
                             dynDefIgnore += f.evaluate(outPanelValue(f.sourceStat), boundDir)
                         }
-                        defAfterReduction = Math.max(
+                        const defAfterReduction = Math.max(
                             0,
                             event.rawTargetDefense * (1 - (event.staticDefReduction + dynDefIgnore)) - event.enemyDefFlatReduction,
                         )
+                        const effDef = defAfterReduction * (1 - (penRatio + event.targetedPenRatio)) - penFlat
+                        defenseMultiplier = effDef <= 0 ? 1 : event.levelCoefficient / (event.levelCoefficient + effDef)
+                    } else if (event.targetDefenseAfterReduction === lastDefTarget
+                        && event.targetedPenRatio === lastDefPen
+                        && event.levelCoefficient === lastDefLevel) {
+                        defenseMultiplier = cachedDefMult
+                    } else {
+                        lastDefTarget = event.targetDefenseAfterReduction
+                        lastDefPen = event.targetedPenRatio
+                        lastDefLevel = event.levelCoefficient
+                        const effDef = event.targetDefenseAfterReduction * (1 - (penRatio + event.targetedPenRatio)) - penFlat
+                        cachedDefMult = effDef <= 0 ? 1 : event.levelCoefficient / (event.levelCoefficient + effDef)
+                        defenseMultiplier = cachedDefMult
                     }
-                    const effectiveDefense = Math.max(
-                        0,
-                        defAfterReduction * (1 - (penRatio + event.targetedPenRatio)) - penFlat,
-                    )
-                    const defenseMultiplier = Math.min(1, event.levelCoefficient / (event.levelCoefficient + effectiveDefense))
                     if (event.kind === "direct") {
                         const critMultiplier = fixedEventCritMultiplier(event, critRate, critDmg, eventDynCritDmg)
                         let eventSkillMultiplier = event.effectiveSkillMultiplier
-                        if (dynamicPlan.eventSkillScaleFormulas.length) {
+                        if (hasEventSkillScaleFormulas) {
                             let dynScale = 0
                             for (let i = 0; i < dynamicPlan.eventSkillScaleFormulas.length; i += 1) {
                                 const f = dynamicPlan.eventSkillScaleFormulas[i]
@@ -12395,34 +12711,41 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                         continue
                     }
                     if (event.kind === "sharp") {
-                        const effectiveCritRate = clampNumber(
-                            baseSharpCritRate + Number(event.targetedCritRateBonus ?? 0),
-                            0,
-                            sharpCritRateCap,
-                        )
-                        const laceration = Math.max(0, baseLacerationDmg + Number(event.lacerationDmgBonus ?? 0))
-                        const p1 = Math.max(0, Math.min(1, effectiveCritRate))
-                        const p2 = Math.max(0, Math.min(1, effectiveCritRate - 1))
-                        const expectedCrit = (1 + p1 * laceration) * (1 + p2 * laceration)
-                        const sharpCrit = event.critMode === "nonCrit"
-                            ? 1
-                            : event.critMode === "sharpCrit"
-                                ? 1 + laceration
-                                : event.critMode === "lacerationCrit"
-                                    ? (1 + laceration) * (1 + laceration)
-                                    : expectedCrit
+                        const tCritBonus = Number(event.targetedCritRateBonus ?? 0)
+                        const tLacBonus = Number(event.lacerationDmgBonus ?? 0)
+                        let sharpCrit
+                        if (tCritBonus === lastSharpCritBonus
+                            && tLacBonus === lastSharpLacBonus
+                            && event.critMode === lastSharpCritMode) {
+                            sharpCrit = cachedSharpCrit
+                        } else {
+                            lastSharpCritBonus = tCritBonus
+                            lastSharpLacBonus = tLacBonus
+                            lastSharpCritMode = event.critMode
+                            const rawEffCrit = baseSharpCritRate + tCritBonus
+                            const effectiveCritRate = rawEffCrit <= 0 ? 0 : rawEffCrit >= sharpCritRateCap ? sharpCritRateCap : rawEffCrit
+                            const rawLac = baseLacerationDmg + tLacBonus
+                            const laceration = rawLac > 0 ? rawLac : 0
+                            if (event.critMode === "nonCrit") {
+                                cachedSharpCrit = 1
+                            } else if (event.critMode === "sharpCrit") {
+                                cachedSharpCrit = 1 + laceration
+                            } else if (event.critMode === "lacerationCrit") {
+                                cachedSharpCrit = (1 + laceration) * (1 + laceration)
+                            } else {
+                                const p1 = effectiveCritRate <= 0 ? 0 : effectiveCritRate >= 1 ? 1 : effectiveCritRate
+                                const p2Raw = effectiveCritRate - 1
+                                const p2 = p2Raw <= 0 ? 0 : p2Raw >= 1 ? 1 : p2Raw
+                                cachedSharpCrit = (1 + p1 * laceration) * (1 + p2 * laceration)
+                            }
+                            sharpCrit = cachedSharpCrit
+                        }
                         total += def
-                            * event.effectiveSkillMultiplier
-                            * event.imbuementMultiplier
-                            * event.finalDamageMultiplier
+                            * event.staticSharpFactor
                             * (1 + dmgBonus + elementDmg + event.directDamageBonus + eventDynDmg)
-                            * (1 + Number(event.sharpDmgBonus ?? 0))
                             * sharpCrit
                             * defenseMultiplier
                             * resistanceMultiplier
-                            * event.stunMultiplier
-                            * event.damageScale
-                            * event.count
                         continue
                     }
                     const releaseBaseMultiplier = event.isRelease && (hasFormulaInterval || useUpperBoundPanel)
