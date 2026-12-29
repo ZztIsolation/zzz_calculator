@@ -18,6 +18,7 @@ import {
   displayLabelForRecord,
   displayMetaForRecord,
   fieldLabel,
+  hasCompleteMainStatPools,
   maskedPreview,
   prepareDraft,
   normalizeVelinaReleaseConfig,
@@ -584,6 +585,22 @@ async function fetchCatalog() {
   catalog.value = payload.data
 }
 
+let retryingCatalogMeta = false
+async function retryCatalogMeta(done?: (message: string) => void) {
+  if (retryingCatalogMeta) return
+  retryingCatalogMeta = true
+  try {
+    if (needsRebuild.value) await rebuildCatalog()
+    await fetchCatalog()
+    catalogStore.invalidate()
+    done?.(hasCompleteMainStatPools(catalog.value?.meta?.statRules) ? "" : "主属性列表重新加载失败，请稍后再试")
+  } catch {
+    done?.("主属性列表重新加载失败，请稍后再试")
+  } finally {
+    retryingCatalogMeta = false
+  }
+}
+
 async function load() {
   loading.value = true
   error.value = ""
@@ -859,6 +876,7 @@ function validationContext(item: any) {
       turbulenceEffects: anomalyRecords().filter(candidate => anomalyMaintenanceType(candidate) === "turbulence"),
       disorderEffects: anomalyRecords().filter(candidate => anomalyMaintenanceType(candidate) === "disorder"),
       driveDiscSets: catalog.value?.driveDiscSets?.sets ?? [],
+      statRules: catalog.value?.meta?.statRules,
     }
   }
   if (resource.value === "teammate-buffs") return { ...skillContext, teammates: catalog.value?.combatBuffs?.teammates ?? [], currentBuffId: originalIdentity.value.id || undefined }
@@ -1297,6 +1315,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", warnBeforeUnloa
           @change="markDraftChanged"
           @select-buff="selectBuff"
           @add-buff="addTeammateBuff"
+          @retry-catalog="retryCatalogMeta"
         />
 
         <details v-if="draft" class="save-preview">

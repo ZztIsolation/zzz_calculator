@@ -1,25 +1,16 @@
 import { isPercentPanelStat } from "@core/panelStats.js"
+import { SUPPORTED_PRIORITY_STATS } from "@core/optimizer-stats.js"
 import { statLabel } from "@core/shared-combat.js"
 
-function field(key: string, group: string, precision: number, step: number, specialty = "") {
-  return { key, label: statLabel(key), group, precision, step, specialty, percentage: isPercentPanelStat(key) }
-}
-
-export const minimumStats = [
-  field("hp", "基础", 0, 100),
-  field("atk", "基础", 0, 50),
-  field("def", "基础", 0, 50),
-  field("impact", "基础", 1, 1),
-  field("critRate", "暴击与穿透", 1, 1),
-  field("critDmg", "暴击与穿透", 1, 1),
-  field("penFlat", "暴击与穿透", 0, 1),
-  field("penRatio", "暴击与穿透", 1, 1),
-  field("anomalyProficiency", "异常与能量", 0, 10),
-  field("anomalyMastery", "异常与能量", 0, 1),
-  field("energyRegen", "异常与能量", 2, 0.01),
-  field("sheerForce", "命破", 1, 10, "rupture"),
-  field("lacerationDmg", "锋御", 1, 1, "armorer"),
-]
+export const minimumStats = SUPPORTED_PRIORITY_STATS.map(({ key, group, precision, step, specialty }) => ({
+  key,
+  label: statLabel(key),
+  group,
+  precision,
+  step,
+  specialty,
+  percentage: isPercentPanelStat(key),
+}))
 
 export const minimumByKey = new Map(minimumStats.map(item => [item.key, item]))
 

@@ -151,6 +151,32 @@ assert.equal(
     "Slot-5 main stat diffs should not generate a fake -30 physical DMG row for the current physical disc.",
 )
 
+function catalogWithPreferredDriveDiscs(preferredDriveDiscs) {
+    const baseAgent = catalog.agentsMap.get(payload.agentId)
+    const agent = { ...baseAgent, preferredDriveDiscs }
+    const agentsMap = new Map(catalog.agentsMap)
+    agentsMap.set(agent.id, agent)
+    return { ...catalog, agentsMap }
+}
+const slot4PreferredStats = ["hpPct", "atkPct"].sort()
+const slot4PoolAlternatives = catalog.statRules.driveDisc.mainStatPools["4"]
+    .filter(stat => stat !== diffs.mainStatDiffsBySlot["4"].current.stat)
+    .sort()
+for (const equivalentPreferred of [
+    { mainStatLimits: { 4: ["hpPct", "atkPct"] } },
+    { mainStats: { 4: ["hpPct", "atkPct"] } },
+    { 4: ["hpPct", "atkPct"] },
+]) {
+    const slot4 = analyzeDriveDiscStatDiffs(catalogWithPreferredDriveDiscs(equivalentPreferred), payload).mainStatDiffsBySlot["4"]
+    assert.equal(slot4.source, "preferredDriveDiscs")
+    assert.deepEqual(slot4.candidates.map(item => item.stat).sort(), slot4PreferredStats)
+}
+for (const poolFallbackPreferred of [{ mainStatLimits: { 4: [] } }, { mainStatLimits: { 5: ["penRatio"] } }]) {
+    const slot4 = analyzeDriveDiscStatDiffs(catalogWithPreferredDriveDiscs(poolFallbackPreferred), payload).mainStatDiffsBySlot["4"]
+    assert.equal(slot4.source, "slotPool")
+    assert.deepEqual(slot4.candidates.map(item => item.stat).sort(), slot4PoolAlternatives)
+}
+
 const firstSlot5Candidate = slot5Diffs.candidates[0]
 if (firstSlot5Candidate) {
     const swappedMainStatDiscs = JSON.parse(JSON.stringify(driveDiscs))

@@ -5,6 +5,7 @@ import {
     floorPanelStatInteger,
     resolvePreparedPanelBaseContext,
 } from "./calculator-core.js"
+import { preferredMainStatSource, mainStatSlotValues } from "./preferred-main-stats.js"
 
 const DIFF_EPSILON = 1e-9
 const DEFAULT_MAX_GAIN_ROLLS = 10
@@ -631,13 +632,8 @@ function driveDiscRules(catalog) {
 }
 
 function preferredMainStatsForSlot(agent = {}, slot) {
-    const source = agent?.preferredDriveDiscs?.mainStatLimits
-        ?? agent?.preferredDriveDiscs?.mainStats
-        ?? agent?.preferredDriveDiscs
-        ?? {}
-    const raw = source?.[String(slot)] ?? source?.[slot] ?? []
-    const values = Array.isArray(raw) ? raw : raw ? [raw] : []
-    return new Set(values.map(item => String(item ?? "").trim()).filter(Boolean))
+    const source = preferredMainStatSource(agent?.preferredDriveDiscs)
+    return new Set(mainStatSlotValues(source, slot).map(item => String(item ?? "").trim()).filter(Boolean))
 }
 
 function mainStatRemovalValidation(panel, stat) {

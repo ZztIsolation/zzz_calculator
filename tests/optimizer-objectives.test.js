@@ -17,6 +17,7 @@ import {
     listMechanismCapCandidates,
     evaluateObjectiveProgress,
     normalizeOptimizationPriorities,
+    normalizePriorityTargetValue,
     sameOptimizationPriorities,
     buildRankingFromPanel,
     rankingVectorLength,
@@ -2885,6 +2886,125 @@ const bfSig = rows => rows.map((r, idx) => ({
             })
         }
     }
+
+    // 21b. Synthetic legal S pieces (constructed, not user inventory): fixed 12 slot-6 discs in 6 HP tiers
+    //      with tier sizes [1,1,1,3,3,3]. Cutting below tier 0/1/2 removes 1/2/3 discs to leave K = 11/10/9.
+    {
+        const discRules = JSON.parse(fs.readFileSync(path.join(root, "data/stat_rules.json"), "utf8")).driveDisc
+        const steps = discRules.sRankSubStatBaseStep
+        const maxMain = discRules.sRankMaxMainStat
+        const sub = (stat, rolls) => ({ stat, value: Math.round(steps[stat] * rolls * 100) / 100 })
+        const assertLegalS = disc => {
+            assert.equal(disc.rarity, "S")
+            assert.equal(disc.level, 15)
+            assert.equal(disc.mainStat.value, maxMain[disc.mainStat.stat], `${disc.id} level-15 S max main`)
+            assert.equal(disc.subStats.length, 4, `${disc.id} four substat lines`)
+            const names = disc.subStats.map(s => s.stat)
+            assert.equal(new Set(names).size, 4, `${disc.id} distinct substats`)
+            assert.ok(!names.includes(disc.mainStat.stat), `${disc.id} no main/sub overlap`)
+            const rolls = disc.subStats.map(s => Math.round(s.value / steps[s.stat]))
+            assert.ok(rolls.every(r => r >= 1 && r <= 6), `${disc.id} per-line rolls 1..6`)
+            assert.equal(rolls.reduce((a, b) => a + b, 0), 9, `${disc.id} total 9 rolls`)
+            disc.subStats.forEach((s, i) => assert.deepEqual(s, sub(s.stat, rolls[i]), `${disc.id} exact step multiple`))
+        }
+        const four = "zzz_wiki_1907"
+        const two = "yunkui_tales"
+        const fixedSpecs = [
+            [1, four, "hpFlat", [["atkFlat", 1], ["critRate", 2], ["defFlat", 3], ["defPct", 3]]],
+            [2, four, "atkFlat", [["hpPct", 2], ["critRate", 2], ["critDmg", 2], ["defFlat", 3]]],
+            [3, four, "defFlat", [["hpPct", 2], ["critRate", 2], ["critDmg", 3], ["atkFlat", 2]]],
+            [4, four, "critRate", [["hpFlat", 2], ["atkFlat", 2], ["critDmg", 3], ["defFlat", 2]]],
+            [5, two, "hpPct", [["hpFlat", 2], ["atkFlat", 2], ["defFlat", 3], ["critRate", 2]]],
+        ]
+        const fixedDiscs = fixedSpecs.map(([slot, setId, mainStat, spec], idx) => makeDisc(
+            `fixed-s${slot}`, slot, setId, { stat: mainStat, value: maxMain[mainStat] },
+            spec.map(([stat, r]) => sub(stat, r)), 10 + idx,
+        ))
+        const tierRolls = [
+            [1, 1, 4, 3], [1, 2, 3, 3], [2, 2, 2, 3],
+            [2, 3, 2, 2], [3, 3, 2, 1], [4, 3, 1, 1],
+        ]
+        const tierStats = ["hpFlat", "hpPct", "defFlat", "defPct"]
+        const tierCounts = [1, 1, 1, 3, 3, 3]
+        const slotSixDiscs = []
+        tierRolls.forEach((spec, tier) => {
+            assert.ok(spec[0] >= 1 && spec[0] <= 4 && spec[1] >= 1 && spec[1] <= 4)
+            for (let n = 0; n < tierCounts[tier]; n += 1) {
+                const idx = slotSixDiscs.length
+                slotSixDiscs.push(makeDisc(
+                    `tie6-${String(idx).padStart(2, "0")}`, 6, two, { stat: "energyRegen", value: maxMain.energyRegen },
+                    tierStats.map((stat, k) => sub(stat, spec[k])), 1000 - idx * 13,
+                ))
+            }
+        })
+        const fixedTwelveStore = makeStore([...fixedDiscs, ...slotSixDiscs])
+        assert.equal(fixedTwelveStore.driveDiscs.length, 17)
+        for (const disc of fixedTwelveStore.driveDiscs) assertLegalS(disc)
+        const baseReq = {
+            ...baseInput,
+            settings: {
+                ...baseInput.settings,
+                fourPieceSetIds: [four], twoPieceSetIds: [two], mainStatLimits: { 4: [], 5: [], 6: [] },
+                minimums: {}, objectiveMode: "damage", optimizationPriorities: [],
+                disableParallel: true, algorithm: "exact-super-bound", enableUpperBoundPruning: true,
+            },
+        }
+        const preBf = bruteForceTop10(fixedTwelveStore, baseReq)
+        assert.equal(preBf.total, 12, "12 set-eligible combinations before HP minimum")
+        assert.equal(new Set(preBf.rows.map(r => r.score)).size, 1, "all 12 share one damage score (tie order test)")
+        const tierHp = [...new Set(preBf.rows.map(r => r.panel.hp))].sort((a, b) => a - b)
+        assert.equal(tierHp.length, 6, "six distinct legal HP tiers")
+
+        for (const k of [9, 10, 11]) {
+            const cutTier = 11 - k
+            const hpThreshold = (tierHp[cutTier] + tierHp[cutTier + 1]) / 2
+            const reachTarget = (tierHp[3] + tierHp[4]) / 2
+            for (const mode of [
+                { label: "damage", objectiveMode: "damage", optimizationPriorities: [] },
+                { label: "priority", objectiveMode: "priority", optimizationPriorities: [
+                    { type: "reach", stat: "hp", value: reachTarget },
+                    { type: "maximize", stat: "energyRegen" },
+                    { type: "output" },
+                ] },
+            ]) {
+                const req = { ...baseReq, settings: { ...baseReq.settings, ...mode, minimums: { hp: hpThreshold } } }
+                const bfAll = bruteForceTop10(fixedTwelveStore, req)
+                assert.equal(bfAll.total, 12, `hpTier-${k} legal space before minimum`)
+                const legalRows = bfAll.rows.filter(r => r.panel.hp >= hpThreshold)
+                assert.equal(legalRows.length, k, `hpTier-${k} (${mode.label}) independent feasible count`)
+                assert.equal(bfAll.rows.length - legalRows.length, 12 - k, `hpTier-${k} eliminated by HP minimum`)
+                const expectedTop = legalRows.slice(0, 10)
+                for (const [engine, res] of [
+                    ["pruned", optimizeDriveDiscs(catalog, fixedTwelveStore, {
+                        ...req, settings: { ...req.settings, enableUpperBoundPruning: true },
+                    })],
+                    ["unpruned", optimizeDriveDiscs(catalog, fixedTwelveStore, {
+                        ...req, settings: { ...req.settings, enableUpperBoundPruning: false },
+                    })],
+                    ["node-2w", await optimizeDriveDiscsAsync(catalog, fixedTwelveStore, {
+                        ...req, settings: { ...req.settings, disableParallel: false, algorithm: "exact-super-bound-parallel", workerCount: 2 },
+                    })],
+                ]) {
+                    const tag = `hpTier12-${k} (${mode.label}) [${engine}]`
+                    assert.equal(res.metrics.strictExact, true, `${tag} strictExact`)
+                    assert.equal(res.results.length, expectedTop.length, `${tag} result count`)
+                    if (engine === "node-2w") {
+                        assert.equal(res.metrics.workerCount, 2, `${tag} real two-worker execution`)
+                        assert.ok(res.metrics.parallelTaskCount > 1, `${tag} split parallel tasks`)
+                    }
+                    if (mode.objectiveMode === "priority") {
+                        assertSigClose(sigOf(res), bfSig(expectedTop), tag)
+                    } else {
+                        res.results.forEach((row, idx) => {
+                            assert.deepEqual(row.driveDiscs.map(d => d.id), expectedTop[idx].driveDiscs.map(d => d.id), `${tag} #${idx + 1} entity order`)
+                            assert.ok(Math.abs(row.score - expectedTop[idx].score) < 1e-6, `${tag} #${idx + 1} score`)
+                        })
+                    }
+                    for (const row of res.results) assert.ok(row.data.outOfCombat.panel.hp >= hpThreshold, `${tag} returned row meets HP minimum`)
+                }
+            }
+        }
+    }
     {
         const suffixAtkDiscs = [
             makeDisc("b1", 1, "zzz_wiki_1907", { stat: "hpFlat", value: 2200 }, [{ stat: "atkPct", value: 3 }, { stat: "critRate", value: 4.8 }], 1),
@@ -4382,3 +4502,169 @@ const bfSig = rows => rows.map((r, idx) => ({
 }
 
 console.log("optimizer-objectives.test.js EXTRA SUITE PASSED (1.92005 ER + 24 fuzz + P1/P2-1/P2-2 + 44-combo seed cutoff + 44/66 HP & 9/10/11 ATK hard/no-min + suffixTopK + yixuan sheerForce + step thresholds + Evelyn/Promeia/Thorned fallback + non-monotone cap guard + negative conditional formula guard + set effects & buffModifiers guard + multi-event bruteForce + A1/A2/A3/P1-B guards)")
+
+// 18. R07 compatibility: priority units, unknown mechanismCap sources, and hard-minimum units
+{
+    // Handwritten unit table: [0, 0.1, 0.72, 1, 72, 1.92005] in UI percent points ("percent") vs legacy unmarked ratio ("ratio").
+    const unitInputs = [0, 0.1, 0.72, 1, 72, 1.92005]
+    const unitExpectations = [
+        ["penRatio", "percent", [null, 0.001, 0.0072, 0.01, 0.72, 0.0192005]],
+        ["penRatio", "ratio", [null, 0.1, 0.72, 1, 0.72, 0.0192005]],
+        ["energyRegen", "percent", [null, 0.1, 0.72, 1, 72, 1.92005]],
+        ["energyRegen", "ratio", [null, 0.1, 0.72, 1, 72, 1.92005]],
+    ]
+    for (const [stat, unit, expectedValues] of unitExpectations) {
+        assert.deepEqual(unitInputs.map(value => normalizePriorityTargetValue(stat, value, unit)), expectedValues)
+    }
+    for (const empty of [null, undefined, ""]) {
+        assert.equal(normalizePriorityTargetValue("penRatio", empty, "percent"), null)
+        assert.equal(normalizePriorityTargetValue("energyRegen", empty, "ratio"), null)
+    }
+    assert.equal(normalizePriorityTargetValue("penRatio", 1), 0.01, "priority target defaults to percent unit")
+
+    const penOneRule = [{ type: "reach", stat: "penRatio", value: 1 }, { type: "output" }]
+    assert.equal(resolveOptimizationPriorities(penOneRule, { agent: rina })[0].targetValue, 0.01)
+    assert.equal(resolveOptimizationPriorities(penOneRule, { agent: rina, percentUnit: "percent" })[0].targetValue, 0.01)
+    assert.equal(resolveOptimizationPriorities(penOneRule, { agent: rina, percentUnit: "ratio" })[0].targetValue, 1)
+    // Priority reach drops non-positive 0 even though hard minimums below keep 0.
+    assert.deepEqual(resolveOptimizationPriorities([{ type: "reach", stat: "penRatio", value: 0 }], { agent: rina }), [])
+
+    // Unknown mechanismCap source: edit/submit settings preserve targetSource (asserted in optimizer-preferences.test.ts),
+    // whereas non-preserved core normalization falls back to positive legacy value or drops the rule.
+    const unknownWithValue = [
+        { type: "reach", stat: "atk", value: 1234, targetSource: { kind: "mechanismCap", mechanismId: "r07_missing_mechanism" } },
+        { type: "output" },
+    ]
+    const unknownNoValue = [
+        { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "r07_missing_mechanism" } },
+        { type: "output" },
+    ]
+    assert.deepEqual(normalizeOptimizationPriorities(unknownWithValue, { agent: lucy }), [
+        { type: "reach", stat: "atk", value: 1234 },
+        { type: "output" },
+    ])
+    assert.deepEqual(normalizeOptimizationPriorities(unknownWithValue, { agent: lucy, preserveUnknownSources: true }), [
+        { type: "reach", stat: "atk", targetSource: { kind: "mechanismCap", mechanismId: "r07_missing_mechanism" } },
+        { type: "output" },
+    ])
+    assert.deepEqual(normalizeOptimizationPriorities(unknownNoValue, { agent: lucy }), [])
+    assert.deepEqual(resolveOptimizationPriorities(unknownNoValue, { agent: lucy }), [])
+    for (const raw of [unknownWithValue, unknownNoValue]) {
+        const unresolved = findUnresolvedPriorityRules(raw, { agent: lucy })
+        assert.equal(unresolved.length, 1)
+        assert.equal(unresolved[0].unresolved, true)
+        assert.equal(unresolved[0].targetValue, null)
+        assert.equal(unresolved[0].targetSource.mechanismId, "r07_missing_mechanism")
+    }
+
+    // Hard minimum unit conversion and filtering: one legal 6-disc build (slot-5 penRatio main stat 24%),
+    // panel penRatio = 0.24 and ER = 2.808. Core keeps minimum 0, unlike positive-only priority reach.
+    const unitMinDiscs = [
+        makeDisc("u1", 1, "woodpecker_electro", { stat: "hpFlat", value: 2200 }, [], 101),
+        makeDisc("u2", 2, "woodpecker_electro", { stat: "atkFlat", value: 316 }, [], 102),
+        makeDisc("u3", 3, "woodpecker_electro", { stat: "defFlat", value: 184 }, [], 103),
+        makeDisc("u4", 4, "woodpecker_electro", { stat: "critRate", value: 24 }, [], 104),
+        makeDisc("u5", 5, "moonlight_lullaby", { stat: "penRatio", value: 24 }, [], 105),
+        makeDisc("u6", 6, "moonlight_lullaby", { stat: "energyRegen", value: 60 }, [], 106),
+    ]
+    const unitMinStore = {
+        version: 1,
+        currentOwnerId: "default",
+        owners: [{ id: "default", label: "R07" }],
+        imports: [],
+        driveDiscLoadouts: [],
+        driveDiscs: unitMinDiscs,
+    }
+    const unitMinBaseInput = {
+        ownerId: "default",
+        agentId: "lucy",
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        wEngineId: "zzz_wiki_2333",
+        wEngineModificationLevel: 1,
+        damage: lucy.defaultCalculationConfig,
+        settings: {
+            objectiveMode: "damage",
+            algorithm: "exact-legacy",
+            enableUpperBoundPruning: false,
+            fourPieceSetIds: ["woodpecker_electro"],
+            twoPieceSetIds: ["moonlight_lullaby"],
+            mainStatLimits: { "4": [], "5": [], "6": [] },
+            minimums: {},
+        },
+    }
+    const unitMinBaseline = optimizeDriveDiscs(catalog, unitMinStore, unitMinBaseInput)
+    assert.equal(unitMinBaseline.results.length, 1)
+    assert.ok(Math.abs(unitMinBaseline.results[0].data.outOfCombat.panel.penRatio - 0.24) < 1e-12)
+    assert.ok(Math.abs(unitMinBaseline.results[0].data.outOfCombat.panel.energyRegen - 2.808) < 1e-12)
+
+    const legacyPenMinimumCounts = [1, 1, 0, 0, 0, 1]
+    const percentPenMinimumCounts = [1, 1, 1, 1, 0, 1]
+    for (let i = 0; i < unitInputs.length; i += 1) {
+        const legacyCount = optimizeDriveDiscs(catalog, unitMinStore, {
+            ...unitMinBaseInput,
+            settings: { ...unitMinBaseInput.settings, minimums: { penRatio: unitInputs[i] } },
+        }).results.length
+        const percentCount = optimizeDriveDiscs(catalog, unitMinStore, {
+            ...unitMinBaseInput,
+            settings: { ...unitMinBaseInput.settings, minimumPercentUnit: "percent", minimums: { penRatio: unitInputs[i] } },
+        }).results.length
+        assert.equal(legacyCount, legacyPenMinimumCounts[i], `legacy unmarked minimum penRatio=${unitInputs[i]}`)
+        assert.equal(percentCount, percentPenMinimumCounts[i], `percent-unit minimum penRatio=${unitInputs[i]}`)
+    }
+    for (const unitSettings of [{}, { minimumPercentUnit: "percent" }]) {
+        assert.equal(optimizeDriveDiscs(catalog, unitMinStore, {
+            ...unitMinBaseInput,
+            settings: { ...unitMinBaseInput.settings, ...unitSettings, minimums: { energyRegen: 1.92005 } },
+        }).results.length, 1, "energyRegen 1.92005 is an absolute panel threshold on 2.808 ER")
+    }
+    const lowerErStore = {
+        ...unitMinStore,
+        driveDiscs: unitMinDiscs.map(disc => disc.id === "u6" ? { ...disc, mainStat: { stat: "atkPct", value: 30 } } : disc),
+    }
+    for (const unitSettings of [{}, { minimumPercentUnit: "percent" }]) {
+        const lowErPanel = optimizeDriveDiscs(catalog, lowerErStore, {
+            ...unitMinBaseInput,
+            settings: { ...unitMinBaseInput.settings, ...unitSettings },
+        })
+        assert.ok(Math.abs(lowErPanel.results[0].data.outOfCombat.panel.energyRegen - 1.872) < 1e-12)
+        assert.equal(optimizeDriveDiscs(catalog, lowerErStore, {
+            ...unitMinBaseInput,
+            settings: { ...unitMinBaseInput.settings, ...unitSettings, minimums: { energyRegen: 1.92005 } },
+        }).results.length, 0, "energyRegen 1.92005 is not divided by 100 on 1.872 ER")
+    }
+
+    // R09 minimum validity differs from priority targets: empty/NaN inputs skip filtering and negative/0 limits are kept.
+    for (const unitSettings of [{}, { minimumPercentUnit: "percent" }]) {
+        for (const nonMinimum of [null, undefined, "", "  ", "not-a-number", NaN, Infinity]) {
+            assert.equal(optimizeDriveDiscs(catalog, unitMinStore, {
+                ...unitMinBaseInput,
+                settings: { ...unitMinBaseInput.settings, ...unitSettings, minimums: { penRatio: nonMinimum } },
+            }).results.length, 1, `minimum ignores non-finite/blank value ${String(nonMinimum)}`)
+        }
+        for (const allowedZeroOrNegative of [0, -5]) {
+            assert.equal(optimizeDriveDiscs(catalog, unitMinStore, {
+                ...unitMinBaseInput,
+                settings: { ...unitMinBaseInput.settings, ...unitSettings, minimums: { penRatio: allowedZeroOrNegative } },
+            }).results.length, 1, `minimum keeps non-positive value ${allowedZeroOrNegative}`)
+        }
+        // Numeric strings use Number() after blank-string rejection.
+        assert.equal(optimizeDriveDiscs(catalog, unitMinStore, {
+            ...unitMinBaseInput,
+            settings: { ...unitMinBaseInput.settings, ...unitSettings, minimums: { penRatio: "0.5" } },
+        }).results.length, unitSettings.minimumPercentUnit === "percent" ? 1 : 0)
+    }
+
+    // Submit path refuses unknown dynamic targets even when a legacy numeric value is present (throws before search).
+    assert.throws(() => optimizeDriveDiscs(catalog, unitMinStore, {
+        ...unitMinBaseInput,
+        settings: {
+            ...unitMinBaseInput.settings,
+            objectiveMode: "priority",
+            optimizationPriorities: [
+                { type: "reach", stat: "atk", value: 1234, targetSource: { kind: "mechanismCap", mechanismId: "r07_missing_mechanism" } },
+                { type: "output" },
+            ],
+        },
+    }), /已失效的动态优化目标/)
+}

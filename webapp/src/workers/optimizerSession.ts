@@ -81,9 +81,10 @@ function createSession() {
     if (rawCatalog === catalogSource && fingerprint === catalogFingerprint) {
       return undefined
     }
+    const payload = cloneWorkerPayload(catalog)
     catalogSource = rawCatalog
     catalogFingerprint = fingerprint
-    return cloneWorkerPayload(catalog)
+    return payload
   }
 
   return { start: startOptimizerSession, finish: finishOptimizerSession, catalogForWorker }

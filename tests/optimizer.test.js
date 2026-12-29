@@ -1440,6 +1440,34 @@ for (const algorithm of ["exact-legacy", "exact-super-bound"]) {
         cleared.results.map(row => [row.driveDiscs.map(disc => disc.id), row.score]))
 }
 
+const preferredRanking = preferredLimited.results.map(row => [row.driveDiscs.map(disc => disc.id), row.score])
+for (const legacyPreferredDriveDiscs of [
+    { mainStats: { 4: ["critRate"] } },
+    { 4: ["critRate"] },
+    { mainStatLimits: { 4: "critRate" } },
+]) {
+    const legacyCatalog = {
+        ...catalog,
+        agents: catalog.agents.map(agent => agent.id === exampleInput.agentId
+            ? { ...agent, preferredDriveDiscs: legacyPreferredDriveDiscs }
+            : agent),
+    }
+    legacyCatalog.agentsMap = new Map(legacyCatalog.agents.map(agent => [agent.id, agent]))
+    const legacyResult = optimizeDriveDiscs(legacyCatalog, store, optimizerInput())
+    assert.deepEqual(legacyResult.settings.mainStatLimits["4"], ["critRate"])
+    assert.deepEqual(legacyResult.results.map(row => [row.driveDiscs.map(disc => disc.id), row.score]), preferredRanking)
+}
+for (const equivalentSettings of [
+    { mainStatLimits: { 4: null } },
+    { mainStatLimits: { 4: "critRate" } },
+    { mainStats: { 4: ["critRate"] } },
+    { mainStatLimits: { 4: ["critRate", "critRate"] } },
+]) {
+    const equivalentResult = optimizeDriveDiscs(preferredCatalog, store, optimizerInput({ settings: equivalentSettings }))
+    assert.equal(equivalentResult.metrics.candidateCountsBySlot["4"], preferredLimited.metrics.candidateCountsBySlot["4"])
+    assert.deepEqual(equivalentResult.results.map(row => [row.driveDiscs.map(disc => disc.id), row.score]), preferredRanking)
+}
+
 const preferredDefaultSetCatalog = {
     ...catalog,
     agents: catalog.agents.map(agent => agent.id === exampleInput.agentId

@@ -4153,3 +4153,122 @@ console.log("maintenance validation tests passed")
     checkTplInvalid(m => { m.sourceEffectId = "missing_src_template" }, "不存在来源规则模板", "template missing source rule")
     checkTplInvalid(m => { m.sourceBuffId = "agent:some.buff" }, "暂不支持跨 Buff sourceBuffId", "template cross-Buff sourceBuffId rejected explicitly")
 }
+
+{
+    const readDataJson = name => JSON.parse(readFileSync(path.join(rootDir, "data", name), "utf8"))
+    const r12StatRules = readDataJson("stat_rules.json")
+    const r12Agents = readDataJson("agents.json").agents
+    const r12AnomalyEffects = readDataJson("anomaly_effects.json").effects
+    const anomalyType = effect => effect.settlementType === "disorder" || effect.settlementType === "turbulence" ? effect.settlementType : "attribute"
+    const baseR12Context = {
+        items: r12Agents,
+        currentId: "rina",
+        agentSkills: readDataJson("agent_skills.json").agentSkills,
+        combatBuffs: readDataJson("combat_buffs.json"),
+        anomalyEffects: r12AnomalyEffects.filter(item => anomalyType(item) === "attribute"),
+        turbulenceEffects: r12AnomalyEffects.filter(item => anomalyType(item) === "turbulence"),
+        disorderEffects: r12AnomalyEffects.filter(item => anomalyType(item) === "disorder"),
+        driveDiscSets: readDataJson("drive_disc_sets.json").sets,
+    }
+    const r12Context = (statRules = r12StatRules) => statRules === null ? baseR12Context : { ...baseR12Context, statRules }
+
+    const rinaBase = structuredClone(r12Agents.find(agent => agent.id === "rina"))
+    const rinaWithSlot = (slot, value) => ({
+        ...rinaBase,
+        preferredDriveDiscs: {
+            ...rinaBase.preferredDriveDiscs,
+            mainStatLimits: { "4": [], "5": [], "6": [], [String(slot)]: value },
+        },
+    })
+    const cleanAndValidate = (input, statRules = r12StatRules) => {
+        const cleaned = cleanMaintenanceItem("agents", input)
+        return { cleaned, result: validateMaintenanceItem("agents", cleaned, r12Context(statRules)) }
+    }
+    const assertExactMainStatError = (item, expectedLine, label, statRules = r12StatRules) => {
+        const result = validateMaintenanceItem("agents", item, r12Context(statRules))
+        assert.equal(result.ok, false, label + " must be rejected")
+        assert.ok(result.errors.includes(expectedLine), label + ": expected exact " + expectedLine + ", got " + result.errors.join(" | "))
+    }
+
+    assert.equal(cleanAndValidate(rinaBase).result.ok, true)
+    assert.equal(cleanAndValidate(rinaWithSlot(5, ["penRatio"])).result.ok, true, "legal slot-5 penRatio must pass")
+
+    for (const [slot, stat] of [[4, "penRatio"], [6, "critRate"], [5, "anomalyMastery"], [4, "penFlat"], [4, "hpFlat"]]) {
+        const expectedLine = "preferredDriveDiscs.mainStatLimits." + slot + "[0]: 不是该号位支持的推荐主词条。"
+        assertExactMainStatError(cleanAndValidate(rinaWithSlot(slot, [stat])).cleaned, expectedLine, "clean slot-" + slot + " " + stat)
+        assertExactMainStatError(rinaWithSlot(slot, [stat]), expectedLine, "raw slot-" + slot + " " + stat)
+    }
+    const mixed = cleanAndValidate(rinaWithSlot(4, ["atkPct", "penRatio"]))
+    assert.deepEqual(
+        mixed.result.errors.filter(error => error.startsWith("preferredDriveDiscs.mainStatLimits")),
+        ["preferredDriveDiscs.mainStatLimits.4[1]: 不是该号位支持的推荐主词条。"],
+        "only index 1 error reported for mixed array",
+    )
+    assertExactMainStatError(
+        cleanAndValidate(rinaWithSlot(5, ["unknown-stat"])).cleaned,
+        "preferredDriveDiscs.mainStatLimits.5[0]: 不是支持的属性。",
+        "unknown stat keeps STAT_VALUES error",
+    )
+
+    assert.equal(cleanAndValidate(rinaWithSlot(4, [])).cleaned.preferredDriveDiscs.mainStatLimits, undefined, "all-empty omitted by clean")
+    const partialClear = cleanAndValidate(rinaWithSlot(4, ["critRate"]))
+    assert.deepEqual(partialClear.cleaned.preferredDriveDiscs.mainStatLimits, { "4": ["critRate"], "5": [], "6": [] })
+    assert.equal(partialClear.result.ok, true, "partial empty slots compatible")
+    assert.equal(validateMaintenanceItem("agents", { ...rinaBase, preferredDriveDiscs: {} }, r12Context()).ok, true)
+    assert.equal(cleanAndValidate({ ...rinaBase, preferredDriveDiscs: { mainStatLimits: { "4": [] }, mainStats: { "4": ["penRatio"] } } }).result.ok, true, "explicit mainStatLimits wins over mainStats")
+
+    for (const legacyPreferred of [{ mainStats: { 5: ["penRatio"] } }, { 5: ["penRatio"] }, { mainStatLimits: { 5: "penRatio" } }]) {
+        const legacyInput = { ...rinaBase, preferredDriveDiscs: legacyPreferred }
+        assert.equal(cleanAndValidate(legacyInput).result.ok, true, "legal legacy clean passes")
+        assert.equal(validateMaintenanceItem("agents", legacyInput, r12Context()).ok, true, "legal legacy raw passes")
+    }
+    const wrongLegacy = { ...rinaBase, preferredDriveDiscs: { mainStats: { 4: ["penRatio"] } } }
+    assertExactMainStatError(cleanAndValidate(wrongLegacy).cleaned, "preferredDriveDiscs.mainStatLimits.4[0]: 不是该号位支持的推荐主词条。", "legacy mainStats clean misplaced")
+    assertExactMainStatError(wrongLegacy, "preferredDriveDiscs.mainStatLimits.4[0]: 不是该号位支持的推荐主词条。", "legacy mainStats raw misplaced")
+
+    for (const badContainer of [[], 42, "abc"]) {
+        const cleaned = cleanMaintenanceItem("agents", { ...rinaBase, preferredDriveDiscs: { mainStatLimits: badContainer } })
+        assert.deepEqual(cleaned.preferredDriveDiscs.mainStatLimits, badContainer)
+        assert.ok(validateMaintenanceItem("agents", cleaned, r12Context()).errors.includes("preferredDriveDiscs.mainStatLimits: 必须是对象。"))
+    }
+    const falsyItems = cleanAndValidate(rinaWithSlot(4, [null, "", false, 0, "critRate"])).result
+    assert.deepEqual(
+        falsyItems.errors.filter(error => error.startsWith("preferredDriveDiscs.mainStatLimits")),
+        [0, 1, 2, 3].map(index => "preferredDriveDiscs.mainStatLimits.4[" + index + "]: 不是支持的属性。"),
+        "falsy array elements are not swallowed by clean",
+    )
+    assert.equal(cleanAndValidate(rinaWithSlot(4, [0, false])).result.ok, false)
+    assert.equal(cleanAndValidate({ ...rinaBase, preferredDriveDiscs: { mainStats: [] } }).result.ok, false, "invalid legacy mainStats container protected equally")
+
+    const fakePools = { "4": ["penRatio"], "5": ["penRatio"], "6": ["penRatio"] }
+    const forged = rinaWithSlot(4, ["penRatio"])
+    forged.statRules = { driveDisc: { mainStatPools: fakePools } }
+    forged.meta = { statRules: { driveDisc: { mainStatPools: fakePools } } }
+    forged.preferredDriveDiscs.mainStatPools = fakePools
+    const forgedSnapshot = structuredClone(forged)
+    assertExactMainStatError(cleanAndValidate(forged).cleaned, "preferredDriveDiscs.mainStatLimits.4[0]: 不是该号位支持的推荐主词条。", "forged request pools ignored")
+    assertExactMainStatError(forged, "preferredDriveDiscs.mainStatLimits.4[0]: 不是该号位支持的推荐主词条。", "forged request pools ignored raw")
+    assert.deepEqual(forged, forgedSnapshot, "input not mutated by validation or clean")
+
+    const widenedRules = structuredClone(r12StatRules)
+    widenedRules.driveDisc.mainStatPools["4"].push("penRatio")
+    assert.equal(cleanAndValidate(rinaWithSlot(4, ["penRatio"]), widenedRules).result.ok, true)
+    const narrowedRules = structuredClone(r12StatRules)
+    narrowedRules.driveDisc.mainStatPools["5"] = narrowedRules.driveDisc.mainStatPools["5"].filter(stat => stat !== "penRatio")
+    assertExactMainStatError(cleanAndValidate(rinaWithSlot(5, ["penRatio"]), narrowedRules).cleaned, "preferredDriveDiscs.mainStatLimits.5[0]: 不是该号位支持的推荐主词条。", "narrowed pool context", narrowedRules)
+
+    for (const context of [r12Context(null), r12Context({}), r12Context({ driveDisc: {} })]) {
+        assert.equal(validateMaintenanceItem("agents", rinaWithSlot(4, ["penRatio"]), context).ok, true, "no pool context keeps legacy behavior")
+        assert.equal(validateMaintenanceItem("agents", { ...rinaBase, preferredDriveDiscs: { mainStats: { 4: ["penRatio"] } } }, context).ok, true)
+        assertInvalid("agents", rinaWithSlot(4, ["unknown-stat"]), "preferredDriveDiscs.mainStatLimits.4", context)
+    }
+
+    for (const agent of r12Agents) {
+        const ctx = { ...r12Context(), currentId: agent.id }
+        const rawErrors = validateMaintenanceItem("agents", agent, ctx).errors.filter(e => e.startsWith("preferredDriveDiscs.mainStatLimits"))
+        const cleaned = cleanMaintenanceItem("agents", agent)
+        const cleanErrors = validateMaintenanceItem("agents", cleaned, ctx).errors.filter(e => e.startsWith("preferredDriveDiscs.mainStatLimits"))
+        assert.deepEqual(rawErrors, [], agent.id + " raw mainStatLimits valid")
+        assert.deepEqual(cleanErrors, [], agent.id + " cleaned mainStatLimits valid")
+    }
+}

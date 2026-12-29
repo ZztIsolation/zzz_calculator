@@ -54,7 +54,6 @@ import { countEffectiveDriveDiscSubstats, importantSubStatsForAgent } from "@/ut
 import { buildDefaultLoadoutName } from "@/utils/loadoutNaming"
 import { countVisibleSetChips } from "@/utils/optimizerSetChips"
 import { minimumSummary } from "@/utils/optimizerMinimums"
-import { driveDiscImportFingerprint } from "@core/drive-disc-import/transaction-plan.js"
 import { resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 import {
   buffEffectLines,
@@ -430,9 +429,7 @@ function retryWorkbench() {
 const optimizedResultsExpired = ref(false)
 const expiredNoticeDismissed = ref(false)
 const showExpiredNotice = computed(() => optimizedResultsExpired.value && !expiredNoticeDismissed.value)
-const catalogFingerprint = computed(() => catalogStore.meta
-  ? driveDiscImportFingerprint(catalogStore.meta)
-  : "")
+const catalogFingerprint = computed(() => catalogStore.optimizerFingerprint)
 function restoreOptimizerResults() {
   if (isCustomPanelMode.value) return
   if (!catalogStore.catalog || !inventoryReady.value || !inventoryStore.store || optimizerStore.isBusy) return

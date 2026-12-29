@@ -11,10 +11,14 @@ import {
     meetsReachTarget,
 } from "./optimizer-objectives.js"
 import { fixedScoreCapabilities } from "./fixed-score-capabilities.js"
-import { isPercentPanelStat } from "./panelStats.js"
+import { convertOptimizerUnitValue } from "./optimizer-stats.js"
 import { createInCombatPanelCalculator } from "./calculator-core.js"
 import { toCalculatorDriveDisc } from "./drive-disc-core.js"
 import { driveDiscUsageStateForAgent } from "./inventory-model.js"
+import { preferredMainStatSource, mainStatSlotValues } from "./preferred-main-stats.js"
+import { PARALLEL_SUM_METRIC_KEYS, MULTI_SET_SUM_METRIC_KEYS, addParallelMetricSnapshot, mergeParallelMetricSnapshots, mergeReleaseBoundDiagnostics } from "./optimizer-metrics.js"
+import { finiteScalarOrFallback, isConservativeIntegerMinimumStat, shouldPruneLeafPriority, shouldPruneLeafDamage } from "./optimizer-leaf-guards.js"
+export { shouldPruneLeafPriority, shouldPruneLeafDamage }
 
 function browserAvailableParallelism() {
     return Math.max(1, Number(globalThis.navigator?.hardwareConcurrency ?? 1))
@@ -878,9 +882,7 @@ function removeDominatedDiscs(discs, relevantStatIds = null) {
 }
 
 function mainStatValuesForSlot(mainStatLimits = {}, slot) {
-    const raw = mainStatLimits[String(slot)] ?? mainStatLimits[slot] ?? []
-    const values = Array.isArray(raw) ? raw : raw ? [raw] : []
-    return values.filter(Boolean).map(String)
+    return mainStatSlotValues(mainStatLimits, slot).filter(Boolean).map(String)
 }
 
 function normalizeMainStatLimits(mainStatLimits = {}) {
@@ -897,10 +899,7 @@ function passesMainStatLimit(disc, limits) {
 }
 
 function preferredMainStatLimitsForAgent(agent = {}) {
-    const source = agent.preferredDriveDiscs?.mainStatLimits
-        ?? agent.preferredDriveDiscs?.mainStats
-        ?? agent.preferredDriveDiscs
-        ?? {}
+    const source = preferredMainStatSource(agent?.preferredDriveDiscs)
     return Object.fromEntries([4, 5, 6].map(slot => [String(slot), mainStatValuesForSlot(source, slot)]))
 }
 
@@ -1181,9 +1180,7 @@ function normalizedMinimumValue(stat, value, percentUnit) {
 
     // Browser fields use percentage points, including 0.1% and 1%. Unmarked
     // callers retain the historical ratio-or-points convention.
-    return isPercentPanelStat(stat) && (percentUnit === "percent" || Math.abs(numeric) > 1)
-        ? numeric / 100
-        : numeric
+    return convertOptimizerUnitValue(stat, numeric, percentUnit)
 }
 
 // Decimal percentage inputs and accumulated panel values can differ by a
@@ -1192,18 +1189,18 @@ function meetsPanelMinimum(value, minimum) {
     return Number.isFinite(value) && value + 1e-11 >= minimum
 }
 
-const CONSERVATIVE_INTEGER_MINIMUM_STATS = new Set(["hp", "atk", "sheerForce"])
-
 function meetsConservativeMinimum(value, minimum, discreteInteger = false, stat = "") {
     if (!Number.isFinite(value)) return true
     if (discreteInteger) {
         return meetsPanelMinimum(value, minimum)
     }
-    if (CONSERVATIVE_INTEGER_MINIMUM_STATS.has(stat)) {
+    if (isConservativeIntegerMinimumStat(stat)) {
         return meetsPanelMinimum(value + 1, minimum)
     }
-    const margin = Math.max(1e-11, Math.abs(value) * 1e-12, Math.abs(minimum) * 1e-12)
-    return value + margin >= minimum
+    // Add floating-point associativity cushion on top of the final 1e-11 business tolerance
+    // so differing slot vs. super-vector accumulation orders can never falsely prune a feasible loadout.
+    const floatMargin = Math.max(1e-9, Math.abs(value) * 1e-10, Math.abs(minimum) * 1e-10)
+    return value + 1e-11 + floatMargin >= minimum
 }
 
 function passesConservativeMinimums(state, summary, superPlan = null, statValues = null) {
@@ -1222,7 +1219,7 @@ function passesConservativeMinimums(state, summary, superPlan = null, statValues
         )
         const val = hasUpper
             ? finiteScalarOrFallback(readUpper(stat, statValues), Number.POSITIVE_INFINITY)
-            : readOutOfCombatStatFromSummary(summary, stat, statIndex)
+            : readOutOfCombatUpperStatFromSummary(summary, stat, statIndex)
         if (!meetsConservativeMinimum(val, minimum, useIntegerUpper, stat)) {
             return false
         }
@@ -1452,6 +1449,9 @@ function probeValueForStat(stat) {
 function inferPotentialWeights(panelCalculator, relevantStatIds = null, useHeuristicRelevance = false) {
     const weights = { ...DEFAULT_POTENTIAL_WEIGHTS }
     const hasRelevantStatFilter = useHeuristicRelevance && Array.isArray(relevantStatIds)
+    const relevantSet = Array.isArray(relevantStatIds) && relevantStatIds.length > 0
+        ? new Set(relevantStatIds)
+        : null
     const relevantStats = new Set(
         hasRelevantStatFilter
             ? (relevantStatIds ?? [])
@@ -1501,6 +1501,8 @@ function inferPotentialWeights(panelCalculator, relevantStatIds = null, useHeuri
                     weights[stat] = Math.max(0, delta)
                 } else if (delta > 0) {
                     weights[stat] = delta
+                } else if (delta === 0 && relevantSet && !relevantSet.has(stat)) {
+                    weights[stat] = 0
                 }
             }
         } catch {
@@ -2505,6 +2507,84 @@ function denseBoundScratch(state, nextOrderIndex) {
     return scratch
 }
 
+function canBranchMeetMinimums(state, superPlan, nextOrderIndex, branchSuperVector = null, options = null) {
+    if (!state.minimumPanelChecks?.length) {
+        return true
+    }
+    if (superPlan.needsOptimisticFreeTwoPiece && !superPlan.freeTwoPieceOptimisticEntries) {
+        return true
+    }
+    const allowFallback = options?.allowFallback !== false
+    const readOutPanel = superPlan.specializedScoreKernel?.outOfCombatPanelValue
+    const readOutPanelUpper = superPlan.specializedScoreKernel?.outOfCombatPanelUpperBoundValue
+    const readOutPanelForBound = typeof readOutPanelUpper === "function" ? readOutPanelUpper : readOutPanel
+    if (state.selectedStatValues && typeof readOutPanelForBound === "function") {
+        const indexedBranch = branchSuperVector
+            ? (branchSuperVector.indexes ? branchSuperVector : mapToIndexedVector(branchSuperVector, state.statIndexById ?? new Map()))
+            : null
+        const suffixDenseVector = superPlan.suffixIndexedSuperVectors?.[nextOrderIndex]
+        const optimisticIndexedVector = superPlan.needsOptimisticFreeTwoPiece
+            ? superPlan.indexedFreeTwoPieceOptimisticEntries
+            : null
+        const isStrictIntegerStat = superPlan.specializedScoreKernel?.isStrictIntegerOutOfCombatStat
+        for (let index = 0; index < state.minimumPanelChecks.length; index += 1) {
+            const { stat, minimum } = state.minimumPanelChecks[index]
+            const useIntegerUpper = typeof isStrictIntegerStat === "function"
+                && isStrictIntegerStat(stat) === true
+                && typeof readOutPanelUpper === "function"
+            const panelVal = finiteScalarOrFallback(readOutPanelForBound(
+                stat,
+                state.selectedStatValues,
+                suffixDenseVector,
+                indexedBranch,
+                optimisticIndexedVector,
+            ), Number.POSITIVE_INFINITY)
+            if (!meetsConservativeMinimum(panelVal, minimum, useIntegerUpper, stat)) {
+                return false
+            }
+        }
+        return true
+    }
+    if (!allowFallback) {
+        return true
+    }
+    try {
+        if (state.useDenseSearchState && state.selectedStatValues && superPlan.completeSetCountsArray) {
+            const statTotals = denseBoundScratch(state, nextOrderIndex)
+            if (!statTotals) {
+                return true
+            }
+            const indexedBranch = branchSuperVector
+                ? (branchSuperVector.indexes ? branchSuperVector : mapToIndexedVector(branchSuperVector, state.statIndexById ?? new Map()))
+                : null
+            if (indexedBranch) {
+                addIndexedVectorToTotals(statTotals, indexedBranch, 1)
+            }
+            addDenseVectorToTotals(statTotals, superPlan.suffixIndexedSuperVectors?.[nextOrderIndex], 1)
+            if (superPlan.needsOptimisticFreeTwoPiece) {
+                addIndexedVectorToTotals(statTotals, superPlan.indexedFreeTwoPieceOptimisticEntries, 1)
+            }
+            const summary = state.useCompiledDenseScore
+                ? scoreOnlyFromDenseState(state, statTotals, superPlan.completeSetCountsArray, superPlan.specializedScoreKernel, { upperBoundRounding: true })
+                : scoreOnlyFromIndexedState(state, statTotals, superPlan.completeSetCountsArray, { upperBoundRounding: true })
+            return passesConservativeMinimums(state, summary, superPlan, statTotals)
+        }
+        const statTotals = selectedStatTotals(state)
+        if (branchSuperVector) {
+            addVectorToTotals(statTotals, branchSuperVector)
+        }
+        addVectorToTotals(statTotals, superPlan.suffixSuperVectors[nextOrderIndex] ?? new Map())
+        if (superPlan.needsOptimisticFreeTwoPiece) {
+            addVectorEntriesToTotals(statTotals, superPlan.freeTwoPieceOptimisticEntries)
+        }
+        const summary = scoreOnlyFromMaps(state, statTotals, superPlan.completeSetCounts, { upperBoundRounding: true })
+        return passesConservativeMinimums(state, summary, null, null)
+    } catch {
+        state.metrics.safeBoundFallbacks += 1
+        return true
+    }
+}
+
 export function superBoundScoreDense(state, superPlan, nextOrderIndex, branchIndexedSuperVector = null, scoreFn = scoreOnlyFromDenseState) {
     if (superPlan.needsOptimisticFreeTwoPiece && !superPlan.freeTwoPieceOptimisticEntries) {
         return Number.POSITIVE_INFINITY
@@ -2530,27 +2610,13 @@ export function superBoundScoreDense(state, superPlan, nextOrderIndex, branchInd
                 const readOutPanel = superPlan.specializedScoreKernel.outOfCombatPanelValue
                 const readOutPanelUpper = superPlan.specializedScoreKernel.outOfCombatPanelUpperBoundValue
                 const readOutPanelForBound = typeof readOutPanelUpper === "function" ? readOutPanelUpper : readOutPanel
-                const isStrictIntegerStat = superPlan.specializedScoreKernel.isStrictIntegerOutOfCombatStat
                 if (typeof readOutPanelForBound !== "function") {
                     return Number.POSITIVE_INFINITY
                 }
-                for (let index = 0; index < state.minimumPanelChecks.length; index += 1) {
-                    const { stat, minimum } = state.minimumPanelChecks[index]
-                    const useIntegerUpper = typeof isStrictIntegerStat === "function"
-                        && isStrictIntegerStat(stat) === true
-                        && typeof readOutPanelUpper === "function"
-                    const panelVal = finiteScalarOrFallback(readOutPanelForBound(
-                        stat,
-                        state.selectedStatValues,
-                        suffixDenseVector,
-                        branchIndexedSuperVector,
-                        optimisticIndexedVector,
-                    ), Number.POSITIVE_INFINITY)
-                    if (!meetsConservativeMinimum(panelVal, minimum, useIntegerUpper, stat)) {
-                        state.metrics.superBoundChecks += 1
-                        state.metrics.upperBoundChecks += 1
-                        return Number.NEGATIVE_INFINITY
-                    }
+                if (!canBranchMeetMinimums(state, superPlan, nextOrderIndex, branchIndexedSuperVector, { allowFallback: false })) {
+                    state.metrics.superBoundChecks += 1
+                    state.metrics.upperBoundChecks += 1
+                    return Number.NEGATIVE_INFINITY
                 }
             }
             state.metrics.superBoundChecks += 1
@@ -2608,14 +2674,6 @@ export function superBoundScoreDense(state, superPlan, nextOrderIndex, branchInd
     } finally {
         finishHotMetricSample(state.metrics, "boundCheckMs", sample)
     }
-}
-
-function finiteScalarOrFallback(value, fallback) {
-    if (value === undefined || value === null || value === "") {
-        return fallback
-    }
-    const numeric = Number(value)
-    return Number.isFinite(numeric) ? numeric : fallback
 }
 
 function finiteUpperBoundOrAbandon(summary) {
@@ -3037,6 +3095,23 @@ function readOutOfCombatStatFromSummary(summary, stat, index) {
     return 0
 }
 
+function readStrictOutOfCombatStatFromSummary(summary, stat, index) {
+    if (summary?.outOfCombatPanel && Object.prototype.hasOwnProperty.call(summary.outOfCombatPanel, stat)) {
+        const raw = summary.outOfCombatPanel[stat]
+        return typeof raw === "number" && Number.isFinite(raw) ? raw : Number.NaN
+    }
+    if (summary?.outOfCombatPanelValues && index !== undefined && index < summary.outOfCombatPanelValues.length) {
+        const raw = summary.outOfCombatPanelValues[index]
+        return typeof raw === "number" && Number.isFinite(raw) ? raw : Number.NaN
+    }
+    return Number.NaN
+}
+
+function readOutOfCombatUpperStatFromSummary(summary, stat, index) {
+    const strict = readStrictOutOfCombatStatFromSummary(summary, stat, index)
+    return Number.isFinite(strict) ? strict : Number.POSITIVE_INFINITY
+}
+
 function rankingFromSummary(summary, state) {
     const finalDamage = Number(Number(summary?.finalDamage ?? Number.NEGATIVE_INFINITY).toFixed(12))
     const panelIndexMap = state.panelStatIndexById
@@ -3047,18 +3122,52 @@ function rankingFromSummary(summary, state) {
     )
 }
 
+function strictRankingValuesFromSummary(summary, state) {
+    const panelIndexMap = state.panelStatIndexById
+    for (let idx = 0; idx < (state.priorityPanelChecks?.length ?? 0); idx += 1) {
+        const rule = state.priorityPanelChecks[idx]
+        if (rule?.type === "output" || !rule?.stat) continue
+        const strictVal = readStrictOutOfCombatStatFromSummary(summary, rule.stat, panelIndexMap?.get(rule.stat))
+        if (!Number.isFinite(strictVal)) {
+            return null
+        }
+    }
+    const finalDamage = Number(Number(summary?.finalDamage ?? Number.NEGATIVE_INFINITY).toFixed(12))
+    return buildRankingFromPanel(
+        state.resolvedPriorities,
+        stat => readStrictOutOfCombatStatFromSummary(summary, stat, panelIndexMap?.get(stat)),
+        finalDamage,
+    ).rankingValues
+}
+
 function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVector, prunedLeafCount, kind = "unknown") {
     if (superPlan.needsOptimisticFreeTwoPiece && !superPlan.freeTwoPieceOptimisticEntries) {
         return { pruned: false, upperBound: Number.POSITIVE_INFINITY }
     }
     const cutoffVec = effectivePriorityCutoffVector(state)
-    if (!cutoffVec) {
+    const hasMinimumChecks = Boolean(state.minimumPanelChecks?.length)
+    if (!cutoffVec && !hasMinimumChecks) {
         return { pruned: false, upperBound: Number.POSITIVE_INFINITY }
     }
 
     const beforeChecks = Number(state.metrics.superBoundChecks ?? 0)
     const startedAt = nowMs()
     try {
+        if (!cutoffVec) {
+            state.metrics.superBoundChecks += 1
+            state.metrics.upperBoundChecks += 1
+            const meetsMinimums = canBranchMeetMinimums(state, superPlan, nextOrderIndex, branchSuperVector)
+            recordBoundCheckKind(state, kind, beforeChecks)
+            if (!meetsMinimums) {
+                const count = Math.max(1, Number(prunedLeafCount ?? 1))
+                state.metrics.prunedBySuperBound += count
+                state.metrics.prunedByUpperBound += count
+                if (kind === "chunk") state.metrics.prunedByChunkBound += count
+                return { pruned: true, upperBound: Number.NEGATIVE_INFINITY }
+            }
+            return { pruned: false, upperBound: Number.POSITIVE_INFINITY }
+        }
+
         const readOutPanel = state.useCompiledDenseScore
             ? superPlan.specializedScoreKernel?.outOfCombatPanelValue
             : null
@@ -3106,7 +3215,7 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
                 )
             }
             const summary = getFallbackSummary()
-            return summary ? readOutOfCombatStatFromSummary(summary, stat, index) : Number.POSITIVE_INFINITY
+            return summary ? readOutOfCombatUpperStatFromSummary(summary, stat, index) : Number.POSITIVE_INFINITY
         }
 
         const isStrictIntegerStat = state.useCompiledDenseScore
@@ -3167,7 +3276,7 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
                 }
                 const roundedPanelFallback = !discreteInteger
                     && !usedUpperBound
-                    && CONSERVATIVE_INTEGER_MINIMUM_STATS.has(rule.stat)
+                    && isConservativeIntegerMinimumStat(rule.stat)
                 const reachErr = discreteInteger
                     ? 0
                     : roundedPanelFallback
@@ -3277,7 +3386,7 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
             }
             const roundedPanelFallback = !discreteInteger
                 && !usedUpperBound
-                && CONSERVATIVE_INTEGER_MINIMUM_STATS.has(rule.stat)
+                && isConservativeIntegerMinimumStat(rule.stat)
             const statErr = discreteInteger
                 ? 0
                 : roundedPanelFallback
@@ -3326,6 +3435,37 @@ function checkSuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVecto
     const localMax = resultCutoff >= seedCutoff ? resultCutoff : seedCutoff
     const cutoff = localMax >= globalCutoff ? localMax : globalCutoff
     if (!Number.isFinite(cutoff)) {
+        if (!state.minimumPanelChecks?.length
+            || (superPlan.needsOptimisticFreeTwoPiece && !superPlan.freeTwoPieceOptimisticEntries)) {
+            reusableBoundPruneResult.pruned = false
+            reusableBoundPruneResult.upperBound = Number.POSITIVE_INFINITY
+            return reusableBoundPruneResult
+        }
+        const beforeChecks = Number(state.metrics.superBoundChecks ?? 0)
+        const sample = hotMetricSample(state.metrics, "boundCheckMs", beforeChecks + 1)
+        let meetsMinimums = true
+        try {
+            state.metrics.superBoundChecks += 1
+            state.metrics.upperBoundChecks += 1
+            meetsMinimums = canBranchMeetMinimums(state, superPlan, nextOrderIndex, branchSuperVector)
+        } catch {
+            state.metrics.safeBoundFallbacks += 1
+            meetsMinimums = true
+        } finally {
+            finishHotMetricSample(state.metrics, "boundCheckMs", sample)
+        }
+        recordBoundCheckKind(state, kind, beforeChecks)
+        if (!meetsMinimums) {
+            const count = Math.max(1, Number(prunedLeafCount ?? 1))
+            state.metrics.prunedBySuperBound += count
+            state.metrics.prunedByUpperBound += count
+            if (kind === "chunk") {
+                state.metrics.prunedByChunkBound += count
+            }
+            reusableBoundPruneResult.pruned = true
+            reusableBoundPruneResult.upperBound = Number.NEGATIVE_INFINITY
+            return reusableBoundPruneResult
+        }
         reusableBoundPruneResult.pruned = false
         reusableBoundPruneResult.upperBound = Number.POSITIVE_INFINITY
         return reusableBoundPruneResult
@@ -3574,7 +3714,7 @@ function createOptimizerState(catalog, store, input = {}, options = {}) {
     const useHeuristicRelevance = normalizeAlgorithm(settings.algorithm) === "heuristic-potential"
     const potentialWeights = inferPotentialWeights(
         panelCalculator,
-        useHeuristicRelevance ? optimizerStatMetadata?.relevantStatIds ?? null : null,
+        optimizerStatMetadata?.relevantStatIds ?? null,
         useHeuristicRelevance,
     )
     if (hasPriorityObjectives) {
@@ -4091,24 +4231,30 @@ function updateCutoffMetrics(state) {
 function progressFromState(state, status = "running") {
     updateEvaluationRate(state)
     updateCutoffMetrics(state)
-    const metrics = state.result?.metrics ?? state.metrics
+    const metrics = { ...(state.result?.metrics ?? state.metrics) }
+    if (!state.deferFullResultHydration && metrics._seededPlanKeys !== undefined) {
+        delete metrics._seededPlanKeys
+    }
     return {
         status,
         settings: state.settings,
-        metrics: { ...metrics },
+        metrics,
         evaluated: processedCombinationCount(metrics),
         estimatedCombinationCount: Number(metrics?.estimatedCombinationCount ?? 0),
         percent: percentForMetrics(metrics, status),
         // Provisional top results let the browser show "read-only" candidates
         // while the search is still running; full results still replace them.
-        currentResults: (state.results ?? []).slice(0, RESULT_LIMIT).map((result, index) => ({
-            rank: index + 1,
-            score: result?.score,
-            ...(Array.isArray(result?.rankingValues) ? { rankingValues: [...result.rankingValues] } : {}),
-            ...(result?.objectiveValues ? { objectiveValues: { ...result.objectiveValues } } : {}),
-            fourPieceSetId: result?.fourPieceSetId,
-            driveDiscs: result?.driveDiscs ?? [],
-        })),
+        currentResults: (state.results ?? [])
+            .filter(isValidProvisionalResultRow)
+            .slice(0, RESULT_LIMIT)
+            .map((result, index) => ({
+                rank: index + 1,
+                score: result?.score,
+                ...(Array.isArray(result?.rankingValues) ? { rankingValues: [...result.rankingValues] } : {}),
+                ...(result?.objectiveValues ? { objectiveValues: { ...result.objectiveValues } } : {}),
+                fourPieceSetId: result?.fourPieceSetId,
+                driveDiscs: result?.driveDiscs ?? [],
+            })),
     }
 }
 
@@ -4123,128 +4269,6 @@ function previewFromOptimizerState(state) {
             reason: null,
         },
     }
-}
-
-export function shouldPruneLeafPriority(
-    priorityPanelChecks,
-    fastRanking,
-    cutoffVec,
-    useUpperBoundLeaf,
-    readLeafUpper,
-    isStrictIntegerStat,
-    statValues,
-    rawFastDamage,
-) {
-    if (!Array.isArray(cutoffVec) || !Array.isArray(fastRanking) || cutoffVec.length !== fastRanking.length) {
-        return false
-    }
-    const hasRawFastDamage = arguments.length >= 8
-    let slotOffset = 0
-    for (let tier = 0; tier < priorityPanelChecks.length; tier += 1) {
-        const rule = priorityPanelChecks[tier]
-        if (rule?.type === "reach") {
-            const aMet = finiteScalarOrFallback(fastRanking[slotOffset], Number.NaN)
-            const aVal = finiteScalarOrFallback(fastRanking[slotOffset + 1], Number.NaN)
-            const bMet = finiteScalarOrFallback(cutoffVec[slotOffset], Number.NaN)
-            const bVal = finiteScalarOrFallback(cutoffVec[slotOffset + 1], Number.NaN)
-            slotOffset += 2
-            const discreteInteger = typeof isStrictIntegerStat === "function"
-                && isStrictIntegerStat(rule.stat) === true
-                && typeof readLeafUpper === "function"
-            const upperVal = typeof readLeafUpper === "function"
-                ? finiteScalarOrFallback(readLeafUpper(rule.stat, statValues), Number.NaN)
-                : aVal
-            if (!Number.isFinite(upperVal)
-                || !Number.isFinite(aMet)
-                || !Number.isFinite(aVal)
-                || !Number.isFinite(bMet)
-                || !Number.isFinite(bVal)) {
-                return false
-            }
-            const roundedPanelFallback = typeof readLeafUpper !== "function"
-                && CONSERVATIVE_INTEGER_MINIMUM_STATS.has(rule?.stat)
-            const statErr = discreteInteger
-                ? 0
-                : roundedPanelFallback
-                    ? Math.max(1, Math.max(Math.abs(aVal), Math.abs(bVal)) * 1e-12)
-                    : Math.max(1e-12, Math.max(Math.abs(aVal), Math.abs(bVal)) * 1e-12)
-            const optimisticReach = upperVal + statErr
-            if (!Number.isFinite(optimisticReach)) {
-                return false
-            }
-            const upperMet = (aMet === 1 || meetsReachTarget(optimisticReach, rule.targetValue)) ? 1 : 0
-            if (upperMet < bMet) {
-                return true
-            }
-            if (upperMet > bMet) {
-                return false
-            }
-            if (upperMet === 1 && bMet === 1) {
-                continue
-            }
-            const cmp = compareUpperBoundScalar(upperVal, bVal, statErr)
-            if (cmp === "prune") {
-                return true
-            }
-            if (cmp === "explore") {
-                return false
-            }
-            continue
-        }
-        const rawA = fastRanking[slotOffset]
-        const rawB = cutoffVec[slotOffset]
-        slotOffset += 1
-        if (rule?.type === "output") {
-            const effectiveRawA = hasRawFastDamage ? rawFastDamage : rawA
-            const a = finiteScalarOrFallback(effectiveRawA, Number.NaN)
-            const b = finiteScalarOrFallback(rawB, Number.NaN)
-            if (!useUpperBoundLeaf || !Number.isFinite(a) || !Number.isFinite(b)) {
-                return false
-            }
-            const dmgErr = Math.max(1e-4, scoreTieEpsilon(a, b) * 1000)
-            const cmp = compareUpperBoundScalar(a, b, dmgErr)
-            if (cmp === "prune") {
-                return true
-            }
-            if (cmp === "explore") {
-                return false
-            }
-            continue
-        }
-        const a = finiteScalarOrFallback(rawA, Number.NaN)
-        const b = finiteScalarOrFallback(rawB, Number.NaN)
-        const discreteInteger = typeof isStrictIntegerStat === "function"
-            && isStrictIntegerStat(rule?.stat) === true
-            && typeof readLeafUpper === "function"
-        const upperVal = typeof readLeafUpper === "function"
-            ? finiteScalarOrFallback(readLeafUpper(rule.stat, statValues), Number.NaN)
-            : a
-        const roundedPanelFallback = typeof readLeafUpper !== "function"
-            && CONSERVATIVE_INTEGER_MINIMUM_STATS.has(rule?.stat)
-        const statErr = discreteInteger
-            ? 0
-            : roundedPanelFallback
-                ? Math.max(1, Math.max(Math.abs(a), Math.abs(b)) * 1e-12)
-                : Math.max(1e-12, Math.max(Math.abs(a), Math.abs(b)) * 1e-12)
-        const cmp = compareUpperBoundScalar(upperVal, b, statErr)
-        if (cmp === "prune") {
-            return true
-        }
-        if (cmp === "explore") {
-            return false
-        }
-    }
-    return false
-}
-
-export function shouldPruneLeafDamage(fastScore, cutoff) {
-    const score = finiteScalarOrFallback(fastScore, Number.NaN)
-    const threshold = finiteScalarOrFallback(cutoff, Number.NaN)
-    if (!Number.isFinite(score) || !Number.isFinite(threshold)) {
-        return false
-    }
-    const margin = Math.max(1e-4, scoreTieEpsilon(score, threshold) * 1000)
-    return score + margin < threshold
 }
 
 function evaluateSelected(catalog, input, state, superPlan = null) {
@@ -4275,7 +4299,9 @@ function evaluateSelected(catalog, input, state, superPlan = null) {
         }
         const useUpperBoundLeaf = state.optimizerStatMetadata?.safeForSuperBound !== false
         const specKernel = superPlan.specializedScoreKernel
-        const fastScalarUpperFn = specKernel?.scoreUpperBoundScalar ?? specKernel?.scoreObjectiveScalar
+        const fastScalarUpperFn = typeof specKernel?.scoreUpperBoundScalar === "function"
+            ? specKernel.scoreUpperBoundScalar
+            : null
         if (!state.hasPriorityObjectives
             && state.minimumPanelChecks?.length > 0
             && typeof specKernel?.outOfCombatPanelValue === "function"
@@ -4309,21 +4335,96 @@ function evaluateSelected(catalog, input, state, superPlan = null) {
                     return
                 }
                 // Borderline loadout: fall through to exact slot-order scoring.
-            } else if (useUpperBoundLeaf && state.results.length >= RESULT_LIMIT) {
+            } else if (useUpperBoundLeaf) {
                 const cutoff = pruningCutoffScore(state)
-                const scoreCallCount = Number(state.metrics.denseScoreCalls ?? 0) + 1
-                state.metrics.denseScoreCalls = scoreCallCount
-                state.metrics.specializedScoreCalls += 1
-                const sample = hotMetricSample(state.metrics, "denseScoreMs", scoreCallCount)
-                let fastSummary
-                try {
-                    fastSummary = fastScalarUpperFn(leafStatValues, null, null, null)
-                } finally {
-                    finishHotMetricSample(state.metrics, "denseScoreMs", sample)
+                if (Number.isFinite(cutoff)) {
+                    const scoreCallCount = Number(state.metrics.denseScoreCalls ?? 0) + 1
+                    state.metrics.denseScoreCalls = scoreCallCount
+                    state.metrics.specializedScoreCalls += 1
+                    const sample = hotMetricSample(state.metrics, "denseScoreMs", scoreCallCount)
+                    let fastSummary
+                    try {
+                        fastSummary = fastScalarUpperFn(leafStatValues, null, null, null)
+                    } finally {
+                        finishHotMetricSample(state.metrics, "denseScoreMs", sample)
+                    }
+                    if (shouldPruneLeafDamage(fastSummary?.finalDamage, cutoff)) {
+                        state.metrics.evaluated += 1
+                        return
+                    }
                 }
-                if (shouldPruneLeafDamage(fastSummary?.finalDamage, cutoff)) {
+            }
+        } else if (state.hasPriorityObjectives
+            && typeof specKernel?.outOfCombatPanelValue === "function"
+            && typeof fastScalarUpperFn === "function") {
+            const readOut = specKernel.outOfCombatPanelValue
+            const readOutUpper = typeof specKernel.outOfCombatPanelUpperBoundValue === "function"
+                ? specKernel.outOfCombatPanelUpperBoundValue
+                : readOut
+            const isStrictInt = specKernel.isStrictIntegerOutOfCombatStat
+            let allPassed = true
+            let conservativeFailed = false
+            for (let idx = 0; idx < (state.minimumPanelChecks?.length ?? 0); idx += 1) {
+                const { stat, minimum } = state.minimumPanelChecks[idx]
+                const val = Number(readOut(stat, leafStatValues))
+                if (!meetsPanelMinimum(val, minimum)) {
+                    allPassed = false
+                    const useIntUpper = typeof isStrictInt === "function"
+                        && isStrictInt(stat) === true
+                        && typeof specKernel.outOfCombatPanelUpperBoundValue === "function"
+                    const upperVal = finiteScalarOrFallback(readOutUpper(stat, leafStatValues), Number.POSITIVE_INFINITY)
+                    if (!meetsConservativeMinimum(upperVal, minimum, useIntUpper, stat)) {
+                        conservativeFailed = true
+                        break
+                    }
+                }
+            }
+            if (!allPassed) {
+                if (conservativeFailed) {
                     state.metrics.evaluated += 1
+                    state.metrics.rejectedByMinimums += 1
                     return
+                }
+                // Borderline loadout: fall through to exact slot-order scoring.
+            } else {
+                const cutoffVec = effectivePriorityCutoffVector(state)
+                if (cutoffVec) {
+                    const needsOutput = state.priorityPanelChecks.some(rule => rule?.type === "output")
+                    let fastDamage = Number.NaN
+                    if (needsOutput && useUpperBoundLeaf) {
+                        const scoreCallCount = Number(state.metrics.denseScoreCalls ?? 0) + 1
+                        state.metrics.denseScoreCalls = scoreCallCount
+                        state.metrics.specializedScoreCalls += 1
+                        if (specKernel.scoreKernel === "objective-scalar") {
+                            state.metrics.objectiveScalarCalls += 1
+                        }
+                        const sample = hotMetricSample(state.metrics, "denseScoreMs", scoreCallCount)
+                        let fastSummary
+                        try {
+                            fastSummary = fastScalarUpperFn(leafStatValues, null, null, null)
+                        } finally {
+                            finishHotMetricSample(state.metrics, "denseScoreMs", sample)
+                        }
+                        fastDamage = finiteScalarOrFallback(fastSummary?.finalDamage, Number.NaN)
+                    }
+                    const fastRanking = buildRankingFromPanel(
+                        state.resolvedPriorities,
+                        stat => Number(readOut(stat, leafStatValues) ?? 0),
+                        fastDamage,
+                    ).rankingValues
+                    if (shouldPruneLeafPriority(
+                        state.priorityPanelChecks,
+                        fastRanking,
+                        cutoffVec,
+                        useUpperBoundLeaf,
+                        specKernel?.outOfCombatPanelUpperBoundValue,
+                        specKernel?.isStrictIntegerOutOfCombatStat,
+                        leafStatValues,
+                        fastDamage,
+                    )) {
+                        state.metrics.evaluated += 1
+                        return
+                    }
                 }
             }
         } else {
@@ -4346,28 +4447,26 @@ function evaluateSelected(catalog, input, state, superPlan = null) {
                 // Borderline loadout: fast path missed minimums while conservative upper bound passed.
                 // Skip fast-cutoff elimination and fall straight through to exact slot-order scoring.
             } else if (state.hasPriorityObjectives) {
-                if (state.results.length >= RESULT_LIMIT) {
-                    const cutoffVec = effectivePriorityCutoffVector(state)
-                    if (cutoffVec) {
-                        const fastRanking = rankingFromSummary(fastSummary, state).rankingValues
-                        if (shouldPruneLeafPriority(
-                            state.priorityPanelChecks,
-                            fastRanking,
-                            cutoffVec,
-                            useUpperBoundLeaf,
-                            specKernel?.outOfCombatPanelUpperBoundValue,
-                            specKernel?.isStrictIntegerOutOfCombatStat,
-                            leafStatValues,
-                            fastSummary?.finalDamage,
-                        )) {
-                            state.metrics.evaluated += 1
-                            return
-                        }
+                const cutoffVec = effectivePriorityCutoffVector(state)
+                if (cutoffVec) {
+                    const fastRanking = strictRankingValuesFromSummary(fastSummary, state)
+                    if (fastRanking && shouldPruneLeafPriority(
+                        state.priorityPanelChecks,
+                        fastRanking,
+                        cutoffVec,
+                        useUpperBoundLeaf,
+                        specKernel?.outOfCombatPanelUpperBoundValue,
+                        specKernel?.isStrictIntegerOutOfCombatStat,
+                        leafStatValues,
+                        fastSummary?.finalDamage,
+                    )) {
+                        state.metrics.evaluated += 1
+                        return
                     }
                 }
             } else if (useUpperBoundLeaf) {
                 const cutoff = pruningCutoffScore(state)
-                if (state.results.length >= RESULT_LIMIT && shouldPruneLeafDamage(fastSummary?.finalDamage, cutoff)) {
+                if (Number.isFinite(cutoff) && shouldPruneLeafDamage(fastSummary?.finalDamage, cutoff)) {
                     state.metrics.evaluated += 1
                     return
                 }
@@ -4436,6 +4535,9 @@ function finalizeOptimizerResult(state) {
     updateEvaluationRate(state)
     updateCutoffMetrics(state)
     hydrateOptimizerResults(null, state)
+    if (!state.deferFullResultHydration && state.metrics?._seededPlanKeys !== undefined) {
+        delete state.metrics._seededPlanKeys
+    }
 
     state.results.forEach((result, index) => {
         result.rank = index + 1
@@ -4582,163 +4684,313 @@ function buildMaximizeBiasedWeights(state) {
     return added ? base : null
 }
 
-function seedTopKCutoffForSuperBound(state, maxAttempts = DEFAULT_SEED_CUTOFF_ATTEMPTS) {
+function buildMinimumBiasedWeights(state) {
+    if (!state.minimumPanelChecks?.length) {
+        return null
+    }
+    const base = { ...(state.potentialWeights ?? {}) }
+    const maxWeight = Math.max(1, ...Object.values(base).map(v => Math.abs(Number(v) || 0)))
+    let added = false
+    for (const check of state.minimumPanelChecks) {
+        const stat = check?.stat
+        if (!stat) continue
+        added = true
+        for (const [discStat, baseBoost] of PRIORITY_POTENTIAL_BOOST_MAP[stat] ?? [[stat, 20]]) {
+            base[discStat] = Number(base[discStat] ?? 0) + maxWeight * baseBoost * 8
+        }
+    }
+    return added ? base : null
+}
+
+function passesSeedMinimumsConservative(state, statValues, kernel) {
+    if (!state.minimumPanelChecks?.length) {
+        return true
+    }
+    const readOutPanel = kernel?.outOfCombatPanelValue
+    const readOutPanelUpper = kernel?.outOfCombatPanelUpperBoundValue
+    const readOutPanelForBound = typeof readOutPanelUpper === "function" ? readOutPanelUpper : readOutPanel
+    if (typeof readOutPanelForBound !== "function") {
+        return true
+    }
+    const isStrictIntegerStat = kernel?.isStrictIntegerOutOfCombatStat
+    for (let idx = 0; idx < state.minimumPanelChecks.length; idx += 1) {
+        const { stat, minimum } = state.minimumPanelChecks[idx]
+        const useIntegerUpper = typeof isStrictIntegerStat === "function"
+            && isStrictIntegerStat(stat) === true
+            && typeof readOutPanelUpper === "function"
+        const val = finiteScalarOrFallback(readOutPanelForBound(stat, statValues), Number.POSITIVE_INFINITY)
+        if (!meetsConservativeMinimum(val, minimum, useIntegerUpper, stat)) {
+            return false
+        }
+    }
+    return true
+}
+
+function seedTopKCutoffForSuperBound(state, maxAttempts = DEFAULT_SEED_CUTOFF_ATTEMPTS, options = {}) {
     if (!["exact-super-bound", "exact-super-bound-parallel"].includes(normalizeAlgorithm(state.settings.algorithm)) || !state.pruningEnabled) {
         return
     }
+    const normalizedMaxAttempts = Number(maxAttempts)
+    const effectiveMaxAttempts = Number.isFinite(normalizedMaxAttempts) ? Math.floor(normalizedMaxAttempts) : 0
+    if (effectiveMaxAttempts <= 0) {
+        state.metrics.seededTopKCount = state.hasPriorityObjectives ? state.seedRankingVectors.length : state.seedScores.length
+        state.metrics.seededTopKAttempts = 0
+        state.metrics.seedBudgetUsed = 0
+        state.metrics.seedPlanCount = 0
+        state.metrics.seedBeamWidth = 0
+        return
+    }
+    const shouldCancel = typeof options?.shouldCancel === "function" ? options.shouldCancel : null
+    const throwIfCancelled = () => {
+        if (shouldCancel?.()) {
+            throw new OptimizerCancelledError()
+        }
+    }
     const startedAt = nowMs()
-    let attempts = 0
+    let totalAttempts = 0
+    let confirmedCount = 0
     const seenSeedSignatures = new Set()
-    const fastCandidates = []
+    const visitedPlanKeys = new Set()
     const plans = state.superBoundPlans ?? []
+    let maxBeamWidth = 0
+
+    const runSeedPass = (weightSets, passBudget) => {
+        const fastCandidates = []
+        let passAttempts = 0
+        const perPassAttempts = Math.max(1, Math.floor(passBudget / weightSets.length))
+        const activePlanCount = Math.min(plans.length, Math.max(1, perPassAttempts))
+        // When free 2-piece generates hundreds of plans, concentrate 75% of the seed budget
+        // into the top 24 highest-potential plans so beam search finds a tight Top-10 cutoff immediately.
+        const focusPlanCount = activePlanCount > 24 && perPassAttempts >= 64 ? 24 : activePlanCount
+        const focusBudgetTotal = focusPlanCount < activePlanCount
+            ? Math.max(focusPlanCount, Math.floor(perPassAttempts * 0.75))
+            : perPassAttempts
+        const tailPlanCount = activePlanCount - focusPlanCount
+        const tailBudgetTotal = Math.max(0, perPassAttempts - focusBudgetTotal)
+        const focusBase = Math.floor(focusBudgetTotal / Math.max(1, focusPlanCount))
+        const focusRem = focusBudgetTotal % Math.max(1, focusPlanCount)
+        const tailBase = tailPlanCount > 0 ? Math.floor(tailBudgetTotal / tailPlanCount) : 0
+        const tailRem = tailPlanCount > 0 ? tailBudgetTotal % tailPlanCount : 0
+
+        for (const weights of weightSets) {
+            for (let planIndex = 0; planIndex < activePlanCount; planIndex += 1) {
+                throwIfCancelled()
+                const superPlan = plans[planIndex]
+                const planBudget = planIndex < focusPlanCount
+                    ? Math.max(1, focusBase + (planIndex < focusRem ? 1 : 0))
+                    : tailBase + ((planIndex - focusPlanCount) < tailRem ? 1 : 0)
+                if (planBudget <= 0) continue
+                const beamWidth = Math.min(96, planBudget)
+                maxBeamWidth = Math.max(maxBeamWidth, beamWidth)
+                let beam = [{ discs: [], potential: 0 }]
+                for (const slotEntry of superPlan.orderedSlots) {
+                    const candidates = slotEntry.groups
+                        .flatMap(group => group.discs)
+                        .map(disc => ({
+                            disc,
+                            potential: candidatePotential(disc, state.vectorById.get(disc.id) ?? new Map(), weights),
+                        }))
+                        .sort((left, right) =>
+                            right.potential - left.potential
+                            || sourceOrder(left.disc) - sourceOrder(right.disc)
+                            || String(left.disc.id).localeCompare(String(right.disc.id))
+                        )
+                        .slice(0, Math.max(beamWidth, RESULT_LIMIT))
+                    const expanded = []
+                    for (const partial of beam) {
+                        for (const candidate of candidates) {
+                            expanded.push({
+                                discs: [...partial.discs, candidate.disc],
+                                potential: partial.potential + candidate.potential,
+                            })
+                        }
+                    }
+                    expanded.sort((left, right) =>
+                        right.potential - left.potential
+                        || compareSignature(stableDiscSignature(left.discs), stableDiscSignature(right.discs))
+                    )
+                    beam = expanded.slice(0, beamWidth)
+                    if (!beam.length) {
+                        break
+                    }
+                }
+                const specializedScoreKernel = state.useCompiledDenseScore
+                    ? superPlan?.specializedScoreKernel ?? null
+                    : null
+                for (const candidate of beam.slice(0, planBudget)) {
+                    throwIfCancelled()
+                    const sig = stableDiscSignature(candidate.discs)
+                    if (seenSeedSignatures.has(sig)) continue
+                    seenSeedSignatures.add(sig)
+                    visitedPlanKeys.add(`${superPlan.mask}:${superPlan.extraSetId ?? ""}`)
+                    for (const disc of candidate.discs) {
+                        pushSelectedDisc(state, disc)
+                    }
+                    passAttempts += 1
+                    try {
+                        if (state.useCompiledDenseScore) {
+                            const kernel = specializedScoreKernel
+                                ?? compileSpecializedPlanScoreKernel(state, state.selectedSetCountValues, [])
+                            const fastUpperFn = state.settings.enableObjectiveScalarKernel && typeof kernel?.scoreUpperBoundScalar === "function"
+                                ? kernel.scoreUpperBoundScalar
+                                : null
+                            const useScalarFastPath = typeof kernel?.outOfCombatPanelValue === "function"
+                                && typeof fastUpperFn === "function"
+                                && (Boolean(state.minimumPanelChecks?.length) || Boolean(state.hasPriorityObjectives))
+                            if (useScalarFastPath) {
+                                if (passesSeedMinimumsConservative(state, state.selectedStatValues, kernel)) {
+                                    if (state.hasPriorityObjectives) {
+                                        const needsOutput = state.priorityPanelChecks.some(rule => rule?.type === "output")
+                                        let fastScore = Number.NEGATIVE_INFINITY
+                                        if (needsOutput) {
+                                            const scoreCallCount = Number(state.metrics.denseScoreCalls ?? 0) + 1
+                                            state.metrics.denseScoreCalls = scoreCallCount
+                                            state.metrics.specializedScoreCalls += 1
+                                            if (kernel.scoreKernel === "objective-scalar") {
+                                                state.metrics.objectiveScalarCalls += 1
+                                            }
+                                            const scoreSample = hotMetricSample(state.metrics, "denseScoreMs", scoreCallCount)
+                                            let fastSummary
+                                            try {
+                                                fastSummary = fastUpperFn(state.selectedStatValues, null, null, null)
+                                            } finally {
+                                                finishHotMetricSample(state.metrics, "denseScoreMs", scoreSample)
+                                            }
+                                            fastScore = Number(Number(fastSummary?.finalDamage ?? Number.NEGATIVE_INFINITY).toFixed(12))
+                                        }
+                                        const readOut = kernel.outOfCombatPanelValue
+                                        const rankingValues = normalizeRankingVector(
+                                            buildRankingFromPanel(
+                                                state.resolvedPriorities,
+                                                stat => Number(readOut(stat, state.selectedStatValues) ?? 0),
+                                                fastScore,
+                                            ).rankingValues,
+                                            state.rankingVectorLength ?? 0,
+                                        )
+                                        if (rankingValues) {
+                                            fastCandidates.push({ discs: [...candidate.discs], sig, rankingValues })
+                                        }
+                                    } else {
+                                        const scoreCallCount = Number(state.metrics.denseScoreCalls ?? 0) + 1
+                                        state.metrics.denseScoreCalls = scoreCallCount
+                                        state.metrics.specializedScoreCalls += 1
+                                        if (kernel.scoreKernel === "objective-scalar") {
+                                            state.metrics.objectiveScalarCalls += 1
+                                        }
+                                        const scoreSample = hotMetricSample(state.metrics, "denseScoreMs", scoreCallCount)
+                                        let fastSummary
+                                        try {
+                                            fastSummary = fastUpperFn(state.selectedStatValues, null, null, null)
+                                        } finally {
+                                            finishHotMetricSample(state.metrics, "denseScoreMs", scoreSample)
+                                        }
+                                        const fastScore = Number(Number(fastSummary?.finalDamage ?? Number.NEGATIVE_INFINITY).toFixed(12))
+                                        if (Number.isFinite(fastScore)) {
+                                            fastCandidates.push({ discs: [...candidate.discs], sig, score: fastScore })
+                                        }
+                                    }
+                                }
+                            } else {
+                                const fastSummary = scoreOnlyFromDenseState(
+                                    state,
+                                    state.selectedStatValues,
+                                    state.selectedSetCountValues,
+                                    kernel,
+                                    { upperBoundRounding: true },
+                                )
+                                if (passesConservativeMinimums(state, fastSummary, superPlan, state.selectedStatValues)) {
+                                    if (state.hasPriorityObjectives) {
+                                        const rankingValues = normalizeRankingVector(
+                                            rankingFromSummary(fastSummary, state).rankingValues,
+                                            state.rankingVectorLength ?? 0,
+                                        )
+                                        if (rankingValues) {
+                                            fastCandidates.push({ discs: [...candidate.discs], sig, rankingValues })
+                                        }
+                                    } else {
+                                        const fastScore = Number(Number(fastSummary.finalDamage ?? Number.NEGATIVE_INFINITY).toFixed(12))
+                                        if (Number.isFinite(fastScore)) {
+                                            fastCandidates.push({ discs: [...candidate.discs], sig, score: fastScore })
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (commitExactSeedSummary(state, selectedScoreOnlySummary(state))) {
+                            confirmedCount += 1
+                        }
+                    } finally {
+                        for (let index = candidate.discs.length - 1; index >= 0; index -= 1) {
+                            popSelectedDisc(state)
+                        }
+                    }
+                    if (passAttempts >= passBudget) {
+                        break
+                    }
+                }
+                if (passAttempts >= passBudget) {
+                    break
+                }
+            }
+            if (passAttempts >= passBudget) {
+                break
+            }
+        }
+
+        totalAttempts += passAttempts
+        if (state.useCompiledDenseScore && fastCandidates.length) {
+            if (state.hasPriorityObjectives) {
+                fastCandidates.sort((left, right) =>
+                    compareRankingVectors(left.rankingValues, right.rankingValues)
+                    || compareSignature(left.sig, right.sig)
+                )
+            } else {
+                fastCandidates.sort((left, right) =>
+                    right.score - left.score
+                    || compareSignature(left.sig, right.sig)
+                )
+            }
+            const exactVerifyFloor = Math.max(RESULT_LIMIT * 3, 32)
+            let verifiedAttempts = 0
+            for (const entry of fastCandidates) {
+                throwIfCancelled()
+                if (verifiedAttempts >= exactVerifyFloor && confirmedCount >= RESULT_LIMIT) {
+                    break
+                }
+                verifiedAttempts += 1
+                if (commitExactSeedSummary(state, scoreDiscsInSlotOrder(state, entry.discs))) {
+                    confirmedCount += 1
+                }
+            }
+        }
+    }
+
     const weightSets = [state.potentialWeights]
     if (state.hasPriorityObjectives) {
         const maxBiased = buildMaximizeBiasedWeights(state)
         if (maxBiased) weightSets.push(maxBiased)
     }
-    const perPassAttempts = Math.max(1, Math.floor(maxAttempts / weightSets.length))
-    const activePlanCount = Math.min(plans.length, Math.max(1, perPassAttempts))
-    // When free 2-piece generates hundreds of plans, concentrate 75% of the seed budget
-    // into the top 24 highest-potential plans so beam search finds a tight Top-10 cutoff immediately.
-    const focusPlanCount = activePlanCount > 24 && perPassAttempts >= 64 ? 24 : activePlanCount
-    const focusBudgetTotal = focusPlanCount < activePlanCount
-        ? Math.max(focusPlanCount, Math.floor(perPassAttempts * 0.75))
-        : perPassAttempts
-    const tailPlanCount = activePlanCount - focusPlanCount
-    const tailBudgetTotal = Math.max(0, perPassAttempts - focusBudgetTotal)
-    const focusBase = Math.floor(focusBudgetTotal / Math.max(1, focusPlanCount))
-    const focusRem = focusBudgetTotal % Math.max(1, focusPlanCount)
-    const tailBase = tailPlanCount > 0 ? Math.floor(tailBudgetTotal / tailPlanCount) : 0
-    const tailRem = tailPlanCount > 0 ? tailBudgetTotal % tailPlanCount : 0
-    let maxBeamWidth = 0
+    runSeedPass(weightSets, effectiveMaxAttempts)
 
-    for (const weights of weightSets) {
-        for (let planIndex = 0; planIndex < activePlanCount; planIndex += 1) {
-            const superPlan = plans[planIndex]
-            const planBudget = planIndex < focusPlanCount
-                ? Math.max(1, focusBase + (planIndex < focusRem ? 1 : 0))
-                : tailBase + ((planIndex - focusPlanCount) < tailRem ? 1 : 0)
-            if (planBudget <= 0) continue
-            const beamWidth = Math.min(96, planBudget)
-            maxBeamWidth = Math.max(maxBeamWidth, beamWidth)
-            let beam = [{ discs: [], potential: 0 }]
-            for (const slotEntry of superPlan.orderedSlots) {
-                const candidates = slotEntry.groups
-                    .flatMap(group => group.discs)
-                    .map(disc => ({
-                        disc,
-                        potential: candidatePotential(disc, state.vectorById.get(disc.id) ?? new Map(), weights),
-                    }))
-                    .sort((left, right) =>
-                        right.potential - left.potential
-                        || sourceOrder(left.disc) - sourceOrder(right.disc)
-                        || String(left.disc.id).localeCompare(String(right.disc.id))
-                    )
-                    .slice(0, Math.max(beamWidth, RESULT_LIMIT))
-                const expanded = []
-                for (const partial of beam) {
-                    for (const candidate of candidates) {
-                        expanded.push({
-                            discs: [...partial.discs, candidate.disc],
-                            potential: partial.potential + candidate.potential,
-                        })
-                    }
-                }
-                expanded.sort((left, right) =>
-                    right.potential - left.potential
-                    || compareSignature(stableDiscSignature(left.discs), stableDiscSignature(right.discs))
-                )
-                beam = expanded.slice(0, beamWidth)
-                if (!beam.length) {
-                    break
-                }
-            }
-            const specializedScoreKernel = state.useCompiledDenseScore
-                ? superPlan?.specializedScoreKernel ?? null
-                : null
-            for (const candidate of beam.slice(0, planBudget)) {
-                const sig = stableDiscSignature(candidate.discs)
-                if (seenSeedSignatures.has(sig)) continue
-                seenSeedSignatures.add(sig)
-                for (const disc of candidate.discs) {
-                    pushSelectedDisc(state, disc)
-                }
-                attempts += 1
-                if (state.useCompiledDenseScore) {
-                    const kernel = specializedScoreKernel
-                        ?? compileSpecializedPlanScoreKernel(state, state.selectedSetCountValues, [])
-                    const fastSummary = scoreOnlyFromDenseState(
-                        state,
-                        state.selectedStatValues,
-                        state.selectedSetCountValues,
-                        kernel,
-                        { upperBoundRounding: true },
-                    )
-                    if (passesConservativeMinimums(state, fastSummary, superPlan, state.selectedStatValues)) {
-                        if (state.hasPriorityObjectives) {
-                            const rankingValues = normalizeRankingVector(
-                                rankingFromSummary(fastSummary, state).rankingValues,
-                                state.rankingVectorLength ?? 0,
-                            )
-                            if (rankingValues) {
-                                fastCandidates.push({ discs: [...candidate.discs], sig, rankingValues })
-                            }
-                        } else {
-                            const fastScore = Number(Number(fastSummary.finalDamage ?? Number.NEGATIVE_INFINITY).toFixed(12))
-                            if (Number.isFinite(fastScore)) {
-                                fastCandidates.push({ discs: [...candidate.discs], sig, score: fastScore })
-                            }
-                        }
-                    }
-                } else {
-                    commitExactSeedSummary(state, selectedScoreOnlySummary(state))
-                }
-                for (let index = candidate.discs.length - 1; index >= 0; index -= 1) {
-                    popSelectedDisc(state)
-                }
-                if (attempts >= maxAttempts) {
-                    break
-                }
-            }
-            if (attempts >= maxAttempts) {
-                break
-            }
-        }
-        if (attempts >= maxAttempts) {
-            break
-        }
-    }
-
-    if (state.useCompiledDenseScore && fastCandidates.length) {
-        if (state.hasPriorityObjectives) {
-            fastCandidates.sort((left, right) =>
-                compareRankingVectors(left.rankingValues, right.rankingValues)
-                || compareSignature(left.sig, right.sig)
-            )
-        } else {
-            fastCandidates.sort((left, right) =>
-                right.score - left.score
-                || compareSignature(left.sig, right.sig)
-            )
-        }
-        const exactVerifyFloor = Math.max(RESULT_LIMIT * 3, 32)
-        let verifiedAttempts = 0
-        let confirmedCount = 0
-        for (const entry of fastCandidates) {
-            if (verifiedAttempts >= exactVerifyFloor && confirmedCount >= RESULT_LIMIT) {
-                break
-            }
-            verifiedAttempts += 1
-            if (commitExactSeedSummary(state, scoreDiscsInSlotOrder(state, entry.discs))) {
-                confirmedCount += 1
+    let totalSeedBudget = effectiveMaxAttempts
+    if (state.minimumPanelChecks?.length > 0 && confirmedCount < RESULT_LIMIT) {
+        throwIfCancelled()
+        const minBiased = buildMinimumBiasedWeights(state)
+        if (minBiased) {
+            const secondPassBudget = Math.min(256, effectiveMaxAttempts)
+            if (secondPassBudget > 0) {
+                totalSeedBudget += secondPassBudget
+                runSeedPass([minBiased], secondPassBudget)
             }
         }
     }
 
     state.metrics.seededTopKCount = state.hasPriorityObjectives ? state.seedRankingVectors.length : state.seedScores.length
-    state.metrics.seededTopKAttempts = attempts
-    state.metrics.seedBudgetUsed = Math.min(attempts, maxAttempts)
-    state.metrics.seedPlanCount = activePlanCount
+    state.metrics.seededTopKAttempts = totalAttempts
+    state.metrics.seedBudgetUsed = Math.min(totalAttempts, totalSeedBudget)
+    state.metrics.seedPlanCount = visitedPlanKeys.size
+    if (state.deferFullResultHydration || normalizeAlgorithm(state.settings.algorithm) === "exact-super-bound-parallel") {
+        state.metrics._seededPlanKeys = [...visitedPlanKeys]
+    }
     state.metrics.seedBeamWidth = maxBeamWidth
     addMetricTime(state.metrics, "warmupMs", startedAt)
 }
@@ -4768,12 +5020,17 @@ function optimizeDriveDiscsLegacyExact(catalog, store, input = {}) {
     return finalizeOptimizerResult(state)
 }
 
+function resolveSeedAttempts(configured, fallback) {
+    return configured !== undefined && configured !== null ? configured : fallback
+}
+
 function optimizeDriveDiscsSuperBoundExact(catalog, store, input = {}) {
     const state = createOptimizerState(catalog, store, input)
     if (state.isEmpty) {
         return finalizeOptimizerResult(state)
     }
-    seedTopKCutoffForSuperBound(state)
+    const seedAttempts = resolveSeedAttempts(input.settings?.seedAttempts, DEFAULT_SEED_CUTOFF_ATTEMPTS)
+    seedTopKCutoffForSuperBound(state, seedAttempts)
 
     function walkPlan(superPlan, orderIndex, parentDiscBoundChecked = false, parentDiscBoundUpper = Number.POSITIVE_INFINITY) {
         if (orderIndex >= superPlan.orderedSlots.length) {
@@ -4878,43 +5135,53 @@ function fourPieceBranchInput(input = {}, fourPieceSetId, fourPieceSetIds, globa
     }
 }
 
-const MULTI_SET_SUM_METRIC_KEYS = [
-    "estimatedCombinationCount",
-    "evaluated",
-    "scoredCombinationCount",
-    "processedCombinationCount",
-    "rejectedByMinimums",
-    "prunedBySetFeasibility",
-    "prunedByUpperBound",
-    "prunedBySuperBound",
-    "prunedByChunkBound",
-    "prunedBySuffixTopKBound",
-    "prunedByGlobalCutoff",
-    "upperBoundChecks",
-    "superBoundChecks",
-]
-
-function mergeReleaseBoundDiagnostics(target, source) {
-    if (source?.releaseBoundFallbackReason && !target.releaseBoundFallbackReason) {
-        target.releaseBoundFallbackReason = source.releaseBoundFallbackReason
+function isValidProvisionalDisc(disc) {
+    if (!disc || typeof disc !== "object" || Array.isArray(disc)) {
+        return false
     }
-    if (source?.releaseIntervalBoundEnabled === true) {
-        target.releaseIntervalBoundEnabled = true
+    const id = disc.id
+    if (typeof id === "string") {
+        return id.trim().length > 0
     }
+    return Number.isSafeInteger(id)
 }
 
-function combineFourPieceSetResults(branches = [], fourPieceSetIds = [], startedAtMs = Date.now(), status = "complete") {
+function isValidProvisionalResultRow(item) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+        return false
+    }
+    if (typeof item.score !== "number" || !Number.isFinite(item.score)) {
+        return false
+    }
+    if (!Array.isArray(item.driveDiscs) || item.driveDiscs.length === 0) {
+        return false
+    }
+    for (const disc of item.driveDiscs) {
+        if (!isValidProvisionalDisc(disc)) {
+            return false
+        }
+    }
+    return true
+}
+
+function combineFourPieceSetResults(branches = [], fourPieceSetIds = [], startedAtMs = Date.now(), status = "complete", completedBranchCount = null) {
     const results = []
     const metrics = {
         ...(branches[0]?.result?.metrics ?? {}),
         fourPieceSetCount: fourPieceSetIds.length,
-        completedFourPieceSetCount: branches.length,
+        completedFourPieceSetCount: (status === "running" || status === "preparing") && completedBranchCount !== null
+            ? completedBranchCount
+            : branches.length,
         fourPieceSets: [],
     }
     for (const key of MULTI_SET_SUM_METRIC_KEYS) metrics[key] = 0
+    let maxSeededTopKCount = 0
+    let maxSeedBeamWidth = 0
     for (const branch of branches) {
         const branchMetrics = branch.result?.metrics ?? {}
         mergeReleaseBoundDiagnostics(metrics, branchMetrics)
+        maxSeededTopKCount = Math.max(maxSeededTopKCount, Number(branchMetrics.seededTopKCount ?? 0))
+        maxSeedBeamWidth = Math.max(maxSeedBeamWidth, Number(branchMetrics.seedBeamWidth ?? 0))
         for (const key of MULTI_SET_SUM_METRIC_KEYS) {
             metrics[key] += Number(branchMetrics[key] ?? 0)
         }
@@ -4929,6 +5196,11 @@ function combineFourPieceSetResults(branches = [], fourPieceSetIds = [], started
             error: branch.result?.error ?? null,
             metrics: branchMetrics,
         })
+    }
+    metrics.seededTopKCount = Math.min(RESULT_LIMIT, maxSeededTopKCount)
+    metrics.seedBeamWidth = maxSeedBeamWidth
+    if (metrics._seededPlanKeys !== undefined) {
+        delete metrics._seededPlanKeys
     }
     results.forEach((result, index) => { result.rank = index + 1 })
     metrics.elapsedMs = Math.max(0, Date.now() - startedAtMs)
@@ -5142,9 +5414,12 @@ async function optimizeDriveDiscsSuperBoundExactAsync(catalog, store, input = {}
         return finalizeOptimizerResult(state)
     }
 
-    const seedAttempts = input._optimizerTask ? 64 : 512
+    const seedAttempts = resolveSeedAttempts(
+        options.seedAttempts ?? input.settings?.seedAttempts,
+        input._optimizerTask ? 64 : 512,
+    )
     if (!Number.isFinite(finiteScoreOrNegativeInfinity(state.globalCutoffScore))) {
-        seedTopKCutoffForSuperBound(state, seedAttempts)
+        seedTopKCutoffForSuperBound(state, seedAttempts, { shouldCancel: options.shouldCancel })
     }
     await maybeYield(true)
 
@@ -5387,74 +5662,6 @@ function shouldUseParallelSuperBound(state, input = {}, runtime = DEFAULT_OPTIMI
         && workerCount > 1
 }
 
-const PARALLEL_SUM_METRIC_KEYS = [
-    "evaluated",
-    "scoredCombinationCount",
-    "processedCombinationCount",
-    "boundCheckMs",
-    "scoreOnlyMs",
-    "fullResultMs",
-    "taskStateBuildMs",
-    "warmupMs",
-    "seededTopKCount",
-    "seededTopKAttempts",
-    "seedBudgetUsed",
-    "seedPlanCount",
-    "skippedDiscBoundChecks",
-    "skippedDiscBoundChecksByPolicy",
-    "groupBoundChecks",
-    "chunkBoundChecks",
-    "discBoundChecks",
-    "suffixTopKBoundChecks",
-    "boundOracleChecks",
-    "safeBoundFallbacks",
-    "rejectedByMinimums",
-    "prunedBySetFeasibility",
-    "prunedByUpperBound",
-    "upperBoundChecks",
-    "prunedBySuperBound",
-    "prunedByChunkBound",
-    "prunedBySuffixTopKBound",
-    "prunedByGlobalCutoff",
-    "superBoundChecks",
-    "denseScoreCalls",
-    "denseScoreMs",
-    "denseScoreMsSamples",
-    "specializedScoreCalls",
-    "specializedScoreFallbacks",
-    "objectiveScalarCalls",
-    "objectiveScalarPlanCount",
-    "objectiveScalarFallbacks",
-    "boundCheckMsSamples",
-    "suffixFrontierBuildMs",
-    "suffixFrontierRawCount",
-    "suffixFrontierCompressedCount",
-    "suffixFrontierScoreCalls",
-    "scratchBufferReuses",
-    "vectorScoreCalls",
-    "vectorScoreFallbacks",
-    "vectorScoreMs",
-]
-
-function addParallelMetricSnapshot(target, source) {
-    if (!source) {
-        return target
-    }
-    for (const key of PARALLEL_SUM_METRIC_KEYS) {
-        target[key] = Number(target[key] ?? 0) + Number(source?.[key] ?? 0)
-    }
-    mergeReleaseBoundDiagnostics(target, source)
-    return target
-}
-
-function mergeParallelMetricSnapshots(...items) {
-    const merged = {}
-    for (const item of items) {
-        addParallelMetricSnapshot(merged, item)
-    }
-    return merged
-}
-
 function combineParallelMetrics(baseMetrics = {}, workerMetricsList = [], startedAtMs = Date.now(), status = "running", parallelStats = {}) {
     const metrics = {
         ...baseMetrics,
@@ -5480,11 +5687,27 @@ function combineParallelMetrics(baseMetrics = {}, workerMetricsList = [], starte
     for (const key of PARALLEL_SUM_METRIC_KEYS) {
         metrics[key] = 0
     }
+    metrics.seededTopKCount = Math.min(RESULT_LIMIT, Number(baseMetrics.seededTopKCount ?? 0))
+    metrics.seedPlanCount = Number(baseMetrics.seedPlanCount ?? 0)
+    metrics.seedBeamWidth = Number(baseMetrics.seedBeamWidth ?? 0)
+    if (Array.isArray(baseMetrics._seededPlanKeys)) {
+        metrics._seededPlanKeys = [...baseMetrics._seededPlanKeys]
+    }
     for (const workerMetrics of workerMetricsList) {
         addParallelMetricSnapshot(metrics, workerMetrics)
     }
+    metrics.warmupMs = Number(metrics.warmupMs ?? 0) + Number(baseMetrics.warmupMs ?? 0)
+    metrics.seededTopKAttempts = Number(metrics.seededTopKAttempts ?? 0) + Number(baseMetrics.seededTopKAttempts ?? 0)
+    metrics.seedBudgetUsed = Number(metrics.seedBudgetUsed ?? 0) + Number(baseMetrics.seedBudgetUsed ?? 0)
     metrics.estimatedCombinationCount = Number(baseMetrics.estimatedCombinationCount ?? 0)
     metrics.enumerationPlanCount = Number(baseMetrics.enumerationPlanCount ?? 0)
+    metrics.seedPlanCount = Math.min(
+        Math.max(0, metrics.enumerationPlanCount),
+        Number(metrics.seedPlanCount ?? 0),
+    )
+    if (metrics._seededPlanKeys !== undefined) {
+        delete metrics._seededPlanKeys
+    }
     metrics.groupPlanCount = Number(baseMetrics.groupPlanCount ?? 0)
     metrics.processedCombinationCount = processedCombinationCount(metrics)
     const elapsedMs = Math.max(1, Date.now() - startedAtMs)
@@ -5587,7 +5810,11 @@ async function optimizeDriveDiscsSuperBoundParallelExactAsync(catalog, store, in
     }
 
     const prewarmStartedAt = nowMs()
-    seedTopKCutoffForSuperBound(state, Number(input.settings?.parallelPrewarmAttempts ?? input.parallelPrewarmAttempts ?? 1024))
+    seedTopKCutoffForSuperBound(
+        state,
+        Number(input.settings?.parallelPrewarmAttempts ?? input.parallelPrewarmAttempts ?? 1024),
+        { shouldCancel: options.shouldCancel },
+    )
     const parallelPrewarmMs = elapsedMsSince(prewarmStartedAt)
     const parallelPrewarmCutoffScore = finiteScoreOrNegativeInfinity(state.seedCutoffScore)
 
@@ -5765,6 +5992,28 @@ function createDriveDiscOptimizationJobWithRuntime(runtime, catalog, store, inpu
     }
     const startedAtMs = Date.now()
     const preparedBranches = fourPieceSetIds.map(fourPieceSetId => {
+        if (options.shouldCancel?.()) {
+            throw new OptimizerCancelledError()
+        }
+        const branchSet = catalog?.driveDiscSetsMap?.get(fourPieceSetId)
+        const branchLabel = branchSet ? nameOf(branchSet) : fourPieceSetId
+        const prepareStageLabel = `正在准备 ${branchLabel} 分支`
+        options.onProgress?.({
+            status: "preparing",
+            prepareStage: "four-piece-branch",
+            prepareStageLabel,
+            stage: "four-piece-branch",
+            label: prepareStageLabel,
+            fourPieceSetId,
+            metrics: {
+                prepareStage: "four-piece-branch",
+                prepareStageLabel,
+            },
+            percent: 0,
+            elapsedMs: Math.max(0, Date.now() - startedAtMs),
+            evaluated: 0,
+            estimatedCombinationCount: 0,
+        })
         const branchInput = fourPieceBranchInput(input, fourPieceSetId, fourPieceSetIds)
         const childJob = createDriveDiscOptimizationJobWithRuntimeSingle(runtime, catalog, store, branchInput, {
             ...options,
@@ -5780,7 +6029,7 @@ function createDriveDiscOptimizationJobWithRuntime(runtime, catalog, store, inpu
 
     return {
         preview() {
-            const combined = combineFourPieceSetResults(preparedBranches, fourPieceSetIds, startedAtMs, "preparing")
+            const combined = combineFourPieceSetResults(preparedBranches, fourPieceSetIds, startedAtMs, "preparing", 0)
             combined.metrics.estimatedCombinationCount = totalEstimatedCombinationCount
             combined.metrics.percent = 0
             combined.results = []
@@ -5811,20 +6060,30 @@ function createDriveDiscOptimizationJobWithRuntime(runtime, catalog, store, inpu
                     ...(Number.isFinite(globalCutoffScore) ? { globalCutoffScore } : {}),
                     ...(Array.isArray(globalCutoffRankingValues) ? { globalCutoffRankingValues } : {}),
                     onProgress: progress => {
+                        const validProgressResults = (Array.isArray(progress.currentResults) ? progress.currentResults : [])
+                            .filter(isValidProvisionalResultRow)
+                        const provisionalCompletedBranches = completedBranches.map(branch => ({
+                            ...branch,
+                            result: {
+                                ...(branch.result ?? {}),
+                                results: (branch.result?.results ?? []).filter(isValidProvisionalResultRow),
+                            },
+                        }))
                         const progressBranch = {
                             fourPieceSetId,
                             result: {
-                                results: [],
+                                results: validProgressResults,
                                 settings: progress.settings,
                                 metrics: progress.metrics,
                                 error: { isError: false, reason: null },
                             },
                         }
                         const snapshot = combineFourPieceSetResults(
-                            [...completedBranches, progressBranch],
+                            [...provisionalCompletedBranches, progressBranch],
                             fourPieceSetIds,
                             startedAtMs,
                             "running",
+                            completedBranches.length,
                         )
                         snapshot.metrics.estimatedCombinationCount = totalEstimatedCombinationCount
                         snapshot.metrics.percent = totalEstimatedCombinationCount > 0
@@ -5832,6 +6091,17 @@ function createDriveDiscOptimizationJobWithRuntime(runtime, catalog, store, inpu
                                 Number(snapshot.metrics.processedCombinationCount ?? 0) / totalEstimatedCombinationCount * 100,
                             ))
                             : 0
+                        const currentResults = (snapshot.results ?? [])
+                            .filter(isValidProvisionalResultRow)
+                            .slice(0, RESULT_LIMIT)
+                            .map((item, index) => ({
+                                rank: index + 1,
+                                score: item.score,
+                                ...(Array.isArray(item?.rankingValues) ? { rankingValues: [...item.rankingValues] } : {}),
+                                ...(item?.objectiveValues ? { objectiveValues: { ...item.objectiveValues } } : {}),
+                                fourPieceSetId: item.fourPieceSetId,
+                                driveDiscs: item.driveDiscs ?? [],
+                            }))
                         combinedOptions.onProgress?.({
                             status: progress.status === "preparing" ? "preparing" : "running",
                             settings: snapshot.settings,
@@ -5841,6 +6111,7 @@ function createDriveDiscOptimizationJobWithRuntime(runtime, catalog, store, inpu
                             percent: snapshot.metrics.percent,
                             elapsedMs: snapshot.metrics.elapsedMs,
                             fourPieceSetId,
+                            currentResults,
                         })
                     },
                 })

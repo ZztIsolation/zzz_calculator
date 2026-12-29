@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 import combatBuffCatalog from "../../../../data/combat_buffs.json"
 import agentsCatalog from "../../../../data/agents.json"
-import { FIELD_BUFF_GAME_VERSIONS } from "@core/maintenanceValidation.js"
+import { FIELD_BUFF_GAME_VERSIONS, validateMaintenanceItem } from "@core/maintenanceValidation.js"
+import { mainStatSlotValues, preferredMainStatSource } from "@core/preferred-main-stats.js"
+import statRulesCatalog from "../../../../data/stat_rules.json"
 import { cloneForCreate, ENUM_OPTIONS, maskedPreview, prepareDraft } from "./maintenance-model"
 import {
   agentOptions, buffCandidates, DAMAGE_ELEMENT_OPTIONS, DIRECT_DAMAGE_ELEMENT_OPTIONS, effectSummary, EVENT_STATS, PANEL_STATS, statOptions,
@@ -31,6 +33,56 @@ describe("maintenance structured model", () => {
     expect(runtimeDraft.preferredDriveDiscs.defaultFourPieceBuffRuntimeInputs["driveDisc4pc:four.self"].effects.effect.coverage).toBe(0.5)
     expect(maskedPreview(draft, sets).preferredDriveDiscs).toMatchObject({ "默认 4 件套": ["四件套甲"], "默认 2 件套": ["充能套装"] })
     expect(JSON.stringify(maskedPreview(draft, sets))).not.toContain("defaultTwoPieceSetIds")
+  })
+
+  it("materializes all three preferred main-stat formats by source priority without mutating input or linking cycles", () => {
+    const rina = agentsCatalog.agents.find(agent => agent.id === "rina")!
+    const cases: Array<[Record<string, any>, string[]]> = [
+      [{ mainStats: { 5: ["penRatio"] } }, ["penRatio"]],
+      [{ 5: "penRatio" }, ["penRatio"]],
+      [{ mainStatLimits: { 5: [] }, mainStats: { 5: ["penRatio"] } }, []],
+      [{ mainStatLimits: { 5: "penRatio" } }, ["penRatio"]],
+      [{ mainStatLimits: { 5: ["penRatio"] }, mainStats: { 5: ["atkPct"] } }, ["penRatio"]],
+    ]
+    for (const [pref, slot5] of cases) {
+      const input = structuredClone({ ...rina, preferredDriveDiscs: pref })
+      const beforeJson = JSON.stringify(input)
+      const draft = prepareDraft("agents", input)
+      expect(JSON.stringify(input)).toBe(beforeJson)
+      expect(draft.preferredDriveDiscs.mainStatLimits).toEqual({ 4: [], 5: slot5, 6: [] })
+      expect(mainStatSlotValues(preferredMainStatSource(draft.preferredDriveDiscs), 5)).toEqual(slot5)
+      expect(draft.preferredDriveDiscs.mainStatLimits).not.toBe(draft.preferredDriveDiscs)
+      expect(() => JSON.stringify(draft)).not.toThrow()
+      if (draft.preferredDriveDiscs.mainStats?.["5"]) {
+        expect(draft.preferredDriveDiscs.mainStatLimits["5"]).not.toBe(draft.preferredDriveDiscs.mainStats["5"])
+      }
+      expect(prepareDraft("agents", draft).preferredDriveDiscs.mainStatLimits).toEqual({ 4: [], 5: slot5, 6: [] })
+    }
+  })
+
+  it("keeps misplaced or invalid main-stat recommendations visible to draft validation", () => {
+    const context = { statRules: statRulesCatalog, driveDiscSets: [], agentSkills: [], agents: [] }
+    const mainStatErrors = (preferredDriveDiscs: Record<string, any>) => {
+      const draft = prepareDraft("agents", { id: "rina", preferredDriveDiscs })
+      return {
+        draft,
+        errors: validateMaintenanceItem("agents", draft, context).errors.filter(msg => msg.includes("preferredDriveDiscs.mainStatLimits")),
+      }
+    }
+    const legacyMisplaced = mainStatErrors({ mainStats: { 5: ["anomalyMastery"] } })
+    expect(legacyMisplaced.draft.preferredDriveDiscs.mainStatLimits["5"]).toEqual(["anomalyMastery"])
+    expect(legacyMisplaced.errors.some(msg => msg.startsWith("preferredDriveDiscs.mainStatLimits.5"))).toBe(true)
+
+    const unknownStat = mainStatErrors({ mainStatLimits: { 4: ["not_a_stat"] } })
+    expect(unknownStat.draft.preferredDriveDiscs.mainStatLimits["4"]).toEqual(["not_a_stat"])
+    expect(unknownStat.errors.some(msg => msg.startsWith("preferredDriveDiscs.mainStatLimits.4[0]"))).toBe(true)
+
+    for (const invalidContainer of [{ mainStats: [] }, { mainStatLimits: [] }]) {
+      const result = mainStatErrors(invalidContainer)
+      expect(Array.isArray(result.draft.preferredDriveDiscs.mainStatLimits)).toBe(true)
+      expect(result.errors.some(msg => msg.startsWith("preferredDriveDiscs.mainStatLimits:"))).toBe(true)
+    }
+    expect(mainStatErrors({ mainStatLimits: { 4: [], 5: [], 6: [] } }).errors).toEqual([])
   })
 
   it("offers skill multiplier rows as Buff modifier targets", () => {

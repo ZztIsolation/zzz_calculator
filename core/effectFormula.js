@@ -93,11 +93,47 @@ export function applyFormulaSourceBounds(inputValue, min = null, max = null, int
     return clampOptionalMinMax(normalizeSourceScalar(inputValue, integer, boundDir), min, max)
 }
 
-export function normalizeFormulaSourceInput(inputValue, source = {}, boundDir = 0) {
+function normalizeSourceWithBounds(inputValue, source = {}, boundDir = 0) {
     const bounds = parseFormulaSourceBounds(source)
     const rawSourceValue = normalizeSourceScalar(inputValue, source?.integer === true, boundDir)
     const sourceValue = clampOptionalMinMax(rawSourceValue, bounds.min, bounds.max)
+    return { rawSourceValue, sourceValue, bounds }
+}
+
+export function normalizeFormulaSourceInput(inputValue, source = {}, boundDir = 0) {
+    const { rawSourceValue, sourceValue } = normalizeSourceWithBounds(inputValue, source, boundDir)
     return { rawSourceValue, sourceValue }
+}
+
+// Single shared preprocessing path for formula rules across ordinary evaluation,
+// preview text, and evaluateInCombatFormulaRule (not used inside compiled per-candidate loops).
+// Preserves the existing distinction:
+// - panelRawSourceValue: unscaled, unrounded panel decimal (used by evaluateInCombatFormulaRule)
+// - rawSourceValue: formula-unit, integer-rounded, unclamped value (used by resolveEffectRule)
+// - readsPanel defaults to outOfCombatStat only, matching resolveEffectRule's initial pass.
+export function prepareFormulaSourceInput(rule = {}, {
+    panel = null,
+    runtimeValue = undefined,
+    fallbackSourceValue = 0,
+    readsPanel = rule?.source?.kind === "outOfCombatStat",
+    boundDir = 0,
+} = {}) {
+    const source = rule?.source ?? {}
+    const panelSource = readsPanel ? formulaSourceValue(rule, panel) : null
+    const inputSourceValue = readsPanel
+        ? panelSource.sourceValue
+        : Number(runtimeValue ?? source.defaultValue ?? fallbackSourceValue ?? 0)
+    const normalized = normalizeSourceWithBounds(inputSourceValue, source, boundDir)
+    return {
+        panelRawSourceValue: readsPanel
+            ? panelSource.rawSourceValue
+            : (Number.isFinite(inputSourceValue) ? inputSourceValue : 0),
+        inputSourceValue,
+        rawSourceValue: normalized.rawSourceValue,
+        sourceValue: normalized.sourceValue,
+        sourceUnit: readsPanel ? panelSource.sourceUnit : (source.unit ?? "storedValue"),
+        bounds: normalized.bounds,
+    }
 }
 
 // Static panel values precede dynamic formulas. AP/CRIT Rate -> flat ATK conversions run
@@ -247,20 +283,30 @@ export function compileInitialMasteryReleaseDamageFormula(rule = {}) {
     return wrapped ? (rawMastery, boundDir = 0) => wrapped(rawMastery, boundDir) / 100 : null
 }
 
-// A deliberately small, monotone subset of the existing expression language.
-// Preserve the interpreter's operation order, including floor at FP boundaries.
-// Unsupported expressions must retain the ordinary calculator fallback.
-function wrapOutOfCombatFormulaEvaluator(rule, rawEvaluator, expression, variable, parameters) {
-    const source = rule.source ?? {}
+function compileFormulaSourceConfig(source = {}) {
     const bounds = parseFormulaSourceBounds(source)
     if (!bounds.valid || bounds.hasExplicitBlankOrNull) {
         return null
     }
-    const min = bounds.min
-    const max = bounds.max
-    const integer = source.integer === true
-    const percent = source.unit === "storedPercent"
-    const scale = percent ? 100 : 1
+    const sourceIsPercent = sourceUnitIsPercent(source)
+    return {
+        min: bounds.min,
+        max: bounds.max,
+        integer: source?.integer === true,
+        sourceIsPercent,
+        sourceScale: sourceIsPercent ? 100 : 1,
+    }
+}
+
+// A deliberately small, monotone subset of the existing expression language.
+// Preserve the interpreter's operation order, including floor at FP boundaries.
+// Unsupported expressions must retain the ordinary calculator fallback.
+function wrapOutOfCombatFormulaEvaluator(rule, rawEvaluator, expression, variable, parameters) {
+    const sourceConfig = compileFormulaSourceConfig(rule.source)
+    if (!sourceConfig) {
+        return null
+    }
+    const { min, max, integer, sourceScale } = sourceConfig
     const sampleInputs = [
         0, 0.5, 1.2, 1.4, 1.52, 1.56, 1.6, 1.76, 1.8, 2.496, 2.5, 2.808,
         3.432, 3.588, 3.6, 3.68, 3.7, 3.744, 4.0, 50, 70.4, 72, 100, 110, 149.9,
@@ -283,7 +329,7 @@ function wrapOutOfCombatFormulaEvaluator(rule, rawEvaluator, expression, variabl
     return (rawValue, boundDir = 0) => {
         const dir = normalizeBoundDir(boundDir)
         const value = Number(rawValue ?? 0)
-        const scaled = Number.isFinite(value) ? value * scale : 0
+        const scaled = Number.isFinite(value) ? value * sourceScale : 0
         return rawEvaluator(applyFormulaSourceBounds(scaled, min, max, integer, dir), dir)
     }
 }
@@ -818,6 +864,10 @@ export function compileMonotonicInCombatFormula(rule = {}) {
 
     if (!rawEval) return null
 
+    const sourceConfig = compileFormulaSourceConfig(rule.source)
+    if (!sourceConfig) return null
+    const { min, max, integer, sourceIsPercent, sourceScale } = sourceConfig
+
     // Verify exact agreement against the reference formula interpreter on representative inputs.
     const samples = [0, 10, 50, 79.9, 80, 80.1, 100, 119.9, 120, 120.1, 200, 300, 420, 600]
     for (const x of samples) {
@@ -833,14 +883,6 @@ export function compileMonotonicInCombatFormula(rule = {}) {
         }
     }
 
-    const sourceBounds = parseFormulaSourceBounds(rule.source)
-    if (!sourceBounds.valid || sourceBounds.hasExplicitBlankOrNull) return null
-    const min = sourceBounds.min
-    const max = sourceBounds.max
-    const integer = rule.source?.integer === true
-
-    const sourceIsPercent = sourceUnitIsPercent(rule.source)
-    const sourceScale = sourceIsPercent ? 100 : 1
     const isStoredPercent = (rule.formula?.valueUnit ?? "storedValue") === "storedPercent"
     return {
         sourceStat,
@@ -1001,15 +1043,8 @@ export function evaluateInCombatFormulaRule(rule = {}, panel = {}) {
         return null
     }
     const expression = String(rule.formula?.expression ?? "").trim()
-    const source = inCombatFormulaSourceValue(rule, panel)
-    const bounds = parseFormulaSourceBounds(rule.source)
-    const sourceValue = applyFormulaSourceBounds(
-        source.sourceValue,
-        bounds.min,
-        bounds.max,
-        rule.source?.integer === true,
-        0,
-    )
+    const source = prepareFormulaSourceInput(rule, { panel, readsPanel: true, boundDir: 0 })
+    const { sourceValue } = source
     const parameterValues = formulaParameterValues(rule)
     const formulaValue = evaluateFormulaExpression(expression, {
         x: sourceValue,
@@ -1020,7 +1055,7 @@ export function evaluateInCombatFormulaRule(rule = {}, panel = {}) {
     return {
         ...rule,
         sourceValue,
-        rawSourceValue: source.rawSourceValue,
+        rawSourceValue: source.panelRawSourceValue,
         sourceUnit: source.sourceUnit,
         parameterValues,
         expression,

@@ -1,4 +1,5 @@
 import { createInCombatPanelCalculator } from "./calculator-core.js"
+import { preferredMainStatSource, mainStatSlotValues } from "./preferred-main-stats.js"
 
 const DEFAULT_MAX_GAIN_ROLLS = 10
 const MAIN_STAT_SLOTS = [4, 5, 6]
@@ -164,14 +165,9 @@ function agentForInput(catalog, input = {}) {
         ?? null
 }
 
-function preferredMainStatSource(agent = {}, slot) {
-    const source = agent?.preferredDriveDiscs?.mainStatLimits
-        ?? agent?.preferredDriveDiscs?.mainStats
-        ?? agent?.preferredDriveDiscs
-        ?? {}
-    const raw = source?.[String(slot)] ?? source?.[slot] ?? []
-    const values = Array.isArray(raw) ? raw : raw ? [raw] : []
-    return values.map(item => String(item ?? "").trim()).filter(Boolean)
+function preferredMainStatValues(agent = {}, slot) {
+    const source = preferredMainStatSource(agent?.preferredDriveDiscs)
+    return mainStatSlotValues(source, slot).map(item => String(item ?? "").trim()).filter(Boolean)
 }
 
 function uniqueStats(stats = []) {
@@ -181,7 +177,7 @@ function uniqueStats(stats = []) {
 function mainStatCandidates(catalog, agent, slot) {
     const pool = mainStatPools(catalog)?.[String(slot)] ?? []
     const allowed = new Set(pool)
-    const preferred = uniqueStats(preferredMainStatSource(agent, slot)).filter(stat => allowed.has(stat))
+    const preferred = uniqueStats(preferredMainStatValues(agent, slot)).filter(stat => allowed.has(stat))
     const values = preferred.length ? preferred : pool
     return {
         source: preferred.length ? "preferredDriveDiscs" : "slotPool",

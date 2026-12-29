@@ -1,3 +1,11 @@
+export function isFiniteOptimizerNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value)
+}
+
+export function isPositiveSafeRank(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0
+}
+
 export function normalizedOptimizerDiscId(id: unknown): string {
   if (typeof id === "string") return id.trim() ? id : ""
   return Number.isSafeInteger(id) ? String(id) : ""

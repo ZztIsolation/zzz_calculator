@@ -10,11 +10,11 @@ import BossBuffEditor from "./editors/BossBuffEditor.vue"
 import type { ResourceValue } from "./maintenance-model"
 
 defineProps<{ resource: ResourceValue, model: any, catalog: any, disabled?: boolean, selectedBuffId?: string }>()
-const emit = defineEmits<{ change: [], selectBuff: [buff: any], addBuff: [] }>()
+const emit = defineEmits<{ change: [], selectBuff: [buff: any], addBuff: [], retryCatalog: [done?: (message: string) => void] }>()
 </script>
 
 <template>
-  <AgentEditor v-if="resource === 'agents'" :model="model" :catalog="catalog" :disabled="disabled" @change="emit('change')" />
+  <AgentEditor v-if="resource === 'agents'" :model="model" :catalog="catalog" :disabled="disabled" @change="emit('change')" @retry-catalog="emit('retryCatalog', $event)" />
   <AgentSkillEditor v-else-if="resource === 'agent-skills'" :model="model" :catalog="catalog" :disabled="disabled" @change="emit('change')" />
   <WEngineEditor v-else-if="resource === 'w-engines'" :model="model" :catalog="catalog" :disabled="disabled" @change="emit('change')" />
   <DriveDiscSetEditor v-else-if="resource === 'drive-disc-sets'" :model="model" :catalog="catalog" :disabled="disabled" @change="emit('change')" />

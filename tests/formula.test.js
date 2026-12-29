@@ -16,6 +16,7 @@ import {
     parseFormulaSourceBounds,
 } from "../core/effectFormula.js"
 import { optimizeDriveDiscs } from "../core/driveDiscOptimizer-core.js"
+import { resolveMechanismCapTarget } from "../core/optimizer-objectives.js"
 import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
 import {
     defaultRuntimeForBuff,
@@ -1796,6 +1797,67 @@ approx(normaAllBuffs.damage.multipliers.resistance, 1.15, "Norma cinema 1 should
     assert.equal(rtNorm.effects.rt_min_only.sourceValue, 5000, "normalizeRuntimeForBuff min-only max:null must not coerce to 0")
     const rtPreview = storedEffectRuleText(runtimeBuff.effects[0], rtNorm, runtimeBuff, { agents: [], agentSkills: [] })
     assert.match(rtPreview, /\+200\b/u, `runtime max-only preview must show +200, got: ${rtPreview}`)
+    const rtZeroNorm = normalizeRuntimeForBuff(runtimeBuff, {
+        effects: { rt_max_only: { sourceValue: 0 }, rt_min_only: { sourceValue: 0 } },
+    })
+    assert.equal(rtZeroNorm.effects.rt_max_only.sourceValue, 0, "explicit runtime sourceValue=0 must override defaultValue=5000")
+    const rtZeroPreview = storedEffectRuleText(runtimeBuff.effects[0], rtZeroNorm, runtimeBuff, { agents: [], agentSkills: [] })
+    assert.match(rtZeroPreview, /\+0\b/u, `runtime explicit zero preview must show +0, got: ${rtZeroPreview}`)
+
+    // R14 compatibility: manual/runtime fractional integer rawSourceValue & rule.defaultSourceValue fallback diff
+    const rtCompatBuff = {
+        id: "test.r14.runtime_compat",
+        name: { zhCN: "R14 运行时兼容" },
+        description: { zhCN: "测试" },
+        sourceType: "teammate",
+        scope: "inCombat",
+        effects: [
+            {
+                id: "rt_round_cap",
+                type: "formula",
+                stat: "atkFlat",
+                mode: "flat",
+                source: { label: { zhCN: "来源" }, defaultValue: 1000, max: 2800, integer: true },
+                formula: { expression: "x * 0.1", valueUnit: "storedValue" },
+            },
+            {
+                id: "rt_rule_default_only",
+                type: "formula",
+                stat: "atkFlat",
+                mode: "flat",
+                defaultSourceValue: 300,
+                source: { label: { zhCN: "旧来源" } },
+                formula: { expression: "x * 2", valueUnit: "storedValue" },
+            },
+        ],
+    }
+    const rtCompatCat = cloneCatalog(catalog)
+    rtCompatCat.combatBuffs.push(rtCompatBuff)
+    const rtCompatRes = calculateInCombatPanel(rtCompatCat, {
+        ...input,
+        combatBuffs: {
+            activeBuffIds: [rtCompatBuff.id],
+            runtimeInputs: {
+                [rtCompatBuff.id]: {
+                    effects: { rt_round_cap: { sourceValue: 2851.6 } },
+                },
+            },
+        },
+    })
+    const rtRoundResolved = rtCompatRes.inCombat.activeEffects[0].resolvedStats.find(s => s.id === "rt_round_cap")
+    assert.equal(rtRoundResolved.rawSourceValue, 2852, "R14 runtime rawSourceValue rounds before clamping (2851.6 -> 2852)")
+    assert.equal(rtRoundResolved.sourceValue, 2800, "R14 runtime sourceValue clamps rounded 2852 to max=2800")
+    approx(rtRoundResolved.value, 280, "R14 runtime rounded+clamped value")
+    const rtDefaultOnlyResolved = rtCompatRes.inCombat.activeEffects[0].resolvedStats.find(s => s.id === "rt_rule_default_only")
+    assert.equal(rtDefaultOnlyResolved.rawSourceValue, 300, "R14 calc falls back to rule.defaultSourceValue=300")
+    approx(rtDefaultOnlyResolved.value, 600, "R14 calc value with rule.defaultSourceValue=300")
+    const rtDefaultOnlyPreview = storedEffectRuleText(
+        rtCompatBuff.effects[1],
+        { effects: {} },
+        rtCompatBuff,
+        { agents: [], agentSkills: [] },
+    )
+    assert.match(rtDefaultOnlyPreview, /\+0\b/u, `R14 preview keeps fallback without rule.defaultSourceValue (+0), got: ${rtDefaultOnlyPreview}`)
 
     // ST07: illegal bounds (boolean, empty array, array, object, NaN, Infinity, min > max) must be rejected
     for (const badBound of [true, false, [], [100], {}, NaN, Infinity, -Infinity, "abc"]) {
@@ -1848,6 +1910,136 @@ approx(normaAllBuffs.damage.multipliers.resistance, 1.15, "Norma cinema 1 should
     walkBounds(catalog.wEngines)
     walkBounds(catalog.driveDiscSets)
     assert.ok(catalogBoundedCount >= 40, `Expected existing catalog bounded formula rules >= 40, got ${catalogBoundedCount}`)
+
+    // R07 minimal hand-calc: outOfCombatStat storedPercent + integer + max across ordinary/preview/compiled/dense/fixed/scalar
+    for (const [label, discs, setKey, setNameCount, maxBound, expectedRaw, expectedSrc, expectedVal] of [
+        [
+            "rounded-uncapped",
+            [{ id: "r07-pen-5", setId: "woodpecker_electro", partition: 5, rarity: "S", level: 15, mainStat: { stat: "penRatio", value: 24.6 }, subStats: [] }],
+            "woodpecker_electro",
+            1,
+            72,
+            25,
+            25,
+            250,
+        ],
+        [
+            "rounded-capped",
+            [
+                { id: "r07-pen-5", setId: "puffer_electro", partition: 5, rarity: "S", level: 15, mainStat: { stat: "penRatio", value: 24.6 }, subStats: [] },
+                { id: "r07-pen-1", setId: "puffer_electro", partition: 1, rarity: "S", level: 15, mainStat: { stat: "hpFlat", value: 2200 }, subStats: [] },
+            ],
+            "puffer_electro",
+            2,
+            30,
+            33,
+            30,
+            300,
+        ],
+    ]) {
+        const buff = makeOocFormulaCase(
+            `test.r07.pen_${label}`,
+            { stat: "penRatio", unit: "storedPercent", max: maxBound, integer: true },
+            "x * 10",
+            "storedValue",
+        )
+        const cat = cloneCatalog(catalog)
+        cat.combatBuffs.push(buff)
+        const caseInput = {
+            ...input,
+            driveDiscs: discs,
+            combatBuffs: { activeBuffIds: [buff.id] },
+        }
+        const full = calculateInCombatPanel(cat, caseInput)
+        const resolved = full.inCombat.activeEffects[0].resolvedStats[0]
+        approx(resolved.rawSourceValue, expectedRaw, `R07 penRatio ${label} rawSourceValue keeps formula-unit integer-rounded unclamped value`)
+        approx(resolved.sourceValue, expectedSrc, `R07 penRatio ${label} sourceValue`)
+        approx(resolved.value, expectedVal, `R07 penRatio ${label} value`)
+
+        const preview = storedEffectRuleText(
+            buff.effects[0],
+            defaultRuntimeForBuff(buff),
+            buff,
+            { agents: cat.agents, agentSkills: cat.agentSkills },
+            { outOfCombatPanel: full.outOfCombat.panel },
+        )
+        assert.match(preview, new RegExp(`\\+${expectedVal}\\b`, "u"), `R07 penRatio ${label} preview should contain +${expectedVal}, got: ${preview}`)
+
+        const compiled = compileMonotonicOutOfCombatFormula(buff.effects[0])
+        assert.ok(compiled, `R07 penRatio ${label} must compile`)
+        approx(compiled.evaluate(full.outOfCombat.panel.penRatio, 0), expectedVal, `R07 penRatio ${label} compiled dir=0`)
+        assert.ok(compiled.evaluate(full.outOfCombat.panel.penRatio, 1) >= expectedVal - 1e-12, `R07 penRatio ${label} compiled upper`)
+        assert.ok(compiled.evaluate(full.outOfCombat.panel.penRatio, -1) <= expectedVal + 1e-12, `R07 penRatio ${label} compiled lower`)
+
+        const prep = createInCombatPanelCalculator(cat, caseInput)
+        const stats = new Map(discs.map(d => [d.mainStat.stat, d.mainStat.value]))
+        const statIds = [...stats.keys()]
+        const statValues = Float64Array.from(statIds.map(k => stats.get(k)))
+        const setIds = [setKey]
+        const setIndexById = new Map([[setKey, 0]])
+        const setCounts = new Map([[setKey, setNameCount]])
+        const setCountValues = Int16Array.of(setNameCount)
+        const dense = prep.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+        assert.ok(dense, `R07 penRatio ${label} dense target must compile`)
+        const fixed = dense.compileForSetCounts(setCountValues)
+        for (const [k, score] of [
+            ["legacy", prep.scoreOnlyFromSummaryLegacy(stats, setCounts)],
+            ["summary", prep.scoreOnlyFromSummary(stats, setCounts)],
+            ["indexed", prep.scoreOnlyFromIndexedSummary(statValues, statIds, setCountValues, setIds, setIndexById)],
+            ["dense", dense.scoreDense(statValues, setCountValues)],
+            ["scalar", fixed.scoreScalar(statValues)],
+            ["objective", fixed.scoreObjectiveScalar(statValues)],
+            ["combined", fixed.scoreCombinedScalar(statValues)],
+        ]) {
+            approx(score.finalDamage, full.damage.totalFinalDamage, `R07 penRatio ${label} parity [${k}]`)
+        }
+    }
+
+    // R07 minimal hand-calc: dynamic mechanismCap threshold parity (bounds, reachability, unit, floor step)
+    const makeCapFixtureAgent = (id, source, expression, stat = "atkFlat", valueUnit = "storedValue") => ({
+        id,
+        specialty: "support",
+        attribute: "ether",
+        coreSkill: { defaultLevel: "F", maxLevel: "F", levels: [] },
+        combatBuffs: {
+            sharedMechanisms: [{
+                id: `${id}_mech`,
+                name: { zhCN: id },
+                effects: [{
+                    id: `${id}_rule`,
+                    type: "formula",
+                    stat,
+                    mode: "flat",
+                    source: { kind: "outOfCombatStat", variable: "x", label: { zhCN: id }, ...source },
+                    formula: { expression, valueUnit },
+                }],
+            }],
+        },
+    })
+    for (const [id, source, expression, stat, expected] of [
+        ["r07_hp_unreach", { stat: "hp", unit: "storedValue", max: 9999 }, "clamp(x * 0.02, 0, 200)", "hp", null],
+        // Math.round(71.5) === 72 => (72 - 20) * 0.5 = 26
+        ["r07_pen_pct", { stat: "penRatio", unit: "storedPercent", max: 72, integer: true }, "clamp(max(x - 20, 0) * 0.5, 0, 26)", "penRatio", 71.5],
+        ["r07_pen_pct_unreach", { stat: "penRatio", unit: "storedPercent", max: 71, integer: true }, "clamp(max(x - 20, 0) * 0.5, 0, 26)", "penRatio", null],
+        ["r07_pen_dec", { stat: "penRatio", unit: "storedValue" }, "clamp(max(x - 0.2, 0) * 50, 0, 26)", "penRatio", 72],
+    ]) {
+        const cap = resolveMechanismCapTarget(
+            makeCapFixtureAgent(id, source, expression),
+            { kind: "mechanismCap", mechanismId: `${id}_mech` },
+            { stat },
+        )
+        assert.equal(expected === null ? cap : cap?.value, expected, `R07 mechanismCap ${id}`)
+    }
+    const erStepAgent = makeCapFixtureAgent(
+        "r07_er_step",
+        { stat: "energyRegen", unit: "storedValue" },
+        "clamp(floor(max(x - 1.4, 0) / 0.1 + 0.0001) * 10, 0, 30)",
+    )
+    const erStepCap = resolveMechanismCapTarget(erStepAgent, { kind: "mechanismCap", mechanismId: "r07_er_step_mech" }, { stat: "energyRegen" })
+    assert.equal(erStepCap?.value, 1.7, "R07 mechanismCap energyRegen floor step avoids FP truncation (1.7 not 1.8)")
+    const erStepCompiled = compileMonotonicOutOfCombatFormula(erStepAgent.combatBuffs.sharedMechanisms[0].effects[0])
+    assert.ok(erStepCompiled, "R07 energyRegen floor step must compile")
+    approx(erStepCompiled.evaluate(1.7, 0), 30, "R07 energyRegen floor step compiled value at solved threshold 1.7")
 }
 
 console.log("formula tests passed")

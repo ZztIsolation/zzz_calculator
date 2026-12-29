@@ -8,6 +8,7 @@ import agentsJson from "../../../data/agents.json"
 import agentSkillsJson from "../../../data/agent_skills.json"
 import combatBuffsJson from "../../../data/combat_buffs.json"
 import driveDiscSetsJson from "../../../data/drive_disc_sets.json"
+import statRulesJson from "../../../data/stat_rules.json"
 
 enableAutoUnmount(afterEach)
 
@@ -41,7 +42,7 @@ vi.mock("naive-ui", () => ({
     template: "<div><slot /><button v-for=\"option in options\" :key=\"option.key\" type=\"button\" :disabled=\"disabled\" @click=\"$emit('select', option.key)\">{{ option.label }}</button></div>",
   },
   NSelect: {
-    props: ["value", "options", "disabled", "multiple", "id", "placeholder", "clearable"],
+    props: ["value", "options", "disabled", "multiple", "id", "placeholder", "clearable", "fallbackOption"],
     emits: ["update:value"],
     template: `
       <select :id="id" :value="value" :disabled="disabled" :multiple="multiple" :data-placeholder="placeholder" :data-clearable="clearable !== undefined ? 'true' : undefined" @change="update($event)">
@@ -163,11 +164,11 @@ function makeCatalog() {
         enemyIntel: { zhCN: "测试敌情" }, recommendedSpecialties: [], playerBuffs: [], playerDebuffs: [], sources: [], hidden: false,
       }], hidden: false,
     }] },
-    meta: { statRules: { statDisplay: { atkPct: { label: "攻击力百分比" }, critDmg: { label: "暴击伤害" } }, driveDisc: { subStatPool: ["hpFlat", "atkFlat", "defFlat", "hpPct", "atkPct", "defPct", "critRate", "critDmg", "anomalyProficiency", "penFlat"] } }, combatBuffs: [] },
+    meta: { statRules: { statDisplay: { atkPct: { label: "攻击力百分比" }, critDmg: { label: "暴击伤害" } }, driveDisc: { subStatPool: ["hpFlat", "atkFlat", "defFlat", "hpPct", "atkPct", "defPct", "critRate", "critDmg", "anomalyProficiency", "penFlat"], mainStatPools: structuredClone(statRulesJson.driveDisc.mainStatPools) } }, combatBuffs: [] },
   }
 }
 
-async function mountView(options: { initialField?: any, uncertain?: boolean, initialRefresh?: boolean, refreshRequired?: boolean, failCatalogAfterSave?: boolean, delayFieldSave?: boolean, dynamicCore?: boolean, dynamicMismatch?: boolean, failAgentSave?: boolean, initialAgent?: any, initialDriveDiscSet?: any, turbulenceEffect?: any, expectedText?: string, initialTeammates?: any[], extraAgents?: any[], extraAgentSkills?: any[], extraDriveDiscSets?: any[], saveWarning?: string } = {}) {
+async function mountView(options: { initialField?: any, uncertain?: boolean, initialRefresh?: boolean, refreshRequired?: boolean, failCatalogAfterSave?: boolean, delayFieldSave?: boolean, dynamicCore?: boolean, dynamicMismatch?: boolean, failAgentSave?: boolean, initialAgent?: any, initialDriveDiscSet?: any, turbulenceEffect?: any, expectedText?: string, initialTeammates?: any[], extraAgents?: any[], extraAgentSkills?: any[], extraDriveDiscSets?: any[], saveWarning?: string, transformCatalog?: (catalog: any) => void } = {}) {
   let currentCatalog = structuredClone(makeCatalog())
   if (options.initialTeammates) currentCatalog.combatBuffs.teammates = structuredClone(options.initialTeammates)
   if (options.extraAgents) currentCatalog.agents.agents.push(...structuredClone(options.extraAgents))
@@ -176,6 +177,7 @@ async function mountView(options: { initialField?: any, uncertain?: boolean, ini
   if (options.initialField) currentCatalog.combatBuffs.fieldBuffs = [structuredClone(options.initialField)]
   if (options.initialAgent) currentCatalog.agents.agents[0] = structuredClone(options.initialAgent)
   if (options.initialDriveDiscSet) currentCatalog.driveDiscSets.sets = [structuredClone(options.initialDriveDiscSet)]
+  options.transformCatalog?.(currentCatalog)
   if (options.turbulenceEffect) currentCatalog.anomalyEffects.effects.push(structuredClone(options.turbulenceEffect))
   if (options.dynamicCore) {
     const agent = currentCatalog.agents.agents[0]
@@ -304,6 +306,7 @@ async function mountView(options: { initialField?: any, uncertain?: boolean, ini
   await vi.waitFor(() => expect(wrapper.text()).toContain(options.expectedText ?? "角色甲"))
   return { wrapper, fetchMock, router, releaseFieldSave, catalogStore,
     updateAgent: (update: (agent: any) => void) => update(currentCatalog.agents.agents[0]),
+    updateCatalog: (update: (catalog: any) => void) => update(currentCatalog),
     getAgent: () => currentCatalog.agents.agents[0],
     removeAgent: () => { currentCatalog.agents.agents = [] },
   }
@@ -1806,6 +1809,83 @@ describe("MaintenanceView structured editor", () => {
     const body = JSON.parse(String(call[1]?.body ?? "{}"))
     expect(body.importantSubStats).toEqual(["defPct", "critRate", "critDmg", "penFlat"])
     expect(body.preferredDriveDiscs.mainStatLimits).toBeTruthy()
+  })
+
+  it("reloads incomplete main-stat pools without claiming success and preserves draft, revision and hints", async () => {
+    const { wrapper, fetchMock, getAgent, updateCatalog } = await mountView({
+      transformCatalog: catalog => { delete catalog.meta.statRules.driveDisc.mainStatPools["4"] },
+    })
+    const slot4Select = () => field(wrapper, "4 号位主属性").find("select")
+    expect(slot4Select().attributes("disabled")).toBeDefined()
+    expect(wrapper.find('[data-testid="main-stat-pool-notice"]').exists()).toBe(true)
+    expect(slot4Select().findAll("option").length).toBe(0)
+
+    await field(wrapper, "中文名称").find("input").setValue("角色甲目录重试")
+    const saveStripBefore = wrapper.find(".maintenance-save-strip").text()
+    expect(saveStripBefore).toContain("有未保存修改")
+
+    await button(wrapper, "重新加载").trigger("click")
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="main-stat-pool-notice"]').text()).toContain("主属性列表重新加载失败，请稍后再试"))
+    expect(wrapper.find(".maintenance-save-strip").text()).toBe(saveStripBefore)
+    expect(wrapper.find('[data-testid="main-stat-pool-notice"]').text()).not.toMatch(/statRules|Error|stack/)
+    expect(slot4Select().attributes("disabled")).toBeDefined()
+    expect(slot4Select().attributes("data-placeholder")).toBe("不限")
+    expect((field(wrapper, "中文名称").find("input").element as HTMLInputElement).value).toBe("角色甲目录重试")
+
+    updateCatalog(catalog => { catalog.meta.statRules.driveDisc.mainStatPools["4"] = ["critRate", "penFlat"] })
+    expect(slot4Select().findAll("option").map((item: any) => item.attributes("value"))).not.toContain("penFlat")
+
+    await button(wrapper, "重新加载").trigger("click")
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="main-stat-pool-notice"]').exists()).toBe(false))
+    await flushPromises()
+    expect(wrapper.find(".maintenance-save-strip").text()).toBe(saveStripBefore)
+    expect((field(wrapper, "中文名称").find("input").element as HTMLInputElement).value).toBe("角色甲目录重试")
+    expect(slot4Select().attributes("disabled")).toBeUndefined()
+
+    const slot4Options = slot4Select().findAll("option")
+    expect(slot4Options.map((item: any) => item.attributes("value"))).toEqual(["critRate", "penFlat"])
+    expect(slot4Options.map((item: any) => item.text())).toEqual(["暴击率", "穿透值"])
+    for (const option of slot4Options) {
+      const element = option.element as HTMLOptionElement
+      element.selected = option.attributes("value") === "penFlat"
+    }
+    await slot4Select().trigger("change")
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("完整目录已刷新"))
+
+    const call = fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")!
+    const body = JSON.parse(String(call[1]?.body ?? "{}"))
+    expect(body.name.zhCN).toBe("角色甲目录重试")
+    expect(body.preferredDriveDiscs.mainStatLimits["4"]).toEqual(["penFlat"])
+    expect(getAgent().preferredDriveDiscs.mainStatLimits["4"]).toEqual(["penFlat"])
+  })
+
+  it("blocks misplaced recommended main stats in draft validation before sending POST", async () => {
+    const misplaced = structuredClone(makeCatalog().agents.agents[0])
+    misplaced.preferredDriveDiscs = {
+      defaultSetIds: [],
+      defaultTwoPieceSetIds: [],
+      defaultFourPieceBuffRuntimeInputs: {},
+      mainStatLimits: { "4": ["penRatio"], "5": [], "6": [] },
+    }
+    const first = await mountView({ initialAgent: misplaced })
+    await button(first.wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(first.wrapper.find(".validation-summary").exists()).toBe(true))
+    expect(first.wrapper.find(".validation-summary").text()).toContain("不是该号位支持的推荐主词条")
+    expect(first.fetchMock.mock.calls.some(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")).toBe(false)
+    first.wrapper.unmount()
+
+    const legal = structuredClone(makeCatalog().agents.agents[0])
+    legal.preferredDriveDiscs = {
+      defaultSetIds: [],
+      defaultTwoPieceSetIds: [],
+      defaultFourPieceBuffRuntimeInputs: {},
+      mainStatLimits: { "4": [], "5": ["penRatio"], "6": [] },
+    }
+    const second = await mountView({ initialAgent: legal })
+    await button(second.wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(second.wrapper.text()).toContain("完整目录已刷新"))
+    expect(second.fetchMock.mock.calls.some(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")).toBe(true)
   })
 
   it("saves the configured important panel stats with the agent payload", async () => {

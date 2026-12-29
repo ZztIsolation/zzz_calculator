@@ -1,9 +1,11 @@
 import { isPercentPanelStat } from "./panelStats.js"
+import { convertOptimizerUnitValue, SUPPORTED_PRIORITY_STATS } from "./optimizer-stats.js"
 import { compareRankingScalar } from "./optimizer-ranking.js"
 import { evaluateFormulaExpression } from "./formulaEvaluator.js"
 import {
     applyFormulaSourceBounds,
     compileMonotonicFormulaExpression,
+    formulaParameterValues,
     parseFormulaSourceBounds,
 } from "./effectFormula.js"
 import { materializeCorePassiveScalingEffect } from "./corePassiveScaling.js"
@@ -21,21 +23,7 @@ export const PRIORITY_TARGET_SOURCE_KINDS = Object.freeze(["mechanismCap"])
 export const MAX_OPTIMIZATION_PRIORITIES = 5
 export const PRIORITY_REACH_EPSILON = 1e-11
 
-export const SUPPORTED_PRIORITY_STATS = Object.freeze([
-    { key: "hp", group: "基础", precision: 0, step: 100, specialty: "" },
-    { key: "atk", group: "基础", precision: 0, step: 50, specialty: "" },
-    { key: "def", group: "基础", precision: 0, step: 50, specialty: "" },
-    { key: "impact", group: "基础", precision: 1, step: 1, specialty: "" },
-    { key: "critRate", group: "暴击与穿透", precision: 1, step: 1, specialty: "" },
-    { key: "critDmg", group: "暴击与穿透", precision: 1, step: 1, specialty: "" },
-    { key: "penFlat", group: "暴击与穿透", precision: 0, step: 1, specialty: "" },
-    { key: "penRatio", group: "暴击与穿透", precision: 1, step: 1, specialty: "" },
-    { key: "anomalyProficiency", group: "异常与能量", precision: 0, step: 10, specialty: "" },
-    { key: "anomalyMastery", group: "异常与能量", precision: 0, step: 1, specialty: "" },
-    { key: "energyRegen", group: "异常与能量", precision: 2, step: 0.01, specialty: "" },
-    { key: "sheerForce", group: "命破", precision: 1, step: 10, specialty: "rupture" },
-    { key: "lacerationDmg", group: "锋御", precision: 1, step: 1, specialty: "armorer" },
-])
+export { SUPPORTED_PRIORITY_STATS }
 
 export const SUPPORTED_PRIORITY_STAT_MAP = new Map(
     SUPPORTED_PRIORITY_STATS.map(item => [item.key, item]),
@@ -126,11 +114,7 @@ function solveRuleCapThreshold(rule, statKey) {
     if (!clampArgs) return null
     const [, minExpr, capExpr] = clampArgs
     const variable = String(rule.source?.variable ?? "x").trim() || "x"
-    const parameters = {}
-    for (const [key, rawVal] of Object.entries(rule.formula.parameters ?? {})) {
-        const num = Number(rawVal)
-        if (Number.isFinite(num)) parameters[key] = num
-    }
+    const parameters = formulaParameterValues(rule)
 
     let minVal
     let capVal
@@ -449,9 +433,7 @@ export function normalizePriorityTargetValue(stat, value, percentUnit = "percent
     if (!Number.isFinite(numeric) || numeric <= 0) {
         return null
     }
-    return isPercentPanelStat(stat) && (percentUnit === "percent" || Math.abs(numeric) > 1)
-        ? numeric / 100
-        : numeric
+    return convertOptimizerUnitValue(stat, numeric, percentUnit)
 }
 
 export function normalizeOptimizationPriorities(raw, options = {}) {

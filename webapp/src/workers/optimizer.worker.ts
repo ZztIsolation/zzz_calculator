@@ -1,4 +1,4 @@
-import { isWorkerRequest, type CalculationRequest, type WorkerJob, type WorkerReply } from "./optimizerProtocol"
+import { isValidWorkerRunId, isWorkerRequest, type CalculationRequest, type WorkerJob, type WorkerOutgoingMessage } from "./optimizerProtocol"
 import { createDriveDiscOptimizerRuntime } from "@core/driveDiscOptimizer-core.js"
 
 const browserOptimizerRuntime = createDriveDiscOptimizerRuntime({
@@ -10,10 +10,8 @@ let cancelRequested = false
 let cachedCatalog: object | null = null
 let cachedCatalogKey = ""
 
-type ReplyPayload<K extends WorkerReply["type"]> = Omit<Extract<WorkerReply, { type: K }>, "type">
-function post<K extends WorkerReply["type"]>(type: K, payload: ReplyPayload<K>): void
-function post(type: "catalog-ready", payload: { catalogKey: string }): void
-function post(type: string, payload: object) {
+type ReplyPayload<K extends WorkerOutgoingMessage["type"]> = Omit<Extract<WorkerOutgoingMessage, { type: K }>, "type">
+function post<K extends WorkerOutgoingMessage["type"]>(type: K, payload: ReplyPayload<K>) {
   self.postMessage({
     type,
     ...payload,
@@ -42,7 +40,7 @@ self.onmessage = async event => {
   if (!isWorkerRequest(message)) {
     if (message && typeof message === "object" && !Array.isArray(message)) {
       const raw = message as Record<string, unknown>
-      if ((raw.type === "start" || raw.type === "preview") && typeof raw.runId === "string" && raw.runId) {
+      if ((raw.type === "start" || raw.type === "preview") && isValidWorkerRunId(raw.runId)) {
         post("error", { runId: raw.runId, error: "优化请求参数格式无效，请重试。" })
       }
     }
@@ -50,13 +48,13 @@ self.onmessage = async event => {
   }
   if (message.type === "init-catalog") {
     cachedCatalog = message.catalog
-    cachedCatalogKey = String(message.catalogKey ?? "")
+    cachedCatalogKey = message.catalogKey ?? ""
     post("catalog-ready", { catalogKey: cachedCatalogKey })
     return
   }
-  if (message.type !== "cancel" && message.catalog) {
+  if (message.type !== "cancel" && message.catalog !== undefined) {
     cachedCatalog = message.catalog
-    cachedCatalogKey = String(message.catalogKey ?? cachedCatalogKey)
+    cachedCatalogKey = message.catalogKey ?? ""
   }
   const catalog = cachedCatalog
   if (message.type === "cancel") {
@@ -70,6 +68,9 @@ self.onmessage = async event => {
     try {
       if (!catalog) {
         throw new Error("Optimizer catalog is not initialized.")
+      }
+      if (message.catalog === undefined && message.catalogKey !== undefined && message.catalogKey !== cachedCatalogKey) {
+        throw new Error("优化目录指纹与缓存不一致，请重新发送目录后重试。")
       }
       const preview = browserOptimizerRuntime.createJob(catalog, message.store, normalizeWorkerInput(message.input)).preview()
       post("preview", { runId: message.runId, preview })
@@ -90,6 +91,9 @@ self.onmessage = async event => {
   try {
     if (!catalog) {
       throw new Error("Optimizer catalog is not initialized.")
+    }
+    if (message.catalog === undefined && message.catalogKey !== undefined && message.catalogKey !== cachedCatalogKey) {
+      throw new Error("优化目录指纹与缓存不一致，请重新发送目录后重试。")
     }
     post("started", {
       runId: message.runId,
