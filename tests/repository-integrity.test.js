@@ -128,10 +128,10 @@ assert.equal("tailwindcss" in directDependencies, false)
 assert.equal("katex" in directDependencies, false)
 assert.equal(scannerManifest.schemaVersion, 3)
 assert.equal(scannerManifest.launcherMinVersion, "1.4.0")
-assert.equal(scannerManifest.scannerVersion, "2.0.1")
+assert.equal(scannerManifest.scannerVersion, "2.0.2")
 assert.equal(
     createHash("sha256").update(scannerManifestBytes).digest("hex"),
-    "68ec70abeb71091398cf5852574206465ee5120c938755de814a227d74d0fa16",
+    "8b63ef656e8ef2bb95f68e53e398e43c34cf4f2aa3bacba876609b869e805f6b",
 )
 assert.equal(helperManifest.schemaVersion, 1)
 assert.equal(helperManifest.version, "1.4.0")
@@ -265,7 +265,7 @@ assert.equal(scannerManifest.support.minWindowsBuild, 17763)
 assert.deepEqual(scannerManifest.support.architectures, ["x64"])
 assert.deepEqual(scannerManifest.packages.map(packageInfo => packageInfo.id), ["win-x64-fdd", "win-x64-self-contained"])
 for (const packageInfo of scannerManifest.packages) {
-    assert.match(packageInfo.packageUrls[0], /^https:\/\/download\.zzzcaculator\.top\/downloads\/zzz-scanner\/2\.0\.1\//)
+    assert.match(packageInfo.packageUrls[0], /^https:\/\/download\.zzzcaculator\.top\/downloads\/zzz-scanner\/2\.0\.2\//)
     assert.equal(packageInfo.packageUrls.some(url => /^https:\/\//.test(url)), true)
     assert.match(packageInfo.sha256, /^[a-f0-9]{64}$/)
     assert.ok(packageInfo.size > 0)

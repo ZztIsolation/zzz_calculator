@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Live Site](https://img.shields.io/badge/Live-zzzcaculator.top-2563eb.svg)](https://zzzcaculator.top)
-[![Companion Scanner](https://img.shields.io/badge/Scanner-2.0.1%20%7C%20Helper%201.4.0-059669.svg)](https://github.com/ZztIsolation/ZZZ-Scanner.Next)
+[![Companion Scanner](https://img.shields.io/badge/Scanner-2.0.2%20%7C%20Helper%201.4.0-059669.svg)](https://github.com/ZztIsolation/ZZZ-Scanner.Next)
 
 Open-source web workbench for *Zenless Zone Zero* agent panels, whitebox damage breakdowns, and Drive Disc build optimization. All calculation and optimization run locally in your browser; no account or inventory data is uploaded to a server.
 
@@ -12,7 +12,7 @@ Open-source web workbench for *Zenless Zone Zero* agent panels, whitebox damage 
 
 - **Local-first calculation and privacy**: Panel math and multi-threaded (Web Worker) Drive Disc optimization run entirely in the browser. Accounts, Drive Discs, and loadouts stay in local IndexedDB (`zzz-calculator-user-store`) with localStorage fallback.
 - **Detailed combat modeling with whitebox breakdown**: Covers 46 playable agents with skill rotations, Mindscape Cinema, Potential Vision, in-combat stat conversions, teammate buffs, and per-multiplier damage inspection — backed by automated regression suites.
-- **Three game data import paths**: Import via **Enka.Network showcase UID**, **native packet capture** (Helper `1.4.0` + capture engine `1.0.3`, zero game injection), or **high-speed local OCR scanning** (Scanner `2.0.1`, ~5 discs/s at 1080p DXGI).
+- **Three game data import paths**: Import via **Enka.Network showcase UID**, **native packet capture** (Helper `1.4.0` + capture engine `1.0.3`, zero game injection), or **high-speed local OCR scanning** (Scanner `2.0.2`, ~5 discs/s at 1080p DXGI).
 - **Multi-account isolation and safe imports**: Separate inventories per account, non-destructive partial or canceled scans that keep unscanned Drive Discs intact, and undo/recovery support on import.
 
 ## Interface preview
@@ -33,6 +33,7 @@ Open-source web workbench for *Zenless Zone Zero* agent panels, whitebox damage 
 
 ## Recent updates
 
+- **2026-12-29 — Scanner 2.0.2**  Uses selected slot, grid, and scroll motion together to avoid false stalls on tiny scrollbar changes, rechecks delayed scrolls and repeated rows before advancing, and requires full coverage before allowing cleanup. Helper stays on `1.4.0` (protocol v5).
 - **2026-12-27 — Support rotations, HP bonus damage, and relaxed default main stats (pending release)**  Updated default combat rotations for 13 supports and sub-DPS agents, added HP-scaling bonus direct damage (Robin, Zhao, Lucia) and Kafka’s Jolt vs. Polarized Disorder targeting, and relaxed default Drive Disc slot 4/5/6 main-stat filters for 12 supports (keeping Yuzuha slot-6 Anomaly Mastery, Rina slot-5 PEN Ratio, and Kafka’s DPS filters).
 - **2026-12-26 — Scanner 2.0.1**  Scans spend less time waiting for Drive Disc details and scroll less often. These speed improvements apply to the local game client at 1920×1080 with 100% display scaling and DXGI capture.
 - **2026-12-26 — Multi-level priority optimizer, build comparison, and safe browser pruning (pending release)**  Switch between Damage First and Stat Priority with dynamic out-of-combat thresholds that adapt to skill level, Mindscape, and Potential Vision. Added build comparison and goal progress badges, fixed out-of-combat derived/coverage ranking accuracy, and restored strict fail-closed whitelist pruning in the browser Worker (constraint version v4).
@@ -99,7 +100,7 @@ Run focused character, formula, maintenance or optimizer scripts from `package.j
 
 ## Scanner integration
 
-The current published line is ZZZ Scanner Next `2.0.1`, Helper `1.4.0` (protocol v5, supporting native PktMon packet capture engine `1.0.3` and OCR scanning; both OCR and capture require Helper `1.4.0`+, while legacy Helper `1.3.1` keeps the protocol v4 upgrade path), with schema-v3 scanner manifests and schema-v1 helper/capture manifests. Other display or capture settings retain the 1.0.54 scan path. The browser keeps calculator data local; Helper handles the `zzz-scanner://` bridge and package lifecycle. Current support, hashes, download URLs and compatibility come from `config/scanner-manifest.json`, `config/helper-manifest.json`, `config/capture-manifest.json` and the [ZZZ-Scanner.Next repository](https://github.com/ZztIsolation/ZZZ-Scanner.Next). The [1.0.43 evidence](docs/archive/scanner-integration-1.0.43.md) is historical only.
+The current published line is ZZZ Scanner Next `2.0.2`, Helper `1.4.0` (protocol v5, supporting native PktMon packet capture engine `1.0.3` and OCR scanning; both OCR and capture require Helper `1.4.0`+, while legacy Helper `1.3.1` keeps the protocol v4 upgrade path), with schema-v3 scanner manifests and schema-v1 helper/capture manifests. Other display or capture settings retain the 1.0.54 scan path. The browser keeps calculator data local; Helper handles the `zzz-scanner://` bridge and package lifecycle. Current support, hashes, download URLs and compatibility come from `config/scanner-manifest.json`, `config/helper-manifest.json`, `config/capture-manifest.json` and the [ZZZ-Scanner.Next repository](https://github.com/ZztIsolation/ZZZ-Scanner.Next). The [1.0.43 evidence](docs/archive/scanner-integration-1.0.43.md) is historical only.
 
 ## Third-party services and acknowledgements
 

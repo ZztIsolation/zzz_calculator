@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![在线使用](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%BF%E7%94%A8-zzzcaculator.top-2563eb.svg)](https://zzzcaculator.top)
-[![配套扫描器](https://img.shields.io/badge/%E6%89%AB%E6%8F%8F%E5%99%A8-2.0.1%20%7C%20Helper%201.4.0-059669.svg)](https://github.com/ZztIsolation/ZZZ-Scanner.Next)
+[![配套扫描器](https://img.shields.io/badge/%E6%89%AB%E6%8F%8F%E5%99%A8-2.0.2%20%7C%20Helper%201.4.0-059669.svg)](https://github.com/ZztIsolation/ZZZ-Scanner.Next)
 
 开源的《绝区零》角色面板、伤害白盒拆解与驱动盘配装优化工具。全部计算与优化都在你的浏览器本地运行，不上传账号或驱动盘库存数据。
 
@@ -12,7 +12,7 @@
 
 - **纯浏览器本地算力，数据留在本机**：面板计算与多线程（Web Worker）驱动盘配装优化全部在浏览器端完成；账号、驱动盘与配装方案保存在本机 IndexedDB（`zzz-calculator-user-store`）及 localStorage 回退存储中，不上传服务器。
 - **贴合实战的深度建模与伤害白盒**：已覆盖 46 位主控，细化到技能循环、影画、潜能觉醒、局内属性转换与队友增益，支持逐项查看伤害乘区，并由自动化回归持续校验数值。
-- **三条游戏数据导入通道全打通**：支持 **Enka 公开展柜 UID 导入**、**原生 PktMon 抓包读取**（Helper `1.4.0` + 抓包引擎 `1.0.3`，不修改游戏内存）以及 **高速本地 OCR 扫盘**（Scanner `2.0.1`，1080p DXGI 实测约 5 盘/秒）。
+- **三条游戏数据导入通道全打通**：支持 **Enka 公开展柜 UID 导入**、**原生 PktMon 抓包读取**（Helper `1.4.0` + 抓包引擎 `1.0.3`，不修改游戏内存）以及 **高速本地 OCR 扫盘**（Scanner `2.0.2`，1080p DXGI 实测约 5 盘/秒）。
 - **多账号隔离与防误删保护**：支持多账号独立管理仓库，部分扫描或中途取消不会误删未扫到的旧盘，导入支持撤销与异常恢复。
 
 ## 界面预览
@@ -33,6 +33,7 @@
 
 ## 最近更新
 
+- **2026-12-29 — 扫描器 2.0.2**　结合选中框、卡片网格与滚动过程判断实际翻行，避免滚动条微动时误停；迟到滚动与重复行先复核再推进，并要求完整覆盖后才允许清理未见盘。Helper 维持 `1.4.0`（协议 v5）。
 - **2026-12-27 — 辅助默认输出轴、生命附伤与放宽默认主词条（待发布）**　更新 13 位辅助/副 C 的实战默认输出轴，补齐知更鸟、照与卢西娅的生命附加伤害及卡芙卡「掣电」定向加成，并将 12 位辅助的 4/5/6 号位默认主词条大幅放宽（仅保留柚叶 6 号位异常掌控、丽娜 5 号位穿透率，卡芙卡保持输出限制）。
 - **2026-12-26 — 扫描器 2.0.1**　缩短驱动盘详情等待时间，减少仓库滚动次数。提速适用于本地游戏客户端，需使用 1920×1080 分辨率、100% 显示缩放和 DXGI 截图。
 - **2026-12-26 — 多级优先级优化器、方案对比与浏览器白名单安全剪枝（待发布）**　优化器支持切换「伤害优先 / 属性优先」，动态门槛随技能等级、影画与潜能自动更新；新增方案对比弹窗与目标达标徽标，修正局外派生与覆盖率排名边界，并在浏览器 Worker 恢复严格白名单安全上界剪枝（约束版本 v4）。
@@ -99,7 +100,7 @@ npm run build:pages
 
 ## 扫描器集成
 
-当前正式线为 ZZZ Scanner Next `2.0.1`、Helper `1.4.0`（协议 v5，支持原生 PktMon 抓包引擎 `1.0.3` 与屏幕扫描 OCR；OCR 与抓包均要求 Helper `1.4.0` 及以上，旧版 Helper `1.3.1` 保留协议 v4 升级路径），使用 schema-v3 扫描器清单与 schema-v1 助手/抓包清单。其他显示或截图环境沿用 1.0.54 的扫描方式。网页数据保持本地；Helper 负责 `zzz-scanner://` 桥接和包生命周期。当前支持、哈希、下载地址和兼容范围以 `config/scanner-manifest.json`、`config/helper-manifest.json`、`config/capture-manifest.json` 以及 [ZZZ-Scanner.Next 仓库](https://github.com/ZztIsolation/ZZZ-Scanner.Next)为准。[1.0.43 验收证据](docs/archive/scanner-integration-1.0.43.md)只用于历史追溯。
+当前正式线为 ZZZ Scanner Next `2.0.2`、Helper `1.4.0`（协议 v5，支持原生 PktMon 抓包引擎 `1.0.3` 与屏幕扫描 OCR；OCR 与抓包均要求 Helper `1.4.0` 及以上，旧版 Helper `1.3.1` 保留协议 v4 升级路径），使用 schema-v3 扫描器清单与 schema-v1 助手/抓包清单。其他显示或截图环境沿用 1.0.54 的扫描方式。网页数据保持本地；Helper 负责 `zzz-scanner://` 桥接和包生命周期。当前支持、哈希、下载地址和兼容范围以 `config/scanner-manifest.json`、`config/helper-manifest.json`、`config/capture-manifest.json` 以及 [ZZZ-Scanner.Next 仓库](https://github.com/ZztIsolation/ZZZ-Scanner.Next)为准。[1.0.43 验收证据](docs/archive/scanner-integration-1.0.43.md)只用于历史追溯。
 
 ## 第三方服务与致谢
 

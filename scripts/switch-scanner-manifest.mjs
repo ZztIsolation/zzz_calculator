@@ -4,8 +4,8 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { compareReleaseVersions } from "./validate-capture-manifest.js"
 
-export const ALLOWED_SCANNER_VERSIONS = Object.freeze(["1.0.54", "2.0.1"])
-export const TARGET_SCANNER_VERSION = "2.0.1"
+export const ALLOWED_SCANNER_VERSIONS = Object.freeze(["1.0.54", "2.0.1", "2.0.2"])
+export const TARGET_SCANNER_VERSION = "2.0.2"
 export const TARGET_LAUNCHER_MIN_VERSION = "1.4.0"
 
 const COMMIT_SHA_RE = /^[a-f0-9]{40}$/
@@ -213,7 +213,7 @@ function parseCliArgs(argv) {
         else if (arg === "--dry-run") options.dryRun = true
         else if (arg === "--help" || arg === "-h") {
             console.log(
-                "Usage: node scripts/switch-scanner-manifest.mjs --manifest <scanner-manifest-<ver>.json> --publish-report <publish-report-<ver>.json> --artifacts-dir <zip-dir> --expected-commit <40-hex-sha> [--target-version 1.0.54|2.0.1] [--repo-root <dir>] [--dry-run]",
+                "Usage: node scripts/switch-scanner-manifest.mjs --manifest <scanner-manifest-<ver>.json> --publish-report <publish-report-<ver>.json> --artifacts-dir <zip-dir> --expected-commit <40-hex-sha> [--target-version 1.0.54|2.0.1|2.0.2] [--repo-root <dir>] [--dry-run]",
             )
             process.exit(0)
         } else {
