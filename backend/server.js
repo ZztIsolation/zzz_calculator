@@ -23,7 +23,7 @@ import { loadEnkaMappingSnapshot } from "./enkaMapping.js"
 import { parseEnkaShowcase } from "../core/enka-import/parse-enka.js"
 import { mapShowcaseToCatalog } from "../core/enka-import/entity-mapping.js"
 import { analyzeDriveDiscStatDiffs, analyzeDriveDiscStatGains, analyzeDriveDiscSubstats } from "../core/driveDiscAnalysis-core.js"
-import { preferredMainStatSource, mainStatSlotValues } from "../core/preferred-main-stats.js"
+import { preferredMainStatSource, isMainStatSourceObject, mainStatSlotValues } from "../core/preferred-main-stats.js"
 import { OptimizerCancelledError, optimizeDriveDiscs, optimizeDriveDiscsAsync, previewDriveDiscOptimization } from "./driveDiscOptimizer.js"
 import {
     accountSummary,
@@ -1043,12 +1043,16 @@ function cleanPreferredDriveDiscs(preferredDriveDiscs = null) {
             || Array.isArray(defaultFourPieceBuffRuntimeInputs)
             || Object.keys(defaultFourPieceBuffRuntimeInputs).length > 0)
     const source = preferredMainStatSource(preferredDriveDiscs)
-    const mainStatLimits = {}
-    for (const slot of ["4", "5", "6"]) {
-        const values = mainStatSlotValues(source, slot)
-        mainStatLimits[slot] = [...new Set(values.filter(Boolean).map(String))]
+    const rawMainStatLimits = preferredDriveDiscs.mainStatLimits ?? preferredDriveDiscs.mainStats
+    const invalidMainStatContainer = rawMainStatLimits != null && !isMainStatSourceObject(rawMainStatLimits)
+    const mainStatLimits = invalidMainStatContainer ? rawMainStatLimits : {}
+    if (!invalidMainStatContainer) {
+        for (const slot of ["4", "5", "6"]) {
+            mainStatLimits[slot] = [...new Set(mainStatSlotValues(source, slot))]
+        }
     }
-    const hasMainStatLimits = Object.values(mainStatLimits).some(values => values.length)
+    const hasMainStatLimits = invalidMainStatContainer
+        || Object.values(mainStatLimits).some(values => values.length)
     const rawOptimizationPriorities = preferredDriveDiscs.optimizationPriorities
     const optimizationPriorities = Array.isArray(rawOptimizationPriorities)
         ? rawOptimizationPriorities.map(cleanOptimizationPriority)
@@ -2129,6 +2133,7 @@ async function saveMaintenanceItem(resource, item, headers = {}) {
             validationContext.turbulenceEffects = anomalyEffectsForType(anomalyEffectsPayload, "turbulence")
             validationContext.disorderEffects = anomalyEffectsForType(anomalyEffectsPayload, "disorder")
             validationContext.driveDiscSets = driveDiscSetsPayload.sets ?? []
+            validationContext.statRules = catalogs.catalog?.statRules
             cleanOptions.anomalyEffects = validationContext.anomalyEffects
             cleanOptions.turbulenceEffects = validationContext.turbulenceEffects
             cleanOptions.disorderEffects = validationContext.disorderEffects

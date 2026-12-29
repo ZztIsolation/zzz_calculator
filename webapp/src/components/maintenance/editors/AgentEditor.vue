@@ -17,6 +17,7 @@ import {
   resolveMechanismCapTarget,
   type OptimizationPriorityRule,
 } from "@core/optimizer-objectives.js"
+import { isMainStatSourceObject } from "@core/preferred-main-stats.js"
 import { formatPriorityUiTarget, outOfCombatPriorityStatLabel } from "@/utils/optimizerObjectives"
 import {
   projectAgentSelfMechanismBuffs,
@@ -187,6 +188,11 @@ function mainStatLabel(stat: string) {
 
 const mainStatPoolsReady = computed(() => hasCompleteMainStatPools(props.catalog?.meta?.statRules))
 const mainStatPoolReloadError = ref("")
+const mainStatFormatInvalid = computed(() => {
+  const preferred = props.model?.preferredDriveDiscs
+  const raw = preferred?.mainStatLimits ?? preferred?.mainStats
+  return raw != null && !isMainStatSourceObject(raw)
+})
 
 function reloadMainStatPools() {
   mainStatPoolReloadError.value = ""
@@ -212,9 +218,16 @@ function preferredMainStatFallbackOption(value: string | number) {
 }
 
 function updatePreferredMainStatLimits(slot: number, value: any) {
-  props.model.preferredDriveDiscs ??= {}
-  props.model.preferredDriveDiscs.mainStatLimits ??= {}
-  props.model.preferredDriveDiscs.mainStatLimits[String(slot)] = Array.isArray(value) ? value : []
+  const previous = props.model.preferredDriveDiscs
+  const previousLimits = previous?.mainStatLimits
+  const nextLimits: Record<string, any> = isMainStatSourceObject(previousLimits)
+    ? { ...previousLimits }
+    : Object.fromEntries([4, 5, 6].map(key => [String(key), Array.isArray(previousLimits?.[key]) ? [...previousLimits[key]] : []]))
+  nextLimits[String(slot)] = Array.isArray(value) ? value : []
+  props.model.preferredDriveDiscs = {
+    ...(previous && typeof previous === "object" && !Array.isArray(previous) ? previous : {}),
+    mainStatLimits: nextLimits,
+  }
   changed()
 }
 
@@ -772,6 +785,7 @@ function addDefaultTeammate() {
         <label class="maintenance-field"><span>默认 2 件套</span><NSelect multiple filterable clearable :value="preferredTwoPieceSetIds()" :options="driveDiscOptions()" :disabled="disabled" @update:value="updatePreferredTwoPieceSetIds($event)" /></label>
         <label v-for="slot in [4, 5, 6]" :key="slot" class="maintenance-field"><span>{{ slot }} 号位主属性</span><NSelect multiple clearable placeholder="不限" :value="preferredMainStatLimits(slot)" :options="preferredMainStatOptions(slot)" :fallback-option="preferredMainStatFallbackOption" :disabled="disabled || !mainStatPoolsReady" @update:value="updatePreferredMainStatLimits(slot, $event)" /></label>
       </div>
+      <p v-if="mainStatFormatInvalid" class="main-stat-pool-notice" role="alert" data-testid="main-stat-format-error">推荐主属性格式有误，请重新选择</p>
       <p v-if="!mainStatPoolsReady" class="main-stat-pool-notice" role="status" data-testid="main-stat-pool-notice">
         <span>{{ mainStatPoolReloadError || "主属性列表暂不可用" }}</span>
         <NButton size="small" data-testid="main-stat-pool-retry" @click="reloadMainStatPools">重新加载</NButton>

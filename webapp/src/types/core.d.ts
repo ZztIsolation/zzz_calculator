@@ -995,6 +995,7 @@ declare module "@core/optimizer-objectives.js" {
 
 declare module "@core/preferred-main-stats.js" {
   export function preferredMainStatSource(preferredDriveDiscs: unknown): unknown
+  export function isMainStatSourceObject(source: unknown): source is Record<string, unknown>
   export function mainStatSlotValues(source: unknown, slot: string | number): unknown[]
   export function preferredMainStatSlotValue(preferredDriveDiscs: unknown, slot: string | number): unknown
 }

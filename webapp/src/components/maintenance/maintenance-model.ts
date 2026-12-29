@@ -8,7 +8,7 @@ import { anomalySettlementTypes, normalizeLegacyEffectAppliesToInValue } from "@
 import { isAllowedInCombatFormulaOutput, migrateLegacyBloodMarrowWEngine } from "@core/effectFormula.js"
 import { isReleaseSettlement, isVelinaReleaseAgent, normalizeAnomalyReleaseEventForAgent } from "@core/anomalyRelease.js"
 import { isPercentPanelStat } from "@core/panelStats.js"
-import { preferredMainStatSource, mainStatSlotValues } from "@core/preferred-main-stats.js"
+import { preferredMainStatSource, isMainStatSourceObject, mainStatSlotValues } from "@core/preferred-main-stats.js"
 import { outOfCombatPriorityStatLabel } from "@/utils/optimizerObjectives"
 
 export type ResourceValue =
@@ -474,9 +474,15 @@ export function prepareDraft(resource: ResourceValue, input: any): any {
     delete item.preferredDriveDiscs.defaultSetId
     delete item.preferredDriveDiscs.defaultSet
     const mainStatSource = preferredMainStatSource(item.preferredDriveDiscs)
-    item.preferredDriveDiscs.mainStatLimits = Object.fromEntries(
-      [4, 5, 6].map(slot => [String(slot), [...mainStatSlotValues(mainStatSource, slot)]]),
-    )
+    const rawMainStatContainer = item.preferredDriveDiscs.mainStatLimits ?? item.preferredDriveDiscs.mainStats
+    const invalidMainStatContainer = rawMainStatContainer != null && !isMainStatSourceObject(rawMainStatContainer)
+    if (invalidMainStatContainer) {
+      item.preferredDriveDiscs.mainStatLimits = deepClone(rawMainStatContainer)
+    } else {
+      item.preferredDriveDiscs.mainStatLimits = Object.fromEntries(
+        [4, 5, 6].map(slot => [String(slot), [...mainStatSlotValues(mainStatSource, slot)]]),
+      )
+    }
     item.importantSubStats ??= []
     item.importantPanelStats ??= []
     item.combatBuffs ??= { corePassive: null, additionalAbility: null, skillBuffs: [], cinemaBuffs: [] }

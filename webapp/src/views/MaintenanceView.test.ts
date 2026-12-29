@@ -1860,6 +1860,34 @@ describe("MaintenanceView structured editor", () => {
     expect(getAgent().preferredDriveDiscs.mainStatLimits["4"]).toEqual(["penFlat"])
   })
 
+  it("blocks misplaced recommended main stats in draft validation before sending POST", async () => {
+    const misplaced = structuredClone(makeCatalog().agents.agents[0])
+    misplaced.preferredDriveDiscs = {
+      defaultSetIds: [],
+      defaultTwoPieceSetIds: [],
+      defaultFourPieceBuffRuntimeInputs: {},
+      mainStatLimits: { "4": ["penRatio"], "5": [], "6": [] },
+    }
+    const first = await mountView({ initialAgent: misplaced })
+    await button(first.wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(first.wrapper.find(".validation-summary").exists()).toBe(true))
+    expect(first.wrapper.find(".validation-summary").text()).toContain("不是该号位支持的推荐主词条")
+    expect(first.fetchMock.mock.calls.some(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")).toBe(false)
+    first.wrapper.unmount()
+
+    const legal = structuredClone(makeCatalog().agents.agents[0])
+    legal.preferredDriveDiscs = {
+      defaultSetIds: [],
+      defaultTwoPieceSetIds: [],
+      defaultFourPieceBuffRuntimeInputs: {},
+      mainStatLimits: { "4": [], "5": ["penRatio"], "6": [] },
+    }
+    const second = await mountView({ initialAgent: legal })
+    await button(second.wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(second.wrapper.text()).toContain("完整目录已刷新"))
+    expect(second.fetchMock.mock.calls.some(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")).toBe(true)
+  })
+
   it("saves the configured important panel stats with the agent payload", async () => {
     const { wrapper, fetchMock } = await mountView()
     const select = field(wrapper, "重要面板属性").find("select")

@@ -1,5 +1,6 @@
 import { evaluateFormulaExpression, validateFormulaExpression } from "./formulaEvaluator.js"
 import { isDefaultCalculationCinemaLevel } from "./defaultCalculationConfig.js"
+import { preferredMainStatSource, isMainStatSourceObject, mainStatSlotValues } from "./preferred-main-stats.js"
 import {
     isSupportedPriorityStat,
     MAX_OPTIMIZATION_PRIORITIES,
@@ -1895,18 +1896,25 @@ function validatePreferredDriveDiscs(errors, preferredDriveDiscs, context = {}) 
         }
     }
 
-    const mainStatLimits = preferredDriveDiscs.mainStatLimits ?? preferredDriveDiscs
-    if (typeof mainStatLimits !== "object" || Array.isArray(mainStatLimits)) {
+    const mainStatLimits = preferredMainStatSource(preferredDriveDiscs)
+    if (!isMainStatSourceObject(mainStatLimits)) {
         add(errors, "preferredDriveDiscs.mainStatLimits", "必须是对象。")
         return
     }
 
+    const mainStatPools = context?.statRules?.driveDisc?.mainStatPools
+    const poolRules = mainStatPools && typeof mainStatPools === "object" && !Array.isArray(mainStatPools)
+        ? mainStatPools
+        : null
+
     for (const slot of ["4", "5", "6"]) {
-        const raw = mainStatLimits[slot] ?? mainStatLimits[Number(slot)] ?? []
-        const values = Array.isArray(raw) ? raw : raw ? [raw] : []
+        const values = mainStatSlotValues(mainStatLimits, slot)
+        const slotPool = poolRules && Array.isArray(poolRules[slot]) ? new Set(poolRules[slot]) : null
         for (const [index, stat] of values.entries()) {
             if (!STAT_VALUES.has(stat)) {
                 add(errors, `preferredDriveDiscs.mainStatLimits.${slot}[${index}]`, "不是支持的属性。")
+            } else if (slotPool && !slotPool.has(stat)) {
+                add(errors, `preferredDriveDiscs.mainStatLimits.${slot}[${index}]`, "不是该号位支持的推荐主词条。")
             }
         }
     }

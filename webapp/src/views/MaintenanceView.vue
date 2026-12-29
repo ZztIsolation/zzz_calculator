@@ -876,6 +876,7 @@ function validationContext(item: any) {
       turbulenceEffects: anomalyRecords().filter(candidate => anomalyMaintenanceType(candidate) === "turbulence"),
       disorderEffects: anomalyRecords().filter(candidate => anomalyMaintenanceType(candidate) === "disorder"),
       driveDiscSets: catalog.value?.driveDiscSets?.sets ?? [],
+      statRules: catalog.value?.meta?.statRules,
     }
   }
   if (resource.value === "teammate-buffs") return { ...skillContext, teammates: catalog.value?.combatBuffs?.teammates ?? [], currentBuffId: originalIdentity.value.id || undefined }

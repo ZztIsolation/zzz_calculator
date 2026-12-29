@@ -1,7 +1,9 @@
 import { mount } from "@vue/test-utils"
 import { NSelect } from "naive-ui"
 import { describe, expect, it } from "vitest"
+import { validateMaintenanceItem } from "@core/maintenanceValidation.js"
 import AgentEditor from "./AgentEditor.vue"
+import { prepareDraft } from "../maintenance-model"
 import agentsJson from "../../../../../data/agents.json"
 import agentSkillsJson from "../../../../../data/agent_skills.json"
 import combatBuffsJson from "../../../../../data/combat_buffs.json"
@@ -136,6 +138,45 @@ describe("AgentEditor main-stat pool options (R11)", () => {
       await wrapper.vm.$nextTick()
       expect(notice.text()).toContain("主属性列表重新加载失败，请稍后再试")
       expect(JSON.stringify(model)).toBe(snapshot)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+})
+
+describe("AgentEditor invalid mainStatLimits container recovery", () => {
+  const validationContext = { statRules: statRulesJson, driveDiscSets: [], agentSkills: agentSkillsJson.agentSkills }
+
+  it.each([["abc"], [42], [[]]])("shows a Chinese format notice and repairs %j through NSelect updates without losing other fields", async badContainer => {
+    const source = structuredClone(agentsJson.agents.find(item => item.id === "ellen_joe")!)
+    source.preferredDriveDiscs = {
+      defaultSetIds: [],
+      defaultTwoPieceSetIds: ["woodpecker_electro"],
+      defaultFourPieceBuffRuntimeInputs: {},
+      mainStatLimits: badContainer,
+    }
+    const model = prepareDraft("agents", source)
+    const snapshotOnOpen = JSON.stringify(model)
+    const wrapper = mount(AgentEditor, { props: { model, catalog: makeCatalog() } })
+    try {
+      expect(JSON.stringify(model)).toBe(snapshotOnOpen)
+      const formatNotice = wrapper.find('[data-testid="main-stat-format-error"]')
+      expect(formatNotice.exists()).toBe(true)
+      expect(formatNotice.text()).toBe("推荐主属性格式有误，请重新选择")
+      expect(validateMaintenanceItem("agents", JSON.parse(JSON.stringify(model)), validationContext).ok).toBe(false)
+
+      slotSelect(wrapper, 4).vm.$emit("update:value", [])
+      await wrapper.vm.$nextTick()
+      expect(model.preferredDriveDiscs.mainStatLimits).toEqual({ "4": [], "5": [], "6": [] })
+      expect(validateMaintenanceItem("agents", JSON.parse(JSON.stringify(model)), validationContext)).toEqual({ ok: true, errors: [] })
+
+      slotSelect(wrapper, 5).vm.$emit("update:value", ["penRatio"])
+      await wrapper.vm.$nextTick()
+      expect(model.preferredDriveDiscs.mainStatLimits).toEqual({ "4": [], "5": ["penRatio"], "6": [] })
+      expect(model.preferredDriveDiscs.defaultTwoPieceSetIds).toEqual(["woodpecker_electro"])
+      expect(model.name).toEqual(source.name)
+      expect(wrapper.find('[data-testid="main-stat-format-error"]').exists()).toBe(false)
+      expect(validateMaintenanceItem("agents", JSON.parse(JSON.stringify(model)), validationContext)).toEqual({ ok: true, errors: [] })
     } finally {
       wrapper.unmount()
     }

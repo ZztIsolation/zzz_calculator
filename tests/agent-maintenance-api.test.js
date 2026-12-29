@@ -19,6 +19,12 @@ const port = await new Promise((resolve, reject) => {
     probe.listen(0, "127.0.0.1", () => { const port = probe.address().port; probe.close(() => resolve(port)) })
 })
 const base = `http://127.0.0.1:${port}`
+function fetchLocal(pathname, options = {}) {
+    return fetch(`${base}${pathname}`, {
+        ...options,
+        headers: { ...options.headers, Connection: "close" },
+    })
+}
 const server = spawn(process.execPath, ["backend/server.js"], {
     cwd: repo, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, HOST: "127.0.0.1", PORT: String(port), NODE_ENV: "development", MAINTENANCE_ENABLED: "true", ZZZ_CALCULATOR_DATA_DIR: dataDir },
@@ -26,9 +32,9 @@ const server = spawn(process.execPath, ["backend/server.js"], {
 let log = ""
 server.stdout.on("data", chunk => { log += chunk })
 server.stderr.on("data", chunk => { log += chunk })
-const read = async () => (await (await fetch(`${base}/api/maintenance/catalog`)).json()).data
+const read = async () => (await (await fetchLocal("/api/maintenance/catalog")).json()).data
 const write = async (item, headers = {}, method = "POST") => {
-    const response = await fetch(`${base}/api/maintenance/agents${method === "DELETE" ? `/${item.id}` : ""}`, {
+    const response = await fetchLocal(`/api/maintenance/agents${method === "DELETE" ? `/${item.id}` : ""}`, {
         method, headers: { "Content-Type": "application/json", Origin: base, ...headers },
         ...(method === "DELETE" ? {} : { body: JSON.stringify(item) }),
     })
@@ -39,7 +45,7 @@ const agentFile = path.join(dataDir, "agents.json")
 try {
     let ready = false
     for (let i = 0; i < 100; i++) {
-        try { if ((await fetch(`${base}/api/health`)).ok) { ready = true; break } } catch {}
+        try { if ((await fetchLocal("/api/health")).ok) { ready = true; break } } catch {}
         await new Promise(resolve => setTimeout(resolve, 50))
     }
     assert(ready, log)
@@ -55,6 +61,51 @@ try {
         assert.equal(rejectedPair.status, 400)
         assert.match(rejectedPair.body.error, /同一 Buff/)
         assert.deepEqual(await fs.readFile(agentFile), before)
+    }
+    {
+        const historyStore = new AgentMaintenanceHistory(dataDir)
+        const diskRina = JSON.parse(await fs.readFile(agentFile, "utf8")).agents.find(item => item.id === "rina")
+        const beforeBytes = await fs.readFile(agentFile)
+        const beforeRevision = agentRevision(diskRina)
+        const beforeHistoryCount = (await historyStore.records()).length
+        const assertUnchanged = async label => {
+            assert.deepEqual(await fs.readFile(agentFile), beforeBytes, `${label}: agents.json must stay byte-identical`)
+            const afterDiskRina = JSON.parse(await fs.readFile(agentFile, "utf8")).agents.find(item => item.id === "rina")
+            assert.equal(agentRevision(afterDiskRina), beforeRevision, `${label}: disk revision unchanged`)
+            assert.equal((await historyStore.records()).length, beforeHistoryCount, `${label}: history count unchanged`)
+        }
+        for (const [slot, badStat] of [[4, "penRatio"], [5, "anomalyMastery"], [6, "critRate"]]) {
+            for (const format of ["mainStatLimits", "mainStats"]) {
+                const draft = structuredClone(diskRina)
+                const preferred = structuredClone(draft.preferredDriveDiscs ?? {})
+                if (format === "mainStats") {
+                    preferred.mainStats = { ...preferred.mainStatLimits, [slot]: [badStat] }
+                    delete preferred.mainStatLimits
+                } else {
+                    preferred.mainStatLimits = { ...preferred.mainStatLimits, [slot]: [badStat] }
+                }
+                draft.preferredDriveDiscs = preferred
+                // Forged request pools claim the misplaced stat is legal for this slot.
+                draft.statRules = { driveDisc: { mainStatPools: { [slot]: [badStat] } } }
+                const res = await write(draft, match(diskRina))
+                const label = `slot ${slot} ${badStat} (${format})`
+                assert.equal(res.status, 400, `${label}: expected 400, got ${res.status} ${String(res.body?.error ?? res.body?.code ?? "").slice(0, 300)}`)
+                const errorText = JSON.stringify(res.body)
+                assert.match(errorText, /mainStatLimits/, `${label}: error should locate mainStatLimits`)
+                assert.match(errorText, new RegExp(`mainStatLimits[^0-9]{0,10}${slot}(?![0-9])`), `${label}: error should locate slot ${slot}: ${errorText}`)
+                await assertUnchanged(label)
+            }
+        }
+        const staleRina = { ...structuredClone(diskRina), name: { ...diskRina.name, zhCN: `${diskRina.name.zhCN} 过期草稿` } }
+        assert.notEqual(agentRevision(staleRina), beforeRevision)
+        const misplacedDraft = structuredClone(diskRina)
+        misplacedDraft.preferredDriveDiscs = {
+            ...misplacedDraft.preferredDriveDiscs,
+            mainStatLimits: { ...misplacedDraft.preferredDriveDiscs?.mainStatLimits, 4: ["penRatio"] },
+        }
+        const staleConflict = await write(misplacedDraft, match(staleRina))
+        assert.equal(staleConflict.status, 412, `stale If-Match should win over 400 validation: ${String(staleConflict.body?.error ?? staleConflict.body?.code ?? "").slice(0, 300)}`)
+        await assertUnchanged("stale If-Match")
     }
     const original = data.agents.agents.find(item => item.id === "velina")
     assert.equal(data.agentRevisions.velina, agentRevision(original))
@@ -134,7 +185,7 @@ try {
     assert.equal(history.filter(item => item.record.agentId === createdItem.id).length, 2)
     assert(history.every(item => item.record.status === "committed"))
 
-    const preflight = await fetch(`${base}/api/maintenance/agents`, { method: "OPTIONS", headers: { Origin: base, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "If-Match" } })
+    const preflight = await fetchLocal("/api/maintenance/agents", { method: "OPTIONS", headers: { Origin: base, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "If-Match" } })
     assert.match(preflight.headers.get("access-control-allow-headers"), /If-Match/)
 
     // Exercise actual catalog writes and reloads in this isolated temporary catalog.
@@ -256,7 +307,7 @@ try {
     assert.equal((await write(renamed, match(agent))).status, 412)
     await fs.writeFile(rulesFile, validRules)
     for (let count = 0; count < 2; count++) {
-        assert.equal((await fetch(`${base}/api/maintenance/refresh-catalog`, { method: "POST" })).status, 200)
+        assert.equal((await fetchLocal("/api/maintenance/refresh-catalog", { method: "POST" })).status, 200)
     }
     const afterRefresh = await agentHistory.records()
     assert.equal(afterRefresh.length, historyBefore.length + 1)
@@ -271,7 +322,7 @@ try {
     // 4D rina / kafka / nicole isolated HTTP sandbox: expanded save roundtrip, single-source edit, runtimeParameter roundtrip, reverse-reference rejections.
     {
         const httpJson = async (pathname, options = {}) => {
-            const response = await fetch(`${base}${pathname}`, {
+            const response = await fetchLocal(pathname, {
                 ...options,
                 headers: { Origin: base, ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers ?? {}) },
             })
@@ -380,7 +431,7 @@ try {
         const postRina = async draft => {
             const latest = await read()
             const currentDisk = latest.agents.agents.find(a => a.id === "rina")
-            const response = await fetch(`${base}/api/maintenance/agents`, {
+            const response = await fetchLocal("/api/maintenance/agents", {
                 method: "POST",
                 headers: { "Content-Type": "application/json", Origin: base, "If-Match": `"${agentRevision(currentDisk)}"` },
                 body: JSON.stringify(draft),
@@ -413,7 +464,7 @@ try {
     // 4E robin / yaojiayin / zhao isolated HTTP sandbox: expanded roundtrip, single template edit, reference & reverse-reference rejections.
     {
         const httpJson = async (pathname, options = {}) => {
-            const response = await fetch(`${base}${pathname}`, {
+            const response = await fetchLocal(pathname, {
                 ...options,
                 headers: { Origin: base, ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers ?? {}) },
             })
