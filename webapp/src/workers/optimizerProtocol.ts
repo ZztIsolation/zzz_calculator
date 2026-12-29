@@ -1,70 +1,96 @@
 import { compareTopResult, RESULT_LIMIT } from "@core/optimizer-ranking.js"
-import { normalizedOptimizerDiscId, sixSlotDiscMap } from "@/utils/optimizerDisc"
-export interface CalculationRequest {
-  agentId?: string
-  settings?: { algorithm?: string; [key: string]: unknown }
-  [key: string]: unknown
-}
+import { isFiniteOptimizerNumber, isPositiveSafeRank, normalizedOptimizerDiscId, normalizedOptimizerSlot, sixSlotDiscMap } from "@/utils/optimizerDisc"
 
-export interface WorkerJob {
-  status?: string
-  metrics?: { estimatedCombinationCount?: number; [key: string]: unknown }
-  settings?: object
-  evaluated?: number
-  estimatedCombinationCount?: number
-  elapsedMs?: number
-  percent?: number
-  result?: WorkerResult
-  currentResults?: unknown[]
-  [key: string]: unknown
-}
-interface WorkerResult {
-  results?: Array<{ rank: number; score: number; driveDiscs: Array<{ id: string | number }> }>
-  settings?: object
-  metrics?: WorkerJob["metrics"]
-  [key: string]: unknown
-}
+export type {
+  CalculationRequest,
+  WorkerRunSettings,
+  WorkerMetrics,
+  WorkerDiscRef,
+  ProvisionalResultRow,
+  WorkerResultRow,
+  WorkerResultError,
+  WorkerResult,
+  WorkerJob,
+  WorkerRequest,
+  ResponseData,
+  WorkerReply,
+  CatalogReadyMessage,
+  WorkerOutgoingMessage,
+} from "./optimizerProtocolTypes"
 
-export type WorkerRequest =
-  | { type: "init-catalog"; catalog: object; catalogKey?: string }
-  | { type: "cancel"; runId: string }
-  | { type: "start" | "preview"; runId: string; store?: object; input?: CalculationRequest;
-      catalog?: object; catalogKey?: string; settings?: { progressIntervalMs?: number; yieldIntervalMs?: number } }
-
-type ResponseData = {
-  started: { job: WorkerJob }
-  preview: { preview: WorkerJob } | { job: WorkerJob }
-  progress: { job: WorkerJob }
-  complete: { result: WorkerResult; job?: WorkerJob } | { job: WorkerJob & { result: WorkerResult } }
-  cancelled: { job?: WorkerJob; result?: WorkerResult; error?: string }
-  error: { error: string; job?: WorkerJob }
-}
-
-export type WorkerReply = {
-  [Kind in keyof ResponseData]: { type: Kind; runId: string; job?: WorkerJob; result?: WorkerResult; preview?: WorkerJob }
-    & ResponseData[Kind]
-}[keyof ResponseData]
+import type { WorkerReply, WorkerRequest } from "./optimizerProtocolTypes"
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value)
 }
 
+export function isValidWorkerRunId(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0
+}
+
+function optionalFiniteNonNegative(value: unknown): boolean {
+  return value === undefined || (isFiniteOptimizerNumber(value) && value >= 0)
+}
+
+const METRICS_FINITE_NUMBER_KEYS = [
+  "estimatedCombinationCount",
+  "processedCombinationCount",
+  "evaluated",
+  "prunedBySuperBound",
+  "percent",
+  "completedFourPieceSetCount",
+  "totalFourPieceSetCount",
+] as const
+
+function validNullableFiniteNumber(value: unknown): boolean {
+  return value === undefined || value === null || isFiniteOptimizerNumber(value)
+}
+
+function validMetricsNumbers(metrics: unknown): boolean {
+  if (!record(metrics)) return false
+  return METRICS_FINITE_NUMBER_KEYS.every(key => validNullableFiniteNumber(metrics[key]))
+}
+
+function validOptionalMetrics(metrics: unknown): boolean {
+  return metrics === undefined || metrics === null || validMetricsNumbers(metrics)
+}
+
+function validJobProgress(job: Record<string, unknown>): boolean {
+  if (!validOptionalMetrics(job.metrics)) return false
+  for (const key of ["evaluated", "estimatedCombinationCount", "percent", "elapsedMs"]) {
+    if (!validNullableFiniteNumber(job[key])) return false
+  }
+  return true
+}
+
 export function isWorkerRequest(value: unknown): value is WorkerRequest {
   if (!record(value)) return false
-  if (value.type === "init-catalog") return record(value.catalog)
-  if (typeof value.runId !== "string" || !value.runId) return false
+  if (value.type === "init-catalog") {
+    return record(value.catalog)
+      && (value.catalogKey === undefined || typeof value.catalogKey === "string")
+  }
+  if (!isValidWorkerRunId(value.runId)) return false
   if (value.type === "cancel") return true
-  if (record(value.input) && value.input.agentId !== undefined && typeof value.input.agentId !== "string") return false
-  if (record(value.input) && value.input.settings != null && !record(value.input.settings)) return false
-  return (value.type === "preview" || value.type === "start")
-    && (value.input === undefined || record(value.input))
-    && (value.catalog === undefined || record(value.catalog))
-    && (value.store === undefined || record(value.store))
+  if (value.type !== "preview" && value.type !== "start") return false
+  if (value.input !== undefined) {
+    if (!record(value.input)) return false
+    if (value.input.agentId !== undefined && typeof value.input.agentId !== "string") return false
+    if (value.input.settings != null && !record(value.input.settings)) return false
+  }
+  if (value.catalog !== undefined && !record(value.catalog)) return false
+  if (value.store !== undefined && !record(value.store)) return false
+  if (value.catalogKey !== undefined && typeof value.catalogKey !== "string") return false
+  if (value.settings !== undefined) {
+    if (!record(value.settings)) return false
+    if (!optionalFiniteNonNegative(value.settings.progressIntervalMs)
+      || !optionalFiniteNonNegative(value.settings.yieldIntervalMs)) return false
+  }
+  return true
 }
 
 function validProvisionalDisc(disc: unknown) {
-  if (!record(disc)) return false
-  return Boolean(normalizedOptimizerDiscId(disc.id))
+  if (!record(disc) || !normalizedOptimizerDiscId(disc.id)) return false
+  return disc.partition === undefined || normalizedOptimizerSlot(disc.partition) !== null
 }
 
 function validProvisionalRows(rows: unknown) {
@@ -72,9 +98,9 @@ function validProvisionalRows(rows: unknown) {
   if (!Array.isArray(rows)) return false
   // for..of sees holes too. Array.every skips them after structured cloning.
   for (const row of rows) {
-    if (!record(row) || !Number.isSafeInteger(row.rank) || Number(row.rank) <= 0
-      || typeof row.score !== "number" || !Number.isFinite(row.score)
-      || !Array.isArray(row.driveDiscs) || !row.driveDiscs.length) return false
+    if (!record(row) || !isPositiveSafeRank(row.rank)
+      || !isFiniteOptimizerNumber(row.score)
+      || !Array.isArray(row.driveDiscs) || !row.driveDiscs.length || row.driveDiscs.length > 6) return false
     for (const disc of row.driveDiscs) if (!validProvisionalDisc(disc)) return false
   }
   return true
@@ -87,14 +113,15 @@ export function validFinalRows(rows: unknown): boolean {
   let previous: object | undefined
   let expectedRankingLength: number | null = null
   for (const row of rows) {
-    if (!record(row) || row.rank !== ++rank
-      || typeof row.score !== "number" || !Number.isFinite(row.score)
+    if (!record(row) || !isPositiveSafeRank(row.rank) || row.rank !== rank + 1) return false
+    rank += 1
+    if (!isFiniteOptimizerNumber(row.score)
       || !sixSlotDiscMap(row.driveDiscs, row.driveDiscIdsBySlot)) return false
     let rowRankingLength = 0
     if (row.rankingValues !== undefined) {
       if (!Array.isArray(row.rankingValues) || !row.rankingValues.length) return false
       for (const value of row.rankingValues) {
-        if (typeof value !== "number" || !Number.isFinite(value)) return false
+        if (!isFiniteOptimizerNumber(value)) return false
       }
       rowRankingLength = row.rankingValues.length
     }
@@ -124,12 +151,12 @@ export function classifyWorkerReply(
   runId: string,
   phase: "preview" | "start" = "start",
 ): WorkerReplyClassification {
-  if (!record(value) || !runId || value.runId !== runId) {
+  if (!record(value) || !isValidWorkerRunId(runId) || value.runId !== runId) {
     return { kind: "ignore" }
   }
   if (phase === "preview") {
     if (value.type === "preview") {
-      return record(value.preview)
+      return record(value.preview) && validJobProgress(value.preview)
         ? { kind: "reply", message: value as unknown as WorkerReply }
         : { kind: "invalid-terminal", error: "优化预估返回了异常数据，请重试。" }
     }
@@ -144,16 +171,15 @@ export function classifyWorkerReply(
   switch (value.type) {
     case "started":
     case "progress":
-      return record(value.job) && validProvisionalRows(value.job.currentResults)
+    case "preview": {
+      const job = value.job
+      return record(job) && validJobProgress(job) && validProvisionalRows(job.currentResults)
         ? { kind: "reply", message: value as unknown as WorkerReply }
         : { kind: "invalid-progress" }
-    case "preview":
-      return record(value.job)
-        ? { kind: "reply", message: value as unknown as WorkerReply }
-        : { kind: "invalid-progress" }
+    }
     case "complete": {
       const result = value.result ?? (record(value.job) ? value.job.result : null)
-      return record(result) && validFinalRows(result.results)
+      return record(result) && validOptionalMetrics(result.metrics) && validFinalRows(result.results)
         ? { kind: "reply", message: value as unknown as WorkerReply }
         : { kind: "invalid-terminal", error: "优化返回了不完整或异常结果，已停止，请重新优化。" }
     }

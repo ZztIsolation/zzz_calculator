@@ -99,3 +99,217 @@ it("rejects mixed presence and mismatched lengths of rankingValues across final 
     result: { results: [row(1, 100, [1, 100]), row(2, 90, [1, 90])] },
   }, "cur").kind).toBe("reply")
 })
+
+it("rejects blank runIds and invalid catalogKey or top-level interval fields on requests", () => {
+  for (const runId of ["", "   ", "\t\n"]) {
+    expect(isWorkerRequest({ type: "start", runId })).toBe(false)
+    expect(isWorkerRequest({ type: "preview", runId, input: { agentId: "robin" } })).toBe(false)
+    expect(isWorkerRequest({ type: "cancel", runId })).toBe(false)
+  }
+  expect(isWorkerRequest({ type: "start", runId: " run-1 " })).toBe(true)
+  expect(isWorkerRequest({ type: "init-catalog", runId: "", catalog: { agents: [] }, catalogKey: "fp-1" })).toBe(true)
+  expect(isWorkerRequest({ type: "init-catalog", catalog: [] })).toBe(false)
+  expect(isWorkerRequest({ type: "init-catalog", catalog: {}, catalogKey: 7 })).toBe(false)
+  expect(isWorkerRequest({ type: "start", runId: "r1", catalog: "bad" })).toBe(false)
+  expect(isWorkerRequest({ type: "preview", runId: "r1", store: [] })).toBe(false)
+  expect(isWorkerRequest({ type: "start", runId: "r1", catalogKey: 42 })).toBe(false)
+  expect(isWorkerRequest({ type: "start", runId: "r1", settings: { progressIntervalMs: Number.NaN } })).toBe(false)
+  expect(isWorkerRequest({ type: "start", runId: "r1", settings: { progressIntervalMs: Infinity } })).toBe(false)
+  expect(isWorkerRequest({ type: "start", runId: "r1", settings: { progressIntervalMs: -1 } })).toBe(false)
+  expect(isWorkerRequest({ type: "start", runId: "r1", settings: { yieldIntervalMs: "50" } })).toBe(false)
+  expect(isWorkerRequest({ type: "start", runId: "r1", settings: [] })).toBe(false)
+  expect(isWorkerRequest({ type: "start", runId: "r1", settings: { progressIntervalMs: 0, yieldIntervalMs: 50 } })).toBe(true)
+})
+
+it("treats non-finite job numbers and malformed metrics containers as ignorable progress", () => {
+  for (const type of ["started", "progress", "preview"]) {
+    for (const job of [
+      { percent: Number.NaN },
+      { evaluated: Infinity },
+      { estimatedCombinationCount: Number.POSITIVE_INFINITY },
+      { estimatedCombinationCount: "12" },
+      { elapsedMs: Number.NEGATIVE_INFINITY },
+      { metrics: "bad" },
+      { metrics: [] },
+      { currentResults: [{ rank: 1, score: Number.NaN, driveDiscs: [{ id: "d1" }] }] },
+    ]) {
+      expect(classifyWorkerReply({ type, runId: "cur", job }, "cur").kind).toBe("invalid-progress")
+    }
+  }
+  expect(isWorkerReply({ type: "progress", runId: "cur", job: { metrics: null, currentResults: null } }, "cur")).toBe(true)
+  expect(isWorkerReply({
+    type: "progress",
+    runId: "cur",
+    job: {
+      status: "preparing",
+      prepareStage: "four-piece-branch",
+      prepareStageLabel: "正在准备分支 A",
+      fourPieceSetId: "set-a",
+      percent: 0,
+      evaluated: 0,
+      elapsedMs: 12,
+      metrics: { prepareStage: "four-piece-branch", completedFourPieceSetCount: 0 },
+    },
+  }, "cur")).toBe(true)
+})
+
+it("checks optional provisional partitions and slot count without requiring partitions on partial rows", () => {
+  for (const partition of [0, 7, "0", "9", "abc", null]) {
+    expect(isWorkerReply({
+      type: "progress", runId: "cur",
+      job: { currentResults: [{ rank: 1, score: 10, driveDiscs: [{ id: "d1", partition }] }] },
+    }, "cur")).toBe(false)
+  }
+  for (const partition of [4, "4", undefined]) {
+    expect(isWorkerReply({
+      type: "progress", runId: "cur",
+      job: { currentResults: [{ rank: 1, score: 10, driveDiscs: [{ id: "d1", ...(partition !== undefined ? { partition } : {}) }] }] },
+    }, "cur")).toBe(true)
+  }
+  expect(isWorkerReply({
+    type: "progress", runId: "cur",
+    job: { currentResults: [{ rank: 1, score: 10, driveDiscs: Array.from({ length: 7 }, (_, i) => ({ id: `d${i}` })) }] },
+  }, "cur")).toBe(false)
+})
+
+it("ignores stale runIds, blank current runIds and catalog-ready notices in every phase", () => {
+  const samples = [
+    { type: "started", runId: "old", job: { status: "preparing" } },
+    { type: "progress", runId: "old", job: { currentResults: [null] } },
+    { type: "preview", runId: "old", preview: {} },
+    { type: "preview", runId: "old", job: {} },
+    { type: "complete", runId: "old", result: { results: [] } },
+    { type: "cancelled", runId: "old" },
+    { type: "error", runId: "old", error: "late error" },
+  ]
+  for (const phase of ["start", "preview"] as const) {
+    for (const sample of samples) {
+      expect(classifyWorkerReply(sample, "cur", phase).kind).toBe("ignore")
+      expect(isWorkerReply(sample, "cur", phase)).toBe(false)
+    }
+    expect(classifyWorkerReply({ type: "cancelled", runId: "   " }, "   ", phase).kind).toBe("ignore")
+    expect(classifyWorkerReply({ type: "catalog-ready", catalogKey: "fp-1" }, "cur", phase).kind).toBe("ignore")
+  }
+})
+
+it("preserves legacy complete envelopes and final slot/ranking invariants", () => {
+  const stringSlotRow = {
+    rank: 1,
+    score: 100,
+    rankingValues: [100, 1],
+    driveDiscs: fullSchemeDiscs("a").map((disc, index) => ({ ...disc, partition: String(index + 1) })),
+    driveDiscIdsBySlot: { 1: "a", 2: "d2", 3: "d3", 4: "d4", 5: "d5", 6: "d6" },
+  }
+  expect(isWorkerReply({ type: "complete", runId: "cur", job: { result: { results: [stringSlotRow] } } }, "cur")).toBe(true)
+  expect(isWorkerReply({ type: "complete", runId: "cur", result: { results: [stringSlotRow] }, job: { status: "complete" } }, "cur")).toBe(true)
+  expect(isWorkerReply({ type: "complete", runId: "cur", result: { results: [] }, job: { status: "complete" } }, "cur")).toBe(true)
+  expect(isWorkerReply({
+    type: "complete", runId: "cur",
+    result: { results: [{ ...stringSlotRow, driveDiscIdsBySlot: { ...stringSlotRow.driveDiscIdsBySlot, 1: "other" } }] },
+  }, "cur")).toBe(false)
+  for (const badRanking of [[], [Number.NaN], [Infinity]]) {
+    expect(isWorkerReply({
+      type: "complete", runId: "cur",
+      result: { results: [{ ...stringSlotRow, rankingValues: badRanking }] },
+    }, "cur")).toBe(false)
+  }
+  expect(isWorkerReply({ type: "cancelled", runId: "cur", job: { status: "cancelled" } }, "cur")).toBe(true)
+  expect(classifyWorkerReply({ type: "error", runId: "cur", error: { message: "bad" } }, "cur").kind).toBe("invalid-terminal")
+  expect(classifyWorkerReply({ type: "preview", runId: "cur", preview: { metrics: { estimatedCombinationCount: 5 } } }, "cur", "preview").kind).toBe("reply")
+  expect(classifyWorkerReply({ type: "preview", runId: "cur", preview: { metrics: 5 } }, "cur", "preview").kind).toBe("invalid-terminal")
+})
+
+it("rejects non-finite and object-poisoned numbers inside job.metrics that mergeProgress passes to Number", () => {
+  const numeric = (value: unknown, fallback = 0) => {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : fallback
+  }
+  // Demonstrate the original root cause: NaN inside metrics overwrites the merged value and numeric() turns it into 0.
+  const mergedMetrics = { estimatedCombinationCount: 66, ...{ estimatedCombinationCount: Number.NaN } }
+  expect(numeric(mergedMetrics.estimatedCombinationCount)).toBe(0)
+
+  const metricKeys = [
+    "estimatedCombinationCount",
+    "processedCombinationCount",
+    "evaluated",
+    "prunedBySuperBound",
+    "percent",
+    "completedFourPieceSetCount",
+    "totalFourPieceSetCount",
+  ]
+  for (const key of metricKeys) {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, "66", [66], { toString: null }]) {
+      const job = { metrics: { [key]: bad }, estimatedCombinationCount: 66 }
+      expect(classifyWorkerReply({ type: "progress", runId: "cur", job }, "cur").kind).toBe("invalid-progress")
+      expect(classifyWorkerReply({ type: "started", runId: "cur", job }, "cur").kind).toBe("invalid-progress")
+      expect(classifyWorkerReply({ type: "preview", runId: "cur", job }, "cur").kind).toBe("invalid-progress")
+    }
+  }
+  for (const key of ["evaluated", "estimatedCombinationCount", "percent", "elapsedMs"]) {
+    for (const bad of [Number.NaN, Infinity, "66", { toString: null }]) {
+      expect(classifyWorkerReply({ type: "progress", runId: "cur", job: { [key]: bad, metrics: { estimatedCombinationCount: 66 } } }, "cur").kind)
+        .toBe("invalid-progress")
+    }
+  }
+})
+
+it("rejects structured-cloneable {toString:null} payloads in preview metrics and complete result.metrics", () => {
+  const evil = structuredClone({ toString: null })
+  expect(() => Number(evil)).toThrow(TypeError)
+
+  // Preview phase errors must terminate (not reply and not be ignored).
+  for (const metrics of [
+    { estimatedCombinationCount: evil },
+    { processedCombinationCount: evil },
+    { evaluated: evil },
+    { estimatedCombinationCount: Number.NaN },
+    { percent: Infinity },
+  ]) {
+    expect(classifyWorkerReply({ type: "preview", runId: "cur", preview: { metrics } }, "cur", "preview").kind)
+      .toBe("invalid-terminal")
+    expect(isWorkerReply({ type: "preview", runId: "cur", preview: { metrics } }, "cur", "preview")).toBe(false)
+  }
+
+  // Terminal result metrics failures must be rejected so old cached boards are never polluted.
+  for (const metrics of [
+    { estimatedCombinationCount: evil },
+    { processedCombinationCount: evil },
+    { prunedBySuperBound: evil },
+    { percent: { valueOf: null, toString: null } },
+    { estimatedCombinationCount: Number.NaN },
+    { processedCombinationCount: Infinity },
+  ]) {
+    for (const results of [[], [ { rank: 1, score: 100, driveDiscs: fullSchemeDiscs("a") } ]]) {
+      const classified = classifyWorkerReply({ type: "complete", runId: "cur", result: { results, metrics } }, "cur")
+      expect(classified.kind).toBe("invalid-terminal")
+      if (classified.kind === "invalid-terminal") expect(classified.error).toContain("不完整或异常结果")
+    }
+  }
+  // Complete envelope where metrics only ride on job.result is guarded by the same check.
+  expect(classifyWorkerReply({
+    type: "complete", runId: "cur",
+    job: { status: "complete", result: { results: [], metrics: { estimatedCombinationCount: Number.NaN } } },
+  }, "cur").kind).toBe("invalid-terminal")
+})
+
+it("keeps null metrics containers and nullable numeric sentinels compatible across progress, preview and complete", () => {
+  expect(isWorkerReply({ type: "progress", runId: "cur", job: { metrics: null } }, "cur")).toBe(true)
+  expect(isWorkerReply({
+    type: "progress", runId: "cur",
+    job: {
+      evaluated: null, estimatedCombinationCount: null, percent: null, elapsedMs: null,
+      metrics: { estimatedCombinationCount: null, processedCombinationCount: null, evaluated: null, prunedBySuperBound: null, percent: null },
+    },
+  }, "cur")).toBe(true)
+  expect(isWorkerReply({ type: "preview", runId: "cur", preview: { metrics: null } }, "cur", "preview")).toBe(true)
+  expect(isWorkerReply({
+    type: "preview", runId: "cur",
+    preview: { metrics: { estimatedCombinationCount: null, processedCombinationCount: null, percent: null } },
+  }, "cur", "preview")).toBe(true)
+  expect(isWorkerReply({ type: "complete", runId: "cur", result: { results: [], metrics: null } }, "cur")).toBe(true)
+  expect(isWorkerReply({ type: "complete", runId: "cur", result: { results: [], metrics: { estimatedCombinationCount: null } } }, "cur")).toBe(true)
+  expect(isWorkerReply({
+    type: "progress", runId: "cur",
+    job: { evaluated: 40, percent: 50, estimatedCombinationCount: 80, elapsedMs: 120, metrics: { estimatedCombinationCount: 80, processedCombinationCount: 30, evaluated: 30, prunedBySuperBound: 10 } },
+  }, "cur")).toBe(true)
+})

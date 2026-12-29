@@ -1,4 +1,10 @@
-import { normalizedOptimizerDiscId, sixSlotDiscMap } from "@/utils/optimizerDisc"
+import {
+  isFiniteOptimizerNumber,
+  isPositiveSafeRank,
+  normalizedOptimizerDiscId,
+  normalizedOptimizerSlot,
+  sixSlotDiscMap,
+} from "@/utils/optimizerDisc"
 import { cloneWorkerPayload } from "@/utils/optimizerPayload"
 import { optimizerSession } from "@/workers/optimizerSession"
 import {
@@ -121,11 +127,12 @@ function writeSavedResults(entries: Record<string, any>) {
   }
 }
 
-function buildLiveDiscContentMap(discs: any[] = [], needed?: ReadonlySet<string>): Map<string, string> {
+function buildLiveDiscContentMap(discs: any[] = [], needed?: ReadonlySet<string>, ownerId?: string): Map<string, string> {
   const liveContent = new Map<string, string>()
   for (const disc of discs) {
     const id = normalizedOptimizerDiscId(disc?.id)
     if (!id || (needed && !needed.has(id))) continue
+    if (ownerId && disc?.ownerId != null && disc.ownerId !== ownerId) continue
     try {
       liveContent.set(id, discContent(disc))
     } catch {
@@ -141,16 +148,18 @@ function filterValidSchemes(schemes: any[], liveContent: ReadonlyMap<string, str
   // keeping original ranks for all unrelated rows.
   const ranks = new Map<number, number>()
   for (const row of schemes) {
-    if (Number.isSafeInteger(row?.rank)) ranks.set(row.rank, (ranks.get(row.rank) ?? 0) + 1)
+    if (isPositiveSafeRank(row?.rank)) ranks.set(row.rank, (ranks.get(row.rank) ?? 0) + 1)
   }
   const normalizedSchemes: any[] = []
   for (const scheme of schemes) {
-    if (!scheme || !Number.isSafeInteger(scheme.rank) || scheme.rank <= 0 || ranks.get(scheme.rank) !== 1
-      || !Number.isFinite(scheme.score)
+    if (!scheme || !isPositiveSafeRank(scheme.rank) || ranks.get(scheme.rank) !== 1
+      || !isFiniteOptimizerNumber(scheme.score)
       || !sixSlotDiscMap(scheme.driveDiscs, scheme.driveDiscIdsBySlot)) continue
     try {
-      const discs = scheme.driveDiscs.map((disc: any) =>
-        typeof disc.partition === "number" ? disc : { ...disc, partition: Number(disc.partition) })
+      const discs = scheme.driveDiscs.map((disc: any) => {
+        const slot = normalizedOptimizerSlot(disc.partition)!
+        return disc.partition === slot ? disc : { ...disc, partition: slot }
+      })
       if (discs.some((disc: any) =>
         (ownerId && disc.ownerId != null && disc.ownerId !== ownerId)
         || liveContent.get(normalizedOptimizerDiscId(disc.id)) !== discContent(disc))) continue
@@ -223,8 +232,7 @@ function hasValidPriorityResultMetadata(rows: any[], expectedSettings: any): boo
           || saved?.type !== "reach"
           || saved?.stat !== rule.stat
           || !samePriorityTargetSource(saved?.targetSource, rule.targetSource)
-          || typeof saved?.targetValue !== "number"
-          || !Number.isFinite(saved.targetValue)
+          || !isFiniteOptimizerNumber(saved?.targetValue)
           || !(saved.targetValue > 0)
         ) {
           return false
@@ -240,8 +248,7 @@ function hasValidPriorityResultMetadata(rows: any[], expectedSettings: any): boo
             saved?.type !== "reach"
             || saved?.stat !== rule.stat
             || saved?.targetSource
-            || typeof saved?.targetValue !== "number"
-            || !Number.isFinite(saved.targetValue)
+            || !isFiniteOptimizerNumber(saved?.targetValue)
             || Math.abs(saved.targetValue - targetValue) > Math.max(1e-9, Math.abs(targetValue) * 1e-9)
           ) {
             return false
@@ -255,11 +262,11 @@ function hasValidPriorityResultMetadata(rows: any[], expectedSettings: any): boo
     if (
       !Array.isArray(row?.rankingValues)
       || row.rankingValues.length !== expectedLength
-      || !row.rankingValues.every((value: any) => typeof value === "number" && Number.isFinite(value))
+      || !row.rankingValues.every(isFiniteOptimizerNumber)
     ) {
       return false
     }
-    if (typeof row?.score !== "number" || !Number.isFinite(row.score)) {
+    if (!isFiniteOptimizerNumber(row?.score)) {
       return false
     }
     if (expectedStats.length > 0) {
@@ -267,8 +274,7 @@ function hasValidPriorityResultMetadata(rows: any[], expectedSettings: any): boo
         return false
       }
       for (const stat of expectedStats) {
-        const value = row.objectiveValues[stat]
-        if (typeof value !== "number" || !Number.isFinite(value)) {
+        if (!isFiniteOptimizerNumber(row.objectiveValues[stat])) {
           return false
         }
       }
@@ -319,8 +325,8 @@ function hasValidSchemeRankingOrder(rows: any[], isPriorityMode: boolean): boole
   let prevRank = 0
   let prevRow: any = null
   for (const row of rows) {
-    const rank = Number(row?.rank)
-    if (!Number.isSafeInteger(rank) || rank < 1 || rank > RESULT_LIMIT || rank <= prevRank) {
+    const rank = row?.rank
+    if (!isPositiveSafeRank(rank) || rank > RESULT_LIMIT || rank <= prevRank) {
       return false
     }
     const normalizedRow = isPriorityMode
@@ -1229,8 +1235,8 @@ export const useOptimizerStore = defineStore("optimizer", {
       if (this.isBusy || !ownerId || !agentId) return false
       let liveContent: Map<string, string> | undefined
       const validSchemes = (schemes: any[]) => {
-        liveContent ??= buildLiveDiscContentMap(inventoryDiscs)
-        return filterValidSchemes(schemes, liveContent)
+        liveContent ??= buildLiveDiscContentMap(inventoryDiscs, undefined, ownerId)
+        return filterValidSchemes(schemes, liveContent, ownerId)
       }
       if (this.resultSchemes.length) {
         if (!this.completedOwnerId) return false
@@ -1377,8 +1383,11 @@ export const useOptimizerStore = defineStore("optimizer", {
         const { worker, id } = session
         const workerInput = this.inputWithSettings(input, store)
         const workerStore = optimizerStorePayload(store, workerInput.ownerId)
-        const workerCatalog = runtime.catalogForWorker(catalog, this.catalogFingerprint)
-        return { session, worker, id, workerInput, workerStore, workerCatalog }
+        const catalogKey = typeof this.catalogFingerprint === "string" && this.catalogFingerprint.trim()
+          ? this.catalogFingerprint
+          : ""
+        const workerCatalog = runtime.catalogForWorker(catalog, catalogKey)
+        return { session, worker, id, workerInput, workerStore, workerCatalog, catalogKey }
       }
       let prepared: ReturnType<typeof prepare>
       try {
@@ -1389,7 +1398,7 @@ export const useOptimizerStore = defineStore("optimizer", {
         this.status = "error"
         return Promise.resolve(null)
       }
-      const { session, worker, id, workerInput, workerStore, workerCatalog } = prepared
+      const { session, worker, id, workerInput, workerStore, workerCatalog, catalogKey } = prepared
       return new Promise(resolve => {
         session.begin(resolve, () => {
           this.error = "预估长时间未响应，已停止，请重试。"
@@ -1437,6 +1446,7 @@ export const useOptimizerStore = defineStore("optimizer", {
             type: "preview",
             runId: id,
             ...(workerCatalog ? { catalog: workerCatalog } : {}),
+            ...(catalogKey ? { catalogKey } : {}),
             store: workerStore,
             input: cloneWorkerPayload(workerInput),
           } satisfies WorkerRequest)
@@ -1502,9 +1512,12 @@ export const useOptimizerStore = defineStore("optimizer", {
           agentId: workerInput.agentId,
         })
         const workerStore = optimizerStorePayload(store, workerInput.ownerId)
-        const workerCatalog = runtime.catalogForWorker(catalog, this.catalogFingerprint)
+        const catalogKey = typeof this.catalogFingerprint === "string" && this.catalogFingerprint.trim()
+          ? this.catalogFingerprint
+          : ""
+        const workerCatalog = runtime.catalogForWorker(catalog, catalogKey)
         const workerRequestInput = cloneWorkerPayload(workerInput)
-        return { session, worker, id, workerInput, workerStore, workerCatalog, submittedSettingsFingerprint, submittedCalculationInputFingerprint, inventoryFingerprint, workerRequestInput }
+        return { session, worker, id, workerInput, workerStore, workerCatalog, catalogKey, submittedSettingsFingerprint, submittedCalculationInputFingerprint, inventoryFingerprint, workerRequestInput }
       }
       let prepared: ReturnType<typeof prepare>
       try {
@@ -1515,7 +1528,7 @@ export const useOptimizerStore = defineStore("optimizer", {
         this.status = "error"
         return
       }
-      const { session, worker, id, workerInput, workerStore, workerCatalog, submittedSettingsFingerprint, submittedCalculationInputFingerprint, inventoryFingerprint, workerRequestInput } = prepared
+      const { session, worker, id, workerInput, workerStore, workerCatalog, catalogKey, submittedSettingsFingerprint, submittedCalculationInputFingerprint, inventoryFingerprint, workerRequestInput } = prepared
       await new Promise<void>(resolve => {
         const finishRun = (terminate = false) => session.finish(terminate)
         const failRunWithError = (errorText: string) => {
@@ -1714,6 +1727,7 @@ export const useOptimizerStore = defineStore("optimizer", {
             type: "start",
             runId: id,
             ...(workerCatalog ? { catalog: workerCatalog } : {}),
+            ...(catalogKey ? { catalogKey } : {}),
             store: workerStore,
             input: workerRequestInput,
             settings: {

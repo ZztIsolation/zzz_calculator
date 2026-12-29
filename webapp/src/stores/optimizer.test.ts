@@ -3146,4 +3146,330 @@ describe("optimizer store", () => {
       expect(reloaded.settings.optimizationPriorities).toEqual(expected)
     })
   })
+
+  describe("R20 provisional, final, cache, and failed-worker guards", () => {
+    const RESULTS_KEY = "zzz-calculator.webapp.optimizer-results.v1"
+
+    function makeDisc(id: string, partition: number | string, overrides: Record<string, unknown> = {}) {
+      return {
+        id,
+        ownerId: "default",
+        setId: "woodpecker_electro",
+        rarity: "S",
+        level: 15,
+        partition,
+        mainStat: { stat: "hpFlat", value: 2200 },
+        subStats: [{ stat: "critRate", value: 2.4 }],
+        ...overrides,
+      }
+    }
+
+    function sixDiscs(prefix: string, overrides: Record<string, unknown> = {}) {
+      return Array.from({ length: 6 }, (_, i) => makeDisc(`${prefix}-${i + 1}`, i + 1, overrides))
+    }
+
+    it("applies separate rules to the same mixed sample across provisional, final, and cache restore", async () => {
+      const discsGood1 = sixDiscs("g1")
+      const discsMissing = sixDiscs("miss")
+      const discsChanged = sixDiscs("chg")
+      const discsOtherOwner = sixDiscs("oth", { ownerId: "other" })
+      const discsBadSlot = sixDiscs("bad").map((d, i) => (i === 0 ? { ...d, partition: "1.5" } : d))
+      const discsLegacyStr = sixDiscs("str").map(d => ({ ...d, partition: String(d.partition) }))
+      const liveDiscs = [
+        ...discsGood1,
+        ...discsChanged.map((d, i) => (i === 0 ? { ...d, subStats: [{ stat: "critRate", value: 9.6 }] } : d)),
+        ...discsOtherOwner,
+        ...sixDiscs("bad"),
+        ...sixDiscs("str"),
+      ]
+      const mixedRows = [
+        { rank: 1, score: 300, driveDiscs: discsGood1 },
+        { rank: 2, score: 250, driveDiscs: discsMissing },
+        { rank: 3, score: 240, driveDiscs: discsChanged },
+        { rank: 4, score: 230, driveDiscs: discsOtherOwner },
+        { rank: 5, score: 220, driveDiscs: discsBadSlot },
+        { rank: 6, score: 210, driveDiscs: discsLegacyStr },
+      ]
+
+      // 1) Seed an existing valid cache first so failed final completion must not overwrite it.
+      const seedStore = useOptimizerStore(createPinia())
+      seedStore.setCatalogFingerprint("cat-r20")
+      seedStore.initialize(catalog)
+      const seedRun = seedStore.run(catalog, inventoryStore({ driveDiscs: liveDiscs }), optimizerInput())
+      const seedWorker = MockWorker.instances.at(-1)!
+      const seedMsg = seedWorker.messages.at(-1)
+      seedWorker.emit({
+        type: "complete",
+        runId: seedMsg.runId,
+        result: {
+          settings: seedMsg.input.settings,
+          metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
+          results: [{ rank: 1, score: 500, driveDiscs: discsGood1 }],
+        },
+      })
+      await seedRun
+      const savedBeforeRaw = localStorage.getItem(RESULTS_KEY)
+      expect(savedBeforeRaw).toBeTruthy()
+
+      // 2) Provisional progress: valid rows render read-only, invalid progress is ignored, cache untouched.
+      const runStore = useOptimizerStore(createPinia())
+      runStore.setCatalogFingerprint("cat-r20")
+      runStore.initialize(catalog)
+      const pending = runStore.run(catalog, inventoryStore({ driveDiscs: liveDiscs }), optimizerInput())
+      const worker = MockWorker.instances.at(-1)!
+      const msg = worker.messages.at(-1)
+      worker.emit({
+        type: "progress",
+        runId: msg.runId,
+        job: { status: "running", evaluated: 2, estimatedCombinationCount: 10, currentResults: [mixedRows[0]] },
+      })
+      expect(runStore.resultsAreProvisional).toBe(true)
+      expect(runStore.resultSchemes.map(r => r.rank)).toEqual([1])
+      worker.emit({
+        type: "progress",
+        runId: msg.runId,
+        job: {
+          status: "running",
+          evaluated: 3,
+          estimatedCombinationCount: 10,
+          currentResults: [mixedRows[0], { rank: 2, score: 100, driveDiscs: [{ id: "   ", partition: 1 }] }],
+        },
+      })
+      expect(runStore.resultsAreProvisional).toBe(true)
+      expect(runStore.resultSchemes.map(r => r.rank)).toEqual([1])
+      expect(runStore.progress?.evaluated).toBe(2)
+      expect(localStorage.getItem(RESULTS_KEY)).toBe(savedBeforeRaw)
+
+      // 3) Final completion: same mixed batch is rejected entirely and must not overwrite saved cache.
+      worker.emit({
+        type: "complete",
+        runId: msg.runId,
+        result: {
+          settings: msg.input.settings,
+          metrics: { estimatedCombinationCount: 6, processedCombinationCount: 6 },
+          results: mixedRows,
+        },
+      })
+      await pending
+      expect(runStore.status).toBe("error")
+      expect(runStore.resultsAreProvisional).toBe(false)
+      expect(runStore.resultSchemes).toEqual([])
+      expect(localStorage.getItem(RESULTS_KEY)).toBe(savedBeforeRaw)
+
+      // 4) Cache restore: skip missing/changed/cross-owner/bad-slot rows, keep valid [1, 6] with numeric slots.
+      const parsed = JSON.parse(savedBeforeRaw!)
+      parsed.entries["default::agent_a"].resultSchemes = mixedRows
+      localStorage.setItem(RESULTS_KEY, JSON.stringify(parsed))
+      const restoreStore = useOptimizerStore(createPinia())
+      expect(restoreStore.restoreSavedResults("default", "agent_a", liveDiscs, "cat-r20")).toBe(true)
+      expect(restoreStore.resultSchemes.map(r => r.rank)).toEqual([1, 6])
+      expect(restoreStore.resultSchemes[1].driveDiscs.every((d: any) => typeof d.partition === "number")).toBe(true)
+    })
+
+    it("filters cross-owner discs when restoring from mixed-owner inventory snapshots", () => {
+      const discsA = sixDiscs("shared", { ownerId: "account_a" })
+      const discsB = sixDiscs("shared", { ownerId: "account_b" })
+      const entry = {
+        savedAt: "2026-12-28T00:00:00.000Z",
+        calculationSemanticsVersion: 9,
+        catalogFingerprint: "cat-r20",
+        completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
+        completedSettingsFingerprint: JSON.stringify({
+          constraintSemanticsVersion: 4,
+          algorithm: "exact-super-bound",
+          enableUpperBoundPruning: true,
+        }),
+        resultSchemes: [
+          { rank: 1, score: 100, driveDiscs: discsB },
+        ],
+      }
+      localStorage.setItem(RESULTS_KEY, JSON.stringify({
+        version: 2,
+        entries: { "account_a::agent_a": entry },
+      }))
+      const store = useOptimizerStore(createPinia())
+      expect(store.restoreSavedResults("account_a", "agent_a", [...discsA, ...discsB], "cat-r20")).toBe(false)
+      expect(store.resultSchemes).toEqual([])
+    })
+
+    it("discards late worker messages after cancel without altering a prior saved result", async () => {
+      const goodDiscs = sixDiscs("keep")
+      const store = useOptimizerStore(createPinia())
+      store.setCatalogFingerprint("cat-r20")
+      store.initialize(catalog)
+
+      // Establish a valid completed run & cache.
+      const first = store.run(catalog, inventoryStore({ driveDiscs: goodDiscs }), optimizerInput())
+      const w1 = MockWorker.instances.at(-1)!
+      const m1 = w1.messages.at(-1)
+      w1.emit({
+        type: "complete",
+        runId: m1.runId,
+        result: {
+          settings: m1.input.settings,
+          metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
+          results: [{ rank: 1, score: 777, driveDiscs: goodDiscs }],
+        },
+      })
+      await first
+      const cachedBefore = localStorage.getItem(RESULTS_KEY)
+
+      // Start a second run, grab handler, cancel it, then replay late messages.
+      const second = store.run(catalog, inventoryStore({ driveDiscs: goodDiscs }), optimizerInput())
+      const w2 = MockWorker.instances.at(-1)!
+      const m2 = w2.messages.at(-1)
+      const staleOnMessage = w2.onmessage!
+      store.cancel()
+      await second
+      expect(store.status).toBe("cancelled")
+      expect(w2.terminated).toBe(true)
+
+      staleOnMessage({ data: { type: "progress", runId: m2.runId, job: { evaluated: 55, currentResults: [{ rank: 1, score: 999, driveDiscs: goodDiscs }] } } })
+      staleOnMessage({ data: { type: "complete", runId: m2.runId, result: { settings: m2.input.settings, results: [{ rank: 1, score: 999, driveDiscs: goodDiscs }] } } })
+      staleOnMessage({ data: { type: "error", runId: m2.runId, error: "late error" } })
+      staleOnMessage({ data: { type: "cancelled", runId: m2.runId } })
+
+      expect(store.status).toBe("cancelled")
+      expect(store.resultSchemes).toEqual([])
+      expect(localStorage.getItem(RESULTS_KEY)).toBe(cachedBefore)
+    })
+
+    it("terminates and replaces worker with resent catalog after preview postMessage or catalog clone failure", async () => {
+      const store = useOptimizerStore(createPinia())
+      store.initialize(catalog)
+
+      // 1) Catalog clone failure during preview preparation
+      let failClone = true
+      const flakyCatalog: Record<string, unknown> = {
+        ...catalog,
+        get dynamic() {
+          if (failClone) throw new Error("catalog clone boom")
+          return "ready"
+        },
+      }
+      store.setCatalogFingerprint("cat-flaky")
+      expect(await store.preview(flakyCatalog, inventoryStore(), optimizerInput())).toBeNull()
+      expect(store.status).toBe("error")
+      expect(store.error).toContain("catalog clone boom")
+      expect(MockWorker.instances[0].terminated).toBe(true)
+
+      // Retry after clone recovers must spawn a new worker and resend the catalog.
+      failClone = false
+      const retryPreview = store.preview(flakyCatalog, inventoryStore(), optimizerInput())
+      expect(MockWorker.instances).toHaveLength(2)
+      expect(MockWorker.instances[1].messages[0].catalog).toBeTruthy()
+      MockWorker.instances[1].emit({
+        type: "preview",
+        runId: MockWorker.instances[1].messages[0].runId,
+        preview: { metrics: { estimatedCombinationCount: 4 } },
+      })
+      expect(await retryPreview).toEqual({ metrics: { estimatedCombinationCount: 4 } })
+
+      // 2) postMessage failure during preview must also terminate worker and resend catalog next time.
+      MockWorker.throwOnPostMessage = true
+      expect(await store.preview(flakyCatalog, inventoryStore(), optimizerInput())).toBeNull()
+      expect(store.status).toBe("error")
+      expect(MockWorker.instances[1].terminated).toBe(true)
+      MockWorker.throwOnPostMessage = false
+
+      const nextRun = store.run(flakyCatalog, inventoryStore(), optimizerInput())
+      expect(MockWorker.instances).toHaveLength(3)
+      expect(MockWorker.instances[2].messages[0].catalog).toBeTruthy()
+      store.cancel()
+      await nextRun
+    })
+
+    it("sends matching catalogKey across preview/start first send, reuse, change, rejection re-init, and omits when empty", async () => {
+      const discs = sixDiscs("ck")
+      const store = useOptimizerStore(createPinia())
+      store.initialize(catalog)
+
+      // 1) Missing/empty catalogFingerprint: preserve legacy behavior (omit catalogKey)
+      const legacyPreview = store.preview(catalog, inventoryStore({ driveDiscs: discs }), optimizerInput())
+      const w0 = MockWorker.instances[0]
+      expect(w0.messages[0].catalog).toEqual(catalog)
+      expect("catalogKey" in w0.messages[0]).toBe(false)
+      w0.emit({ type: "preview", runId: w0.messages[0].runId, preview: { metrics: { estimatedCombinationCount: 2 } } })
+      await legacyPreview
+
+      const legacyRun = store.run(catalog, inventoryStore({ driveDiscs: discs }), optimizerInput())
+      expect(w0.messages[1].catalog).toBeUndefined()
+      expect("catalogKey" in w0.messages[1]).toBe(false)
+      w0.emit({
+        type: "complete",
+        runId: w0.messages[1].runId,
+        result: { settings: w0.messages[1].input.settings, results: [{ rank: 1, score: 10, driveDiscs: discs }] },
+      })
+      await legacyRun
+
+      // 2) First send with known non-empty catalogFingerprint sends both catalog and catalogKey
+      store.setCatalogFingerprint("cat-v1")
+      const p1 = store.preview(catalog, inventoryStore({ driveDiscs: discs }), optimizerInput())
+      expect(w0.messages[2].catalog).toEqual(catalog)
+      expect(w0.messages[2].catalogKey).toBe("cat-v1")
+      w0.emit({ type: "preview", runId: w0.messages[2].runId, preview: { metrics: { estimatedCombinationCount: 2 } } })
+      await p1
+
+      // 3) Reuse on start: omits catalog, keeps exact matching catalogKey on same worker
+      const r1 = store.run(catalog, inventoryStore({ driveDiscs: discs }), optimizerInput())
+      expect(MockWorker.instances).toHaveLength(1)
+      expect(w0.messages[3].catalog).toBeUndefined()
+      expect(w0.messages[3].catalogKey).toBe("cat-v1")
+      w0.emit({
+        type: "complete",
+        runId: w0.messages[3].runId,
+        result: { settings: w0.messages[3].input.settings, results: [{ rank: 1, score: 20, driveDiscs: discs }] },
+      })
+      await r1
+
+      // 4) Fingerprint change: resends catalog with new catalogKey
+      store.setCatalogFingerprint("cat-v2")
+      const r2 = store.run(catalog, inventoryStore({ driveDiscs: discs }), optimizerInput())
+      expect(MockWorker.instances).toHaveLength(1)
+      expect(w0.messages[4].catalog).toEqual(catalog)
+      expect(w0.messages[4].catalogKey).toBe("cat-v2")
+
+      // 5) Worker rejects catalogKey mismatch -> terminates worker, clears cache; retry spawns new worker & resends both
+      w0.emit({
+        type: "error",
+        runId: w0.messages[4].runId,
+        error: "优化目录指纹与缓存不一致，请重新发送目录后重试。",
+      })
+      await r2
+      expect(store.status).toBe("error")
+      expect(w0.terminated).toBe(true)
+
+      const pRetry = store.preview(catalog, inventoryStore({ driveDiscs: discs }), optimizerInput())
+      expect(MockWorker.instances).toHaveLength(2)
+      const w1 = MockWorker.instances[1]
+      expect(w1.messages[0].catalog).toEqual(catalog)
+      expect(w1.messages[0].catalogKey).toBe("cat-v2")
+      w1.emit({ type: "preview", runId: w1.messages[0].runId, preview: { metrics: { estimatedCombinationCount: 3 } } })
+      await pRetry
+
+      // 6) postMessage failure on start clears worker & catalog cache; next run resends catalog + catalogKey
+      MockWorker.throwOnPostMessage = true
+      await store.run(catalog, inventoryStore({ driveDiscs: discs }), optimizerInput())
+      expect(store.status).toBe("error")
+      expect(w1.terminated).toBe(true)
+      MockWorker.throwOnPostMessage = false
+
+      const rAfterSendFail = store.run(catalog, inventoryStore({ driveDiscs: discs }), optimizerInput())
+      expect(MockWorker.instances).toHaveLength(3)
+      const w2 = MockWorker.instances[2]
+      expect(w2.messages[0].catalog).toEqual(catalog)
+      expect(w2.messages[0].catalogKey).toBe("cat-v2")
+      store.cancel()
+      await rAfterSendFail
+
+      // 7) Whitespace-only catalogFingerprint behaves as missing (omits catalogKey)
+      store.setCatalogFingerprint("   ")
+      const pBlank = store.preview(catalog, inventoryStore({ driveDiscs: discs }), optimizerInput())
+      const w3 = MockWorker.instances[3]
+      expect(w3.messages[0].catalog).toEqual(catalog)
+      expect("catalogKey" in w3.messages[0]).toBe(false)
+      store.cancel()
+      await pBlank
+    })
+  })
 })
