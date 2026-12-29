@@ -53,7 +53,7 @@ function assertScannerPackageManifest() {
     const helperManifest = JSON.parse(readFileSync(join(repoRoot, "config", "helper-manifest.json"), "utf8"))
     assert.equal(manifest.schemaVersion, 3)
     assert.equal(manifest.launcherMinVersion, "1.4.0")
-    assert.equal(manifest.scannerVersion, "2.0.1")
+    assert.equal(manifest.scannerVersion, "2.0.2")
     assert.equal(helperManifest.schemaVersion, 1)
     assert.equal(helperManifest.version, "1.4.0")
     assert.equal(manifest.support.minWindowsBuild, 17763)
@@ -645,7 +645,7 @@ try {
                 scannerSourceRevisionId: expectedCommit,
                 packages: official201.packages.map(p => ({ id: p.id, size: p.size, sha256: p.sha256 })),
             }
-            for (const badVer of ["2.0.1-s12", "2.0.1-s04-observe", "2.0.2"]) {
+            for (const badVer of ["2.0.1-s12", "2.0.1-s04-observe", "2.0.3"]) {
                 assert.throws(
                     () => validateScannerRelease({ manifest: { ...official201, scannerVersion: badVer }, report: { ...report201, version: badVer }, helperManifest, artifactsDir, expectedCommit }),
                     /Expected scannerVersion/,
@@ -693,6 +693,53 @@ try {
             assert.equal(rolledBack.scannerVersion, "1.0.54")
             assert.equal(rolledBack.manifestSha256, expectedManifestHash)
             assert.ok(readFileSync(join(tempRoot, "tests", "repository-integrity.test.js"), "utf8").includes("zzz-scanner\\/1\\.0\\.54\\/"))
+
+            // Switch to 2.0.2 and verify clean rollback back to 2.0.1.
+            const official202 = {
+                schemaVersion: 3,
+                launcherMinVersion: "1.4.0",
+                scannerVersion: "2.0.2",
+                support: { os: "windows", architectures: ["x64"], minWindowsBuild: 17763 },
+                packages: [
+                    mkPkgVer("2.0.2", "win-x64-fdd", "framework-dependent", fddBytes, fddHash),
+                    mkPkgVer("2.0.2", "win-x64-self-contained", "self-contained", scBytes, scHash),
+                ],
+            }
+            const report202 = {
+                version: "2.0.2",
+                scannerSourceRevisionId: expectedCommit,
+                packages: official202.packages.map(p => ({ id: p.id, size: p.size, sha256: p.sha256 })),
+            }
+            const manifest202Path = join(tempRoot, "scanner-manifest-2.0.2.json")
+            const report202Path = join(tempRoot, "publish-report-2.0.2.json")
+            const manifest202Bytes = Buffer.from(JSON.stringify(official202, null, 2) + "\n", "utf8")
+            const hash202 = createHash("sha256").update(manifest202Bytes).digest("hex")
+            writeFileSync(manifest202Path, manifest202Bytes)
+            writeFileSync(report202Path, JSON.stringify(report202))
+
+            const switched202 = switchScannerManifest({
+                repoRoot: tempRoot,
+                manifestPath: manifest202Path,
+                publishReportPath: report202Path,
+                artifactsDir,
+                expectedCommit,
+                targetVersion: "2.0.2",
+            })
+            assert.equal(switched202.scannerVersion, "2.0.2")
+            assert.equal(switched202.manifestSha256, hash202)
+            assert.ok(readFileSync(join(tempRoot, "tests", "repository-integrity.test.js"), "utf8").includes("zzz-scanner\\/2\\.0\\.2\\/"))
+
+            const rolledBackTo201 = switchScannerManifest({
+                repoRoot: tempRoot,
+                manifestPath: manifest201Path,
+                publishReportPath: report201Path,
+                artifactsDir,
+                expectedCommit,
+                targetVersion: "2.0.1",
+            })
+            assert.equal(rolledBackTo201.scannerVersion, "2.0.1")
+            assert.equal(rolledBackTo201.manifestSha256, hash201)
+            assert.ok(readFileSync(join(tempRoot, "tests", "repository-integrity.test.js"), "utf8").includes("zzz-scanner\\/2\\.0\\.1\\/"))
         } finally {
             rmSync(tempRoot, { recursive: true, force: true })
         }
