@@ -1263,29 +1263,34 @@ export const useOptimizerStore = defineStore("optimizer", {
       if (catalogFingerprint && entry.catalogFingerprint !== catalogFingerprint) return false
       const schemes = validSchemes(entry.resultSchemes)
       if (!schemes.length) return false
-      const fpIntent = parseSubmittedIntentFromFingerprint(entry.completedSettingsFingerprint)
-      if (!fpIntent || !fpIntent.valid || !fpIntent.fpObj) return false
-      if (optimizerSettingsFingerprint(fpIntent.fpObj) !== optimizerSettingsFingerprint(entry.completedSettings)) {
-        return false
-      }
-      if (fpIntent.objectiveMode === "priority") {
-        if (
-          entry.completedSettings?.objectiveMode !== "priority"
-          || !hasActivePriorityObjectives("priority", entry.completedSettings?.optimizationPriorities)
-          || !sameOptimizationPriorities(
-            normalizePrioritiesPreservingSources(entry.completedSettings?.optimizationPriorities),
-            fpIntent.optimizationPriorities,
-          )
-        ) {
+      try {
+        const fpIntent = parseSubmittedIntentFromFingerprint(entry.completedSettingsFingerprint)
+        if (!fpIntent || !fpIntent.valid || !fpIntent.fpObj) return false
+        if (optimizerSettingsFingerprint(fpIntent.fpObj) !== optimizerSettingsFingerprint(entry.completedSettings)) {
           return false
         }
-      } else if (entry.completedSettings?.objectiveMode === "priority") {
-        return false
-      }
-      if (!hasValidPriorityResultMetadata(schemes, entry.completedSettings)) {
-        return false
-      }
-      if (!hasValidSchemeRankingOrder(schemes, fpIntent.objectiveMode === "priority")) {
+        if (fpIntent.objectiveMode === "priority") {
+          if (
+            entry.completedSettings?.objectiveMode !== "priority"
+            || !hasActivePriorityObjectives("priority", entry.completedSettings?.optimizationPriorities)
+            || !sameOptimizationPriorities(
+              normalizePrioritiesPreservingSources(entry.completedSettings?.optimizationPriorities),
+              fpIntent.optimizationPriorities,
+            )
+          ) {
+            return false
+          }
+        } else if (entry.completedSettings?.objectiveMode === "priority") {
+          return false
+        }
+        if (!hasValidPriorityResultMetadata(schemes, entry.completedSettings)) {
+          return false
+        }
+        if (!hasValidSchemeRankingOrder(schemes, fpIntent.objectiveMode === "priority")) {
+          return false
+        }
+      } catch {
+        // Saved settings are untrusted. Leave the current build and inventory untouched.
         return false
       }
       this.resultSchemes = schemes
@@ -1599,7 +1604,6 @@ export const useOptimizerStore = defineStore("optimizer", {
             return
           }
           if (message.type === "complete") {
-            this.resultsAreProvisional = false
             const result = message.result ?? message.job?.result ?? {}
             const metrics = result.metrics ?? {}
             const rawResults = result.results ?? []
@@ -1624,47 +1628,53 @@ export const useOptimizerStore = defineStore("optimizer", {
               failRunWithError("优化结果与本次使用的计算方式不符，请重新优化。")
               return
             }
-            if (returnedSettings && typeof returnedSettings === "object" && !Array.isArray(returnedSettings)) {
-              if (
-                returnedSettings.objectiveMode != null
-                && returnedSettings.objectiveMode !== submittedSettings?.objectiveMode
-              ) {
-                failRunWithError("优化返回了与提交目标不一致的结果（缺少优先级排序向量或模式不匹配），已停止，请检查优化目标后重试。")
+            let completedSettings
+            try {
+              if (returnedSettings && typeof returnedSettings === "object" && !Array.isArray(returnedSettings)) {
+                if (
+                  returnedSettings.objectiveMode != null
+                  && returnedSettings.objectiveMode !== submittedSettings?.objectiveMode
+                ) {
+                  failRunWithError("优化返回了与提交目标不一致的结果（缺少优先级排序向量或模式不匹配），已停止，请检查优化目标后重试。")
+                  return
+                }
+                if (
+                  submittedSettings?.objectiveMode === "priority"
+                  && returnedSettings.optimizationPriorities !== undefined
+                  && !sameOptimizationPriorities(returnedSettings.optimizationPriorities, submittedSettings.optimizationPriorities)
+                ) {
+                  failRunWithError("优化返回了与提交目标不一致的结果（缺少优先级排序向量或模式不匹配），已停止，请检查优化目标后重试。")
+                  return
+                }
+              }
+              const baseCompletedSettings: any = returnedSettings && typeof returnedSettings === "object" && !Array.isArray(returnedSettings)
+                ? {
+                  ...submittedSettings,
+                  ...returnedSettings,
+                }
+                : { ...submittedSettings }
+              completedSettings = submittedSettings?.objectiveMode === "priority"
+                ? {
+                  ...baseCompletedSettings,
+                  objectiveMode: "priority",
+                  optimizationPriorities: cloneWorkerPayload(submittedSettings.optimizationPriorities),
+                  resolvedOptimizationPriorities: cloneWorkerPayload(submittedResolvedPriorities),
+                }
+                : baseCompletedSettings
+              if (hasResults && optimizerSettingsFingerprint(completedSettings) !== submittedSettingsFingerprint) {
+                failRunWithError("返回的方案与本次优化条件不符，请重新优化。")
                 return
               }
-              if (
-                submittedSettings?.objectiveMode === "priority"
-                && returnedSettings.optimizationPriorities !== undefined
-                && !sameOptimizationPriorities(returnedSettings.optimizationPriorities, submittedSettings.optimizationPriorities)
-              ) {
-                failRunWithError("优化返回了与提交目标不一致的结果（缺少优先级排序向量或模式不匹配），已停止，请检查优化目标后重试。")
+              if (hasResults && !hasValidPriorityResultMetadata(results, completedSettings)) {
+                failRunWithError("优化返回了缺少优先级排序向量或目标属性不完整的结果，已停止，请检查优化目标后重试。")
                 return
               }
-            }
-            const baseCompletedSettings: any = returnedSettings && typeof returnedSettings === "object" && !Array.isArray(returnedSettings)
-              ? {
-                ...submittedSettings,
-                ...returnedSettings,
+              if (hasResults && !hasValidSchemeRankingOrder(results, completedSettings?.objectiveMode === "priority")) {
+                failRunWithError("优化返回了排序顺序不一致或名次越界的结果，已停止，请重新优化。")
+                return
               }
-              : { ...submittedSettings }
-            const completedSettings: any = submittedSettings?.objectiveMode === "priority"
-              ? {
-                ...baseCompletedSettings,
-                objectiveMode: "priority",
-                optimizationPriorities: cloneWorkerPayload(submittedSettings.optimizationPriorities),
-                resolvedOptimizationPriorities: cloneWorkerPayload(submittedResolvedPriorities),
-              }
-              : baseCompletedSettings
-            if (hasResults && optimizerSettingsFingerprint(completedSettings) !== submittedSettingsFingerprint) {
-              failRunWithError("返回的方案与本次优化条件不符，请重新优化。")
-              return
-            }
-            if (hasResults && !hasValidPriorityResultMetadata(results, completedSettings)) {
-              failRunWithError("优化返回了缺少优先级排序向量或目标属性不完整的结果，已停止，请检查优化目标后重试。")
-              return
-            }
-            if (hasResults && !hasValidSchemeRankingOrder(results, completedSettings?.objectiveMode === "priority")) {
-              failRunWithError("优化返回了排序顺序不一致或名次越界的结果，已停止，请重新优化。")
+            } catch {
+              failRunWithError("无法读取返回的优化条件，请重新优化。")
               return
             }
             this.applyProgress({
@@ -1691,6 +1701,7 @@ export const useOptimizerStore = defineStore("optimizer", {
               driveDiscs: result.driveDiscs ?? [],
               loadoutName: `${input?.label ?? "优化方案"}-${Math.round(Number(result.score ?? 0))}-第 ${result.rank} 名`,
             }))
+            this.resultsAreProvisional = false
             if (hasResults) {
               this.status = "done"
               this.error = ""

@@ -17,7 +17,7 @@ export interface WorkerMetrics {
   prunedBySuperBound?: number | null
   percent?: number | null
   completedFourPieceSetCount?: number | null
-  totalFourPieceSetCount?: number | null
+  fourPieceSetCount?: number | null
   prepareStage?: string
   prepareStageLabel?: string
   [key: string]: unknown

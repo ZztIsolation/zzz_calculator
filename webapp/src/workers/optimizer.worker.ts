@@ -1,4 +1,4 @@
-import { isValidWorkerRunId, isWorkerRequest, type CalculationRequest, type WorkerJob, type WorkerReply } from "./optimizerProtocol"
+import { isValidWorkerRunId, isWorkerRequest, type CalculationRequest, type WorkerJob, type WorkerOutgoingMessage } from "./optimizerProtocol"
 import { createDriveDiscOptimizerRuntime } from "@core/driveDiscOptimizer-core.js"
 
 const browserOptimizerRuntime = createDriveDiscOptimizerRuntime({
@@ -10,10 +10,8 @@ let cancelRequested = false
 let cachedCatalog: object | null = null
 let cachedCatalogKey = ""
 
-type ReplyPayload<K extends WorkerReply["type"]> = Omit<Extract<WorkerReply, { type: K }>, "type">
-function post<K extends WorkerReply["type"]>(type: K, payload: ReplyPayload<K>): void
-function post(type: "catalog-ready", payload: { catalogKey: string }): void
-function post(type: string, payload: object) {
+type ReplyPayload<K extends WorkerOutgoingMessage["type"]> = Omit<Extract<WorkerOutgoingMessage, { type: K }>, "type">
+function post<K extends WorkerOutgoingMessage["type"]>(type: K, payload: ReplyPayload<K>) {
   self.postMessage({
     type,
     ...payload,

@@ -39,16 +39,24 @@ const METRICS_FINITE_NUMBER_KEYS = [
   "prunedBySuperBound",
   "percent",
   "completedFourPieceSetCount",
-  "totalFourPieceSetCount",
+  "fourPieceSetCount",
 ] as const
 
 function validNullableFiniteNumber(value: unknown): boolean {
   return value === undefined || value === null || isFiniteOptimizerNumber(value)
 }
 
+function validStageFields(value: Record<string, unknown>): boolean {
+  return (value.prepareStage == null || typeof value.prepareStage === "string")
+    && (value.prepareStageLabel == null || typeof value.prepareStageLabel === "string")
+}
+
 function validMetricsNumbers(metrics: unknown): boolean {
   if (!record(metrics)) return false
-  return METRICS_FINITE_NUMBER_KEYS.every(key => validNullableFiniteNumber(metrics[key]))
+  const complexity = metrics.complexity
+  if (complexity != null && (!record(complexity)
+    || (complexity.level != null && typeof complexity.level !== "string"))) return false
+  return validStageFields(metrics) && METRICS_FINITE_NUMBER_KEYS.every(key => validNullableFiniteNumber(metrics[key]))
 }
 
 function validOptionalMetrics(metrics: unknown): boolean {
@@ -56,7 +64,8 @@ function validOptionalMetrics(metrics: unknown): boolean {
 }
 
 function validJobProgress(job: Record<string, unknown>): boolean {
-  if (!validOptionalMetrics(job.metrics)) return false
+  if (!validOptionalMetrics(job.metrics) || !validStageFields(job)) return false
+  if (job.status != null && typeof job.status !== "string") return false
   for (const key of ["evaluated", "estimatedCombinationCount", "percent", "elapsedMs"]) {
     if (!validNullableFiniteNumber(job[key])) return false
   }
@@ -180,6 +189,9 @@ export function classifyWorkerReply(
     case "complete": {
       const result = value.result ?? (record(value.job) ? value.job.result : null)
       return record(result) && validOptionalMetrics(result.metrics) && validFinalRows(result.results)
+        && result.cancelled !== true
+        && (Array.isArray(result.results) && result.results.length === 0
+          || !result.error || (record(result.error) && result.error.isError !== true))
         ? { kind: "reply", message: value as unknown as WorkerReply }
         : { kind: "invalid-terminal", error: "优化返回了不完整或异常结果，已停止，请重新优化。" }
     }

@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from "pinia"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { reactive } from "vue"
 import { useOptimizerStore } from "@/stores/optimizer"
+import { useCatalogStore } from "@/stores/catalog"
 
 class MockWorker {
   static instances: MockWorker[] = []
@@ -164,6 +165,27 @@ describe("optimizer store", () => {
     await run
     expect(store.status).toBe("done")
     expect(store.resultSchemes).toHaveLength(1)
+  })
+
+  it("drops provisional rows immediately when completion settings cannot be normalized", async () => {
+    const store = useOptimizerStore()
+    const key = "zzz-calculator.webapp.optimizer-results.v1"
+    const cached = JSON.stringify({ version: 2, entries: {} })
+    localStorage.setItem(key, cached)
+    for (const settings of [{ minimums: { atk: { toString: null } } }, { mainStatLimits: { 4: [{ toString: null }] } }]) {
+      const run = store.run(catalog, inventoryStore(), optimizerInput())
+      const worker = MockWorker.instances.at(-1)!
+      const { runId, input } = worker.messages.at(-1)
+      const row = { rank: 1, score: 12, driveDiscs: sampleWorkerDiscs() }
+      worker.emit({ type: "progress", runId, job: { currentResults: [{ ...row, driveDiscs: row.driveDiscs.slice(0, 1) }] } })
+      expect(store.resultsAreProvisional).toBe(true)
+      worker.emit({ type: "complete", runId, result: { settings: { ...input.settings, ...settings }, results: [row] } })
+      expect(store.status).toBe("error")
+      expect(store.resultSchemes).toEqual([])
+      expect(worker.terminated).toBe(true)
+      expect(localStorage.getItem(key)).toBe(cached)
+      await run
+    }
   })
 
   it("isolates sessions across stores and releases runtime timers and provisional ranks", async () => {
@@ -1361,6 +1383,43 @@ describe("optimizer store", () => {
     }
 
     beforeEach(() => { localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1") })
+
+    it("expires both cached rankings when only base attack changes", async () => {
+      const data = useCatalogStore()
+      const forAttack = (atkBase: number) => ({ ...catalog, agents: [{ id: "agent_a", level60: { atkBase } }] })
+      data.meta = { agents: [{ id: "agent_a" }] }
+      data.catalog = forAttack(863)
+      const store = useOptimizerStore()
+      store.initialize(catalog)
+      store.setCatalogFingerprint(data.optimizerFingerprint)
+      const discs = sixSlots(disc("a", 1))
+      await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: discs }])
+      data.catalog = forAttack(863)
+      const restored = useOptimizerStore(createPinia())
+      expect(restored.restoreSavedResults("default", "agent_a", discs, data.optimizerFingerprint)).toBe(true)
+      data.catalog = forAttack(868)
+      expect(data.optimizerFingerprint).not.toBe(store.catalogFingerprint)
+      expect(restored.restoreSavedResults("default", "agent_a", discs, data.optimizerFingerprint)).toBe(false)
+      expect(restored.resultSchemes).toEqual([])
+      expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "agent_a", discs, data.optimizerFingerprint)).toBe(false)
+    })
+
+    it("treats corrupt saved conditions as a cache miss", async () => {
+      const store = useOptimizerStore()
+      store.initialize(catalog)
+      const discs = sixSlots(disc("a", 1))
+      await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: discs }])
+      const key = "zzz-calculator.webapp.optimizer-results.v1"
+      const original = localStorage.getItem(key)!
+      for (const settings of [{ minimums: { critRate: { toString: null } } }, { mainStatLimits: { 4: [{ toString: null }] } }]) {
+        const cache = JSON.parse(original)
+        Object.assign(cache.entries["default::agent_a"].completedSettings, settings)
+        localStorage.setItem(key, JSON.stringify(cache))
+        const fresh = useOptimizerStore(createPinia())
+        expect(fresh.restoreSavedResults("default", "agent_a", discs)).toBe(false)
+        expect(fresh.resultSchemes).toEqual([])
+      }
+    })
 
     it.each([
       ["previous policy", { constraintSemanticsVersion: 3, enableUpperBoundPruning: false }, { enableUpperBoundPruning: false }],

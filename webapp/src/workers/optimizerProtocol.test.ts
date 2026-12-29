@@ -235,7 +235,7 @@ it("rejects non-finite and object-poisoned numbers inside job.metrics that merge
     "prunedBySuperBound",
     "percent",
     "completedFourPieceSetCount",
-    "totalFourPieceSetCount",
+    "fourPieceSetCount",
   ]
   for (const key of metricKeys) {
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, "66", [66], { toString: null }]) {
@@ -250,6 +250,17 @@ it("rejects non-finite and object-poisoned numbers inside job.metrics that merge
       expect(classifyWorkerReply({ type: "progress", runId: "cur", job: { [key]: bad, metrics: { estimatedCombinationCount: 66 } } }, "cur").kind)
         .toBe("invalid-progress")
     }
+  }
+})
+
+it("rejects invalid progress labels and contradictory completed rankings", () => {
+  const bad = { toString: null }
+  for (const job of [{ status: bad }, { prepareStageLabel: bad }, { metrics: { complexity: { level: bad } } }]) {
+    expect(classifyWorkerReply({ type: "progress", runId: "cur", job }, "cur").kind).toBe("invalid-progress")
+  }
+  const results = [{ rank: 1, score: 1, driveDiscs: fullSchemeDiscs() }]
+  for (const flags of [{ cancelled: true }, { error: { isError: true } }, { error: "failed" }]) {
+    expect(classifyWorkerReply({ type: "complete", runId: "cur", result: { results, ...flags } }, "cur").kind).toBe("invalid-terminal")
   }
 })
 

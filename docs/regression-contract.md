@@ -134,7 +134,7 @@
 ## 优化器
 
 - 目录复用以本次请求的目录和指纹为准。预估和正式搜索传入相同的有效指纹。首次发送、指纹改变或 Worker 重建时发送完整目录，复制或发送失败后下次请求必须能重试。无键的旧请求仍可用。携带新目录但不带键时清除旧键。省略目录却要求使用另一个键时，拒绝该任务。
-- 仅消费当前任务的消息。无效进度不得覆盖已有进度或延长等待时间。格式错误的预估或完成响应终止任务，保留上一次成功缓存。临时榜只读，最终榜要求六个不同号位、有效盘号、完整连续名次及正确排序。旧榜恢复单独遵守[优化结果缓存](local-data.md#优化结果缓存)。见[消息](../webapp/src/workers/optimizerProtocol.test.ts)、[会话](../webapp/src/workers/optimizerSession.test.ts)和[状态](../webapp/src/stores/optimizer.test.ts)回归。
+- 仅消费当前任务的消息。无效进度不得覆盖已有进度或延长等待时间。格式错误的预估或完成响应终止任务，保留上一次成功缓存。临时榜在最终结果与返回条件全部通过检查前始终只读。错误、取消或条件无法解析时，清空临时榜，不覆盖上次成功缓存。最终榜要求六个不同号位、有效盘号、完整连续名次及正确排序。旧榜恢复单独遵守[优化结果缓存](local-data.md#优化结果缓存)。见[消息](../webapp/src/workers/optimizerProtocol.test.ts)、[会话](../webapp/src/workers/optimizerSession.test.ts)和[状态](../webapp/src/stores/optimizer.test.ts)回归。
 - 先用固定盘号的穷举核对排名，再用[双四件套压力基准](../benchmarks/optimizer-branch-pressure.mjs)评估工作量。运行 `node benchmarks/optimizer-branch-pressure.mjs` 只做预估。增加 `--run --scale large --dist spread --quality both --order both --budget-ms 4000` 比较套装顺序，改用 `--dist all-eligible` 测试高命中率。按预计组合量、实际评分量、首次出现前十及取消响应区分。采样时间仅供诊断，取消后的结果不得计作完整榜单。
 
 - 硬下限与优先级共用[属性定义](../core/optimizer-stats.js)，保留各自的输入校验和职业过滤方式。缺少职业信息时，优先级保留所有支持项，硬下限仅展示通用项。旧比例输入、界面百分点和面板回能分别测试。见[属性与单位](../webapp/src/utils/optimizerMinimums.test.ts)、[偏好回读](../webapp/src/stores/optimizer-preferences.test.ts)和[存档兼容规则](local-data.md)。

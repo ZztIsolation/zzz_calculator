@@ -1,4 +1,3 @@
-import { driveDiscImportFingerprint } from "@core/drive-disc-import/transaction-plan.js"
 import { useCustomPanelStore } from "@/stores/custom-panel"
 import { setWorkbenchMode } from "@runtime/workbench-mode"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
@@ -811,7 +810,7 @@ describe("WorkbenchView runtime state & persistence guards", () => {
       const entry = {
         calculationSemanticsVersion: 9, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
         completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
-        catalogFingerprint: driveDiscImportFingerprint(catalogStore.meta),
+        catalogFingerprint: catalogStore.optimizerFingerprint,
         resultSchemes: [{ rank: 1, score: 200, driveDiscs: sampleDiscs("deleted") }, { rank: 2, score: 100, driveDiscs: discs }],
       }
       localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
@@ -1352,7 +1351,7 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     }
     vi.stubGlobal("Worker", WorkerStub)
     try {
-      const fp = driveDiscImportFingerprint(catalogStore.meta)
+      const fp = catalogStore.optimizerFingerprint
       optimizerStore.setCatalogFingerprint(fp)
       optimizerStore.fourPieceSetIds = [firstSet.id]
       const input = { ...buildStore.buildInput(catalogStore.catalog, catalogStore.meta, []), ownerId: "default" }

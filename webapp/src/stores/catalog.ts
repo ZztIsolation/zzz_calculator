@@ -1,5 +1,7 @@
 import { defineStore } from "pinia"
 import { markRaw } from "vue"
+import { toWireCatalog } from "@core/calculator-core.js"
+import { driveDiscImportFingerprint } from "@core/drive-disc-import/transaction-plan.js"
 import { invalidateCatalogCache, loadCatalog, loadMeta } from "@runtime/catalog-loader.js"
 import { auditIconCoverage } from "@/utils/assets"
 
@@ -12,6 +14,10 @@ export const useCatalogStore = defineStore("catalog", {
     error: "",
   }),
   getters: {
+    // Compute once per loaded catalog. UI metadata omits scoring inputs such as level60.
+    optimizerFingerprint: state => state.catalog
+      ? "catalog:" + driveDiscImportFingerprint(toWireCatalog(state.catalog))
+      : "",
     agents: state => state.meta?.agents ?? [],
     teammates: state => state.meta?.displayTeammateCombatBuffGroups
       ?? state.meta?.teammateCombatBuffGroups
