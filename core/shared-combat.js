@@ -18,14 +18,12 @@ import {
 } from "./effectRuleTargets.js"
 import {
     evaluateInCombatFormulaRule,
-    formulaSourceValue,
     formulaParameterValues,
-    applyFormulaSourceBounds,
     isInCombatFormulaRule,
     isOutOfCombatFormulaRule,
     materializeFormulaRuleForModificationLevel,
     parseFormulaSourceBound,
-    parseFormulaSourceBounds,
+    prepareFormulaSourceInput,
 } from "./effectFormula.js"
 import {
     CUSTOM_BUFF_GROUPS,
@@ -1668,15 +1666,7 @@ export function storedEffectRuleText(rule, runtime, effect, meta, displayContext
             const panel = displayContext?.outOfCombatPanel
             if (panel && typeof panel === "object") {
                 try {
-                    const sourceResult = formulaSourceValue(rule, panel)
-                    const sourceBounds = parseFormulaSourceBounds(source)
-                    const sourceValue = applyFormulaSourceBounds(
-                        sourceResult.sourceValue,
-                        sourceBounds.min,
-                        sourceBounds.max,
-                        source.integer === true,
-                        0,
-                    )
+                    const { sourceValue } = prepareFormulaSourceInput(rule, { panel, readsPanel: true, boundDir: 0 })
                     const formulaValue = evaluateFormulaExpression(rule.formula?.expression ?? "", {
                         [source.variable ?? "x"]: sourceValue,
                         ...parameters,
@@ -1809,14 +1799,12 @@ export function storedEffectRuleText(rule, runtime, effect, meta, displayContext
             }
             return `${text}${ruleTargetText(rule, meta)}${requirementText}${coverageText}`
         }
-        const sourceBounds = parseFormulaSourceBounds(source)
-        const sourceValue = applyFormulaSourceBounds(
-            ruleRuntime.sourceValue ?? source.defaultValue ?? 0,
-            sourceBounds.min,
-            sourceBounds.max,
-            source.integer === true,
-            0,
-        )
+        const { sourceValue } = prepareFormulaSourceInput(rule, {
+            runtimeValue: ruleRuntime.sourceValue,
+            fallbackSourceValue: 0,
+            readsPanel: false,
+            boundDir: 0,
+        })
         const expression = rule.formula?.expression ?? ""
         try {
             const finalValue = evaluateFormulaExpression(expression, {

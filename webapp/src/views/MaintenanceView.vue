@@ -18,6 +18,7 @@ import {
   displayLabelForRecord,
   displayMetaForRecord,
   fieldLabel,
+  hasCompleteMainStatPools,
   maskedPreview,
   prepareDraft,
   normalizeVelinaReleaseConfig,
@@ -582,6 +583,22 @@ async function fetchCatalog() {
     throw new Error("运行目录暂未更新，请检查目录文件后刷新。")
   }
   catalog.value = payload.data
+}
+
+let retryingCatalogMeta = false
+async function retryCatalogMeta(done?: (message: string) => void) {
+  if (retryingCatalogMeta) return
+  retryingCatalogMeta = true
+  try {
+    if (needsRebuild.value) await rebuildCatalog()
+    await fetchCatalog()
+    catalogStore.invalidate()
+    done?.(hasCompleteMainStatPools(catalog.value?.meta?.statRules) ? "" : "主属性列表重新加载失败，请稍后再试")
+  } catch {
+    done?.("主属性列表重新加载失败，请稍后再试")
+  } finally {
+    retryingCatalogMeta = false
+  }
 }
 
 async function load() {
@@ -1297,6 +1314,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", warnBeforeUnloa
           @change="markDraftChanged"
           @select-buff="selectBuff"
           @add-buff="addTeammateBuff"
+          @retry-catalog="retryCatalogMeta"
         />
 
         <details v-if="draft" class="save-preview">

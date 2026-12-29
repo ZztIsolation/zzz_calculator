@@ -23,6 +23,7 @@ import { loadEnkaMappingSnapshot } from "./enkaMapping.js"
 import { parseEnkaShowcase } from "../core/enka-import/parse-enka.js"
 import { mapShowcaseToCatalog } from "../core/enka-import/entity-mapping.js"
 import { analyzeDriveDiscStatDiffs, analyzeDriveDiscStatGains, analyzeDriveDiscSubstats } from "../core/driveDiscAnalysis-core.js"
+import { preferredMainStatSource, mainStatSlotValues } from "../core/preferred-main-stats.js"
 import { OptimizerCancelledError, optimizeDriveDiscs, optimizeDriveDiscsAsync, previewDriveDiscOptimization } from "./driveDiscOptimizer.js"
 import {
     accountSummary,
@@ -1041,13 +1042,10 @@ function cleanPreferredDriveDiscs(preferredDriveDiscs = null) {
             || defaultFourPieceBuffRuntimeInputs === null
             || Array.isArray(defaultFourPieceBuffRuntimeInputs)
             || Object.keys(defaultFourPieceBuffRuntimeInputs).length > 0)
-    const source = preferredDriveDiscs.mainStatLimits
-        ?? preferredDriveDiscs.mainStats
-        ?? preferredDriveDiscs
+    const source = preferredMainStatSource(preferredDriveDiscs)
     const mainStatLimits = {}
     for (const slot of ["4", "5", "6"]) {
-        const raw = source?.[slot] ?? source?.[Number(slot)] ?? []
-        const values = Array.isArray(raw) ? raw : raw ? [raw] : []
+        const values = mainStatSlotValues(source, slot)
         mainStatLimits[slot] = [...new Set(values.filter(Boolean).map(String))]
     }
     const hasMainStatLimits = Object.values(mainStatLimits).some(values => values.length)

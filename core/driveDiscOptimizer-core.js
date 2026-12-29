@@ -11,10 +11,11 @@ import {
     meetsReachTarget,
 } from "./optimizer-objectives.js"
 import { fixedScoreCapabilities } from "./fixed-score-capabilities.js"
-import { isPercentPanelStat } from "./panelStats.js"
+import { convertOptimizerUnitValue } from "./optimizer-stats.js"
 import { createInCombatPanelCalculator } from "./calculator-core.js"
 import { toCalculatorDriveDisc } from "./drive-disc-core.js"
 import { driveDiscUsageStateForAgent } from "./inventory-model.js"
+import { preferredMainStatSource, mainStatSlotValues } from "./preferred-main-stats.js"
 
 function browserAvailableParallelism() {
     return Math.max(1, Number(globalThis.navigator?.hardwareConcurrency ?? 1))
@@ -878,9 +879,7 @@ function removeDominatedDiscs(discs, relevantStatIds = null) {
 }
 
 function mainStatValuesForSlot(mainStatLimits = {}, slot) {
-    const raw = mainStatLimits[String(slot)] ?? mainStatLimits[slot] ?? []
-    const values = Array.isArray(raw) ? raw : raw ? [raw] : []
-    return values.filter(Boolean).map(String)
+    return mainStatSlotValues(mainStatLimits, slot).filter(Boolean).map(String)
 }
 
 function normalizeMainStatLimits(mainStatLimits = {}) {
@@ -897,10 +896,7 @@ function passesMainStatLimit(disc, limits) {
 }
 
 function preferredMainStatLimitsForAgent(agent = {}) {
-    const source = agent.preferredDriveDiscs?.mainStatLimits
-        ?? agent.preferredDriveDiscs?.mainStats
-        ?? agent.preferredDriveDiscs
-        ?? {}
+    const source = preferredMainStatSource(agent?.preferredDriveDiscs)
     return Object.fromEntries([4, 5, 6].map(slot => [String(slot), mainStatValuesForSlot(source, slot)]))
 }
 
@@ -1181,9 +1177,7 @@ function normalizedMinimumValue(stat, value, percentUnit) {
 
     // Browser fields use percentage points, including 0.1% and 1%. Unmarked
     // callers retain the historical ratio-or-points convention.
-    return isPercentPanelStat(stat) && (percentUnit === "percent" || Math.abs(numeric) > 1)
-        ? numeric / 100
-        : numeric
+    return convertOptimizerUnitValue(stat, numeric, percentUnit)
 }
 
 // Decimal percentage inputs and accumulated panel values can differ by a

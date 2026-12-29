@@ -2964,4 +2964,186 @@ describe("optimizer store", () => {
       expect(store.error).toBe("其他优化错误（含动态优化目标文本也不应被误清）")
     })
   })
+
+  describe("priority scene combinations", () => {
+    beforeEach(() => { localStorage.clear() })
+
+    it("keeps draft order, dedupes and caps four stat rules plus output, and rejects output-only priority mode", () => {
+      const store = useOptimizerStore()
+      store.applyAdvancedSettings({
+        objectiveMode: "priority",
+        prioritiesSource: "manual",
+        optimizationPriorities: [
+          { type: "reach", stat: "hp", value: 26000 },
+          { type: "maximize", stat: "energyRegen" },
+          { type: "maximize", stat: "energyRegen" },
+          { type: "reach", stat: "hp", value: 24000 },
+          { type: "reach", stat: "atk", value: 3000 },
+          { type: "maximize", stat: "hp" },
+          { type: "maximize", stat: "def" },
+        ],
+      })
+      const expected = [
+        { type: "reach", stat: "hp", value: 26000 },
+        { type: "maximize", stat: "energyRegen" },
+        { type: "reach", stat: "atk", value: 3000 },
+        { type: "maximize", stat: "hp" },
+        { type: "output" },
+      ]
+      expect(store.objectiveMode).toBe("priority")
+      expect(store.optimizationPriorities).toEqual(expected)
+      expect(store.settings.optimizationPriorities).toEqual(expected)
+      expect(store.modalConfig.optimizationPriorities).toEqual(expected)
+
+      store.applyAdvancedSettings({ objectiveMode: "priority", optimizationPriorities: [{ type: "output" }] })
+      expect(store.objectiveMode).toBe("damage")
+      expect(store.settings.optimizationPriorities).toEqual([])
+      expect(store.modalConfig.optimizationPriorities).toEqual([])
+    })
+
+    it("filters legacy saved manual rules by agent specialty but keeps edit-draft rules unfiltered", () => {
+      const agent = {
+        id: "attack-specialty-agent",
+        specialty: "attack",
+        preferredDriveDiscs: { defaultSetId: "woodpecker_electro" },
+      }
+      localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
+        version: 4,
+        currentAgentId: agent.id,
+        byAgent: {
+          [agent.id]: {
+            objectiveMode: "priority",
+            objectiveModeSource: "manual",
+            prioritiesSource: "manual",
+            optimizationPriorities: [
+              { type: "maximize", stat: "sheerForce" },
+              { type: "maximize", stat: "atk" },
+              { type: "output" },
+            ],
+          },
+        },
+      }))
+      const store = useOptimizerStore()
+      store.loadAgentSettings(agent, catalog)
+      expect(store.prioritiesSource).toBe("manual")
+      expect(store.optimizationPriorities).toEqual([
+        { type: "maximize", stat: "atk" },
+        { type: "output" },
+      ])
+
+      store.applyAdvancedSettings({
+        objectiveMode: "priority",
+        prioritiesSource: "manual",
+        optimizationPriorities: [{ type: "maximize", stat: "sheerForce" }, { type: "output" }],
+      })
+      expect(store.optimizationPriorities).toEqual([
+        { type: "maximize", stat: "sheerForce" },
+        { type: "output" },
+      ])
+    })
+
+    it("keeps priority order and source references in constraint fingerprints", async () => {
+      const store = useOptimizerStore()
+      const agent = { id: "fp-order-agent", preferredDriveDiscs: { defaultSetId: "woodpecker_electro" } }
+      const priorities = [
+        { type: "reach", stat: "hp", value: 26000 },
+        { type: "maximize", stat: "energyRegen" },
+        { type: "output" },
+      ]
+      store.initialize(catalog, agent)
+      store.applyAdvancedSettings({ objectiveMode: "priority", optimizationPriorities: priorities, prioritiesSource: "manual" })
+      const pending = store.run(catalog, inventoryStore(), optimizerInput())
+      const worker = MockWorker.instances.at(-1)!
+      worker.emit({
+        type: "complete",
+        runId: worker.messages.at(-1).runId,
+        result: {
+          settings: store.settings,
+          metrics: { evaluated: 1, estimatedCombinationCount: 1 },
+          results: [{
+            rank: 1,
+            score: 12345,
+            rankingValues: [1, 0, 2.88, 12345],
+            objectiveValues: { hp: 26000, energyRegen: 2.88 },
+            driveDiscs: inventoryStore().driveDiscs,
+          }],
+        },
+      })
+      await pending
+      expect(store.status).toBe("done")
+      expect(store.resultSchemes).toHaveLength(1)
+      expect(store.resultsAreStale).toBe(false)
+      expect(store.completedSettings.optimizationPriorities).toEqual(priorities)
+
+      store.applyAdvancedSettings({
+        objectiveMode: "priority",
+        optimizationPriorities: [priorities[1], priorities[0]],
+      })
+      expect(store.resultsAreStale).toBe(true)
+      expect(store.settings.optimizationPriorities).toEqual([priorities[1], priorities[0], { type: "output" }])
+
+      store.applyAdvancedSettings({ objectiveMode: "priority", optimizationPriorities: priorities })
+      expect(store.resultsAreStale).toBe(false)
+
+      store.applyAdvancedSettings({
+        objectiveMode: "priority",
+        optimizationPriorities: [
+          { type: "reach", stat: "hp", targetSource: { kind: "mechanismCap", mechanismId: "source_a" } },
+          { type: "maximize", stat: "energyRegen" },
+        ],
+      })
+      expect(store.resultsAreStale).toBe(true)
+      expect(store.modalConfig.optimizationPriorities[0].targetSource).toEqual({ kind: "mechanismCap", mechanismId: "source_a" })
+      expect(store.settings.optimizationPriorities[0].targetSource).toEqual({ kind: "mechanismCap", mechanismId: "source_a" })
+
+      store.setObjectiveMode("damage", undefined, agent.id)
+      expect(store.objectiveMode).toBe("damage")
+      expect(store.settings.optimizationPriorities).toEqual([])
+      const expectedDormant = [
+        { type: "reach", stat: "hp", targetSource: { kind: "mechanismCap", mechanismId: "source_a" } },
+        { type: "maximize", stat: "energyRegen" },
+        { type: "output" },
+      ]
+      expect(store.modalConfig.optimizationPriorities).toEqual(expectedDormant)
+      const persisted = JSON.parse(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")!).byAgent[agent.id]
+      expect(persisted.objectiveMode).toBe("damage")
+      expect(persisted.optimizationPriorities).toEqual(expectedDormant)
+    })
+
+    it("keeps legacy fixed numeric manual priorities compatible across save, reload and fingerprint comparison", () => {
+      const agent = { id: "legacy-numeric-prio", specialty: "anomaly" }
+      localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
+        version: 4,
+        currentAgentId: agent.id,
+        byAgent: {
+          [agent.id]: {
+            objectiveMode: "priority",
+            objectiveModeSource: "manual",
+            prioritiesSource: "manual",
+            optimizationPriorities: [
+              { type: "reach", stat: "atk", value: 3000 },
+              { type: "maximize", stat: "atk" },
+              { type: "maximize", stat: "atk" },
+            ],
+          },
+        },
+      }))
+      const store = useOptimizerStore()
+      store.initialize(catalog, agent)
+      const expected = [
+        { type: "reach", stat: "atk", value: 3000 },
+        { type: "maximize", stat: "atk" },
+        { type: "output" },
+      ]
+      expect(store.optimizationPriorities).toEqual(expected)
+      expect(store.settings.optimizationPriorities).toEqual(expected)
+
+      setActivePinia(createPinia())
+      const reloaded = useOptimizerStore()
+      reloaded.initialize(catalog, agent)
+      expect(reloaded.prioritiesSource).toBe("manual")
+      expect(reloaded.optimizationPriorities).toEqual(expected)
+      expect(reloaded.settings.optimizationPriorities).toEqual(expected)
+    })
+  })
 })

@@ -500,6 +500,20 @@ function baseDirectDamage(element = "physical", extra = {}) {
     }, { includeGains: false })
     assert.equal(invalidAnalysis.mainStatDiffsBySlot["5"].status, "invalidBaseline", "deducting 30% fireDmg from 0% marked invalidBaseline")
     assert.equal(invalidAnalysis.mainStatDiffsBySlot["5"].invalidReason, "fireDmg", "invalidReason identifies fireDmg")
+
+    const recommendedFlags = preferredDriveDiscs => {
+        const agent = catalog.agentsMap.get(ellenInput.agentId)
+        const nextAgent = { ...agent, preferredDriveDiscs }
+        const agentsMap = new Map(catalog.agentsMap)
+        agentsMap.set(agent.id, nextAgent)
+        return analyzeCustomPanel({ ...catalog, agentsMap }, ellenInput, { includeGains: false }).mainStatDiffsBySlot["5"]
+    }
+    const trimmedDup = recommendedFlags({ mainStatLimits: { 5: [" fireDmg ", "fireDmg"] } })
+    assert.equal(trimmedDup.candidates.find(c => c.stat === "fireDmg").recommended, true, "recommended flag trims and dedups preferred entries")
+    assert.equal(trimmedDup.candidates.find(c => c.stat === "physicalDmg").recommended, false, "non-preferred candidate stays unflagged")
+    assert.ok(trimmedDup.candidates.some(c => c.stat === "physicalDmg"), "preferred recommendations do not filter out alternative candidates")
+    assert.equal(recommendedFlags({ mainStats: { 5: ["physicalDmg"] } }).candidates.find(c => c.stat === "physicalDmg").recommended, true, "legacy mainStats fallback flags recommendation")
+    assert.ok(recommendedFlags({ mainStatLimits: { 5: [] } }).candidates.every(c => !c.recommended), "explicit empty recommendation leaves candidates unrestricted and unflagged")
 }
 
 // 8. Luminescence agent (Remielle Dan): score objective, WhiteBox danOutOfCombatAtk vs danAnomalyProficiency

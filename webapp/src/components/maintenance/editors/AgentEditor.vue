@@ -28,13 +28,13 @@ import {
   ATTACK_TYPE_OPTIONS, ATTRIBUTE_OPTIONS, CORE_SKILL_LEVELS, DIRECT_DAMAGE_ELEMENT_OPTIONS, RARITY_OPTIONS, SCOPE_OPTIONS, SPECIALTY_OPTIONS,
   categoryOptions, defaultCalculationEvent, moveOptions, option,
 } from "../maintenance-options"
-import { internalId, textOf } from "../maintenance-model"
+import { hasCompleteMainStatPools, internalId, textOf } from "../maintenance-model"
 import { statLabel, storedStatLabel } from "@/utils/format"
 import { SYSTEM_MANAGED_SKILL_GROUP_COUNTS } from "@core/maintenanceValidation.js"
 import { effectRules, effectRuleId } from "@core/shared-combat.js"
 
 const props = defineProps<{ model: any, catalog: any, disabled?: boolean }>()
-const emit = defineEmits<{ change: [] }>()
+const emit = defineEmits<{ change: [], retryCatalog: [done?: (message: string) => void] }>()
 const showDefaultLoopModal = ref(false)
 const showClearDefaultLoopConfirm = ref(false)
 
@@ -45,11 +45,16 @@ const LEVEL_FIELDS = [
   ["energyRegen", "能量自动回复%"], ["penRatio", "穿透率%"],
 ]
 
-const MAIN_STAT_OPTIONS: Record<number, any[]> = {
-  4: [option("critRate", "暴击率"), option("critDmg", "暴击伤害"), option("anomalyProficiency", "异常精通"), option("atkPct", "攻击力%"), option("hpPct", "生命值%"), option("defPct", "防御力%")],
-  5: [option("physicalDmg", "物理伤害%"), option("fireDmg", "火属性伤害%"), option("iceDmg", "冰属性伤害%"), option("electricDmg", "电属性伤害%"), option("etherDmg", "以太伤害%"), option("windDmg", "风属性伤害%"), option("penRatio", "穿透率"), option("atkPct", "攻击力%"), option("hpPct", "生命值%"), option("defPct", "防御力%")],
-  6: [option("anomalyMastery", "异常掌控"), option("energyRegen", "能量自动回复"), option("impact", "冲击力"), option("atkPct", "攻击力%"), option("hpPct", "生命值%"), option("defPct", "防御力%")],
-}
+const MAIN_STAT_DISPLAY_ORDER: Array<{ value: string, label: string }> = [
+  { value: "critRate", label: "暴击率" }, { value: "critDmg", label: "暴击伤害" }, { value: "anomalyProficiency", label: "异常精通" },
+  { value: "anomalyMastery", label: "异常掌控" }, { value: "energyRegen", label: "能量自动回复" }, { value: "impact", label: "冲击力" },
+  { value: "physicalDmg", label: "物理伤害%" }, { value: "fireDmg", label: "火属性伤害%" }, { value: "iceDmg", label: "冰属性伤害%" }, { value: "electricDmg", label: "电属性伤害%" }, { value: "etherDmg", label: "以太伤害%" }, { value: "windDmg", label: "风属性伤害%" },
+  { value: "penRatio", label: "穿透率" }, { value: "penFlat", label: "穿透值" },
+  { value: "atkPct", label: "攻击力%" }, { value: "hpPct", label: "生命值%" }, { value: "defPct", label: "防御力%" },
+]
+const MAIN_STAT_LABELS: Record<string, string> = Object.fromEntries(
+  MAIN_STAT_DISPLAY_ORDER.map(item => [item.value, item.label]),
+)
 
 function changed() { emit("change") }
 
@@ -172,6 +177,38 @@ function updatePreferredTwoPieceSetIds(value: any) {
 function preferredMainStatLimits(slot: number) {
   const limits = props.model.preferredDriveDiscs?.mainStatLimits?.[String(slot)]
   return Array.isArray(limits) ? limits : []
+}
+
+function mainStatLabel(stat: string) {
+  if (MAIN_STAT_LABELS[stat]) return MAIN_STAT_LABELS[stat]
+  const label = statLabel(stat, props.catalog?.meta)
+  return label && label !== stat ? label : "词条（无显示名）"
+}
+
+const mainStatPoolsReady = computed(() => hasCompleteMainStatPools(props.catalog?.meta?.statRules))
+const mainStatPoolReloadError = ref("")
+
+function reloadMainStatPools() {
+  mainStatPoolReloadError.value = ""
+  emit("retryCatalog", (message = "") => { mainStatPoolReloadError.value = message })
+}
+
+function preferredMainStatOptions(slot: number) {
+  if (!mainStatPoolsReady.value) return []
+  const pool: string[] = props.catalog?.meta?.statRules?.driveDisc?.mainStatPools?.[String(slot)] ?? []
+  const remaining = new Set<string>(pool)
+  const options: Array<{ value: string, label: string }> = []
+  for (const item of MAIN_STAT_DISPLAY_ORDER) {
+    if (remaining.delete(item.value)) options.push(item)
+  }
+  for (const stat of pool) {
+    if (remaining.delete(stat)) options.push({ value: stat, label: mainStatLabel(stat) })
+  }
+  return options
+}
+
+function preferredMainStatFallbackOption(value: string | number) {
+  return { value, label: mainStatLabel(String(value)) }
 }
 
 function updatePreferredMainStatLimits(slot: number, value: any) {
@@ -733,8 +770,12 @@ function addDefaultTeammate() {
       <div class="maintenance-grid">
         <label class="maintenance-field"><span>默认 4 件套</span><NSelect multiple filterable clearable :value="model.preferredDriveDiscs?.defaultSetIds ?? []" :options="driveDiscOptions()" :disabled="disabled" @update:value="changePreferredFourPieceSets($event)" /></label>
         <label class="maintenance-field"><span>默认 2 件套</span><NSelect multiple filterable clearable :value="preferredTwoPieceSetIds()" :options="driveDiscOptions()" :disabled="disabled" @update:value="updatePreferredTwoPieceSetIds($event)" /></label>
-        <label v-for="slot in [4, 5, 6]" :key="slot" class="maintenance-field"><span>{{ slot }} 号位主属性</span><NSelect multiple clearable :value="preferredMainStatLimits(slot)" :options="MAIN_STAT_OPTIONS[slot]" :disabled="disabled" @update:value="updatePreferredMainStatLimits(slot, $event)" /></label>
+        <label v-for="slot in [4, 5, 6]" :key="slot" class="maintenance-field"><span>{{ slot }} 号位主属性</span><NSelect multiple clearable placeholder="不限" :value="preferredMainStatLimits(slot)" :options="preferredMainStatOptions(slot)" :fallback-option="preferredMainStatFallbackOption" :disabled="disabled || !mainStatPoolsReady" @update:value="updatePreferredMainStatLimits(slot, $event)" /></label>
       </div>
+      <p v-if="!mainStatPoolsReady" class="main-stat-pool-notice" role="status" data-testid="main-stat-pool-notice">
+        <span>{{ mainStatPoolReloadError || "主属性列表暂不可用" }}</span>
+        <NButton size="small" data-testid="main-stat-pool-retry" @click="reloadMainStatPools">重新加载</NButton>
+      </p>
       <div v-if="fourPieceRuntimeEntries().length" class="maintenance-subcard">
         <header class="maintenance-section-head"><div><h4>推荐 4 件套默认触发参数</h4><p>仅用于优化器的手动配置；用户首次打开时采用这些值，之后可自行修改。</p></div></header>
         <article v-for="entry in fourPieceRuntimeEntries()" :key="entry.id" class="maintenance-subcard">
@@ -979,6 +1020,8 @@ function addDefaultTeammate() {
 .dynamic-preview-title { font-size: 12.5px; color: var(--app-text-secondary); min-width: 0; overflow-wrap: anywhere; }
 .dynamic-preview-tags { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .dynamic-preview-tags :deep(.n-tag) { max-width: 100%; height: auto; min-height: 22px; white-space: normal; }
+.main-stat-pool-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 8px 0 0; color: var(--app-text-secondary); font-size: 12.5px; }
+.main-stat-pool-notice span { min-width: 0; overflow-wrap: anywhere; }
 @container ui-layout (max-width: 680px) {
   .default-loop-summary { align-items: flex-start; flex-direction: column; }
   .default-loop-summary-tags { justify-content: flex-start; }

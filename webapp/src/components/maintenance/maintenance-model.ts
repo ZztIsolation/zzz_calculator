@@ -8,6 +8,7 @@ import { anomalySettlementTypes, normalizeLegacyEffectAppliesToInValue } from "@
 import { isAllowedInCombatFormulaOutput, migrateLegacyBloodMarrowWEngine } from "@core/effectFormula.js"
 import { isReleaseSettlement, isVelinaReleaseAgent, normalizeAnomalyReleaseEventForAgent } from "@core/anomalyRelease.js"
 import { isPercentPanelStat } from "@core/panelStats.js"
+import { preferredMainStatSource, mainStatSlotValues } from "@core/preferred-main-stats.js"
 import { outOfCombatPriorityStatLabel } from "@/utils/optimizerObjectives"
 
 export type ResourceValue =
@@ -440,6 +441,11 @@ export function normalizeVelinaReleaseConfig(config: any, agent: any) {
   }
 }
 
+export function hasCompleteMainStatPools(statRules: any): boolean {
+  const pools = statRules?.driveDisc?.mainStatPools
+  return Boolean(pools && [4, 5, 6].every(slot => Array.isArray(pools[String(slot)]) && pools[String(slot)].length > 0))
+}
+
 export function prepareDraft(resource: ResourceValue, input: any): any {
   const cloned = deepClone(input ?? {})
   const migrated = resource === "w-engines" ? migrateLegacyBloodMarrowWEngine(cloned) : cloned
@@ -467,8 +473,10 @@ export function prepareDraft(resource: ResourceValue, input: any): any {
     item.preferredDriveDiscs.defaultFourPieceBuffRuntimeInputs ??= {}
     delete item.preferredDriveDiscs.defaultSetId
     delete item.preferredDriveDiscs.defaultSet
-    item.preferredDriveDiscs.mainStatLimits ??= {}
-    for (const slot of [4, 5, 6]) item.preferredDriveDiscs.mainStatLimits[String(slot)] ??= []
+    const mainStatSource = preferredMainStatSource(item.preferredDriveDiscs)
+    item.preferredDriveDiscs.mainStatLimits = Object.fromEntries(
+      [4, 5, 6].map(slot => [String(slot), [...mainStatSlotValues(mainStatSource, slot)]]),
+    )
     item.importantSubStats ??= []
     item.importantPanelStats ??= []
     item.combatBuffs ??= { corePassive: null, additionalAbility: null, skillBuffs: [], cinemaBuffs: [] }

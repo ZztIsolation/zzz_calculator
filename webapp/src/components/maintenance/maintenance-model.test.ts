@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import combatBuffCatalog from "../../../../data/combat_buffs.json"
 import agentsCatalog from "../../../../data/agents.json"
 import { FIELD_BUFF_GAME_VERSIONS } from "@core/maintenanceValidation.js"
+import { mainStatSlotValues, preferredMainStatSource } from "@core/preferred-main-stats.js"
 import { cloneForCreate, ENUM_OPTIONS, maskedPreview, prepareDraft } from "./maintenance-model"
 import {
   agentOptions, buffCandidates, DAMAGE_ELEMENT_OPTIONS, DIRECT_DAMAGE_ELEMENT_OPTIONS, effectSummary, EVENT_STATS, PANEL_STATS, statOptions,
@@ -31,6 +32,31 @@ describe("maintenance structured model", () => {
     expect(runtimeDraft.preferredDriveDiscs.defaultFourPieceBuffRuntimeInputs["driveDisc4pc:four.self"].effects.effect.coverage).toBe(0.5)
     expect(maskedPreview(draft, sets).preferredDriveDiscs).toMatchObject({ "默认 4 件套": ["四件套甲"], "默认 2 件套": ["充能套装"] })
     expect(JSON.stringify(maskedPreview(draft, sets))).not.toContain("defaultTwoPieceSetIds")
+  })
+
+  it("materializes all three preferred main-stat formats by source priority without mutating input or linking cycles", () => {
+    const rina = agentsCatalog.agents.find(agent => agent.id === "rina")!
+    const cases: Array<[Record<string, any>, string[]]> = [
+      [{ mainStats: { 5: ["penRatio"] } }, ["penRatio"]],
+      [{ 5: "penRatio" }, ["penRatio"]],
+      [{ mainStatLimits: { 5: [] }, mainStats: { 5: ["penRatio"] } }, []],
+      [{ mainStatLimits: { 5: "penRatio" } }, ["penRatio"]],
+      [{ mainStatLimits: { 5: ["penRatio"] }, mainStats: { 5: ["atkPct"] } }, ["penRatio"]],
+    ]
+    for (const [pref, slot5] of cases) {
+      const input = structuredClone({ ...rina, preferredDriveDiscs: pref })
+      const beforeJson = JSON.stringify(input)
+      const draft = prepareDraft("agents", input)
+      expect(JSON.stringify(input)).toBe(beforeJson)
+      expect(draft.preferredDriveDiscs.mainStatLimits).toEqual({ 4: [], 5: slot5, 6: [] })
+      expect(mainStatSlotValues(preferredMainStatSource(draft.preferredDriveDiscs), 5)).toEqual(slot5)
+      expect(draft.preferredDriveDiscs.mainStatLimits).not.toBe(draft.preferredDriveDiscs)
+      expect(() => JSON.stringify(draft)).not.toThrow()
+      if (draft.preferredDriveDiscs.mainStats?.["5"]) {
+        expect(draft.preferredDriveDiscs.mainStatLimits["5"]).not.toBe(draft.preferredDriveDiscs.mainStats["5"])
+      }
+      expect(prepareDraft("agents", draft).preferredDriveDiscs.mainStatLimits).toEqual({ 4: [], 5: slot5, 6: [] })
+    }
   })
 
   it("offers skill multiplier rows as Buff modifier targets", () => {

@@ -13,6 +13,8 @@ import { optimizeDriveDiscsAsync } from "../backend/driveDiscOptimizer.js"
 import { createDriveDiscOptimizerRuntime } from "../core/driveDiscOptimizer-core.js"
 import {
     compileInitialMasteryAnomalyCritFormula,
+    compileInitialMasteryReleaseDamageFormula,
+    compileMonotonicInCombatFormula,
     evaluateInCombatFormulaRule,
     formulaExpressionVariables,
     formulaParameterNames,
@@ -607,5 +609,139 @@ for (const [label, mutate] of rejectedFioniRules) {
     )
 }
 assert.equal(compileInitialMasteryAnomalyCritFormula(), null, "Fioni compiler must reject a missing rule")
+
+// R07 minimal hand-calc: initial-mastery -> anomalyDamageBonus compiler bounds,
+// floor discontinuity boundDir, and fail-closed checks.
+{
+    const releaseRule = {
+        id: "r07-release-dmg",
+        type: "formula",
+        scope: "inCombat",
+        stat: "anomalyDamageBonus",
+        mode: "flat",
+        target: { kind: "anomaly", settlementTypes: ["attribute", "release"] },
+        source: { kind: "outOfCombatStat", stat: "anomalyMastery", unit: "storedValue", variable: "x", max: 160 },
+        formula: { expression: "clamp(max(floor(x) - 100, 0) * 0.5, 0, 40)", valueUnit: "storedPercent" },
+    }
+    const releaseFn = compileInitialMasteryReleaseDamageFormula(releaseRule)
+    assert.equal(typeof releaseFn, "function", "bounded release damage floor rule must compile")
+    approx(releaseFn(150.4, 0), 0.25, "release damage at 150.4 floors to 150 => 0.25")
+    approx(releaseFn(180, 0), 0.30, "release damage at 180 clamps source to max=160 => 0.30 (not 0.40)")
+    approx(releaseFn(150, 1), 0.25, "release damage upper bound at exact 150")
+    approx(releaseFn(150, -1), 0.245, "release damage lower bound at exact 150 steps conservatively down")
+    approx(releaseFn(150 - 1e-13, 1), 0.25, "release damage upper bound at 150-eps stays conservative at 0.25")
+    for (const [label, badSource] of [
+        ["null min", { min: null }],
+        ["boolean max", { max: false }],
+        ["inverted min>max", { min: 200, max: 100 }],
+    ]) {
+        assert.equal(
+            compileInitialMasteryReleaseDamageFormula({
+                ...releaseRule,
+                source: { ...releaseRule.source, ...badSource },
+            }),
+            null,
+            `release damage compiler must fail closed on ${label}`,
+        )
+    }
+}
+
+// R07 minimal hand-calc: bounded inCombatStat formula (min/max/integer/boundDir)
+// across evaluateInCombatFormulaRule, compiler, normal panel, preview, and dense/fixed parity.
+{
+    const boundedInCombatRule = {
+        id: "r07-bounded-incombat-cr",
+        type: "formula",
+        scope: "inCombat",
+        stat: "dmgBonus",
+        mode: "flat",
+        target: { kind: "default" },
+        source: {
+            kind: "inCombatStat",
+            stat: "critRate",
+            unit: "storedPercent",
+            variable: "x",
+            min: 100,
+            max: 110,
+            integer: true,
+            label: { zhCN: "局内暴击率" },
+        },
+        formula: {
+            expression: "max(x - 100, 0) * 2",
+            valueUnit: "storedPercent",
+            parameters: {},
+        },
+    }
+    const evaluated = evaluateInCombatFormulaRule(boundedInCombatRule, { critRate: 1.016 })
+    assert.equal(evaluated.rawSourceValue, 1.016, "inCombat rawSourceValue preserves unscaled unrounded decimal")
+    assert.equal(evaluated.sourceValue, 102, "inCombat sourceValue scales then rounds to integer 102")
+    approx(evaluated.formulaValue, 4, "inCombat formulaValue at rounded 102")
+    approx(evaluated.value, 0.04, "inCombat calc value at rounded 102")
+
+    const compiled = compileMonotonicInCombatFormula(boundedInCombatRule)
+    assert.ok(compiled, "bounded inCombatStat formula must compile")
+    approx(compiled.evaluate(1.016, 0), 0.04, "compiled inCombat at 1.016")
+    approx(compiled.evaluate(1.2, 0), 0.2, "compiled inCombat clamps to max=110 => 0.20")
+    approx(compiled.evaluate(0.8, 0), 0, "compiled inCombat clamps to min=100 => 0")
+    approx(compiled.evaluate(1.015 - 1e-13, 1), 0.04, "compiled inCombat upper bound at 101.5-eps rounds up to 102 => 0.04")
+    approx(compiled.evaluate(1.015 + 1e-13, -1), 0.02, "compiled inCombat lower bound at 101.5+eps rounds down to 101 => 0.02")
+    assert.equal(
+        compileMonotonicInCombatFormula({
+            ...boundedInCombatRule,
+            source: { ...boundedInCombatRule.source, min: null },
+        }),
+        null,
+        "compileMonotonicInCombatFormula must fail closed on explicit null min",
+    )
+
+    const boundedCat = cloneCatalog()
+    const claretAgent = boundedCat.agents.find(item => item.id === "claret")
+    claretAgent.combatBuffs.skillBuffs ??= []
+    const boundedBuff = {
+        id: "r07-bounded-cr-buff",
+        name: { zhCN: "R07 暴击率区间公式" },
+        description: { zhCN: "测试" },
+        scope: "inCombat",
+        effects: [boundedInCombatRule],
+    }
+    claretAgent.combatBuffs.skillBuffs.push(boundedBuff)
+    const normalizedBoundedCat = normalizeCatalog(boundedCat)
+    const boundedInput = {
+        agentId: "claret",
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        wEngineId: "zzz_wiki_2189",
+        wEngineModificationLevel: 5,
+        driveDiscs: [],
+        combatBuffs: {
+            activeBuffIds: ["agent:claret.corePassive", "agent:claret.skill.r07-bounded-cr-buff"],
+            manualStats: [{ stat: "critRate", value: 0.3, mode: "flat" }],
+        },
+        damage: {
+            events: [{ id: "r07-sharp", kind: "sharp", damageElement: "electric", skillMultiplier: 100, critMode: "expected" }],
+        },
+    }
+    const calc = createInCombatPanelCalculator(normalizedBoundedCat, boundedInput)
+    const ordinary = calc.calculate([], { round: false })
+    approx(ordinary.inCombat.panel.critRate, 1.016, "R07 bounded inCombat critRate setup = 101.6%")
+    approx(ordinary.inCombat.dynamicDmgBonus, 0.04, "R07 bounded inCombat dynamicDmgBonus = 4%")
+    const preview = storedEffectRuleText(
+        boundedInCombatRule,
+        defaultRuntimeForBuff(boundedBuff),
+        boundedBuff,
+        { agents: [], agentSkills: [] },
+        { inCombatPanel: ordinary.inCombat.panel },
+    )
+    assert.match(preview, /当前局内暴击率102%，通用伤害提升4%/u, `R07 bounded inCombat preview mismatch: ${preview}`)
+    const meta = calc.optimizerStatMetadata()
+    const statIds = [...new Set(meta.relevantStatIds)]
+    const values = new Float64Array(statIds.length)
+    const dense = calc.compileDensePanelScoreTarget({ statIds, setIds: [], setIndexById: new Map() })
+    assert.ok(dense, "R07 bounded inCombat dense target must compile")
+    const fixed = dense.compileForSetCounts(new Int16Array())
+    approx(calc.scoreOnlyFromSummary(new Map(), new Map()).finalDamage, ordinary.damage.totalFinalDamage, "R07 bounded inCombat summary parity")
+    approx(dense.scoreDense(values, new Int16Array()).finalDamage, ordinary.damage.totalFinalDamage, "R07 bounded inCombat dense parity")
+    approx(fixed.scoreScalar(values).finalDamage, ordinary.damage.totalFinalDamage, "R07 bounded inCombat fixed parity")
+}
 
 console.log("in-combat formula tests passed")

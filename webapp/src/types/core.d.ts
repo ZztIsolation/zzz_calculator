@@ -885,6 +885,18 @@ declare module "@core/optimizer-ranking.js" {
   export function compareTopResult(left: object, right: object): number
 }
 
+declare module "@core/optimizer-stats.js" {
+  export interface PriorityStatDefinition {
+    key: string
+    group: string
+    precision: number
+    step: number
+    specialty: string
+  }
+  export const SUPPORTED_PRIORITY_STATS: readonly PriorityStatDefinition[]
+  export function convertOptimizerUnitValue(stat: string, numeric: number, percentUnit?: string): number
+}
+
 declare module "@core/optimizer-objectives.js" {
   export type OptimizerObjectiveMode = "damage" | "priority"
   export interface OptimizationPriorityTargetSource {
@@ -928,13 +940,7 @@ declare module "@core/optimizer-objectives.js" {
     mechanismName: string | null
     unresolved?: boolean
   }
-  export interface PriorityStatDefinition {
-    key: string
-    group: string
-    precision: number
-    step: number
-    specialty: string
-  }
+  export type PriorityStatDefinition = import("@core/optimizer-stats.js").PriorityStatDefinition
   export const OPTIMIZER_OBJECTIVE_MODES: readonly OptimizerObjectiveMode[]
   export const PRIORITY_TARGET_SOURCE_KINDS: readonly string[]
   export const MAX_OPTIMIZATION_PRIORITIES: number
@@ -985,4 +991,10 @@ declare module "@core/optimizer-objectives.js" {
       uiTargetValue: number | null
     } | null
   }
+}
+
+declare module "@core/preferred-main-stats.js" {
+  export function preferredMainStatSource(preferredDriveDiscs: unknown): unknown
+  export function mainStatSlotValues(source: unknown, slot: string | number): unknown[]
+  export function preferredMainStatSlotValue(preferredDriveDiscs: unknown, slot: string | number): unknown
 }

@@ -137,7 +137,6 @@ import {
     compileMonotonicOutOfCombatFormula,
     evaluateInCombatFormulaRule,
     formulaParameterValues,
-    formulaSourceValue,
     isAllowedInCombatFormulaOutput,
     isAllowedInCombatFormulaSourceStat,
     isAllowedInCombatFormulaSourceType,
@@ -147,8 +146,8 @@ import {
     isInitialMasteryAnomalyCritRule,
     isInitialMasteryReleaseDamageRule,
     migrateLegacyBloodMarrowWEngine,
-    normalizeFormulaSourceInput,
     parseFormulaSourceBounds,
+    prepareFormulaSourceInput,
 } from "./effectFormula.js"
 
 const BONUS_KEY_MAP = {
@@ -1361,20 +1360,27 @@ function resolveEffectRule(rule, effect, runtimeInput = {}, modifierContext = {}
         const source = rule.source ?? {}
         const variable = source.variable ?? "x"
         const readsOutOfCombatPanel = source.kind === "outOfCombatStat"
-        const panelSource = readsOutOfCombatPanel
-            ? formulaSourceValue(rule, modifierContext.outOfCombat?.panel)
-            : null
-        const inputSourceValue = readsOutOfCombatPanel
-            ? panelSource.sourceValue
-            : Number(runtime.sourceValue ?? source.defaultValue ?? rule.defaultSourceValue ?? 0)
-        const { rawSourceValue, sourceValue } = normalizeFormulaSourceInput(inputSourceValue, source, 0)
+        const preparedSource = prepareFormulaSourceInput(rule, {
+            panel: readsOutOfCombatPanel ? modifierContext.outOfCombat?.panel : null,
+            runtimeValue: readsOutOfCombatPanel ? undefined : runtime.sourceValue,
+            fallbackSourceValue: rule.defaultSourceValue ?? 0,
+            readsPanel: readsOutOfCombatPanel,
+            boundDir: 0,
+        })
+        const { rawSourceValue, sourceValue, sourceUnit, bounds } = preparedSource
         const expression = rule.formula?.expression ?? ""
         const parameterValues = formulaParameterValues(rule)
         let formulaValue
         if (modifierContext.upperBoundRounding === true && readsOutOfCombatPanel) {
             const compiled = compileMonotonicFormulaExpression(expression, variable, parameterValues)
             if (compiled) {
-                const { sourceValue: bumpedSource } = normalizeFormulaSourceInput(inputSourceValue, source, 1)
+                const bumpedSource = applyFormulaSourceBounds(
+                    preparedSource.inputSourceValue,
+                    bounds.min,
+                    bounds.max,
+                    source.integer === true,
+                    1,
+                )
                 formulaValue = compiled(bumpedSource, 1)
             }
         }
@@ -1392,7 +1398,7 @@ function resolveEffectRule(rule, effect, runtimeInput = {}, modifierContext = {}
             variable,
             rawSourceValue,
             sourceValue,
-            sourceUnit: readsOutOfCombatPanel ? panelSource.sourceUnit : source.unit ?? "storedValue",
+            sourceUnit,
             expression,
             valueUnit: rule.formula?.valueUnit ?? "storedValue",
             formulaValue,

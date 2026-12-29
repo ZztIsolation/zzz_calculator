@@ -28,6 +28,7 @@ import {
   type OptimizerObjectiveMode,
 } from "@core/optimizer-objectives.js"
 import { compareTopResult, RESULT_LIMIT } from "@core/optimizer-ranking.js"
+import { preferredMainStatSlotValue } from "@core/preferred-main-stats.js"
 import { readSafeJson } from "@runtime/storage-guard.js"
 
 type OptimizerStatus = "idle" | "estimating" | "preparing" | "running" | "cancelling" | "cancelled" | "done" | "error"
@@ -162,6 +163,24 @@ function filterValidSchemes(schemes: any[], liveContent: ReadonlyMap<string, str
   return normalizedSchemes
 }
 
+// Shared edit/cache normalization keeps unresolved target sources; only saved manual preferences pass agent.
+function normalizePrioritiesPreservingSources(raw: unknown, agent?: unknown) {
+  return normalizeOptimizationPriorities(raw, {
+    agent,
+    ensureOutputTail: true,
+    preserveUnknownSources: true,
+  })
+}
+
+// Retains the normalized rules even when damage mode wins; outbound settings and fingerprints strip them.
+function resolvePrioritiesWithMode(mode: OptimizerObjectiveMode, rawPriorities: unknown) {
+  const optimizationPriorities = normalizePrioritiesPreservingSources(rawPriorities)
+  const objectiveMode: OptimizerObjectiveMode = hasActivePriorityObjectives(mode, optimizationPriorities)
+    ? "priority"
+    : "damage"
+  return { objectiveMode, optimizationPriorities }
+}
+
 function hasValidPriorityResultMetadata(rows: any[], expectedSettings: any): boolean {
   if (
     expectedSettings?.objectiveMode !== "priority"
@@ -169,10 +188,7 @@ function hasValidPriorityResultMetadata(rows: any[], expectedSettings: any): boo
   ) {
     return true
   }
-  const normalized = normalizeOptimizationPriorities(expectedSettings.optimizationPriorities, {
-    ensureOutputTail: true,
-    preserveUnknownSources: true,
-  })
+  const normalized = normalizePrioritiesPreservingSources(expectedSettings.optimizationPriorities)
   const expectedLength = rankingVectorLength(normalized as any)
   const expectedStats = priorityStatKeys(normalized)
   if (expectedLength <= 0) {
@@ -347,10 +363,7 @@ function parseSubmittedIntentFromFingerprint(fingerprint: unknown): {
       if (!Array.isArray(parsed.optimizationPriorities)) {
         return { valid: false, fpObj: parsed, objectiveMode: "priority", optimizationPriorities: [] }
       }
-      const normalized = normalizeOptimizationPriorities(parsed.optimizationPriorities, {
-        ensureOutputTail: true,
-        preserveUnknownSources: true,
-      })
+      const normalized = normalizePrioritiesPreservingSources(parsed.optimizationPriorities)
       if (!hasActivePriorityObjectives("priority", normalized)) {
         return { valid: false, fpObj: parsed, objectiveMode: "priority", optimizationPriorities: [] }
       }
@@ -508,6 +521,20 @@ function buildPriorityResolveOptions(workerInputCheck: any, catalogAgent: any) {
   }
 }
 
+const UNRESOLVED_SUBMIT_PRIORITY_MESSAGE = "存在已失效的动态优化目标，无法执行优化。请打开优化条件修正或恢复推荐，或切换为伤害优先模式。"
+
+function inspectSubmitPriorities(workerInput: any, catalog: any) {
+  const catalogAgent = catalog?.agentsMap?.get?.(workerInput.agentId)
+    ?? catalog?.agents?.find?.((item: any) => item?.id === workerInput.agentId)
+  const priorities = workerInput.settings?.optimizationPriorities
+  const priorityActive = hasActivePriorityObjectives(workerInput.settings?.objectiveMode, priorities)
+  const priorityResolveOptions = buildPriorityResolveOptions(workerInput, catalogAgent)
+  const unresolvedPriorities = catalogAgent && priorityActive
+    ? findUnresolvedPriorityRules(priorities, priorityResolveOptions)
+    : []
+  return { priorityActive, priorityResolveOptions, unresolvedPriorities }
+}
+
 function optimizerSettingsFingerprint(settings: any = {}) {
   const mainStatLimits = cleanMainStatLimits(settings.explicitMainStatLimits ?? settings.mainStatLimits)
   const objectiveMode: OptimizerObjectiveMode = settings.objectiveMode === "priority" ? "priority" : "damage"
@@ -548,17 +575,11 @@ function optimizerCalculationInputFingerprint(input: any = {}) {
 }
 
 function settingsFromState(state: any) {
-  const normalizedPriorities = normalizeOptimizationPriorities(state.optimizationPriorities, {
-    ensureOutputTail: true,
-    preserveUnknownSources: true,
-  })
-  const objectiveMode: OptimizerObjectiveMode = hasActivePriorityObjectives(state.objectiveMode, normalizedPriorities)
-    ? "priority"
-    : "damage"
+  const { objectiveMode, optimizationPriorities } = resolvePrioritiesWithMode(state.objectiveMode, state.optimizationPriorities)
   return {
     objective: "damage",
     objectiveMode,
-    optimizationPriorities: objectiveMode === "priority" ? normalizedPriorities : [],
+    optimizationPriorities: objectiveMode === "priority" ? optimizationPriorities : [],
     ...BROWSER_EXECUTION_SETTINGS,
     minimumPercentUnit: "percent",
     fourPieceBuffDefaultsResolved: true,
@@ -631,12 +652,9 @@ function firstDriveDiscSetId(catalog: any = null) {
 }
 
 export function recommendedMainStats(agent: any) {
-  const preferredMainStatLimits = agent?.preferredDriveDiscs?.mainStatLimits
-    ?? agent?.preferredDriveDiscs?.mainStats
-    ?? agent?.preferredDriveDiscs
-    ?? {}
   return Object.fromEntries(["4", "5", "6"].map(slot => {
-    const value = preferredMainStatLimits[slot]
+    // Store normalizes 0/false scalars via String() into "0"/"false", unlike truthy-only array conversion.
+    const value = preferredMainStatSlotValue(agent?.preferredDriveDiscs, slot)
     return [slot, normalizeArray(Array.isArray(value) ? value : [value ?? ""])]
   }))
 }
@@ -696,11 +714,7 @@ function normalizeOptimizerSettings(value: any = {}, catalog: any = null, agent:
   const rawObjectiveMode: OptimizerObjectiveMode = hasManualObjectiveMode ? saved.objectiveMode : defaultMode
   const hasManualPriorities = saved.prioritiesSource === "manual" && Array.isArray(saved.optimizationPriorities)
   const optimizationPriorities = hasManualPriorities
-    ? normalizeOptimizationPriorities(saved.optimizationPriorities, {
-        agent,
-        ensureOutputTail: true,
-        preserveUnknownSources: true,
-      })
+    ? normalizePrioritiesPreservingSources(saved.optimizationPriorities, agent)
     : recommendedPriorities
   const objectiveMode: OptimizerObjectiveMode = hasActivePriorityObjectives(rawObjectiveMode, optimizationPriorities)
     ? "priority"
@@ -731,13 +745,7 @@ function normalizeOptimizerSettings(value: any = {}, catalog: any = null, agent:
 
 function optimizerSettingsPayload(state: any = {}, previous: any = {}) {
   const fourPieceSetIds = [...new Set(normalizeArray(state.fourPieceSetIds))]
-  const normalizedPriorities = normalizeOptimizationPriorities(state.optimizationPriorities, {
-    ensureOutputTail: true,
-    preserveUnknownSources: true,
-  })
-  const objectiveMode: OptimizerObjectiveMode = hasActivePriorityObjectives(state.objectiveMode, normalizedPriorities)
-    ? "priority"
-    : "damage"
+  const { objectiveMode, optimizationPriorities } = resolvePrioritiesWithMode(state.objectiveMode, state.optimizationPriorities)
   return {
     ...plainObject(previous),
     // Dormant automatic-mode overrides are retained outside the active Worker input.
@@ -746,7 +754,7 @@ function optimizerSettingsPayload(state: any = {}, previous: any = {}) {
     algorithm: BROWSER_ALGORITHM,
     objectiveMode,
     objectiveModeSource: state.objectiveModeSource === "manual" ? "manual" : "preferred",
-    optimizationPriorities: normalizedPriorities,
+    optimizationPriorities,
     prioritiesSource: state.prioritiesSource === "manual" ? "manual" : "preferred",
     fourPieceSetId: fourPieceSetIds[0] ?? "",
     fourPieceSetIds,
@@ -955,18 +963,12 @@ export const useOptimizerStore = defineStore("optimizer", {
     selectedResult: state => (rank: number) => state.resultSchemes.find((item: any) => Number(item.rank) === Number(rank)),
     settings: state => settingsFromState(state),
     modalConfig: state => {
-      const normalizedPriorities = normalizeOptimizationPriorities(state.optimizationPriorities, {
-        ensureOutputTail: true,
-        preserveUnknownSources: true,
-      })
-      const objectiveMode: OptimizerObjectiveMode = hasActivePriorityObjectives(state.objectiveMode, normalizedPriorities)
-        ? "priority"
-        : "damage"
+      const { objectiveMode, optimizationPriorities } = resolvePrioritiesWithMode(state.objectiveMode, state.optimizationPriorities)
       return {
         ...settingsFromState(state),
         objectiveMode,
         objectiveModeSource: state.objectiveModeSource === "manual" ? "manual" : "preferred",
-        optimizationPriorities: normalizedPriorities,
+        optimizationPriorities,
         prioritiesSource: state.prioritiesSource === "manual" ? "manual" : "preferred",
         minimumExtras: cleanMinimumExtras(state.minimumExtras),
       }
@@ -993,13 +995,10 @@ export const useOptimizerStore = defineStore("optimizer", {
     },
     applySettings(settings: any = {}) {
       this.algorithm = BROWSER_ALGORITHM
-      const normalizedPriorities = normalizeOptimizationPriorities(settings.optimizationPriorities, {
-        ensureOutputTail: true,
-        preserveUnknownSources: true,
-      })
-      this.objectiveMode = hasActivePriorityObjectives(settings.objectiveMode, normalizedPriorities) ? "priority" : "damage"
+      const { objectiveMode, optimizationPriorities } = resolvePrioritiesWithMode(settings.objectiveMode, settings.optimizationPriorities)
+      this.objectiveMode = objectiveMode
       this.objectiveModeSource = settings.objectiveModeSource === "manual" ? "manual" : "preferred"
-      this.optimizationPriorities = normalizedPriorities
+      this.optimizationPriorities = optimizationPriorities
       this.prioritiesSource = settings.prioritiesSource === "manual" ? "manual" : "preferred"
       this.fourPieceSetIds = settings.fourPieceSetIds
       this.fourPieceSetSource = settings.fourPieceSetSource
@@ -1087,18 +1086,13 @@ export const useOptimizerStore = defineStore("optimizer", {
       if (expectedAgent !== undefined && expectedAgent !== this.activeAgentId) return
       const hasObjectiveMode = settings.objectiveMode === "damage" || settings.objectiveMode === "priority"
       const hasPriorities = Array.isArray(settings.optimizationPriorities)
-      const nextPriorities = hasPriorities
-        ? normalizeOptimizationPriorities(settings.optimizationPriorities, {
-            ensureOutputTail: true,
-            preserveUnknownSources: true,
-          })
-        : this.optimizationPriorities
       const requestedMode: OptimizerObjectiveMode = hasObjectiveMode
         ? settings.objectiveMode
         : this.objectiveMode
-      const safeMode: OptimizerObjectiveMode = hasActivePriorityObjectives(requestedMode, nextPriorities)
-        ? "priority"
-        : "damage"
+      const { objectiveMode: safeMode, optimizationPriorities: nextPriorities } = resolvePrioritiesWithMode(
+        requestedMode,
+        hasPriorities ? settings.optimizationPriorities : this.optimizationPriorities,
+      )
       const shouldUpdateObjectiveMode = hasObjectiveMode || (this.objectiveMode === "priority" && safeMode === "damage")
       const next = {
         algorithm: BROWSER_ALGORITHM,
@@ -1273,10 +1267,7 @@ export const useOptimizerStore = defineStore("optimizer", {
           entry.completedSettings?.objectiveMode !== "priority"
           || !hasActivePriorityObjectives("priority", entry.completedSettings?.optimizationPriorities)
           || !sameOptimizationPriorities(
-            normalizeOptimizationPriorities(entry.completedSettings?.optimizationPriorities, {
-              ensureOutputTail: true,
-              preserveUnknownSources: true,
-            }),
+            normalizePrioritiesPreservingSources(entry.completedSettings?.optimizationPriorities),
             fpIntent.optimizationPriorities,
           )
         ) {
@@ -1372,23 +1363,13 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.error = ""
       this.errorCode = null
       const workerInputCheck = this.inputWithSettings(input, store)
-      const catalogAgent = (catalog as any)?.agentsMap?.get?.(workerInputCheck.agentId)
-        ?? (catalog as any)?.agents?.find?.((item: any) => item?.id === workerInputCheck.agentId)
-      const priorityActiveAtSubmit = hasActivePriorityObjectives(
-        workerInputCheck.settings?.objectiveMode,
-        workerInputCheck.settings?.optimizationPriorities,
-      )
-      const priorityResolveOptions = buildPriorityResolveOptions(workerInputCheck, catalogAgent)
-      if (catalogAgent && priorityActiveAtSubmit) {
-        const unresolved = findUnresolvedPriorityRules(workerInputCheck.settings.optimizationPriorities, priorityResolveOptions)
-        if (unresolved.length > 0) {
-          this.failBeforeRun(
-            "存在已失效的动态优化目标，无法执行优化。请打开优化条件修正或恢复推荐，或切换为伤害优先模式。",
-            workerInputCheck.settings,
-            "unresolved-priority",
-          )
-          return Promise.resolve(null)
-        }
+      if (inspectSubmitPriorities(workerInputCheck, catalog).unresolvedPriorities.length > 0) {
+        this.failBeforeRun(
+          UNRESOLVED_SUBMIT_PRIORITY_MESSAGE,
+          workerInputCheck.settings,
+          "unresolved-priority",
+        )
+        return Promise.resolve(null)
       }
       const prepare = () => {
         const runtime = optimizerSession(this)
@@ -1491,26 +1472,17 @@ export const useOptimizerStore = defineStore("optimizer", {
         elapsedMs: 0,
       })
       const workerInputCheck = this.inputWithSettings(input, store)
-      const catalogAgent = (catalog as any)?.agentsMap?.get?.(workerInputCheck.agentId)
-        ?? (catalog as any)?.agents?.find?.((item: any) => item?.id === workerInputCheck.agentId)
-      const priorityActiveAtSubmit = hasActivePriorityObjectives(
-        workerInputCheck.settings?.objectiveMode,
-        workerInputCheck.settings?.optimizationPriorities,
-      )
-      const priorityResolveOptions = buildPriorityResolveOptions(workerInputCheck, catalogAgent)
-      if (catalogAgent && priorityActiveAtSubmit) {
-        const unresolved = findUnresolvedPriorityRules(workerInputCheck.settings.optimizationPriorities, priorityResolveOptions)
-        if (unresolved.length > 0) {
-          this.failBeforeRun(
-            "存在已失效的动态优化目标，无法执行优化。请打开优化条件修正或恢复推荐，或切换为伤害优先模式。",
-            workerInputCheck.settings,
-            "unresolved-priority",
-          )
-          return
-        }
+      const submitPriorities = inspectSubmitPriorities(workerInputCheck, catalog)
+      if (submitPriorities.unresolvedPriorities.length > 0) {
+        this.failBeforeRun(
+          UNRESOLVED_SUBMIT_PRIORITY_MESSAGE,
+          workerInputCheck.settings,
+          "unresolved-priority",
+        )
+        return
       }
-      const submittedResolvedPriorities = priorityActiveAtSubmit
-        ? resolveOptimizationPriorities(workerInputCheck.settings.optimizationPriorities, priorityResolveOptions).map((rule: any) => ({
+      const submittedResolvedPriorities = submitPriorities.priorityActive
+        ? resolveOptimizationPriorities(workerInputCheck.settings.optimizationPriorities, submitPriorities.priorityResolveOptions).map((rule: any) => ({
           type: rule.type,
           stat: rule.stat ?? null,
           value: rule.value ?? null,
