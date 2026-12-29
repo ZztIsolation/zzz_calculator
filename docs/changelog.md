@@ -4,6 +4,13 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-28 — 优化器安全剪枝守卫、下限剪枝修复与旧结果缓存失效（本地验收，尚未发布）
+
+- **问题**　① 面板下限未达标或偏严时，内部剪枝在截止值为 `-Infinity` / `null` 时直接跳过下限检查，导致 0% 剪枝退化为全量枚举；② #183 引入的静态外部负增益在 `optimizerStatMetadata` 中二次乘覆盖率，且未检查乱流事件下的 `anomalyDamageBonus + turbulenceDamageBonus < 0` 叠加与零盘真实基础暴伤（含缺失/`NaN`/音擎负属性），可能将反号规则误判为安全剪枝；③ 带面板下限或优先级模式预热与叶子过滤未走标量上界快路径，关闭标量核时叶子还可能回落未上界舍入的普通标量评分；④ 小数面板下限保守容差与最终判定的浮点余量相同、非数值上界与缺失摘要可能被强制转 `0`，以及多 4 件套准备期心跳、完成计数、临时结果盘 ID 协议过滤和预热统计存在边界缺陷。
+- **变化**　① [calculator-core.js](../core/calculator-core.js) 移除负增益覆盖率二次乘算，补充乱流事件联合负值检查与基于零盘真实局外面板的暴伤非负/有限校验；② [driveDiscOptimizer-core.js](../core/driveDiscOptimizer-core.js) 抽出 `canBranchMeetMinimums` 在无有限截止值时即执行硬下限剪枝，为小数面板下限保守判定叠加浮点余量，严格限定叶子/预热快筛仅使用 `scoreUpperBoundScalar`，统一严化摘要与标量上界有限数值校验，补齐严苛下限二段预热、优先级叶子标量快筛、多 4 件套准备期心跳/取消/协议校验及并行/多套预热统计合并；③ [optimizer.ts](../webapp/src/stores/optimizer.ts) 将计算语义版本由 `8` 升至 `9`，使旧版结果缓存安全失效，同步更新[本地数据](local-data.md#优化结果缓存)与[上界守卫回归](../tests/optimizer-leaf-bound-guard.test.js)（含全量目录 46 角色 / 266 Buff / 106 音擎 / 32 套装安全门禁及跨账号缓存失效测试）。
+- **边界**　保留浏览器单 Worker 架构、UI 布局以及全部账号、驱动盘库存、角色配装、手动限制与自定义循环；仅旧版优化结果缓存需重跑刷新，不改变任何目录数值或精确排序口径。
+- **验证**　本地工作树（`fix/optimizer-plan1-guards`，尚未提交或发布）串行通过 `optimizer-leaf-bound-guard`（含 46 角色 / 266 Buff / 106 音擎 / 32 套装门禁与全部临界反例）、`test:optimizer-objectives`、`test:optimizer-progress`、`test:optimizer-api`、`test:compiled-score`、`test:compiled-panel-score`、`test:formula`、`test:sunbringer`、`test:repository-integrity`、`ci-test-groups --check`、`test:optimizer-fuzz`（160 种子）、`test:optimizer`、`optimizer-safety.test.js`（76 用例 / 46 角色 / 76 并行 Worker）、`test:browser-local-compute`、`test:velina-optimizer`、`test:webapp`（126 文件 / 1,832 用例，含 v8→v9 跨账号缓存失效永久回归）、`build:webapp` 与 `playwright e2e/optimizer-safety.e2e.ts`（4/4 通过）。
+
 ## 2026-12-27 — 目录容量、公式边界与优化结果说明（本地验收，尚未发布）
 
 - **问题**　角色目录接近单文件发布上限。部分公式只填上限时未按上限计算，快速评分缺失时还可能错过更优方案。优化结果容易让人把首套未达标理解成整个背包都无解。

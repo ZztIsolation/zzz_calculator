@@ -10656,7 +10656,8 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                         && STATIC_EXTERNAL_SOURCE_TYPES.has(sourceType)
                         && (type === "fixed" || type === "stacked")
                         && STATIC_NON_INVERTING_NEGATIVE_STATS.has(canonicalStat)) {
-                        const calcDelta = toCalcValue(canonicalStat, val, rule?.mode) * coverage
+                        // resolveEffectRule already includes rule coverage in resolved.value.
+                        const calcDelta = toCalcValue(canonicalStat, val, rule?.mode)
                         if (Number.isFinite(calcDelta)) {
                             staticNegativeOffsets[canonicalStat] += calcDelta
                             return false
@@ -10927,10 +10928,24 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             }
         }
 
+        let zeroDiscOutOfCombatCritDmg = Number.NaN
+        try {
+            const zeroDiscOut = outOfCombatCalculator.calculateFromSummary(new Map(), new Map(), {
+                scoreOnly: true,
+                round: false,
+            })
+            zeroDiscOutOfCombatCritDmg = Number(zeroDiscOut?.panel?.critDmg)
+        } catch {
+            zeroDiscOutOfCombatCritDmg = Number.NaN
+        }
+        const hasTurbulenceEvent = (compiledDamageTarget.events ?? []).some(event => event.isTurbulence)
         if (1 + staticNegativeOffsets.anomalyDamageBonus < 0
             || 1 + staticNegativeOffsets.disorderDamageBonus < 0
             || 1 + staticNegativeOffsets.turbulenceDamageBonus < 0
-            || 0.5 + staticNegativeOffsets.critDmg < 0) {
+            || (hasTurbulenceEvent
+                && 1 + staticNegativeOffsets.anomalyDamageBonus + staticNegativeOffsets.turbulenceDamageBonus < 0)
+            || !Number.isFinite(zeroDiscOutOfCombatCritDmg)
+            || zeroDiscOutOfCombatCritDmg + staticNegativeOffsets.critDmg < 0) {
             hasUnsafeNegativeRule = true
         }
         const relevantStatIds = new Set()

@@ -1372,7 +1372,7 @@ describe("optimizer store", () => {
       ["missing completed flag", {}, { enableUpperBoundPruning: undefined }],
       ["disabled completed flag", {}, { enableUpperBoundPruning: false }],
       ["string completed flag", {}, { enableUpperBoundPruning: "true" }],
-    ] as const)("rejects an incompatible v8 cache before normalization: %s", async (_, fingerprintChange, completedChange) => {
+    ] as const)("rejects an incompatible v9 cache before normalization: %s", async (_, fingerprintChange, completedChange) => {
       const key = "zzz-calculator.webapp.optimizer-results.v1"
       const store = useOptimizerStore()
       store.initialize(catalog)
@@ -1380,7 +1380,7 @@ describe("optimizer store", () => {
       await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: discs }])
       const cache = JSON.parse(localStorage.getItem(key)!)
       const entry = cache.entries["default::agent_a"]
-      expect(entry.calculationSemanticsVersion).toBe(8)
+      expect(entry.calculationSemanticsVersion).toBe(9)
       entry.completedSettingsFingerprint = JSON.stringify({
         ...JSON.parse(entry.completedSettingsFingerprint), ...fingerprintChange,
       })
@@ -1488,7 +1488,7 @@ describe("optimizer store", () => {
     it.each(["exact-super-bound", "exact-super-bound-parallel", "exact-legacy", "heuristic-potential",
       "unknown", null, "", undefined])("validates the saved result algorithm %s", algorithm => {
       const entry = {
-        calculationSemanticsVersion: 8, completedSettings: { algorithm, enableUpperBoundPruning: true },
+        calculationSemanticsVersion: 9, completedSettings: { algorithm, enableUpperBoundPruning: true },
         completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm, enableUpperBoundPruning: true }),
         resultSchemes: [{ rank: 1, score: 100, driveDiscs: sixSlots(disc("ok", 1)) }],
       }
@@ -1502,7 +1502,7 @@ describe("optimizer store", () => {
     it.each(["savedAt", "completedSettingsFingerprint", "completedInventoryFingerprint",
       "completedCalculationInputFingerprint", "catalogFingerprint"])("rejects corrupted %s before applying a cached result", field => {
       const valid = {
-        calculationSemanticsVersion: 8, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
+        calculationSemanticsVersion: 9, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
         completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
         resultSchemes: [{ rank: 1, score: 100, driveDiscs: sixSlots(disc("ok", 1)) }],
       }
@@ -1549,7 +1549,7 @@ describe("optimizer store", () => {
     it("drops malformed cached discs without losing valid ranks", () => {
       const good = disc("ok", 1)
       const entry = {
-        calculationSemanticsVersion: 8, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
+        calculationSemanticsVersion: 9, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
         completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
         resultSchemes: [
           { rank: 1, score: 1, driveDiscs: [null, ...sixSlots(good).slice(1)] },
@@ -1661,7 +1661,7 @@ describe("optimizer store", () => {
       expect(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")).toBe(persistedSettingsBefore)
 
       // Simulate v2 envelope with outdated calculationSemanticsVersion
-      for (const oldSemanticsVersion of [1, 2, 3, 4, 5, 6, 7]) {
+      for (const oldSemanticsVersion of [1, 2, 3, 4, 5, 6, 7, 8]) {
         localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
           version: 2,
           entries: {
@@ -1682,17 +1682,152 @@ describe("optimizer store", () => {
       const fresh = useOptimizerStore()
       await completeRun(fresh, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: sixSlots(disc("a", 1)) }])
       const parsedInputFp = JSON.parse(fresh.completedCalculationInputFingerprint)
-      expect(parsedInputFp.calculationSemanticsVersion).toBe(8)
-      // A v7 result can have valid settings but predate unified formula source bounds.
+      expect(parsedInputFp.calculationSemanticsVersion).toBe(9)
+      // A v8 result can have valid settings but predate negative-debuff coverage/critDmg lower-bound and leaf guard fixes.
       const key = "zzz-calculator.webapp.optimizer-results.v1"
       const old = JSON.parse(localStorage.getItem(key)!)
-      old.entries["default::agent_a"].calculationSemanticsVersion = 7
+      old.entries["default::agent_a"].calculationSemanticsVersion = 8
       localStorage.setItem(key, JSON.stringify(old))
       expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "agent_a", sixSlots(disc("a", 1)))).toBe(false)
       expect(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")).toBe(persistedSettingsBefore)
       delete parsedInputFp.calculationSemanticsVersion
       fresh.completedCalculationInputFingerprint = JSON.stringify(parsedInputFp)
       expect(fresh.calculationInputChanged(optimizerInput())).toBe(true)
+    })
+
+    it("invalidates v8 cached rankings across accounts while preserving fallback localStorage user data, allowing v9 rerun restore with strict account isolation", async () => {
+      const resultsKey = "zzz-calculator.webapp.optimizer-results.v1"
+      const optimizerKey = "zzz-calculator.webapp.optimizer.v1"
+      const accountKey = "zzz-calculator.currentAccount.v1"
+      const userStoreKey = "zzz-calculator.userStore.v1"
+      const buildKey = "zzz-calculator.webapp.build.v1"
+
+      const discsA = sixSlots(disc("accA", 1))
+      const discsB = sixSlots(disc("accB", 1))
+      // selection-storage.js stores the raw ownerId string under CURRENT_ACCOUNT_STORAGE_KEY.
+      const seededAccount = "account_a"
+      // Fallback localStorage inventory snapshot (not IndexedDB primary store).
+      const seededUserStore = JSON.stringify({
+        version: 1,
+        currentOwnerId: "account_a",
+        owners: [{ id: "account_a", label: "账号A" }, { id: "account_b", label: "账号B" }],
+        driveDiscs: [...discsA, ...discsB],
+        driveDiscLoadouts: [{ id: "loadout_keep", ownerId: "account_a", agentId: "agent_a", name: "保留套装" }],
+      })
+      const seededBuild = JSON.stringify({
+        version: 2,
+        currentOwnerId: "account_a",
+        byOwner: {
+          account_a: {
+            currentAgentId: "agent_a",
+            byAgent: {
+              agent_a: {
+                damage: { mode: "custom", events: [{ id: "custom-rot-1", kind: "direct", count: 3 }] },
+              },
+            },
+          },
+        },
+      })
+      localStorage.setItem(accountKey, seededAccount)
+      localStorage.setItem(userStoreKey, seededUserStore)
+      localStorage.setItem(buildKey, seededBuild)
+
+      const store = useOptimizerStore()
+      store.setCatalogFingerprint("cat-v1")
+      store.initialize(preferredCatalog, preferredAgentA)
+      store.setFourPieceSets(["woodpecker_electro"])
+      store.setTwoPieceSetIds(["swing_jazz"])
+      store.applyAdvancedSettings({
+        mainStatLimits: { 4: ["critRate"], 5: [], 6: [] },
+        minimums: { atk: 2600 },
+      })
+      const persistedSettingsBefore = localStorage.getItem(optimizerKey)
+      expect(persistedSettingsBefore).toBeTruthy()
+
+      // Seed genuinely valid entries via real completed runs for both accounts first,
+      // then downgrade ONLY calculationSemanticsVersion to 8 so rejection proves version-gating alone.
+      await completeRun(
+        store,
+        optimizerInput({ ownerId: "account_a", agentId: "agent_a" }),
+        [{ rank: 1, score: 188, driveDiscs: discsA }],
+      )
+      await completeRun(
+        store,
+        optimizerInput({ ownerId: "account_b", agentId: "agent_a" }),
+        [{ rank: 1, score: 199, driveDiscs: discsB }],
+      )
+      // Positive control: before downgrading to v8, both valid entries restore cleanly
+      setActivePinia(createPinia())
+      expect(useOptimizerStore().restoreSavedResults("account_a", "agent_a", discsA, "cat-v1")).toBe(true)
+      setActivePinia(createPinia())
+      expect(useOptimizerStore().restoreSavedResults("account_b", "agent_a", discsB, "cat-v1")).toBe(true)
+
+      // Downgrade ONLY calculationSemanticsVersion (8) on both accounts
+      const rawCache = JSON.parse(localStorage.getItem(resultsKey)!)
+      for (const entryKey of ["account_a::agent_a", "account_b::agent_a"]) {
+        const entry = rawCache.entries[entryKey]
+        expect(entry.calculationSemanticsVersion).toBe(9)
+        expect(typeof entry.completedSettingsFingerprint).toBe("string")
+        expect(entry.completedSettingsFingerprint.length).toBeGreaterThan(2)
+        entry.calculationSemanticsVersion = 8
+        const inputFp = JSON.parse(entry.completedCalculationInputFingerprint)
+        inputFp.calculationSemanticsVersion = 8
+        entry.completedCalculationInputFingerprint = JSON.stringify(inputFp)
+      }
+      localStorage.setItem(resultsKey, JSON.stringify(rawCache))
+
+      // Neither account restores stale v8 rankings, and all user data/settings remain intact
+      setActivePinia(createPinia())
+      const freshA = useOptimizerStore()
+      freshA.setCatalogFingerprint("cat-v1")
+      expect(freshA.restoreSavedResults("account_a", "agent_a", discsA, "cat-v1")).toBe(false)
+      expect(freshA.resultSchemes).toEqual([])
+      expect(localStorage.getItem(accountKey)).toBe(seededAccount)
+      expect(localStorage.getItem(userStoreKey)).toBe(seededUserStore)
+      expect(localStorage.getItem(buildKey)).toBe(seededBuild)
+      expect(localStorage.getItem(optimizerKey)).toBe(persistedSettingsBefore)
+
+      setActivePinia(createPinia())
+      const freshB = useOptimizerStore()
+      freshB.setCatalogFingerprint("cat-v1")
+      expect(freshB.restoreSavedResults("account_b", "agent_a", discsB, "cat-v1")).toBe(false)
+      expect(freshB.resultSchemes).toEqual([])
+
+      // Account A reruns -> saves v9 entry and restores cleanly on reload
+      setActivePinia(createPinia())
+      const rerunA = useOptimizerStore()
+      rerunA.setCatalogFingerprint("cat-v1")
+      rerunA.initialize(preferredCatalog, preferredAgentA)
+      await completeRun(
+        rerunA,
+        optimizerInput({ ownerId: "account_a", agentId: "agent_a" }),
+        [{ rank: 1, score: 255, driveDiscs: discsA }],
+      )
+      const cacheAfterA = JSON.parse(localStorage.getItem(resultsKey)!)
+      expect(cacheAfterA.entries["account_a::agent_a"].calculationSemanticsVersion).toBe(9)
+      expect(cacheAfterA.entries["account_b::agent_a"].calculationSemanticsVersion).toBe(8)
+
+      setActivePinia(createPinia())
+      const reloadedA = useOptimizerStore()
+      expect(reloadedA.restoreSavedResults("account_a", "agent_a", discsA, "cat-v1")).toBe(true)
+      expect(reloadedA.resultSchemes).toHaveLength(1)
+      expect(reloadedA.resultSchemes[0].score).toBe(255)
+      expect(reloadedA.completedOwnerId).toBe("account_a")
+
+      // Cross-account isolation: Account B still cannot restore its v8 entry and cannot read Account A's v9 entry
+      expect(reloadedA.restoreSavedResults("account_b", "agent_a", discsB, "cat-v1")).toBe(false)
+      expect(reloadedA.resultSchemes).toEqual([])
+      expect(reloadedA.completedOwnerId).toBe("")
+      setActivePinia(createPinia())
+      const reloadedB = useOptimizerStore()
+      expect(reloadedB.restoreSavedResults("account_b", "agent_a", discsB, "cat-v1")).toBe(false)
+      expect(reloadedB.resultSchemes).toEqual([])
+
+      // Account selection, fallback localStorage inventory, custom rotation, and manual limit settings remain untouched
+      expect(localStorage.getItem(accountKey)).toBe(seededAccount)
+      expect(localStorage.getItem(userStoreKey)).toBe(seededUserStore)
+      expect(localStorage.getItem(buildKey)).toBe(seededBuild)
+      expect(localStorage.getItem(optimizerKey)).toBe(persistedSettingsBefore)
     })
 
     it("normalizes legacy string slots 1..6 during cache restoration while rejecting invalid string slots", () => {
@@ -1705,7 +1840,7 @@ describe("optimizer store", () => {
         entries: {
           "default::agent_a": {
             savedAt: "2026-12-22T00:00:00.000Z",
-            calculationSemanticsVersion: 8,
+            calculationSemanticsVersion: 9,
             catalogFingerprint: "",
             completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
             completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),

@@ -74,7 +74,7 @@ function readSettings() {
 // 只保留最近几组，避免占满本地存储；读取失败时当作没有保存，不影响优化设置。
 const RESULTS_KEY = "zzz-calculator.webapp.optimizer-results.v1"
 const RESULTS_VERSION = 2
-const CALCULATION_SEMANTICS_VERSION = 8
+const CALCULATION_SEMANTICS_VERSION = 9
 const CONSTRAINT_SEMANTICS_VERSION = 4
 const BROWSER_ALGORITHM = "exact-super-bound"
 const BROWSER_EXECUTION_SETTINGS = {
