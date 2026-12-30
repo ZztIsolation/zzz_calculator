@@ -1,6 +1,6 @@
 import { recoverAllPendingDriveDiscImports } from "@runtime/drive-disc-import-transaction"
 import { recoverPendingEnkaImport } from "@runtime/enka-import-transaction"
-import { loadUserDriveDiscStoreFresh } from "@runtime/local-store.js"
+import { loadUserDriveDiscStoreFresh, readRawInventory } from "@runtime/local-store.js"
 import { recoverPersonalRestore } from "@runtime/personal-backup"
 
 const STARTUP_RECOVERY_LOCK_TIMEOUT_MS = 5_000
@@ -17,11 +17,14 @@ function hasPendingImports(store: {
 }
 
 export async function recoverStartupData() {
-  await recoverPersonalRestore()
-  // Probe after backup recovery. Only the existing recovery routines may act
-  // on journals, using fresh reads under the write lock.
-  const snapshot = await loadUserDriveDiscStoreFresh()
-  if (!hasPendingImports(snapshot)) return
+  const snapshot = await readRawInventory()
+  if (!snapshot) return
+  if (snapshot.personalDataRestore) {
+    // A rollback can reveal imports absent from the initial snapshot.
+    await recoverPersonalRestore()
+  } else if (!hasPendingImports(snapshot)) {
+    return
+  }
 
   const recoveryLockOptions = {
     waitTimeoutMs: STARTUP_RECOVERY_LOCK_TIMEOUT_MS,

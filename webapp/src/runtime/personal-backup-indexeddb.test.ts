@@ -110,7 +110,7 @@ afterEach(() => {
 })
 
 describe("startup recovery through IndexedDB", () => {
-  it("reads inventory only three times through account initialization with five settled owners", async () => {
+  it("checks journals without inspecting discs, then loads the latest inventory once for five settled owners", async () => {
     const { recoverStartupData } = await import("./startup-recovery")
     const { localStore } = await loadModules()
     const store = state.records.get(STORE_KEY)
@@ -118,11 +118,17 @@ describe("startup recovery through IndexedDB", () => {
     store.enkaImportState.byOwner.alt.undoJournal = { status: "committed" }
     localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
     const reads = vi.spyOn(state.records, "get")
+    const discs = store.driveDiscs
+    const readDiscs = vi.fn(() => discs)
+    Object.defineProperty(store, "driveDiscs", { get: readDiscs })
 
     await recoverStartupData()
+    expect(readDiscs).not.toHaveBeenCalled()
+    state.records.set(STORE_KEY, { ...store, driveDiscs: [] })
     const summary = await localStore.accountSummary()
     expect(summary.owners).toHaveLength(5)
-    expect(reads.mock.calls.filter(([key]) => key === STORE_KEY)).toHaveLength(3)
+    expect(summary.owners[0].driveDiscCount).toBe(0)
+    expect(reads.mock.calls.filter(([key]) => key === STORE_KEY)).toHaveLength(2)
     expect(state.putCalls).toBe(0)
   })
 
@@ -175,7 +181,8 @@ describe("personal backup through IndexedDB", () => {
     )
     localStorage.setItem(CONFIG_KEY, '{"partiallyApplied":true}')
 
-    await personalBackup.recoverPersonalRestore()
+    const { recoverStartupData } = await import("./startup-recovery")
+    await recoverStartupData()
 
     const persisted = state.records.get(STORE_KEY)
     expect(persisted.personalDataRestore).toBeUndefined()

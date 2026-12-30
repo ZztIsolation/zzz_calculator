@@ -7,6 +7,7 @@ import { flushPromises, mount } from "@vue/test-utils"
 import { createPinia, setActivePinia } from "pinia"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { defineComponent, h, nextTick } from "vue"
+import { readTeammateSources } from "@runtime/enka-teammate-sources"
 import { useAccountStore } from "@/stores/account"
 import { useBuildStore } from "@/stores/build"
 import { useCatalogStore } from "@/stores/catalog"
@@ -45,11 +46,11 @@ vi.mock("naive-ui", async importOriginal => {
 })
 
 vi.mock("@runtime/enka-teammate-sources", () => ({
-  readTeammateSources: () => Promise.resolve({
+  readTeammateSources: vi.fn(async () => ({
     build: "",
     legacy: "",
     sources: { ownerId: "default", history: {}, loadouts: [] },
-  }),
+  })),
 }))
 
 vi.mock("@/components/CalculationConfigModal.vue", () => ({
@@ -742,9 +743,10 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     const buildStore = useBuildStore()
     const optimizerStore = useOptimizerStore()
 
+    const agents = [miyabi, dan].map(item => item.id === agent.id ? agent : item)
     const meta = {
-      agents: [miyabi, dan],
-      displayAgents: [miyabi, dan],
+      agents,
+      displayAgents: agents,
       wEngines: [miyabiWEngine],
       displayWEngines: [miyabiWEngine],
       driveDiscSets: [firstSet],
@@ -762,7 +764,7 @@ describe("WorkbenchView runtime state & persistence guards", () => {
       loaded: true,
       loading: false,
       catalog: {
-        agents: [miyabi, dan],
+        agents,
         wEngines: [miyabiWEngine],
         driveDiscSets: [firstSet],
         agentSkills: (agentSkillsData as any).agentSkills,
@@ -844,6 +846,18 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     await nextTick()
     return { wrapper, buildStore, accountStore, catalogStore, inventoryStore, optimizerStore }
   }
+
+  it.each([false, true])("loads teammate sources only when needed (default team: %s)", async hasTeam => {
+    vi.mocked(readTeammateSources).mockClear()
+    const defaultTeammates = hasTeam ? [{ teammateId: "robin", cinemaLevel: 0 }] : []
+    const { wrapper } = await mountWorkbenchWithStores({ ...miyabi, defaultTeammates })
+    try {
+      await vi.waitFor(() => expect(wrapper.get('[data-testid="open-character-config"]').attributes("disabled")).toBeUndefined())
+      expect(readTeammateSources).toHaveBeenCalledTimes(hasTeam ? 1 : 0)
+    } finally {
+      wrapper.unmount()
+    }
+  })
 
   const sampleDiscs = (prefix: string) => Array.from({ length: 6 }, (_, i) => ({
     id: prefix + i, partition: i + 1, setId: firstSet.id, level: 15, mainStat: { stat: "atkFlat", value: 10 }, subStats: [],
