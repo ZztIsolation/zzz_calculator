@@ -1,15 +1,9 @@
+import { attributeFilterGroup } from "@core/agentAttributes.js"
 import { attributeLabel, entitySearchText, labelOf, specialtyLabel } from "@/utils/format"
 
 export const SPECIALTY_ORDER = ["attack", "anomaly", "rupture", "armorer", "stun", "support", "defense"] as const
 export const TEAMMATE_SPECIALTY_ORDER = ["support", "stun", "defense", "anomaly", "attack", "rupture", "armorer"] as const
 export const ATTRIBUTE_ORDER = ["fire", "ice", "electric", "ether", "physical", "wind", "lumiflux"] as const
-
-// 仅用于筛选与搜索归类：烈霜→冰、玄墨→以太、凛刃→物理；卡片展示与伤害结算仍保持原始属性。
-export const ATTRIBUTE_GROUPS: ReadonlyMap<string, string> = new Map([
-  ["frost", "ice"],
-  ["xuanmo", "ether"],
-  ["honed_edge", "physical"],
-])
 
 export const ATTRIBUTE_COLORS: Record<string, string> = {
   fire: "#f97316",
@@ -86,7 +80,7 @@ export const AGENT_SEARCH_ALIASES: Record<string, string> = {
 
 export function canonicalFilterAttribute(rawAttribute: unknown): string {
   const value = String(rawAttribute ?? "").trim()
-  return ATTRIBUTE_GROUPS.get(value) ?? value
+  return attributeFilterGroup(value)
 }
 
 export function filterAttributeForAgent(agent: any): string {
@@ -115,7 +109,8 @@ export function attributeDotColor(rawOrEntity: unknown): string {
   const raw = rawOrEntity && typeof rawOrEntity === "object"
     ? (rawOrEntity as { attribute?: unknown }).attribute
     : rawOrEntity
-  return ATTRIBUTE_COLORS[String(raw ?? "").trim()] ?? "var(--app-muted)"
+  const attr = String(raw ?? "").trim()
+  return ATTRIBUTE_COLORS[attr] ?? ATTRIBUTE_COLORS[attributeFilterGroup(attr)] ?? "var(--app-muted)"
 }
 
 export function buildAttributeFilterOptions(attributes: Iterable<unknown>) {

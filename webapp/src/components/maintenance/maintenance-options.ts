@@ -2,18 +2,15 @@ import { isSkillTargetStat } from "@core/effectRuleTargets.js"
 import { statLabel } from "@core/shared-combat.js"
 import { IN_COMBAT_FORMULA_SOURCE_STATS } from "@core/effectFormula.js"
 import { SKILL_TAGS, SKILL_TAG_LABELS, SKILL_TYPES, SKILL_TYPE_LABELS, skillMultiplierTargetId, skillTypeForMove } from "@core/skillTargets.js"
-import { internalId, textOf, type SelectOption } from "./maintenance-model"
+import { ENUM_OPTIONS, internalId, textOf, type SelectOption } from "./maintenance-model"
 import { defaultTurbulenceEffectId, turbulenceSourceOptions } from "@/utils/turbulence"
 
 export const option = (value: string | number, label: string): SelectOption => ({ value, label })
 
 export const RARITY_OPTIONS = [option("S", "S"), option("A", "A"), option("B", "B")]
-export const ATTRIBUTE_OPTIONS = [
-  option("physical", "物理"), option("fire", "火"), option("ice", "冰"), option("electric", "电"),
-  option("ether", "以太"), option("wind", "风"), option("honed_edge", "凛刃"), option("frost", "烈霜"), option("xuanmo", "玄墨"), option("lumiflux", "流明"),
-]
-export const DAMAGE_ELEMENT_OPTIONS = ATTRIBUTE_OPTIONS.filter(item => !["honed_edge", "frost", "xuanmo", "lumiflux"].includes(String(item.value)))
-export const DIRECT_DAMAGE_ELEMENT_OPTIONS = [...DAMAGE_ELEMENT_OPTIONS, option("lumiflux", "流明")]
+export const ATTRIBUTE_OPTIONS = ENUM_OPTIONS.attribute
+export const DIRECT_DAMAGE_ELEMENT_OPTIONS = ENUM_OPTIONS.damageElement
+export const DAMAGE_ELEMENT_OPTIONS = DIRECT_DAMAGE_ELEMENT_OPTIONS.filter(item => item.value !== "lumiflux")
 export const SPECIALTY_OPTIONS = [
   option("attack", "强攻"), option("stun", "击破"), option("anomaly", "异常"),
   option("support", "支援"), option("defense", "防护"), option("rupture", "命破"), option("armorer", "锋御"),

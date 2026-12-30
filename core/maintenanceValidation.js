@@ -1,3 +1,4 @@
+import { AGENT_ATTRIBUTE_LABELS } from "./agentAttributes.js"
 import { evaluateFormulaExpression, validateFormulaExpression } from "./formulaEvaluator.js"
 import { isDefaultCalculationCinemaLevel } from "./defaultCalculationConfig.js"
 import { preferredMainStatSource, isMainStatSourceObject, mainStatSlotValues } from "./preferred-main-stats.js"
@@ -233,7 +234,7 @@ export function fieldBuffPhaseName(phaseNo) {
     return fieldBuffPhaseOption(phaseNo)?.phaseName ?? null
 }
 
-const ATTRIBUTE_VALUES = new Set(["physical", "fire", "ice", "electric", "ether", "wind", "honed_edge", "frost", "xuanmo", "lumiflux"])
+const ATTRIBUTE_VALUES = new Set(Object.keys(AGENT_ATTRIBUTE_LABELS))
 const DAMAGE_ELEMENT_VALUES = new Set(["physical", "fire", "ice", "electric", "ether", "wind"])
 const DIRECT_DAMAGE_ELEMENT_VALUES = new Set([...DAMAGE_ELEMENT_VALUES, "lumiflux"])
 const OUT_OF_COMBAT_REQUIREMENT_STAT_VALUES = new Set([

@@ -180,6 +180,24 @@ const proto = calculate({
 approx(proto.inCombat.buffTotals.dmgBonus, 0.15, "Proto Punk exclusive team bonus")
 assert.ok(proto.inCombat.ignoredEffects.some(effect => effect.reason === "exclusiveGroup" && effect.exclusiveGroup === "proto_punk_4pc_team_dmg"))
 
+// Give the real four-piece effect a synthetic wearer restriction without changing the catalog.
+for (const [agentId, attribute, expected] of [
+    ["sunbringer", "fire", 0.15],
+    ["sunbringer", "ice", 0],
+    ["lucy", "liaoyuan", 0],
+]) {
+    const set = structuredClone(catalog.driveDiscSetsMap.get(protoId))
+    set.fourPiece.teamBuff.wearerRequirement = { attribute }
+    const driveDiscSetsMap = new Map(catalog.driveDiscSetsMap).set(protoId, set)
+    const result = calculateInCombatPanel({ ...catalog, driveDiscSetsMap }, {
+        agentId,
+        wEngineId,
+        driveDiscs: discs(protoId, 4),
+        combatBuffs: { activeBuffIds: ["driveDisc4pc:proto_punk.team"] },
+    })
+    approx(result.inCombat.buffTotals.dmgBonus ?? 0, expected, agentId + " wearing " + attribute + " set")
+}
+
 const astralId = "astral_voice"
 const astral = calculate({
     setId: astralId,

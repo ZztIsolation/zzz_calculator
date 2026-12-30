@@ -286,7 +286,7 @@ function sharpCritRateFormula(crit, profile) {
     return `C锐暴 = clamp(${sourceText}, 0%, ${formatDamagePercent(cap)}) = ${formatDamagePercent(effectiveCritRate)}`
 }
 
-function sharpExpectedCritFormula(crit, profile) {
+function sharpExpectedCritFormulaLines(crit, profile) {
     const cap = Math.max(0, finite(crit.cap, Math.max(0, profile.critRateCapPct) / 100))
     const effectiveCritRate = clamp(crit.effectiveCritRate, 0, cap)
     const lacerationDamage = formatDamagePercent(crit.value)
@@ -294,21 +294,21 @@ function sharpExpectedCritFormula(crit, profile) {
     const branch = effectiveCritRate <= 1
         ? `${effectiveCritRateText} × (1 + ${lacerationDamage}) + (1 - ${effectiveCritRateText})`
         : `(1 + ${lacerationDamage}) × (1 + (${effectiveCritRateText} - 100%) × ${lacerationDamage})`
-    return `${sharpCritRateFormula(crit, profile)}；${branch}`
+    return [sharpCritRateFormula(crit, profile), branch]
 }
 
-function sharpCritZoneFormula(crit, profile, mode) {
+function sharpCritZoneFormulaLines(crit, profile, mode) {
     const lacerationDamage = formatDamagePercent(crit.value)
     if (mode === "nonCrit") {
-        return "不触发锐暴 = 1"
+        return ["不触发锐暴 = 1"]
     }
     if (mode === "sharpCrit") {
-        return `一次锐暴 = 1 + ${lacerationDamage}`
+        return [`一次锐暴 = 1 + ${lacerationDamage}`]
     }
     if (mode === "lacerationCrit") {
-        return `(1 + ${lacerationDamage}) × (1 + ${lacerationDamage})`
+        return [`(1 + ${lacerationDamage}) × (1 + ${lacerationDamage})`]
     }
-    return sharpExpectedCritFormula(crit, profile)
+    return sharpExpectedCritFormulaLines(crit, profile)
 }
 
 function sharpOrdinaryDamageBonusFormula({ selectedDmgBonus = 0, targetedDmgBonus = 0 } = {}) {
@@ -361,6 +361,7 @@ export function sharpWhiteBoxRows({
         : `${skillSourceText}${skillMultiplierBonus ? ` + 技能倍率加算 ${formatDamagePercent(skillMultiplierBonus)}` : ""}`
     const damageScale = finite(event.damageScale, 1)
     const eventCount = finite(event.count, 1)
+    const critFormulaLines = sharpCritZoneFormulaLines(crit, profile, critMode)
     const rows = [
         {
             label: "局内防御力",
@@ -376,7 +377,8 @@ export function sharpWhiteBoxRows({
         },
         {
             label: "锐暴乘区",
-            formula: sharpCritZoneFormula(crit, profile, critMode),
+            formula: critFormulaLines.join("；"),
+            formulaLines: critFormulaLines,
             value: critMultiplier,
             displayValue: formatDamageNumber(critMultiplier, 4),
         },

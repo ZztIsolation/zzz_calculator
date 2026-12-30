@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { formulaLines, resolvedSourceGroups, sourceCountFor, sourceMeta, sourceRowKey } from "@/utils/whiteBoxDisplay"
-import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { formulaLines, hasSourceHeader, previewFormula, resolvedSourceGroups, sourceCountFor, sourceRowKey, type SourceGroup } from "@/utils/whiteBoxDisplay"
+import WhiteBoxPreview from "@/components/WhiteBoxPreview.vue"
+import WhiteBoxSourceItem from "@/components/WhiteBoxSourceItem.vue"
+import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue"
 import { NSelect, NTooltip } from "naive-ui"
-import { ArrowUpRight, ChevronLeft, ChevronRight, Info, Layers, X } from "lucide-vue-next"
+import { ArrowUpRight, ChevronLeft, ChevronRight, Info, Layers, Pin, X } from "lucide-vue-next"
 import DamageWhiteBoxDetailsModal from "@/components/DamageWhiteBoxDetailsModal.vue"
 import { useWhiteBoxSourcePopover } from "@/composables/useWhiteBoxSourcePopover"
 import {
@@ -24,18 +26,40 @@ interface WhiteboxDisplayEntry {
   row: any
   index: number
   key: string
+  detailKey?: string
   mergedChildren: any[]
 }
 
 const rootRef = ref<HTMLElement | null>(null)
 const popoverRef = ref<HTMLElement | null>(null)
+const scrollRef = ref<HTMLElement | null>(null)
+const detailsButtonRef = ref<HTMLButtonElement | null>(null)
 const selectedEventId = ref<string | null>(null)
 const lastPropsSelectedEventId = ref<string | null>(null)
 const showDetails = ref(false)
 const detailsInitialRowKey = ref<string | null>(null)
 const viewportWidth = ref(typeof window !== "undefined" ? window.innerWidth : 1580)
-const popoverPos = ref<{ left: number, top: number, width: number }>({ left: 16, top: 120, width: 396 })
-const sourcePopover = useWhiteBoxSourcePopover()
+const POPOVER_WIDTH = 396
+const PREVIEW_HEIGHT = 380
+const PINNED_HEIGHT = 500
+const popoverPos = ref({ left: 12, top: 14, height: PREVIEW_HEIGHT })
+const popoverId = `whitebox-popover-${useId()}`
+const sourcePopover = useWhiteBoxSourcePopover({
+  // 首次悬停的 150ms 内，重算可能已替换或移除原行。
+  canPreview: key => isDesktopThreeCol.value && !showDetails.value
+    && allDisplayEntries.value.some(entry => entry.key === key && entryHasExpandableContent(entry)),
+  onRestoreFocus: focusActiveTrigger,
+})
+
+function focusActiveTrigger(key: string) {
+  const triggers = rootRef.value?.querySelectorAll<HTMLElement>("[data-whitebox-trigger]")
+  const trigger = Array.from(triggers ?? []).find(el => el.dataset.whiteboxTrigger === key)
+  trigger?.focus({ preventScroll: true })
+}
+
+function popoverTabStops() {
+  return popoverRef.value?.querySelectorAll<HTMLElement>("button:enabled, [tabindex='0']")
+}
 
 const isDesktopThreeCol = computed(() => viewportWidth.value > 1280)
 
@@ -326,7 +350,15 @@ const resultEntry = computed<WhiteboxDisplayEntry | null>(() => {
   return null
 })
 
+// 纯结算事件的舞台和底栏指向同一条结果。分开触发键，详情仍定位到原始行。
+const settlementEntry = computed(() => {
+  const result = resultEntry.value
+  if (!result || displayMultiplierEntries.value.length) return null
+  return { ...result, key: `settlement:${result.key}`, detailKey: result.key }
+})
+
 const allDisplayEntries = computed<WhiteboxDisplayEntry[]>(() => [
+  ...(settlementEntry.value ? [settlementEntry.value] : []),
   ...displayMultiplierEntries.value,
   ...(resultEntry.value ? [resultEntry.value] : []),
   ...derivedEntries.value,
@@ -354,6 +386,7 @@ const activePopoverEntry = computed<WhiteboxDisplayEntry | null>(() => {
 
 const isPopoverPinned = computed(() => sourcePopover.openedVia.value === "click" && Boolean(activePopoverEntry.value))
 const showFloatingPopover = computed(() => isDesktopThreeCol.value && Boolean(activePopoverEntry.value))
+const titleOnly = computed(() => !isPopoverPinned.value && popoverPos.value.height < 100)
 
 // 切角色时重置选中事件与浮窗/详情弹窗
 watch(() => props.contextKey, () => {
@@ -406,22 +439,28 @@ watch(allDisplayEntries, entries => {
   }
 })
 
-watch(showFloatingPopover, visible => {
-  if (visible) void nextTick(updatePopoverPosition)
-})
+watch([sourcePopover.activeKey, isPopoverPinned], () => {
+  if (!showFloatingPopover.value) return
+  updatePopoverPosition()
+  if (scrollRef.value) scrollRef.value.scrollTop = 0
+}, { flush: "post" })
 
 function updatePopoverPosition() {
   if (typeof window === "undefined" || !rootRef.value) return
   const card = rootRef.value.closest(".workbench-card") ?? rootRef.value
   const rect = card.getBoundingClientRect()
-  const width = Math.min(396, Math.max(280, window.innerWidth - 24))
-  const left = Math.max(12, Math.round(rect.left - width - 12))
-  const measuredH = popoverRef.value?.getBoundingClientRect().height || 0
-  const maxH = Math.min(500, window.innerHeight - 28)
-  const targetH = measuredH > 0 ? Math.min(measuredH, maxH) : maxH
-  const idealTop = rect.bottom - targetH
-  const top = Math.max(14, Math.min(Math.round(idealTop), Math.round(window.innerHeight - targetH - 14)))
-  popoverPos.value = { left, top, width }
+  if (rect.height && (rect.bottom <= 0 || rect.top >= window.innerHeight)) {
+    sourcePopover.clear()
+    return
+  }
+  const left = Math.max(12, Math.round(rect.left - POPOVER_WIDTH - 12))
+  // 按整次预览的高度预算定位，切格不随内容伸缩。固定后仅在需要更多空间时上移。
+  const available = Math.max(0, window.innerHeight - 28)
+  const height = Math.min(isPopoverPinned.value ? PINNED_HEIGHT : PREVIEW_HEIGHT, available)
+  const pinnedHeight = isPopoverPinned.value ? popoverRef.value?.offsetHeight ?? 0 : 0
+  const reserved = Math.min(height, Math.max(PREVIEW_HEIGHT, pinnedHeight))
+  const top = Math.max(14, Math.min(Math.round(rect.top), window.innerHeight - reserved - 14))
+  popoverPos.value = { left, top, height }
 }
 
 function handleWindowResize() {
@@ -434,20 +473,25 @@ function handleWindowResize() {
   }
 }
 
-function handleWindowScroll() {
+function handleWindowScroll(event: Event) {
+  if (event.target instanceof Node && popoverRef.value?.contains(event.target)) return
   if (showFloatingPopover.value) updatePopoverPosition()
 }
 
-function handleDocumentPointerDown(event: MouseEvent) {
-  if (!isPopoverPinned.value) return
+function handleOutsideInteraction(event: Event) {
   const target = event.target
-  if (!(target instanceof Node)) return
-  if (popoverRef.value?.contains(target)) return
-  if (rootRef.value?.contains(target)) {
-    const trigger = (target as Element).closest?.("[data-whitebox-trigger], [data-testid='whitebox-open-details']")
-    if (trigger) return
-  }
+  if (!(target instanceof Element) || popoverRef.value?.contains(target)) return
+  if (detailsButtonRef.value?.contains(target)) return
+  if (rootRef.value?.contains(target) && target.closest("[data-whitebox-trigger]")) return
   sourcePopover.clear()
+}
+
+function handlePopoverTab(event: KeyboardEvent) {
+  // 浮窗挂在 body 末尾，离场时从原触发格继续页面的 Tab 顺序。
+  const stops = popoverTabStops()
+  if (!stops?.length || event.target !== stops[event.shiftKey ? 0 : stops.length - 1]) return
+  if (event.shiftKey) event.preventDefault()
+  sourcePopover.clear(true)
 }
 
 onMounted(() => {
@@ -455,14 +499,16 @@ onMounted(() => {
   viewportWidth.value = window.innerWidth
   window.addEventListener("resize", handleWindowResize, { passive: true })
   window.addEventListener("scroll", handleWindowScroll, { passive: true, capture: true })
-  document.addEventListener("mousedown", handleDocumentPointerDown)
+  document.addEventListener("mousedown", handleOutsideInteraction, true)
+  document.addEventListener("focusin", handleOutsideInteraction, true)
 })
 
 onBeforeUnmount(() => {
   if (typeof window === "undefined") return
   window.removeEventListener("resize", handleWindowResize)
   window.removeEventListener("scroll", handleWindowScroll, true)
-  document.removeEventListener("mousedown", handleDocumentPointerDown)
+  document.removeEventListener("mousedown", handleOutsideInteraction, true)
+  document.removeEventListener("focusin", handleOutsideInteraction, true)
 })
 
 function damageNumber(value: unknown, digits = 3): string {
@@ -543,7 +589,7 @@ function detailLines(row: any): string[] {
 function rowHasExpandableContent(row: any): boolean {
   return formulaLines(row).length > 0
     || detailLines(row).length > 0
-    || (Array.isArray(row?.sources) && row.sources.length > 0)
+    || sourceCountFor(row) > 0
 }
 
 function entryHasExpandableContent(entry: WhiteboxDisplayEntry): boolean {
@@ -854,61 +900,54 @@ function stepEvent(delta: number) {
   if (nextEvent) selectEventId(String(nextEvent.id ?? ""))
 }
 
-function handleEntryHover(entry: WhiteboxDisplayEntry) {
-  if (!isDesktopThreeCol.value || !entryHasExpandableContent(entry)) return
-  sourcePopover.openByHover(entry.key)
-  void nextTick(updatePopoverPosition)
-}
-
-function handleEntryLeave() {
-  if (!isDesktopThreeCol.value) return
-  sourcePopover.scheduleClose()
-}
-
-function handleEntryClick(entry: WhiteboxDisplayEntry) {
-  if (!entryHasExpandableContent(entry)) return
-  if (!isDesktopThreeCol.value) {
-    openDetailsModal(entry.key)
-    return
+function triggerAttributes(entry: WhiteboxDisplayEntry | null) {
+  if (!entry || !entryHasExpandableContent(entry)) return {}
+  const active = sourcePopover.isOpen(entry.key)
+  const pinned = active && isPopoverPinned.value
+  return {
+    type: "button",
+    "data-whitebox-trigger": entry.key,
+    "aria-haspopup": "dialog",
+    "aria-expanded": isDesktopThreeCol.value ? pinned : undefined,
+    "aria-controls": pinned ? popoverId : undefined,
+    "aria-describedby": active && !pinned ? popoverId : undefined,
+    onMouseenter: () => {
+      if (isDesktopThreeCol.value && !showDetails.value) sourcePopover.openByHover(entry.key)
+    },
+    onMouseleave: () => {
+      if (isDesktopThreeCol.value) sourcePopover.scheduleClose()
+    },
+    onClick: (event: MouseEvent) => {
+      if (!isDesktopThreeCol.value) {
+        openDetailsModal(entry.detailKey ?? entry.key)
+        return
+      }
+      sourcePopover.toggleByClick(entry.key)
+      if (event.detail === 0 && isPopoverPinned.value) {
+        void nextTick(() => popoverTabStops()?.[0]?.focus({ preventScroll: true }))
+      }
+    },
   }
-  sourcePopover.toggleByClick(entry.key)
-  void nextTick(updatePopoverPosition)
 }
 
-function openDetailsModal(initialRowKey?: string | null) {
-  const targetKey = initialRowKey ?? sourcePopover.activeKey.value ?? null
-  sourcePopover.clear()
-  detailsInitialRowKey.value = targetKey
+function openDetailsModal(initialRowKey?: string) {
+  const pinnedEntry = isPopoverPinned.value ? activePopoverEntry.value : null
+  detailsInitialRowKey.value = initialRowKey ?? pinnedEntry?.detailKey ?? pinnedEntry?.key ?? null
+  // 打开模态框前先恢复到仍在页面上的按钮，避免关闭后焦点落在已卸载的浮窗内。
+  sourcePopover.clear(document.activeElement !== detailsButtonRef.value)
   showDetails.value = true
 }
 
-const HOVER_PREVIEW_SOURCE_LIMIT = 5
+const popoverGroups = computed(() => activePopoverEntry.value ? resolvedEntrySourceGroups(activePopoverEntry.value) : [])
+const popoverSourceCount = computed(() => popoverGroups.value.reduce((sum, group) => sum + (group.items?.length ?? 0), 0))
+// 回退组用子项标题和数值作组头，不按同名文本删除其他组的合计和备注。
+const previewChildren = computed(() => activePopoverEntry.value?.mergedChildren
+  .filter(row => !popoverGroups.value.some(group => group.childValue && group.items === row.sources))
+  .map(row => ({ label: String(row.label ?? ""), value: rowPreciseValue(row) })) ?? [])
 
-function visiblePopoverSourceGroups(entry: WhiteboxDisplayEntry, pinned: boolean) {
-  const groups = resolvedEntrySourceGroups(entry)
-  if (pinned || !groups.length) return { groups, hiddenCount: 0 }
-  let remaining = HOVER_PREVIEW_SOURCE_LIMIT
-  let hiddenCount = 0
-  const sliced: any[] = []
-  for (const group of groups) {
-    const items = Array.isArray(group.items) ? group.items : []
-    if (remaining <= 0) {
-      hiddenCount += items.length
-      continue
-    }
-    const take = items.slice(0, remaining)
-    hiddenCount += Math.max(0, items.length - take.length)
-    remaining -= take.length
-    if (take.length) {
-      sliced.push({ ...group, items: take })
-    }
-  }
-  return { groups: sliced, hiddenCount }
-}
-
-/** 聚合主行及被语义折叠进来的子推导行来源（如贯穿力换算承载 HP/ATK 来源），保证折叠不丢任何来源追溯 */
-function resolvedEntrySourceGroups(entry: WhiteboxDisplayEntry): any[] {
-  const groups: any[] = [...resolvedSourceGroups(entry.row)]
+/** 包含折叠子项的来源（如贯穿力换算的生命值与攻击力来源）。 */
+function resolvedEntrySourceGroups(entry: WhiteboxDisplayEntry): SourceGroup[] {
+  const groups = [...resolvedSourceGroups(entry.row)]
   const seenKeys = new Set(groups.map(group => `${group.key ?? ""}::${group.label ?? ""}`))
   for (const child of entry.mergedChildren) {
     for (const group of resolvedSourceGroups(child)) {
@@ -916,28 +955,16 @@ function resolvedEntrySourceGroups(entry: WhiteboxDisplayEntry): any[] {
       const dedupeKey = `${group.key ?? ""}::${label}`
       if (seenKeys.has(dedupeKey)) continue
       seenKeys.add(dedupeKey)
-      groups.push({ ...group, label })
+      const childValue = !group.label && group.items === child.sources ? rowPreciseValue(child) : undefined
+      groups.push({ ...group, label, childValue })
     }
   }
   return groups
 }
-
-function entrySourceCount(entry: WhiteboxDisplayEntry): number {
-  return resolvedEntrySourceGroups(entry).reduce((sum, group) => sum + (group.items?.length ?? 0), 0)
-}
-
-function categoryBadgeClass(source: any): string {
-  const cat = String(source?.category ?? "")
-  if (cat === "wEngine" || cat === "wEngineTeam") return "inline-source-badge--wengine"
-  if (cat === "driveDisc" || cat === "driveDiscSet" || cat === "driveDiscSetTeam") return "inline-source-badge--disc"
-  if (cat === "agent" || cat === "base") return "inline-source-badge--agent"
-  if (cat === "teammate" || cat === "field" || cat === "boss") return "inline-source-badge--team"
-  return "inline-source-badge--neutral"
-}
 </script>
 
 <template>
-  <div ref="rootRef" v-if="damage" class="damage-whitebox ui-layout-scope" data-layout-surface="damage-whitebox">
+  <div ref="rootRef" v-if="damage" class="damage-whitebox ui-layout-scope" :class="{ 'has-pinned-source': isPopoverPinned }" data-layout-surface="damage-whitebox">
     <!-- 顶部事件选择（详情入口沉底至白盒底栏，释放顶栏全宽展示完整招式名） -->
     <div class="damage-whitebox-top-row damage-whitebox-current">
       <div v-if="hasMultipleEvents" class="damage-event-nav">
@@ -980,10 +1007,10 @@ function categoryBadgeClass(source: any): string {
     <template v-if="selectedRows.length">
       <div class="damage-whitebox-stage">
         <div v-if="displayMultiplierEntries.length" class="damage-whitebox-grid" :class="gridLayoutClass">
-          <button
+          <component
             v-for="entry in displayMultiplierEntries"
             :key="entry.key"
-            type="button"
+            :is="entryHasExpandableContent(entry) ? 'button' : 'div'"
             class="damage-whitebox-tile"
             :class="{
               'is-active': sourcePopover.isOpen(entry.key),
@@ -992,50 +1019,44 @@ function categoryBadgeClass(source: any): string {
               'is-neutral': isNeutralMultiplierRow(entry.row),
             }"
             data-testid="whitebox-multiplier-tile"
-            data-whitebox-trigger
-            :aria-expanded="entryHasExpandableContent(entry) ? sourcePopover.isOpen(entry.key) : undefined"
-            :title="`${entry.row.label}：${rowValue(entry.row)}`"
-            @mouseenter="handleEntryHover(entry)"
-            @mouseleave="handleEntryLeave"
-            @click="handleEntryClick(entry)"
+            v-bind="triggerAttributes(entry)"
+            :aria-label="`${entry.row.label} ${rowValue(entry.row)}`"
           >
             <span class="damage-whitebox-tile-label">
               <span class="damage-whitebox-tile-name">{{ tileDisplayLabel(entry.row) }}</span>
-              <Layers v-if="entry.mergedChildren.length > 0" :size="11" class="damage-whitebox-tile-info" aria-hidden="true" />
+              <Pin v-if="isPopoverPinned && sourcePopover.isOpen(entry.key)" :size="12" class="whitebox-trigger-pin" fill="currentColor" aria-hidden="true" />
+              <Layers v-else-if="entry.mergedChildren.length > 0" :size="11" class="damage-whitebox-tile-info" aria-hidden="true" />
               <Info v-else-if="entryHasExpandableContent(entry)" :size="11" class="damage-whitebox-tile-info" aria-hidden="true" />
             </span>
             <b class="damage-whitebox-tile-value num">{{ rowValue(entry.row) }}</b>
-          </button>
+          </component>
         </div>
 
-        <button
-          v-else-if="resultEntry"
-          type="button"
+        <component
+          v-else-if="settlementEntry"
+          :is="entryHasExpandableContent(settlementEntry) ? 'button' : 'div'"
           class="damage-whitebox-settlement-card"
-          :class="{ 'is-active': sourcePopover.isOpen(resultEntry.key) }"
+          :class="{ 'is-active': sourcePopover.isOpen(settlementEntry.key) }"
           data-testid="whitebox-settlement-stage"
-          data-whitebox-trigger
-          :aria-expanded="entryHasExpandableContent(resultEntry) ? sourcePopover.isOpen(resultEntry.key) : undefined"
-          @mouseenter="handleEntryHover(resultEntry)"
-          @mouseleave="handleEntryLeave"
-          @click="handleEntryClick(resultEntry)"
+          v-bind="triggerAttributes(settlementEntry)"
         >
           <div class="damage-whitebox-settlement-head">
-            <strong>{{ resultEntry.row.label }}</strong>
+            <strong>{{ settlementEntry.row.label }}</strong>
+            <Pin v-if="isPopoverPinned && sourcePopover.isOpen(settlementEntry.key)" :size="12" class="whitebox-trigger-pin" fill="currentColor" aria-hidden="true" />
             <span class="damage-whitebox-settlement-badge">
               {{ isSettlementOnlyEvent(selectedEvent) ? "派生结算" : "结果推导" }}
             </span>
           </div>
-          <div v-if="formulaLines(resultEntry.row).length" class="damage-whitebox-settlement-formula num">
-            <span v-for="(line, lineIndex) in formulaLines(resultEntry.row)" :key="`sf-${lineIndex}`">{{ line }}</span>
+          <div v-if="formulaLines(settlementEntry.row).length" class="damage-whitebox-settlement-formula num">
+            <span v-for="(line, lineIndex) in formulaLines(settlementEntry.row)" :key="`sf-${lineIndex}`">{{ line }}</span>
           </div>
-          <div v-if="detailLines(resultEntry.row).length" class="damage-whitebox-settlement-details">
-            <span v-for="(line, detailIndex) in detailLines(resultEntry.row)" :key="`sd-${detailIndex}`">{{ line }}</span>
+          <div v-if="detailLines(settlementEntry.row).length" class="damage-whitebox-settlement-details">
+            <span v-for="(line, detailIndex) in detailLines(settlementEntry.row)" :key="`sd-${detailIndex}`">{{ line }}</span>
           </div>
-          <p class="damage-whitebox-settlement-note">
+          <p v-if="isSettlementOnlyEvent(selectedEvent) || entryHasExpandableContent(settlementEntry)" class="damage-whitebox-settlement-note">
             {{ isSettlementOnlyEvent(selectedEvent) ? "由前置命中积攒结算，不单独叠乘常规乘区" : "点击查看完整推导与详情" }}
           </p>
-        </button>
+        </component>
       </div>
 
       <!-- 底部结果条：本事件伤害（含次数/当前模式/占比/分段标）+ 派生结果（如本次积攒烬痕）并列 -->
@@ -1044,12 +1065,7 @@ function categoryBadgeClass(source: any): string {
           :is="resultEntry && entryHasExpandableContent(resultEntry) ? 'button' : 'div'"
           class="damage-whitebox-sum"
           :class="{ 'is-active': resultEntry && sourcePopover.isOpen(resultEntry.key) }"
-          :type="resultEntry && entryHasExpandableContent(resultEntry) ? 'button' : undefined"
-          data-whitebox-trigger
-          :aria-expanded="resultEntry && entryHasExpandableContent(resultEntry) ? sourcePopover.isOpen(resultEntry.key) : undefined"
-          @mouseenter="resultEntry && handleEntryHover(resultEntry)"
-          @mouseleave="handleEntryLeave"
-          @click="resultEntry && handleEntryClick(resultEntry)"
+          v-bind="triggerAttributes(resultEntry)"
         >
           <span class="damage-whitebox-sum-label">
             <span>{{ isLuminescenceScore ? "队伍异常评分" : hasMultipleEvents ? "本事件" : "最终伤害" }}</span>
@@ -1060,8 +1076,9 @@ function categoryBadgeClass(source: any): string {
               data-testid="whitebox-current-mode"
             >{{ isGuaranteedCritActive ? "期望 · 必暴" : selectedModeLabel }}</em>
             <em v-if="currentEventShareText" class="damage-whitebox-sum-share num">{{ currentEventShareText }}</em>
+            <Pin v-if="isPopoverPinned && resultEntry && sourcePopover.isOpen(resultEntry.key)" :size="12" class="whitebox-trigger-pin" fill="currentColor" aria-hidden="true" />
             <Layers
-              v-if="hasSegmentBreakdown"
+              v-else-if="hasSegmentBreakdown"
               :size="11"
               class="damage-whitebox-sum-layers"
               aria-hidden="true"
@@ -1070,26 +1087,23 @@ function categoryBadgeClass(source: any): string {
           <b class="damage-whitebox-sum-value num">{{ selectedEvent ? eventValue(selectedEvent.finalDamage) : currentEventValueText }}</b>
         </component>
 
-        <button
+        <component
           v-for="derived in derivedEntries"
           :key="derived.key"
-          type="button"
+          :is="entryHasExpandableContent(derived) ? 'button' : 'div'"
           class="damage-whitebox-derived"
           :class="{ 'is-active': sourcePopover.isOpen(derived.key) }"
           data-testid="whitebox-derived-tile"
-          data-whitebox-trigger
-          :aria-expanded="entryHasExpandableContent(derived) ? sourcePopover.isOpen(derived.key) : undefined"
-          :title="`${derived.row.label}（存入烬痕池，后续烬灭结算）：${rowValue(derived.row)}`"
-          @mouseenter="handleEntryHover(derived)"
-          @mouseleave="handleEntryLeave"
-          @click="handleEntryClick(derived)"
+          v-bind="triggerAttributes(derived)"
+          :aria-label="`${derived.row.label}（存入烬痕池，后续烬灭结算）：${rowValue(derived.row)}`"
         >
           <span class="damage-whitebox-derived-label">
             <span>{{ derivedShortLabel(derived.row) }}</span>
-            <Info v-if="entryHasExpandableContent(derived)" :size="10" class="damage-whitebox-derived-info" aria-hidden="true" />
+            <Pin v-if="isPopoverPinned && sourcePopover.isOpen(derived.key)" :size="10" class="whitebox-trigger-pin" fill="currentColor" aria-hidden="true" />
+            <Info v-else-if="entryHasExpandableContent(derived)" :size="10" class="damage-whitebox-derived-info" aria-hidden="true" />
           </span>
           <b class="damage-whitebox-derived-value num">{{ derivedCompactValue(derived.row) }}</b>
-        </button>
+        </component>
       </div>
     </template>
 
@@ -1198,6 +1212,7 @@ function categoryBadgeClass(source: any): string {
         <button
           v-if="selectedRows.length"
           type="button"
+          ref="detailsButtonRef"
           class="damage-whitebox-action"
           data-testid="whitebox-open-details"
           aria-haspopup="dialog"
@@ -1217,12 +1232,15 @@ function categoryBadgeClass(source: any): string {
         class="damage-whitebox-floating-popover"
         :class="{ 'is-pinned': isPopoverPinned }"
         data-testid="whitebox-floating-popover"
-        role="dialog"
+        :id="popoverId"
+        @keydown.tab="handlePopoverTab"
+        :role="isPopoverPinned ? 'dialog' : 'tooltip'"
         :aria-label="`${activePopoverEntry.row.label}推导与来源`"
         :style="{
           left: `${popoverPos.left}px`,
           top: `${popoverPos.top}px`,
-          width: `${popoverPos.width}px`,
+          width: `${POPOVER_WIDTH}px`,
+          maxHeight: `min(${isPopoverPinned ? PINNED_HEIGHT : PREVIEW_HEIGHT}px, calc(100vh - 28px))`,
         }"
         @mouseenter="sourcePopover.enterPopover()"
         @mouseleave="sourcePopover.leavePopover()"
@@ -1230,41 +1248,53 @@ function categoryBadgeClass(source: any): string {
         <header class="whitebox-pop-head">
           <div class="whitebox-pop-title-row">
             <strong>{{ activePopoverEntry.row.label }}</strong>
-            <span v-if="isPopoverPinned" class="whitebox-pop-pin" data-testid="whitebox-popover-pinned">已固定</span>
             <b class="whitebox-pop-val num">{{ rowPreciseValue(activePopoverEntry.row) }}</b>
-            <button
-              type="button"
-              class="whitebox-pop-details-btn"
-              data-testid="whitebox-popover-open-details"
-              title="在伤害详情中查看此项"
-              @click="openDetailsModal(activePopoverEntry.key)"
-            >
-              <span>详情</span>
-              <ArrowUpRight :size="12" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              class="whitebox-pop-close"
-              data-testid="whitebox-popover-close"
-              aria-label="关闭推导浮窗"
-              @click="sourcePopover.clear()"
-            >
-              <X :size="14" aria-hidden="true" />
-            </button>
+            <span v-if="titleOnly" class="whitebox-pop-hint">
+              {{ popoverSourceCount ? `${popoverSourceCount} 项来源 · ` : "" }}点击固定
+            </span>
+            <span v-else-if="!isPopoverPinned" class="whitebox-pop-hint">
+              {{ displayMultiplierEntries.includes(activePopoverEntry) ? "点击乘区固定" : "点击固定" }}
+            </span>
+            <template v-else>
+              <span class="whitebox-pop-pin" data-testid="whitebox-popover-pinned">已固定</span>
+              <button
+                type="button"
+                class="whitebox-pop-details-btn"
+                data-testid="whitebox-popover-open-details"
+                title="在伤害详情中查看此项"
+                @click="openDetailsModal()"
+              >
+                <span>详情</span>
+                <ArrowUpRight :size="12" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class="whitebox-pop-close"
+                data-testid="whitebox-popover-close"
+                aria-label="关闭推导浮窗"
+                @click="sourcePopover.clear(true)"
+              >
+                <X :size="14" aria-hidden="true" />
+              </button>
+            </template>
           </div>
-          <div
-            v-if="formulaLines(activePopoverEntry.row).length || detailLines(activePopoverEntry.row).length"
-            class="whitebox-pop-math"
-          >
+        </header>
+        <WhiteBoxPreview
+          v-if="!isPopoverPinned && !titleOnly"
+          :height="popoverPos.height"
+          :formula="previewFormula(activePopoverEntry.row)"
+          :groups="popoverGroups"
+          :children="previewChildren"
+        />
+        <div v-if="isPopoverPinned" ref="scrollRef" class="whitebox-pop-scroll" tabindex="0">
+          <div v-if="formulaLines(activePopoverEntry.row).length || detailLines(activePopoverEntry.row).length" class="whitebox-pop-math">
             <span v-for="(line, lineIndex) in formulaLines(activePopoverEntry.row)" :key="`pf-${lineIndex}`">{{ line }}</span>
             <span v-for="(line, detailIndex) in detailLines(activePopoverEntry.row)" :key="`pd-${detailIndex}`" class="whitebox-pop-detail">{{ line }}</span>
           </div>
-        </header>
-        <div class="whitebox-pop-meta">
-          <span>{{ entrySourceCount(activePopoverEntry) ? `来源 ${entrySourceCount(activePopoverEntry)} 项` : "公式基准" }}</span>
-          <span>{{ isPopoverPinned ? "点其他乘区可切换 · Esc 关闭" : "点击固定查看完整来源" }}</span>
-        </div>
-        <div class="whitebox-pop-scroll" tabindex="0">
+          <div class="whitebox-pop-meta">
+            <span>{{ popoverSourceCount ? `来源 ${popoverSourceCount} 项` : "公式基准" }}</span>
+            <span>Esc 关闭</span>
+          </div>
           <div v-if="activePopoverEntry.mergedChildren.length" class="whitebox-pop-merged-block">
             <div class="inline-source-group-header">
               <span>包含的推导与明细</span>
@@ -1280,36 +1310,17 @@ function categoryBadgeClass(source: any): string {
             </div>
           </div>
 
-          <template v-if="visiblePopoverSourceGroups(activePopoverEntry, isPopoverPinned).groups.length">
-            <section
-              v-for="group in visiblePopoverSourceGroups(activePopoverEntry, isPopoverPinned).groups"
-              :key="group.key"
-              class="inline-source-group"
-            >
-              <header v-if="group.label" class="inline-source-group-header">
+          <template v-if="popoverGroups.length">
+            <section v-for="(group, groupIndex) in popoverGroups" :key="groupIndex" class="inline-source-group">
+              <header v-if="hasSourceHeader(group)" class="inline-source-group-header">
                 <div class="inline-source-group-title">
-                  <span>{{ group.label }}</span>
+                  <span v-if="group.label">{{ group.label }}</span>
                   <span v-if="group.note" class="inline-source-group-note">{{ group.note }}</span>
                 </div>
                 <strong v-if="group.totalDisplayValue" class="inline-source-group-total num">合计 {{ group.totalDisplayValue }}</strong>
               </header>
-              <div class="inline-source-items">
-                <div v-for="source in group.items" :key="source.id" class="inline-source-item">
-                  <div class="inline-source-item-label">
-                    <span v-if="source.categoryLabel" class="inline-source-badge" :class="categoryBadgeClass(source)">{{ source.categoryLabel }}</span>
-                    <span class="inline-source-item-name">{{ source.label }}</span>
-                  </div>
-                  <b class="num">{{ source.displayValue }}</b>
-                  <small v-if="sourceMeta(source)">{{ sourceMeta(source) }}</small>
-                </div>
-              </div>
+              <WhiteBoxSourceItem v-for="(source, index) in group.items" :key="source.id ?? index" :source="source" />
             </section>
-            <div
-              v-if="visiblePopoverSourceGroups(activePopoverEntry, isPopoverPinned).hiddenCount > 0"
-              class="whitebox-pop-more-hint"
-            >
-              还有 {{ visiblePopoverSourceGroups(activePopoverEntry, isPopoverPinned).hiddenCount }} 项来源，点击乘区可固定滚动查看
-            </div>
           </template>
           <div v-else-if="!activePopoverEntry.mergedChildren.length" class="damage-whitebox-inline-empty">
             该项当前为基准值，无额外叠乘来源。
@@ -1610,11 +1621,11 @@ function categoryBadgeClass(source: any): string {
   background: var(--app-panel-muted);
   color: var(--app-text);
   text-align: left;
-  cursor: pointer;
+  cursor: default;
   transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
-.damage-whitebox-settlement-card:hover,
+.damage-whitebox:not(.has-pinned-source) button.damage-whitebox-settlement-card:hover,
 .damage-whitebox-settlement-card.is-active {
   border-color: var(--app-accent, var(--app-blue));
   background: var(--app-accent-surface);
@@ -1692,7 +1703,7 @@ function categoryBadgeClass(source: any): string {
   padding: 3px 6px;
 }
 
-.damage-whitebox-tile.is-expandable {
+button[data-whitebox-trigger] {
   cursor: pointer;
 }
 
@@ -1712,10 +1723,30 @@ function categoryBadgeClass(source: any): string {
   font-weight: 650;
 }
 
-.damage-whitebox-tile.is-expandable:hover,
+.damage-whitebox:not(.has-pinned-source) .damage-whitebox-tile.is-expandable:hover,
 .damage-whitebox-tile.is-active {
   border-color: var(--app-accent, var(--app-blue));
   background: var(--app-accent-surface);
+}
+
+[data-whitebox-trigger].is-active {
+  box-shadow: inset 0 0 0 1px var(--app-accent);
+  border-style: solid;
+}
+
+.whitebox-trigger-pin {
+  flex: none;
+  color: var(--app-accent);
+}
+
+.has-pinned-source button[data-whitebox-trigger]:not(.is-active):hover {
+  border-color: var(--app-border-strong);
+  background: var(--app-panel);
+}
+
+button[data-whitebox-trigger]:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 2px;
 }
 
 .damage-whitebox-tile-label {
@@ -1736,7 +1767,7 @@ function categoryBadgeClass(source: any): string {
   white-space: nowrap;
 }
 
-.damage-whitebox-tile.is-expandable:hover .damage-whitebox-tile-label,
+.damage-whitebox:not(.has-pinned-source) .damage-whitebox-tile.is-expandable:hover .damage-whitebox-tile-label,
 .damage-whitebox-tile.is-active .damage-whitebox-tile-label {
   color: var(--app-blue-strong);
 }
@@ -1789,11 +1820,11 @@ function categoryBadgeClass(source: any): string {
   border-radius: 9px;
   background: var(--app-sum-bg, var(--app-blue-soft));
   color: var(--app-sum-ink, var(--app-text));
-  cursor: pointer;
+  cursor: default;
   transition: border-color 0.14s ease;
 }
 
-.damage-whitebox-sum:hover,
+.damage-whitebox:not(.has-pinned-source) button.damage-whitebox-sum:hover,
 .damage-whitebox-sum.is-active {
   border-color: var(--app-accent, var(--app-blue));
 }
@@ -1865,11 +1896,11 @@ function categoryBadgeClass(source: any): string {
   border-radius: 9px;
   background: var(--app-panel-muted);
   color: var(--app-text);
-  cursor: pointer;
+  cursor: default;
   transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
-.damage-whitebox-derived:hover,
+.damage-whitebox:not(.has-pinned-source) button.damage-whitebox-derived:hover,
 .damage-whitebox-derived.is-active {
   border-color: var(--app-accent, var(--app-blue));
   background: var(--app-accent-surface);
@@ -2107,46 +2138,61 @@ function categoryBadgeClass(source: any): string {
 .damage-whitebox-ember-pending {
   color: var(--app-amber-strong);
 }
-</style>
 
-<!-- Teleport 浮窗挂在 body，使用全局语义类确保双主题令牌生效 -->
-<style>
 .damage-whitebox-floating-popover {
   position: fixed;
-  z-index: 2100;
+  z-index: 1100;
   max-width: calc(100vw - 24px);
-  max-height: min(500px, calc(100vh - 28px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--app-border-strong);
+  overflow-wrap: anywhere;
+  border: 1px solid var(--app-accent-surface-border);
   border-radius: 13px;
-  background: var(--app-panel);
+  background: var(--wb-popover-bg);
   color: var(--app-text);
-  box-shadow: var(--app-shadow);
+  box-shadow: var(--wb-popover-shadow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .damage-whitebox-floating-popover {
+    animation: whitebox-enter 120ms ease-out;
+  }
+}
+
+@keyframes whitebox-enter {
+  from { opacity: 0; transform: translateX(5px); }
+  to { opacity: 1; transform: none; }
 }
 
 .whitebox-pop-head {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 11px 14px 9px;
-  border-bottom: 1px solid var(--app-border);
+  flex: none;
+  padding: 11px 14px 7px;
 }
 
 .whitebox-pop-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 5px 9px;
+  line-height: 22px;
 }
 
 .whitebox-pop-title-row strong {
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 700;
-  color: var(--app-text);
 }
 
+.whitebox-pop-hint {
+  margin-left: auto;
+  color: var(--app-muted);
+  font-size: 12px;
+}
+
+</style>
+
+<!-- 事件选项由 NSelect 的 renderLabel 生成。 -->
+<style>
 .wb-event-opt {
   display: inline-flex;
   align-items: baseline;
@@ -2180,8 +2226,12 @@ function categoryBadgeClass(source: any): string {
   white-space: nowrap;
 }
 
+</style>
+
+<style scoped>
 .whitebox-pop-pin {
-  padding: 1px 6px;
+  margin-left: auto;
+  padding: 0 6px;
   border: 1px solid var(--app-accent-surface-border);
   border-radius: 999px;
   background: var(--app-accent-surface);
@@ -2191,7 +2241,6 @@ function categoryBadgeClass(source: any): string {
 }
 
 .whitebox-pop-val {
-  margin-left: auto;
   color: var(--app-blue-strong);
   font-size: 18px;
   font-weight: 800;
@@ -2206,7 +2255,7 @@ function categoryBadgeClass(source: any): string {
   padding: 0 7px;
   border: 1px solid var(--app-border);
   border-radius: 6px;
-  background: var(--app-panel-muted);
+  background: var(--wb-formula-bg);
   color: var(--app-blue-strong);
   font-size: 11.5px;
   font-weight: 650;
@@ -2226,18 +2275,9 @@ function categoryBadgeClass(source: any): string {
   padding: 0;
   border: 1px solid var(--app-border);
   border-radius: 50%;
-  background: var(--app-panel-muted);
+  background: var(--wb-formula-bg);
   color: var(--app-muted);
   cursor: pointer;
-}
-
-.whitebox-pop-more-hint {
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--app-border);
-  color: var(--app-muted);
-  font-size: 11.5px;
-  text-align: center;
 }
 
 .whitebox-pop-close:hover {
@@ -2245,31 +2285,36 @@ function categoryBadgeClass(source: any): string {
   color: var(--app-text);
 }
 
+.whitebox-pop-details-btn:focus-visible,
+.whitebox-pop-close:focus-visible,
+.whitebox-pop-scroll:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: -3px;
+}
+
 .whitebox-pop-math {
   display: grid;
   gap: 3px;
-  padding: 8px 10px;
-  border: 1px solid var(--app-accent-surface-border);
-  border-radius: 8px;
-  background: var(--app-accent-surface);
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: var(--wb-formula-bg);
   color: var(--app-text-secondary);
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.5;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-
 .whitebox-pop-detail {
   color: var(--app-muted);
   font-size: 11.5px;
 }
 
 .whitebox-pop-meta {
-  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 14px;
+  padding: 7px 0;
+  margin-bottom: 7px;
   border-bottom: 1px solid var(--app-border);
   color: var(--app-muted);
   font-size: 11.5px;
@@ -2280,11 +2325,10 @@ function categoryBadgeClass(source: any): string {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 8px 14px 12px;
+  padding: 0 14px 12px;
   scrollbar-width: thin;
   scrollbar-color: var(--app-border-strong) transparent;
 }
-
 .whitebox-pop-merged-block {
   display: grid;
   gap: 6px;
@@ -2297,7 +2341,7 @@ function categoryBadgeClass(source: any): string {
   padding: 7px 9px;
   border: 1px solid var(--app-border);
   border-radius: 8px;
-  background: var(--app-panel-muted);
+  background: var(--wb-formula-bg);
 }
 
 .whitebox-pop-subitem-head {
@@ -2316,102 +2360,41 @@ function categoryBadgeClass(source: any): string {
   color: var(--app-muted);
 }
 
-.damage-whitebox-floating-popover .inline-source-group,
-.whitebox-narrow-modal-body .inline-source-group {
-  display: grid;
-  gap: 4px;
-}
+.inline-source-group { container: source-group / inline-size; }
 
-.damage-whitebox-floating-popover .inline-source-group + .inline-source-group,
-.whitebox-narrow-modal-body .inline-source-group + .inline-source-group {
+.inline-source-group + .inline-source-group {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--app-border-strong);
 }
 
-.damage-whitebox-floating-popover .inline-source-group-header,
-.whitebox-narrow-modal-body .inline-source-group-header {
+.inline-source-group-header {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 12.5px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding-bottom: 4px;
+  font-size: 13px;
   font-weight: 700;
-  color: var(--app-text);
 }
 
-.damage-whitebox-floating-popover .inline-source-group-title,
-.whitebox-narrow-modal-body .inline-source-group-title {
+.inline-source-group-title {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px;
 }
 
-.damage-whitebox-floating-popover .inline-source-group-note,
-.whitebox-narrow-modal-body .inline-source-group-note {
-  font-size: 11px;
+.inline-source-group-note {
+  font-size: 11.5px;
   font-weight: 600;
-  color: var(--app-highlight);
+  color: var(--app-amber-strong);
 }
 
-.damage-whitebox-floating-popover .inline-source-items,
-.whitebox-narrow-modal-body .inline-source-items {
-  display: grid;
-}
+.inline-source-group-total { margin-left: auto; }
 
-.damage-whitebox-floating-popover .inline-source-item,
-.whitebox-narrow-modal-body .inline-source-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 2px 10px;
-  padding: 5px 0;
-  border-top: 1px solid var(--app-border);
-  font-size: 12px;
-}
-
-.damage-whitebox-floating-popover .inline-source-item-label,
-.whitebox-narrow-modal-body .inline-source-item-label {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-}
-
-.damage-whitebox-floating-popover .inline-source-badge,
-.whitebox-narrow-modal-body .inline-source-badge {
-  flex: 0 0 auto;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--app-panel-muted);
-  color: var(--app-muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.damage-whitebox-floating-popover .inline-source-item-name,
-.whitebox-narrow-modal-body .inline-source-item-name {
-  color: var(--app-text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.damage-whitebox-floating-popover .inline-source-item b,
-.whitebox-narrow-modal-body .inline-source-item b {
-  color: var(--app-text);
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.damage-whitebox-floating-popover .inline-source-item small,
-.whitebox-narrow-modal-body .inline-source-item small {
-  grid-column: 1 / -1;
-  color: var(--app-muted);
-  font-size: 11px;
-}
-
-.damage-whitebox-floating-popover .damage-whitebox-inline-empty,
-.whitebox-narrow-modal-body .damage-whitebox-inline-empty {
+.damage-whitebox-inline-empty {
   padding: 8px 0;
   color: var(--app-muted);
   font-size: 12px;

@@ -1,3 +1,4 @@
+import { AGENT_ATTRIBUTE_LABELS } from "./agentAttributes.js"
 import { evaluateFormulaExpression } from "./formulaEvaluator.js"
 import { isGuaranteedCritRule } from "./guaranteedCrit.js"
 import { cinemaSkillBonus } from "./skillLevels.js"
@@ -331,18 +332,7 @@ export const FALLBACK_LABELS = {
 }
 
 export const ENUM_LABELS = {
-    attribute: {
-        physical: "物理属性",
-        honed_edge: "凛刃",
-        frost: "烈霜",
-        xuanmo: "玄墨",
-        lumiflux: "流明",
-        fire: "火属性",
-        ice: "冰属性",
-        electric: "电属性",
-        ether: "以太属性",
-        wind: "风属性",
-    },
+    attribute: AGENT_ATTRIBUTE_LABELS,
     specialty: {
         attack: "强攻",
         stun: "击破",

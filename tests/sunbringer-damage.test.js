@@ -60,6 +60,21 @@ for (const [coreSkillLevel, critRate, ignore] of [["none", .22, .11], ["F", .40,
     close(hits[0].multipliers.defense, 794 / (794 + 953 * (1 - ignore)), "polar defense ignore " + coreSkillLevel)
 }
 
+// Fire and variant requirements both apply to Sunbringer, but not unrelated attributes.
+for (const [attribute, expected] of [["fire", 1.25], ["liaoyuan", 1.25], ["ice", 1]]) {
+    const field = {
+        id: "test.field." + attribute, sourceType: "field", scope: "inCombat",
+        effects: [{
+            id: "test-damage", type: "fixed", target: { kind: "default" },
+            requirement: { attribute }, stat: "fireDmg", mode: "flat", value: 25,
+        }],
+    }
+    const request = input(0, [hit("spear")])
+    request.combatBuffs.activeBuffIds = [field.id]
+    const result = calculateInCombatPanel({ ...catalog, combatBuffs: [...catalog.combatBuffs, field] }, request)
+    close(result.damage.events[0].multipliers.damage, expected, attribute + " requirement")
+}
+
 // Build an independent oracle from the level-12 Nanoka multipliers.
 // No skippable live-state buffs, enemy defense or teammate multipliers enter these examples.
 function directValues(cinema, defense = 441) {
@@ -235,6 +250,9 @@ close((evelynWithSunbringer.inCombat.buffTotals.lacerationDmg ?? 0) - (evelynBas
 // Maintenance validation covers sharpProfile.ember and skillGroups[].orderSensitive.
 const sunbringerEntry = structuredClone(catalog.agentsMap.get(agentId))
 assert.equal(sunbringerEntry.hidden, false)
+assert.equal(sunbringerEntry.attribute, "liaoyuan")
+assert.equal(sunbringerEntry.damageElement, "fire")
+assert.equal(catalog.teammateCombatBuffGroups.find(item => item.id === agentId).attribute, "liaoyuan")
 const validationContext = {
     agents: catalog.agents,
     agentSkills: catalog.agentSkills,

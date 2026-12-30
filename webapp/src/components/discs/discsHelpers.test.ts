@@ -34,6 +34,7 @@ const KNOWN_AGENTS = [
 describe("discsHelpers", () => {
   it("normalizes sub-attributes into the canonical 7 filter attributes", () => {
     expect(canonicalPresetAttribute("frost")).toBe("ice")
+    expect(canonicalPresetAttribute("liaoyuan")).toBe("fire")
     expect(canonicalPresetAttribute("xuanmo")).toBe("ether")
     expect(canonicalPresetAttribute("auric_ink")).toBe("ether")
     expect(canonicalPresetAttribute("honed_edge")).toBe("physical")

@@ -42,6 +42,15 @@
   --app-red-soft: #fdecee;
   --app-red-line: #f3b5bb;
   --app-purple: #7c3aed;
+  /* 白盒来源按类型着色，角色蓝不随深色主题的交互强调色转黄。 */
+  --wb-source-agent: #164da5;
+  --wb-source-agent-bg: #e2eeff;
+  --wb-source-team: #6b38bd;
+  --wb-source-team-bg: #f0eaff;
+  --wb-source-neutral-bg: #eef1f6;
+  --wb-popover-bg: var(--app-panel);
+  --wb-formula-bg: var(--app-panel-muted);
+  --wb-popover-shadow: 0 10px 26px rgb(19 35 75 / 19%), 0 2px 5px rgb(20 41 101 / 12%);
 
   /* 黑胶与电光 v2 语义令牌 */
   --app-accent: #2447e5;
@@ -141,6 +150,14 @@
     --app-amber-soft: rgba(240, 179, 70, 0.14);
     --app-amber-line: rgba(240, 179, 70, 0.42);
     --app-purple: #b49aff;
+    --wb-source-agent: #a3caff;
+    --wb-source-agent-bg: #233855;
+    --wb-source-team: #d2b6ff;
+    --wb-source-team-bg: #352b4d;
+    --wb-source-neutral-bg: #2b2f38;
+    --wb-popover-bg: var(--app-panel-muted);
+    --wb-formula-bg: var(--app-panel);
+    --wb-popover-shadow: 0 13px 36px rgb(0 0 0 / 60%), 0 2px 5px rgb(0 0 0 / 30%);
     --app-highlight: #fb923c;
     --app-red: #ef6363;
     --app-red-strong: #ff9c9c;
@@ -234,6 +251,14 @@
   --app-amber-soft: rgba(240, 179, 70, 0.14);
   --app-amber-line: rgba(240, 179, 70, 0.42);
   --app-purple: #b49aff;
+  --wb-source-agent: #a3caff;
+  --wb-source-agent-bg: #233855;
+  --wb-source-team: #d2b6ff;
+  --wb-source-team-bg: #352b4d;
+  --wb-source-neutral-bg: #2b2f38;
+  --wb-popover-bg: var(--app-panel-muted);
+  --wb-formula-bg: var(--app-panel);
+  --wb-popover-shadow: 0 13px 36px rgb(0 0 0 / 60%), 0 2px 5px rgb(0 0 0 / 30%);
   --app-highlight: #fb923c;
   --app-red: #ef6363;
   --app-red-strong: #ff9c9c;

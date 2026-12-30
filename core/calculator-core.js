@@ -110,6 +110,7 @@ import {
     normalizeLuminescenceEvent,
     resolveLuminescenceAlpha,
 } from "./luminescence.js"
+import { matchesAgentAttribute } from "./agentAttributes.js"
 import {
     materializeTeammateSkillBuff,
     mergeLegacySplitBuffRuntimeInput,
@@ -1279,7 +1280,7 @@ function effectRuleRequirementMatches(rule = {}, modifierContext = {}) {
     const excludedAgentIds = stringArray(rule?.requirement?.excludedAgentIds)
     const excludedSpecialties = stringArray(rule?.requirement?.excludedSpecialties)
     return (!requiredSpecialty || requiredSpecialty === modifierContext.agent?.specialty)
-        && (!requiredAttribute || requiredAttribute === modifierContext.agent?.attribute)
+        && (!requiredAttribute || matchesAgentAttribute(modifierContext.agent, requiredAttribute))
         && (!excludedAgentIds.length || !excludedAgentIds.includes(String(modifierContext.agent?.id ?? "")))
         && (!excludedSpecialties.length || !excludedSpecialties.includes(String(modifierContext.agent?.specialty ?? "")))
         && (
@@ -2567,7 +2568,7 @@ function driveDiscWearerRequirementMatches(effect, agent) {
     if (req.specialty && String(agent?.specialty ?? "") !== String(req.specialty)) {
         return false
     }
-    if (req.attribute && String(agent?.attribute ?? "") !== String(req.attribute)) {
+    if (req.attribute && !matchesAgentAttribute(agent, req.attribute)) {
         return false
     }
     return true

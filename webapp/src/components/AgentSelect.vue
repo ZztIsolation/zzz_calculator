@@ -6,7 +6,7 @@ import ImageAvatar from "@/components/ImageAvatar.vue"
 import { thumbnailForAgent } from "@/utils/assets"
 import {
   agentSearchHaystack,
-  attributeDotColor,
+  attributeFilterIcon,
   buildAttributeFilterOptions,
   buildSpecialtyFilterOptions,
   filterAttributeForAgent,
@@ -115,6 +115,8 @@ const recentItems = computed(() => {
 const importedVisibleCount = computed(() =>
   props.items.filter(item => importedIdSet.value.has(String(item.id))).length,
 )
+
+const selectedAttributeIcon = computed(() => attributeFilterIcon(selectedItem.value?.attribute))
 
 function triggerMetaParts(item: any): string[] {
   return [
@@ -265,7 +267,7 @@ watch(filteredItems, list => {
         <span class="agent-select-copy">
           <span class="agent-select-name" :title="labelOf(selectedItem)">{{ labelOf(selectedItem) }}</span>
           <span class="agent-select-meta" :title="triggerMetaParts(selectedItem).join(' · ')">
-            <span class="agent-attr-dot" :style="{ backgroundColor: attributeDotColor(selectedItem) }" aria-hidden="true" />
+            <img v-if="selectedAttributeIcon" class="agent-attr-icon" :src="selectedAttributeIcon" alt="">
             <span>{{ triggerMetaParts(selectedItem).join(" · ") || entityMetaText(selectedItem) }}</span>
           </span>
         </span>
@@ -560,11 +562,10 @@ watch(filteredItems, list => {
   white-space: nowrap;
 }
 
-.agent-attr-dot {
-  flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
+.agent-attr-icon {
+  width: 16px;
+  height: 16px;
+  padding: 1px;
 }
 
 .agent-select-swap-pill {
@@ -705,10 +706,15 @@ watch(filteredItems, list => {
 }
 
 .agent-filter-icon {
-  flex: none;
   width: 22px;
   height: 22px;
   padding: 2px;
+}
+
+.agent-attr-icon,
+.agent-filter-icon {
+  flex: none;
+  box-sizing: border-box;
   border-radius: 50%;
   background: #202335;
 }

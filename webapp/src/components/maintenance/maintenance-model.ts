@@ -1,3 +1,4 @@
+import { AGENT_ATTRIBUTE_LABELS } from "@core/agentAttributes.js"
 import {
   applySystemManagedMaintenanceFields,
   FIELD_BUFF_GAME_VERSIONS,
@@ -236,10 +237,7 @@ function options(...entries: Array<[string | number, string]>): SelectOption[] {
 
 export const ENUM_OPTIONS: Record<string, SelectOption[]> = {
   rarity: options(["S", "S"], ["A", "A"], ["B", "B"]),
-  attribute: options(
-    ["physical", "物理"], ["fire", "火"], ["ice", "冰"], ["electric", "电"], ["ether", "以太"],
-    ["wind", "风"], ["honed_edge", "凛刃"], ["frost", "烈霜"], ["xuanmo", "玄墨"], ["lumiflux", "流明"],
-  ),
+  attribute: Object.entries(AGENT_ATTRIBUTE_LABELS).map(([value, label]) => ({ value, label: label.replace(/属性$/, "") })),
   damageElement: options(["physical", "物理"], ["fire", "火"], ["ice", "冰"], ["electric", "电"], ["ether", "以太"], ["wind", "风"], ["lumiflux", "流明"]),
   element: options(["physical", "物理"], ["fire", "火"], ["ice", "冰"], ["electric", "电"], ["ether", "以太"], ["wind", "风"]),
   specialty: options(["attack", "强攻"], ["stun", "击破"], ["anomaly", "异常"], ["support", "支援"], ["defense", "防护"], ["rupture", "命破"], ["armorer", "锋御"]),
