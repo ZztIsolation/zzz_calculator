@@ -20,7 +20,7 @@ const preview = computed(() => planSourcePreview(props.groups, props.children.le
 
 function fitPreview() {
   const el = content.value
-  if (!el || !el.clientHeight || capacity.value === 0) return
+  if (!el || !el.clientHeight || capacity.value === 0 || !preview.value.rowCount) return
   const overflow = el.scrollHeight - el.clientHeight
   if (overflow <= 0) return
   // 直接从已渲染行数缩减，跳过有空余预算却不会少渲染任何内容的档位。
@@ -42,7 +42,9 @@ onUpdated(fitPreview)
       </div>
       <section v-for="(group, index) in preview.groups" :key="index" class="whitebox-preview-group">
         <header v-if="group.hasHeader" class="whitebox-preview-row">
-          <strong>{{ group.label }}<small v-if="group.count > group.items.length"> · {{ group.count }} 项</small></strong>
+          <strong v-if="group.label?.trim() || group.count > group.items.length">
+            {{ group.label?.trim() }}<small v-if="group.count > group.items.length">{{ group.label?.trim() ? " · " : "" }}{{ group.count }} 项</small>
+          </strong>
           <span v-if="group.note" class="whitebox-preview-note">{{ group.note }}</span>
           <strong v-if="group.totalDisplayValue" class="num">合计 {{ group.totalDisplayValue }}</strong>
           <strong v-else-if="group.childValue" class="num">{{ group.childValue }}</strong>
@@ -89,6 +91,8 @@ onUpdated(fitPreview)
   gap: 0 8px;
   font-size: 13px;
 }
+
+.whitebox-preview-group { container: source-group / inline-size; }
 
 .whitebox-preview-group + .whitebox-preview-group,
 .whitebox-preview-summary:not(:first-child) {

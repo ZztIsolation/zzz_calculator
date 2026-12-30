@@ -159,6 +159,8 @@ for (const percent of [0, 85.4, 100, 132.3, 200, 220]) {
     const { rows, crit } = sharpWhiteBoxForRate(percent)
     const row = rows.find(item => item.label === "锐暴乘区")
     assert.ok(row, `Sharp whitebox should expose one sharp crit row at ${percent}%`)
+    assert.equal(row.formulaLines.length, 2)
+    assert.equal(row.formulaLines.join("；"), row.formula)
     approx(row.value, crit.expected, `Sharp whitebox expected multiplier at ${percent}%`)
     assert.doesNotMatch(String(row.displayValue), /000000/u, `Sharp whitebox should trim precision at ${percent}%`)
     if (percent <= 100) {

@@ -367,11 +367,11 @@ describe("DamageWhiteBox", () => {
     }
   })
 
-  it("retains a total and note on an untitled group when previewing, pinning and opening details", async () => {
+  it.each([1, 15])("retains the total and note without a leading separator on an untitled group of %i", async count => {
     vi.useFakeTimers()
     const wrapper = mountWhiteBox({ damage: {
       whiteBoxRows: [{ key: "bonus", label: "增伤", displayValue: "1.5", sourceGroups: [
-        { key: "bonus", label: "", totalDisplayValue: "55%", note: "有效上限 50%", items: [{ label: "加成", displayValue: "55%" }] },
+        { key: "bonus", label: "", totalDisplayValue: "55%", note: "有效上限 50%", items: Array.from({ length: count }, () => ({ label: "加成", displayValue: "55%" })) },
       ] }],
     } })
     const readHeader = (selector: string) => {
@@ -384,6 +384,9 @@ describe("DamageWhiteBox", () => {
       await tile.trigger("mouseenter")
       await vi.advanceTimersByTimeAsync(WHITEBOX_SOURCE_POPOVER_OPEN_DELAY)
       readHeader(".whitebox-preview-group header")
+      const header = document.querySelector(".whitebox-preview-group header")!
+      if (count > 1) expect(header.textContent?.trim()).toMatch(/^15 项/)
+      else expect(header.querySelector("strong:empty")).toBeNull()
       await tile.trigger("click")
       readHeader(".inline-source-group-header")
       document.querySelector<HTMLButtonElement>(".whitebox-pop-details-btn")!.click()

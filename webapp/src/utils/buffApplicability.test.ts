@@ -11,6 +11,15 @@ describe("buffApplicability", () => {
   const nangongyu = agentsData.agents.find((agent: any) => agent.id === "nangongyu")! // stun
   const meta = { agents: agentsData.agents }
 
+  it("uses the same one-way Fire requirement as the calculator for Sunbringer", () => {
+    const rule = { requirement: { attribute: "fire" } }
+    const applicability = ruleApplicabilityForAgent(rule, sunbringer)
+    expect(applicability).toMatchObject({ appliesToAgent: true, scopeLabel: "仅限火属性" })
+    expect(buffApplicabilityForAgent([{ applicability }], [], sunbringer)).toBeNull()
+    expect(ruleApplicabilityForAgent({ requirement: { attribute: "liaoyuan" } }, { attribute: "fire" })?.appliesToAgent).toBe(false)
+    expect(ruleApplicabilityForAgent(rule, ellen)?.appliesToAgent).toBe(false)
+  })
+
   it("flags Robin's Stun-only additional ability as inapplicable for Sunbringer (Armorer) but applicable for Stun agents", () => {
     const robin = combatBuffCatalog.teammates.find((tm: any) => tm.id === "robin")!
     const additional = robin.buffs.find((b: any) => b.id === "robin.additional_accent_resonance")!

@@ -110,6 +110,7 @@ import {
     normalizeLuminescenceEvent,
     resolveLuminescenceAlpha,
 } from "./luminescence.js"
+import { matchesAgentAttribute } from "./agentAttributes.js"
 import {
     materializeTeammateSkillBuff,
     mergeLegacySplitBuffRuntimeInput,
@@ -1266,11 +1267,6 @@ function outOfCombatStatRequirementMatches(requirement = {}, panel = null, upper
 
 function hasOutOfCombatStatRequirement(rule = {}) {
     return Boolean(outOfCombatStatRequirement(rule?.requirement))
-}
-
-// 燎源继承火属性条件，普通火角色不满足燎源专属条件。
-function matchesAgentAttribute(agent, required) {
-    return agent?.attribute === required || (agent?.attribute === "liaoyuan" && required === "fire")
 }
 
 function effectRuleRequirementMatches(rule = {}, modifierContext = {}) {

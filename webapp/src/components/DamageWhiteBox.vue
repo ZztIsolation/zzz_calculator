@@ -32,6 +32,8 @@ interface WhiteboxDisplayEntry {
 
 const rootRef = ref<HTMLElement | null>(null)
 const popoverRef = ref<HTMLElement | null>(null)
+const scrollRef = ref<HTMLElement | null>(null)
+const detailsButtonRef = ref<HTMLButtonElement | null>(null)
 const selectedEventId = ref<string | null>(null)
 const lastPropsSelectedEventId = ref<string | null>(null)
 const showDetails = ref(false)
@@ -49,9 +51,14 @@ const sourcePopover = useWhiteBoxSourcePopover({
   onRestoreFocus: focusActiveTrigger,
 })
 
-function focusActiveTrigger() {
-  // 清除状态与 Vue 卸载浮窗之间，原触发格仍能可靠定位，且不受重复行名称影响。
-  rootRef.value?.querySelector<HTMLElement>("[data-whitebox-trigger].is-active")?.focus({ preventScroll: true })
+function focusActiveTrigger(key: string) {
+  const triggers = rootRef.value?.querySelectorAll<HTMLElement>("[data-whitebox-trigger]")
+  const trigger = Array.from(triggers ?? []).find(el => el.dataset.whiteboxTrigger === key)
+  trigger?.focus({ preventScroll: true })
+}
+
+function popoverTabStops() {
+  return popoverRef.value?.querySelectorAll<HTMLElement>("button:enabled, [tabindex='0']")
 }
 
 const isDesktopThreeCol = computed(() => viewportWidth.value > 1280)
@@ -435,8 +442,7 @@ watch(allDisplayEntries, entries => {
 watch([sourcePopover.activeKey, isPopoverPinned], () => {
   if (!showFloatingPopover.value) return
   updatePopoverPosition()
-  const scroll = popoverRef.value?.querySelector(".whitebox-pop-scroll")
-  if (scroll) scroll.scrollTop = 0
+  if (scrollRef.value) scrollRef.value.scrollTop = 0
 }, { flush: "post" })
 
 function updatePopoverPosition() {
@@ -475,14 +481,15 @@ function handleWindowScroll(event: Event) {
 function handleOutsideInteraction(event: Event) {
   const target = event.target
   if (!(target instanceof Element) || popoverRef.value?.contains(target)) return
-  if (rootRef.value?.contains(target) && target.closest("[data-whitebox-trigger], [data-testid='whitebox-open-details']")) return
+  if (detailsButtonRef.value?.contains(target)) return
+  if (rootRef.value?.contains(target) && target.closest("[data-whitebox-trigger]")) return
   sourcePopover.clear()
 }
 
 function handlePopoverTab(event: KeyboardEvent) {
   // 浮窗挂在 body 末尾，离场时从原触发格继续页面的 Tab 顺序。
-  const boundary = event.shiftKey ? ".whitebox-pop-details-btn" : ".whitebox-pop-scroll"
-  if (!(event.target instanceof Element) || !event.target.matches(boundary)) return
+  const stops = popoverTabStops()
+  if (!stops?.length || event.target !== stops[event.shiftKey ? 0 : stops.length - 1]) return
   if (event.shiftKey) event.preventDefault()
   sourcePopover.clear(true)
 }
@@ -899,7 +906,7 @@ function triggerAttributes(entry: WhiteboxDisplayEntry | null) {
   const pinned = active && isPopoverPinned.value
   return {
     type: "button",
-    "data-whitebox-trigger": "",
+    "data-whitebox-trigger": entry.key,
     "aria-haspopup": "dialog",
     "aria-expanded": isDesktopThreeCol.value ? pinned : undefined,
     "aria-controls": pinned ? popoverId : undefined,
@@ -917,7 +924,7 @@ function triggerAttributes(entry: WhiteboxDisplayEntry | null) {
       }
       sourcePopover.toggleByClick(entry.key)
       if (event.detail === 0 && isPopoverPinned.value) {
-        void nextTick(() => popoverRef.value?.querySelector<HTMLElement>(".whitebox-pop-details-btn")?.focus({ preventScroll: true }))
+        void nextTick(() => popoverTabStops()?.[0]?.focus({ preventScroll: true }))
       }
     },
   }
@@ -927,7 +934,7 @@ function openDetailsModal(initialRowKey?: string) {
   const pinnedEntry = isPopoverPinned.value ? activePopoverEntry.value : null
   detailsInitialRowKey.value = initialRowKey ?? pinnedEntry?.detailKey ?? pinnedEntry?.key ?? null
   // 打开模态框前先恢复到仍在页面上的按钮，避免关闭后焦点落在已卸载的浮窗内。
-  sourcePopover.clear(true)
+  sourcePopover.clear(document.activeElement !== detailsButtonRef.value)
   showDetails.value = true
 }
 
@@ -1205,6 +1212,7 @@ function resolvedEntrySourceGroups(entry: WhiteboxDisplayEntry): SourceGroup[] {
         <button
           v-if="selectedRows.length"
           type="button"
+          ref="detailsButtonRef"
           class="damage-whitebox-action"
           data-testid="whitebox-open-details"
           aria-haspopup="dialog"
@@ -1278,7 +1286,7 @@ function resolvedEntrySourceGroups(entry: WhiteboxDisplayEntry): SourceGroup[] {
           :groups="popoverGroups"
           :children="previewChildren"
         />
-        <div v-if="isPopoverPinned" class="whitebox-pop-scroll" tabindex="0">
+        <div v-if="isPopoverPinned" ref="scrollRef" class="whitebox-pop-scroll" tabindex="0">
           <div v-if="formulaLines(activePopoverEntry.row).length || detailLines(activePopoverEntry.row).length" class="whitebox-pop-math">
             <span v-for="(line, lineIndex) in formulaLines(activePopoverEntry.row)" :key="`pf-${lineIndex}`">{{ line }}</span>
             <span v-for="(line, detailIndex) in detailLines(activePopoverEntry.row)" :key="`pd-${detailIndex}`" class="whitebox-pop-detail">{{ line }}</span>
@@ -2351,6 +2359,8 @@ button[data-whitebox-trigger]:focus-visible {
   font-size: 11px;
   color: var(--app-muted);
 }
+
+.inline-source-group { container: source-group / inline-size; }
 
 .inline-source-group + .inline-source-group {
   margin-top: 8px;

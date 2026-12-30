@@ -23,9 +23,9 @@ describe("white box display", () => {
   })
 
   it("previews the existing final expression without re-evaluating a cap or the rounded result", () => {
-    const row = { key: "crit.sharp", formula: "C锐暴 = clamp(局内面板暴击率 111.3%, 0%, 200%) = 111.3%；(1 + 175%) × (1 + (111.3% - 100%) × 175%)" }
+    const row = { key: "crit.sharp", formulaLines: ["上限修正后的暴击率 111.3%", "(1 + 175%) × (1 + (111.3% - 100%) × 175%)"] }
     expect(previewFormula(row)).toBe("(1 + 175%) × (1 + (111.3% - 100%) × 175%)")
-    expect(formulaLines(row)).toEqual([row.formula])
+    expect(formulaLines(row)).toEqual(row.formulaLines)
     expect(previewFormula({ key: "crit.sharp", formula: "一次锐暴 = 1 + 175%" })).toBe("一次锐暴 = 1 + 175%")
     expect(previewFormula({ formulaLines: ["减防", "防御乘区 = 794 / (794 + 762.4)"] })).toBe("防御乘区 = 794 / (794 + 762.4)")
     expect(previewFormula({ details: ["推导说明"] })).toBe("推导说明")

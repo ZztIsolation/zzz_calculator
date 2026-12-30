@@ -46,6 +46,7 @@ const tone = computed(() => {
 
 .whitebox-source-badge {
   text-align: center;
+  white-space: nowrap;
   border-radius: 4px;
   font-size: 11.5px;
   font-weight: 650;
@@ -105,7 +106,7 @@ const tone = computed(() => {
     gap: 2px 6px;
   }
   .whitebox-source-item.has-category {
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: 68px minmax(0, 1fr);
   }
 
   .whitebox-source-item b,

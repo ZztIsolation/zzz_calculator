@@ -532,6 +532,12 @@ declare module "@runtime/local-store.js" {
   export function deleteDriveDiscLoadout(id: string, options?: LocalStoreOperationOptions): Promise<any>
 }
 
+declare module "@core/agentAttributes.js" {
+  export const AGENT_ATTRIBUTE_LABELS: Readonly<Record<string, string>>
+  export function attributeFilterGroup(attribute: string): string
+  export function matchesAgentAttribute(agent: { attribute?: string }, required: string): boolean
+}
+
 declare module "@core/shared-combat.js" {
   export const ZHAO_CORE_BUFF_ID: string
   export const ZHAO_ADDITIONAL_BUFF_ID: string

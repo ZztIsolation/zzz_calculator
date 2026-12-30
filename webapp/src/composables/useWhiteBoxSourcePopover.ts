@@ -6,7 +6,7 @@ export const WHITEBOX_SOURCE_POPOVER_CLOSE_DELAY = 240
 export interface WhiteBoxSourcePopoverOptions {
   openDelayMs?: number
   canPreview?: (key: string) => boolean
-  onRestoreFocus?: () => void
+  onRestoreFocus?: (key: string) => void
 }
 
 /** 悬停首次延迟、换格即时更新。固定后只响应显式切换和关闭。 */
@@ -35,13 +35,13 @@ export function useWhiteBoxSourcePopover(options: WhiteBoxSourcePopoverOptions =
   }
 
   function clear(restoreFocus = false) {
-    const wasPinned = openedVia.value === "click"
+    const pinnedKey = openedVia.value === "click" ? activeKey.value : null
     clearOpenTimer()
     clearCloseTimer()
     pointerInPopover.value = false
     activeKey.value = null
     openedVia.value = null
-    if (restoreFocus && wasPinned) options.onRestoreFocus?.()
+    if (restoreFocus && pinnedKey !== null) options.onRestoreFocus?.(pinnedKey)
   }
 
   function isOpen(key: string): boolean {

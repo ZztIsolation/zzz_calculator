@@ -1,3 +1,4 @@
+import { matchesAgentAttribute } from "@core/agentAttributes.js"
 import { attributeLabel, labelOf, specialtyLabel } from "@/utils/format"
 
 export type RuleApplicability = {
@@ -57,7 +58,7 @@ export function ruleApplicabilityForAgent(
   if (requiredAttribute) {
     hasAgentConstraint = true
     labels.push(`仅限${attributeLabel(requiredAttribute)}`)
-    if (agent?.attribute && agent.attribute !== requiredAttribute) applies = false
+    if (agent?.attribute && !matchesAgentAttribute(agent, requiredAttribute)) applies = false
   }
 
   const requiredAgentIds = stringList(req.agentIds)

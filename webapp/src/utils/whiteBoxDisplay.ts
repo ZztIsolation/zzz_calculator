@@ -89,12 +89,7 @@ export function sourceMeta(source: Source | null | undefined, compact = false): 
 
 export function previewFormula(row: DisplayRow): string {
   const lines = formulaLines(row).filter(line => line.trim())
-  const last = lines[lines.length - 1] ?? row?.details?.[0] ?? ""
-  // 锐暴期望的末段已经代入有效暴击率，固定后再展开前面的封顶推导。
-  if (row?.key === "crit.sharp" && last.startsWith("C锐暴 = clamp(")) {
-    return last.split("；").pop()?.trim() || last
-  }
-  return last
+  return lines[lines.length - 1] ?? row?.details?.[0] ?? ""
 }
 
 export function hasSourceHeader(group: SourceGroup): boolean {

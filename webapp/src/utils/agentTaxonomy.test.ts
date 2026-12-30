@@ -12,6 +12,7 @@ import {
 describe("agentTaxonomy", () => {
   it("folds sub-attributes into canonical 7-attribute groups while keeping Lumiflux distinct", () => {
     expect(canonicalFilterAttribute("frost")).toBe("ice")
+    expect(canonicalFilterAttribute("liaoyuan")).toBe("fire")
     expect(canonicalFilterAttribute("xuanmo")).toBe("ether")
     expect(canonicalFilterAttribute("honed_edge")).toBe("physical")
     expect(canonicalFilterAttribute("lumiflux")).toBe("lumiflux")
