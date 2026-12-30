@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { formatDamageError, LUMINESCENCE_PARAM_INVALID_MESSAGE } from "@/utils/luminescenceParameters"
 import { computed, ref } from "vue"
-import { Layers, ListFilter } from "lucide-vue-next"
+import { Columns2, Layers, ListFilter } from "lucide-vue-next"
 import { damageElementForAgent } from "@core/shared-combat.js"
 import DamageSummaryBar from "@/components/DamageSummaryBar.vue"
 import DamageWhiteBox from "@/components/DamageWhiteBox.vue"
@@ -19,6 +19,7 @@ export interface WorkbenchResultCalculationContext {
 /** 计算页右栏：独立分卡「总伤害 + 紧致面板」→ 独立分卡「伤害白盒」 */
 const props = withDefaults(defineProps<{
   summaryContextKey: string
+  compareReady?: boolean
   isLuminescenceScore: boolean
   luminescenceParametersValid?: boolean
   selectedAgent: any
@@ -27,11 +28,13 @@ const props = withDefaults(defineProps<{
   objectiveBadges?: Record<string, PriorityPanelBadge> | null
 }>(), {
   luminescenceParametersValid: true,
+  compareReady: true,
   objectiveBadges: null,
 })
 
 const emit = defineEmits<{
   openLuminescence: []
+  compare: []
 }>()
 
 const catalogStore = useCatalogStore()
@@ -71,7 +74,20 @@ const displayError = computed(() => formatDamageError(calculationError.value))
           :context-key="summaryContextKey"
           :can-configure-blocked="isLuminescenceScore"
           @configure-blocked="emit('openLuminescence')"
-        />
+        >
+          <template #action>
+            <button
+              type="button"
+              class="panel-focus-toggle compare-start"
+              data-testid="scenario-start"
+              :disabled="!compareReady || !activeDamage || !!calculationError || catalogStore.loading"
+              @click="emit('compare')"
+            >
+              <Columns2 :size="13" aria-hidden="true" />
+              <span>开始对比</span>
+            </button>
+          </template>
+        </DamageSummaryBar>
         <section class="workbench-section damage-panel-card">
           <div class="damage-panel-bar">
             <h2 class="damage-panel-bar-title">面板</h2>
@@ -153,8 +169,9 @@ const displayError = computed(() => formatDamageError(calculationError.value))
 }
 
 .workbench-result-top-card {
+  container: result-card / inline-size;
   flex: 0 0 auto;
-  padding: calc(8px + 0.1875 * var(--wb-breath, 0px)) 12px calc(6px + 0.1875 * var(--wb-breath, 0px));
+  padding: calc(6px + 0.15 * var(--wb-breath, 0px)) 12px calc(5px + 0.15 * var(--wb-breath, 0px));
 }
 
 .workbench-whitebox-section {
@@ -171,7 +188,7 @@ const displayError = computed(() => formatDamageError(calculationError.value))
 
 .workbench-summary-section {
   position: static;
-  margin-bottom: calc(5px + 0.125 * var(--wb-breath, 0px));
+  margin-bottom: calc(4px + 0.1 * var(--wb-breath, 0px));
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -187,6 +204,7 @@ const displayError = computed(() => formatDamageError(calculationError.value))
 
 .damage-panel-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -224,6 +242,17 @@ const displayError = computed(() => formatDamageError(calculationError.value))
   transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 
+.compare-start {
+  color: var(--app-blue-strong);
+  background: var(--app-accent-surface);
+  border-color: var(--app-accent-surface-border);
+}
+.panel-focus-toggle:disabled { opacity: .55; cursor: default; }
+@container result-card (max-width: 310px) {
+  .damage-panel-bar { gap: 4px; }
+  .panel-focus-toggle { padding-inline: 5px; }
+  .panel-focus-toggle svg { display: none; }
+}
 .panel-focus-toggle:hover {
   border-color: var(--app-accent-surface-border);
   background: var(--app-accent-surface);

@@ -2,6 +2,7 @@ import { mount } from "@vue/test-utils"
 import { describe, expect, it } from "vitest"
 import { NInputNumber, NSlider } from "naive-ui"
 import OptimizerResultSelector from "@/components/OptimizerResultSelector.vue"
+import { evaluateWorkbenchObjectiveDisplay } from "@/utils/optimizerObjectives"
 
 const results = [
   { rank: 1, score: 1000 },
@@ -338,5 +339,214 @@ describe("OptimizerResultSelector", () => {
     })
     expect(noRef.get(".optimizer-result-effective-total").text()).toBe("24")
     expect(noRef.find(".optimizer-result-optimal-pill").exists()).toBe(false)
+  })
+
+  it("renders priority chips, non-clickable status badge with first deciding factor title, and stale warning", () => {
+    const priorities = [
+      { type: "reach" as const, stat: "hp", value: 26000 },
+      { type: "maximize" as const, stat: "energyRegen" },
+      { type: "output" as const },
+    ]
+    const rank1 = {
+      rank: 1,
+      score: 132095,
+      rankingValues: [1, 0, 1.92, 132095],
+      objectiveValues: { hp: 26771, energyRegen: 1.92 },
+    }
+    const rank2Display = evaluateWorkbenchObjectiveDisplay({
+      objectiveMode: "priority",
+      priorities,
+      agent: { id: "robin", specialty: "defense" },
+      outOfCombatPanel: { hp: 28721, energyRegen: 1.2 },
+      currentDamage: 150191,
+      referenceScheme: rank1,
+      referenceValid: true,
+      sameAsReference: false,
+      candidateSchemes: [
+        rank1,
+        { rank: 2, score: 150191, objectiveValues: { hp: 28721, energyRegen: 1.2 } },
+      ],
+    })
+
+    const wrapper = mount(OptimizerResultSelector, {
+      props: {
+        modelValue: 2,
+        results: [rank1, { rank: 2, score: 150191 }],
+        showRank: false,
+        showControls: false,
+        showScore: false,
+        showPercentage: false,
+        compact: true,
+        effectiveSubstatCounts: { total: 28, withoutPenFlat: 28, includesPenFlat: false },
+        objectiveDisplay: rank2Display,
+      },
+    })
+
+    expect(wrapper.get('[data-testid="optimizer-priority-metrics-strip"]').text()).toContain("28")
+    expect(wrapper.find(".optimizer-priority-chip.is-met").text()).toContain("✓")
+    const badge = wrapper.get('[data-testid="optimizer-priority-status-badge"]')
+    expect(badge.element.tagName).toBe("DIV")
+    expect(badge.text()).toContain("回能低 0.72/s")
+    expect(badge.attributes("title")).toContain("首个差异")
+    expect(badge.attributes("title")).toContain("已全达标")
+    expect(badge.classes()).toContain("is-stale")
+
+    const staleDisplay = evaluateWorkbenchObjectiveDisplay({
+      objectiveMode: "priority",
+      priorities,
+      agent: { id: "robin", specialty: "defense" },
+      outOfCombatPanel: { hp: 26771, energyRegen: 1.92 },
+      currentDamage: 132095,
+      referenceScheme: rank1,
+      referenceValid: true,
+      sameAsReference: true,
+      isStale: true,
+    })
+    const staleWrapper = mount(OptimizerResultSelector, {
+      props: {
+        modelValue: 1,
+        results: [rank1],
+        stale: true,
+        showRank: false,
+        showControls: false,
+        showScore: false,
+        showPercentage: false,
+        compact: true,
+        objectiveDisplay: staleDisplay,
+      },
+    })
+    expect(staleWrapper.get('[data-testid="optimizer-priority-status-badge"]').text()).toBe("结果已过期")
+    expect(staleWrapper.text()).not.toContain("目标最优")
+    expect(staleWrapper.text()).not.toContain("背包最优")
+  })
+
+  it("preserves surviving gapped ranks in bar mode without renumbering rank #2 to #1 and steps across [2, 3, 5]", async () => {
+    const gappedResults = [
+      { rank: 2, score: 978 },
+      { rank: 3, score: 900 },
+      { rank: 5, score: 850 },
+    ]
+    const wrapper = mount(OptimizerResultSelector, {
+      attachTo: document.body,
+      props: {
+        modelValue: 1,
+        results: gappedResults,
+        barMode: true,
+        showMetrics: false,
+      },
+    })
+
+    try {
+      // Missing rank 1 repairs immediately to first surviving original rank (#2)
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([2])
+      await wrapper.setProps({ modelValue: 2 })
+      expect(wrapper.get('[data-testid="optimizer-result-rank-input"] input').element).toHaveProperty("value", "2")
+      expect(wrapper.get(".optimizer-result-bar-total").text()).toContain("/ 5 套")
+
+      // NSlider switches to mark stepping when rank gaps exist
+      const slider = wrapper.getComponent(NSlider)
+      expect(slider.props("step")).toBe("mark")
+      expect(slider.props("marks")).toEqual({ "2": "", "3": "", "5": "" })
+
+      // Number input stepping across [2, 3, 5]: 2 + 1 -> 3, 3 + 1 -> 5, 5 - 1 -> 3, 3 - 1 -> 2
+      const [minusBtn, plusBtn] = wrapper.findAll('[data-testid="optimizer-result-rank-input"] button')
+      expect(minusBtn).toBeTruthy()
+      expect(plusBtn).toBeTruthy()
+
+      await plusBtn.trigger("click")
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([3])
+      await wrapper.setProps({ modelValue: 3 })
+
+      await plusBtn.trigger("click")
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([5])
+      await wrapper.setProps({ modelValue: 5 })
+
+      await minusBtn.trigger("click")
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([3])
+      await wrapper.setProps({ modelValue: 3 })
+
+      await minusBtn.trigger("click")
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([2])
+      await wrapper.setProps({ modelValue: 2 })
+
+      // Slider keyboard stepping across [2, 3, 5]: 2 -> 3 -> 5 -> 3 -> 2
+      const handle = wrapper.get('[data-testid="optimizer-result-slider"] [role="slider"]')
+      await handle.trigger("focus")
+      await handle.trigger("keydown", { key: "ArrowRight" })
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([3])
+      await wrapper.setProps({ modelValue: 3 })
+
+      await handle.trigger("keydown", { key: "ArrowRight" })
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([5])
+      await wrapper.setProps({ modelValue: 5 })
+
+      await handle.trigger("keydown", { key: "ArrowLeft" })
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([3])
+      await wrapper.setProps({ modelValue: 3 })
+
+      await handle.trigger("keydown", { key: "ArrowLeft" })
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([2])
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it("steps bidirectionally across wide rank gap [2, 5] via number input and slider keyboard", async () => {
+    const wideGapResults = [
+      { rank: 2, score: 978 },
+      { rank: 5, score: 850 },
+    ]
+    const wrapper = mount(OptimizerResultSelector, {
+      attachTo: document.body,
+      props: {
+        modelValue: 2,
+        results: wideGapResults,
+        barMode: true,
+        showMetrics: false,
+      },
+    })
+
+    try {
+      const [minusBtn, plusBtn] = wrapper.findAll('[data-testid="optimizer-result-rank-input"] button')
+      expect(minusBtn).toBeTruthy()
+      expect(plusBtn).toBeTruthy()
+
+      // Number input: 2 + 1 -> 5, 5 - 1 -> 2
+      await plusBtn.trigger("click")
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([5])
+      await wrapper.setProps({ modelValue: 5 })
+
+      await minusBtn.trigger("click")
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([2])
+      await wrapper.setProps({ modelValue: 2 })
+
+      // Slider keyboard: ArrowRight/ArrowUp 2 -> 5, ArrowLeft/ArrowDown 5 -> 2, and clamped at ends
+      const handle = wrapper.get('[data-testid="optimizer-result-slider"] [role="slider"]')
+      await handle.trigger("focus")
+      const countBeforeBoundaryLeft = wrapper.emitted("update:modelValue")?.length ?? 0
+      await handle.trigger("keydown", { key: "ArrowLeft" })
+      expect(wrapper.emitted("update:modelValue")?.length ?? 0).toBe(countBeforeBoundaryLeft)
+
+      await handle.trigger("keydown", { key: "ArrowRight" })
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([5])
+      await wrapper.setProps({ modelValue: 5 })
+
+      const countBeforeBoundaryRight = wrapper.emitted("update:modelValue")?.length ?? 0
+      await handle.trigger("keydown", { key: "ArrowRight" })
+      expect(wrapper.emitted("update:modelValue")?.length ?? 0).toBe(countBeforeBoundaryRight)
+
+      await handle.trigger("keydown", { key: "ArrowDown" })
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([2])
+      await wrapper.setProps({ modelValue: 2 })
+
+      await handle.trigger("keydown", { key: "ArrowUp" })
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([5])
+      await wrapper.setProps({ modelValue: 5 })
+
+      await handle.trigger("keydown", { key: "ArrowLeft" })
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([2])
+    } finally {
+      wrapper.unmount()
+    }
   })
 })

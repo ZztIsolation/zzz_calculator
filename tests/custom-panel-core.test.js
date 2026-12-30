@@ -658,17 +658,35 @@ function baseDirectDamage(element = "physical", extra = {}) {
     const precisionSample = customPanelValuesFromOutOfCombatPanel({
         hp: 12000.1,
         atk: 3000.9,
-        def: 2412.64,
+        def: 2412.64321,
+        impact: 150.125,
+        critDmg: 1.1234567,
         anomalyMastery: 148.48,
         energyRegen: 2.496,
         critRate: 0.784,
     })
     assert.equal(precisionSample.hp, 12001, "hp ceils to integer")
     assert.equal(precisionSample.atk, 3000, "atk floors to integer")
-    assert.equal(precisionSample.def, 2412.64, "def preserves decimal settlement precision")
+    assert.equal(precisionSample.impact, 150.125)
+    assert.equal(precisionSample.critDmg, 112.34567, "percentage precision preserved without float noise")
+    assert.equal(precisionSample.def, 2412.64321, "def preserves decimal settlement precision")
     assert.equal(precisionSample.anomalyMastery, 148.48, "anomalyMastery preserves decimal settlement precision")
     assert.equal(precisionSample.energyRegen, 2.496, "energyRegen preserves full decimal precision without threshold rounding")
     assert.equal(precisionSample.critRate, 78.4, "critRate converts to percentage points")
+
+    // Floating-point noise stripped on percent scaling and computed decimals while keeping precision
+    const noiseSample = customPanelValuesFromOutOfCombatPanel({
+        critRate: 0.194,
+        penRatio: 0.29,
+        critDmg: 2.196,
+        energyRegen: 1.56 * 1.6,
+        dmgBonus: -0,
+    })
+    assert.equal(noiseSample.critRate, 19.4, "0.194 * 100 strips binary float noise to 19.4")
+    assert.equal(noiseSample.penRatio, 29, "0.29 * 100 strips binary float noise to 29")
+    assert.equal(noiseSample.critDmg, 219.6, "2.196 * 100 strips binary float noise to 219.6")
+    assert.equal(noiseSample.energyRegen, 2.496, "energyRegen strips binary float noise to 2.496")
+    assert.ok(Object.is(noiseSample.dmgBonus, 0), "negative zero normalized to positive 0")
 }
 
 console.log("custom-panel-core.test.js: ALL 10 TEST SUITES PASSED")

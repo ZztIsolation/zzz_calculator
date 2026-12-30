@@ -10,8 +10,8 @@ declare module "@core/calculator-core.js" {
   export function normalizeCatalog(catalog: any): any
   export function normalizeCatalogPayload(payload?: any): any
   export function toWireCatalog(catalog: any): any
-  export function calculateOutOfCombatPanel(catalog: any, input: any): any
-  export function calculateInCombatPanel(catalog: any, input: any): any
+  export function calculateOutOfCombatPanel(catalog: any, input: any, options?: { statDelta?: { stat: string; value: number }[] }): any
+  export function calculateInCombatPanel(catalog: any, input: any, options?: { statDelta?: { stat: string; value: number }[] }): any
   export function createInCombatPanelCalculator(catalog: any, input: any, options?: any): any
   export function resolvePreparedPanelBaseContext(catalog: any, input: any): any
   export function ceilPanelStatInteger(value: unknown): number
@@ -515,7 +515,8 @@ declare module "@runtime/local-store.js" {
   export function loadCurrentUserDriveDiscStoreFresh(options?: LocalStoreOperationOptions): Promise<any>
   export function loadUserDriveDiscStore(options?: LocalStoreOperationOptions): Promise<any>
   export function loadUserDriveDiscStoreFresh(options?: LocalStoreOperationOptions): Promise<any>
-  export function checkPersistedOwnerExistsUnlocked(ownerId: string, options?: LocalStoreOperationOptions): Promise<boolean>
+  export function readCurrentInventoryUnlocked(options?: LocalStoreOperationOptions): Promise<any>
+  export function checkPersistedOwnerExistsUnlocked(ownerId: string, options?: LocalStoreOperationOptions & { requireCurrent?: boolean }): Promise<boolean>
   export function exportCurrentUserDriveDiscs(options?: LocalStoreOperationOptions & { exportedAt?: string }): Promise<any>
   export function saveUserDriveDiscStore(store: any, options?: LocalStoreOperationOptions): Promise<any>
   export function saveUserDriveDiscStoreUnlocked(store: any, options?: LocalStoreOperationOptions): Promise<any>

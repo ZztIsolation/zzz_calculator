@@ -1312,21 +1312,21 @@
   gap: 8px;
 }
 
-.drive-disc-action-toolbar :deep(:is(.drive-disc-save-btn, .drive-disc-compare-btn):not(.n-button--disabled)) {
+.drive-disc-action-toolbar :deep(.drive-disc-save-btn:not(.n-button--disabled)) {
   border: 1px solid var(--app-border);
   background: transparent;
   color: var(--app-text-secondary);
   font-weight: 600;
 }
 
-.drive-disc-action-toolbar :deep(:is(.drive-disc-save-btn, .drive-disc-compare-btn):not(.n-button--disabled):hover) {
+.drive-disc-action-toolbar :deep(.drive-disc-save-btn:not(.n-button--disabled):hover) {
   border-color: var(--app-border-strong);
   background: var(--app-panel-muted);
   color: var(--app-text);
 }
 
-.drive-disc-action-toolbar :deep(:is(.drive-disc-save-btn, .drive-disc-compare-btn) .n-button__border),
-.drive-disc-action-toolbar :deep(:is(.drive-disc-save-btn, .drive-disc-compare-btn) .n-button__state-border) {
+.drive-disc-action-toolbar :deep(.drive-disc-save-btn .n-button__border),
+.drive-disc-action-toolbar :deep(.drive-disc-save-btn .n-button__state-border) {
   display: none;
 }
 

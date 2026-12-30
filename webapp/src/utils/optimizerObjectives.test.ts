@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest"
 import { resolveOptimizationPriorities } from "@core/optimizer-objectives.js"
 import {
   buildPriorityGoalGuidance,
+  evaluatePrioritySchemeList,
   evaluateWorkbenchObjectiveDisplay,
   formatPriorityChain,
+  objectiveDiffBadge,
   outOfCombatPriorityStatLabel,
+  rankOneObjectiveBadge,
+  resolveRankOneScheme,
 } from "./optimizerObjectives"
 
 const robinAgent = {
@@ -675,5 +679,91 @@ describe("ST11-ST13 additional boundaries and real catalog", () => {
     })
     expect(metGuidance).toContain("72%")
     expect(metGuidance).not.toContain("机制已满")
+  })
+
+  it("tracks duplicate same-stat reach rules independently by rule index", () => {
+    const dualAtkPriorities = [
+      { type: "reach" as const, stat: "atk", value: 3500 },
+      { type: "maximize" as const, stat: "energyRegen" },
+      { type: "reach" as const, stat: "atk", value: 4000 },
+      { type: "output" as const },
+    ]
+    const resolved = resolveOptimizationPriorities(dualAtkPriorities, { percentUnit: "percent" })
+    const rank1Scheme = {
+      rank: 1,
+      score: 120000,
+      rankingValues: [1, 0, 1.85, 0, 3814, 120000],
+      objectiveValues: { atk: 3814, energyRegen: 1.85 },
+    }
+    const evaluated = evaluatePrioritySchemeList(resolved, [rank1Scheme], rank1Scheme, true)
+    expect(evaluated[0].hasValues).toBe(true)
+    expect(evaluated[0].progress?.items[0].met).toBe(true)
+    expect(evaluated[0].progress?.items[0].gap).toBe(0)
+    expect(evaluated[0].progress?.items[2].met).toBe(false)
+    expect(evaluated[0].progress?.items[2].gap).toBe(186)
+
+    const display = evaluateWorkbenchObjectiveDisplay({
+      objectiveMode: "priority",
+      priorities: dualAtkPriorities,
+      agent: { id: "support_a", specialty: "support" },
+      outOfCombatPanel: rank1Scheme.objectiveValues,
+      currentDamage: rank1Scheme.score,
+      referenceScheme: rank1Scheme,
+      referenceValid: true,
+      sameAsReference: true,
+      candidateSchemes: [rank1Scheme],
+    })
+    expect(display.allReached).toBe(false)
+    expect(display.badge.text).toBe("攻击差 186")
+    expect(display.badge.tone).toBe("warn")
+  })
+
+  it("never fabricates unmet gaps when switching from damage results lacking objectiveValues", () => {
+    const priorities = [
+      { type: "reach" as const, stat: "atk", value: 3500 },
+      { type: "reach" as const, stat: "atk", value: 4000 },
+      { type: "output" as const },
+    ]
+    const resolved = resolveOptimizationPriorities(priorities, { percentUnit: "percent" })
+    const damageSchemes = [
+      { rank: 1, score: 132095 },
+      { rank: 2, score: 128000 },
+    ]
+    const evaluated = evaluatePrioritySchemeList(resolved, damageSchemes, damageSchemes[0], true)
+    expect(evaluated.every(entry => entry.hasValues === false)).toBe(true)
+    expect(evaluated[0].progress?.allReached).toBe(false)
+    expect(evaluated[0].progress?.items[0].met).toBeNull()
+    expect(evaluated[0].progress?.items[0].gap).toBeNull()
+    expect(evaluated[0].progress?.items[1].met).toBeNull()
+    expect(evaluated[0].progress?.items[1].gap).toBeNull()
+
+    const display = evaluateWorkbenchObjectiveDisplay({
+      objectiveMode: "priority",
+      priorities,
+      agent: { id: "support_a", specialty: "support" },
+      outOfCombatPanel: null,
+      currentDamage: 132095,
+      referenceScheme: damageSchemes[0],
+      referenceValid: false,
+      sameAsReference: true,
+      isStale: true,
+      candidateSchemes: damageSchemes,
+    })
+    expect(display.badge.text).toBe("结果已过期")
+    expect(display.unmetNotice).toBe("")
+  })
+
+  it("exposes first deciding factor titles on rank-1 and non-rank-1 badges and returns null rank-1 when missing", () => {
+    const resolved = resolveOptimizationPriorities(customPriorities, { percentUnit: "percent" })
+    expect(resolveRankOneScheme(null, [rank2, { ...rank1, rank: 3 }])).toBeNull()
+
+    const evaluated = evaluatePrioritySchemeList(resolved, [rank1, rank2], rank1, true)
+    const badge1 = rankOneObjectiveBadge(evaluated[0].progress!)
+    const badge2 = objectiveDiffBadge(evaluated[1].progress!)
+    expect(badge1.text).toContain("生命差")
+    expect(badge1.title).toContain("首套")
+    expect(badge2.text).toContain("回能低")
+    expect(badge2.title).toContain("首个差异")
+    expect(badge2.title).toContain("已全达标")
   })
 })

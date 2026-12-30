@@ -45,6 +45,7 @@ vi.mock("naive-ui", async importOriginal => {
 })
 
 vi.mock("@runtime/enka-teammate-sources", () => ({
+  teammateSourcesFromStore: () => ({ ownerId: "default", history: {}, loadouts: [] }),
   readTeammateSources: () => Promise.resolve({
     build: "",
     legacy: "",
@@ -873,6 +874,16 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     buildStore.selectedOptimizedRank = 1
     buildStore.discMode = "optimized"
     await nextTick()
+    const vm = wrapper.vm as any
+    for (const running of [false, true]) {
+      optimizerStore.$patch({ status: running ? "running" : "idle", resultsAreProvisional: !running })
+      await nextTick()
+      expect(wrapper.get('[data-testid="scenario-start"]').attributes("disabled")).toBeDefined()
+      await vm.startComparison()
+      expect(vm.scenario).toBeNull()
+    }
+    optimizerStore.$patch({ status: "idle", resultsAreProvisional: true })
+    await nextTick()
     const card = wrapper.getComponent({ name: "DriveDiscSlotCard" })
     expect(card.props()).toMatchObject({ reservationAction: false, exclusionAction: false })
     card.vm.$emit("toggle-reservation", discs[0])
@@ -1292,6 +1303,48 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     wrapper.unmount()
   })
 
+  it("waits for build writes, rejects stale comparison requests, and places compare button in summary header without library controls", async () => {
+    const { wrapper, buildStore } = await mountWorkbenchWithStores()
+    const vm = wrapper.vm as any
+    try {
+      expect(wrapper.find('[data-testid="scenario-library-open"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="scenario-save-current"]').exists()).toBe(false)
+      expect(wrapper.find('.workbench-summary-section [data-testid="scenario-start"]').exists()).toBe(true)
+      expect(wrapper.find('.damage-panel-bar [data-testid="scenario-start"]').exists()).toBe(false)
+
+      let release!: () => void
+      const pending = new Promise<void>(resolve => { release = resolve })
+      const wait = vi.spyOn(buildStore, "waitForBuildWrites").mockReturnValueOnce(pending)
+      const opening = vm.startComparison()
+      expect(wait).toHaveBeenCalledOnce()
+      expect(vm.scenario).toBeNull()
+      buildStore.wEngineLevel = 42
+      release()
+      await opening
+      expect(vm.scenario).toBeNull()
+      await vm.startComparison()
+      expect(vm.scenario.build.wEngineLevel).toBe(42)
+    } finally { wrapper.unmount() }
+  })
+
+  it("drops the comparison draft on account switch without saving or switching workbench mode", async () => {
+    const { wrapper, accountStore, buildStore } = await mountWorkbenchWithStores()
+    const persist = vi.spyOn(buildStore, "persist").mockResolvedValue(undefined as any)
+    try {
+      const vm = wrapper.vm as any
+      await wrapper.get('[data-testid="scenario-start"]').trigger("click")
+      await flushPromises()
+      expect(vm.scenario?.source.kind).toBe("driveDisc")
+      vm.scenario.build.wEngineId = "edited"
+      expect(buildStore.wEngineId).not.toBe("edited")
+      expect(persist).not.toHaveBeenCalled()
+      accountStore.summary = { currentOwnerId: "other", owners: [{ id: "other", label: "B" }] } as any
+      expect(vm.scenario).toBeNull()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it("keeps custom panel operational when inventory fails and isolates previous account discs on failed switch", async () => {
     const { wrapper, accountStore, inventoryStore, buildStore } = await mountWorkbenchWithStores(miyabi)
     const customLoad = vi.spyOn(useCustomPanelStore(), "loadForContext").mockResolvedValue(undefined as any)
@@ -1325,6 +1378,10 @@ describe("WorkbenchView runtime state & persistence guards", () => {
       await nextTick()
       expect(customLoad).toHaveBeenCalledTimes(1)
       expect(customLoad.mock.calls[0][0]).toBe("owner-b")
+      const panel = useCustomPanelStore()
+      panel.$patch({ ready: true, ownerId: "owner-b", agentId: buildStore.agentId, result: { damage: { events: [] } } })
+      await nextTick()
+      expect(wrapper.get('[data-testid="scenario-start"]').attributes("disabled")).toBeUndefined()
     } finally {
       wrapper.unmount()
       setWorkbenchMode("driveDisc", { broadcast: false })
@@ -1377,11 +1434,119 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     }
   })
 
-  it("closes the optimizer comparison modal when switching to custom panel mode", () => {
+  it("removes the legacy optimizer comparison modal and closes active scenarios on external mode switch", () => {
+    expect(viewSource).not.toContain("OptimizerComparisonModal")
+    expect(viewSource).not.toContain("open-optimizer-comparison")
+    expect(viewSource).not.toContain("showOptimizerComparison")
+
+    const modeWatchStart = viewSource.indexOf("watch(workbenchMode,")
+    expect(modeWatchStart).toBeGreaterThan(-1)
+    const modeWatchBlock = viewSource.slice(modeWatchStart, modeWatchStart + 200)
+    expect(modeWatchBlock).toContain("scenario.value = null")
+
     const customPanelWatchStart = viewSource.indexOf("watch(isCustomPanelMode,")
     expect(customPanelWatchStart).toBeGreaterThan(-1)
     const customPanelWatchBlock = viewSource.slice(customPanelWatchStart, customPanelWatchStart + 450)
-    expect(customPanelWatchBlock).toContain("showOptimizerComparison.value = false")
+    expect(customPanelWatchBlock).toContain("showOptimizerConfig.value = false")
+    expect(customPanelWatchBlock).toContain("showDriveDiscAnalysis.value = false")
+  })
+
+  it("keeps manual/optimized switching, rank selection, unmet notice, and priority status badge without the old comparison button", async () => {
+    const { wrapper, buildStore, inventoryStore, optimizerStore, catalogStore } = await mountWorkbenchWithStores(miyabi)
+    const rank1Discs = sampleDiscs("rank1")
+    const rank2Discs = sampleDiscs("rank2")
+    const rank3Discs = sampleDiscs("rank3")
+    inventoryStore.store.driveDiscs = [...rank1Discs, ...rank2Discs, ...rank3Discs]
+    const priorities = [
+      { type: "maximize" as const, stat: "energyRegen" },
+      { type: "reach" as const, stat: "hp", value: 26000 },
+      { type: "output" as const },
+    ]
+    class WorkerStub {
+      onmessage: any
+      terminate() {}
+      postMessage({ runId, input }: any) {
+        queueMicrotask(() => this.onmessage({ data: { type: "complete", runId, result: {
+          settings: input.settings,
+          metrics: { estimatedCombinationCount: 3, processedCombinationCount: 3 },
+          results: [
+            { rank: 1, score: 131000, rankingValues: [1.98, 0, 24261, 131000], objectiveValues: { hp: 24261, energyRegen: 1.98 }, driveDiscs: rank1Discs },
+            { rank: 2, score: 140000, rankingValues: [1.92, 1, 0, 140000], objectiveValues: { hp: 26362, energyRegen: 1.92 }, driveDiscs: rank2Discs },
+            { rank: 3, score: 136000, rankingValues: [1.85, 1, 0, 136000], objectiveValues: { hp: 26100, energyRegen: 1.85 }, driveDiscs: rank3Discs },
+          ],
+        } } }))
+      }
+    }
+    vi.stubGlobal("Worker", WorkerStub)
+    try {
+      const fp = catalogStore.optimizerFingerprint
+      optimizerStore.setCatalogFingerprint(fp)
+      optimizerStore.fourPieceSetIds = [firstSet.id]
+      optimizerStore.applyAdvancedSettings({
+        objectiveMode: "priority",
+        objectiveModeSource: "manual",
+        optimizationPriorities: priorities,
+        prioritiesSource: "manual",
+        fourPieceBuffMode: optimizerStore.fourPieceBuffMode,
+        fourPieceBuffRuntimeInputs: optimizerStore.fourPieceBuffRuntimeInputs,
+        mainStatLimits: optimizerStore.mainStatLimits,
+        minimums: optimizerStore.minimums,
+      })
+      const input = { ...buildStore.buildInput(catalogStore.catalog, catalogStore.meta, []), ownerId: "default" }
+      await optimizerStore.run(catalogStore.catalog, inventoryStore.store, input)
+      const panelByRank: Record<number, { hp: number; energyRegen: number; score: number }> = {
+        1: { hp: 24261, energyRegen: 1.98, score: 131000 },
+        2: { hp: 26362, energyRegen: 1.92, score: 140000 },
+        3: { hp: 26100, energyRegen: 1.85, score: 136000 },
+      }
+      const applyPanelForCurrent = () => {
+        const current = panelByRank[buildStore.selectedOptimizedRank] ?? panelByRank[1]
+        buildStore.result = {
+          damage: { totalFinalDamage: current.score, finalDamage: current.score, events: [{}] },
+          inCombat: { panel: { hp: current.hp, energyRegen: current.energyRegen }, activeEffects: [] },
+          outOfCombat: { panel: { hp: current.hp, energyRegen: current.energyRegen }, base: { hp: 10000 } },
+        }
+        buildStore.outOfCombat = { panel: { hp: current.hp, energyRegen: current.energyRegen } }
+      }
+      vi.mocked(buildStore.calculate).mockImplementation(applyPanelForCurrent)
+      buildStore.selectOptimizedRank(1)
+      applyPanelForCurrent()
+      await nextTick()
+
+      expect(wrapper.find('[data-testid="open-optimizer-comparison"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="optimizer-unmet-notice"]').text()).toContain("第 2 套")
+      const selectors = wrapper.findAllComponents({ name: "OptimizerResultSelector" })
+      const inlineSelector = selectors.find(component => component.props("compact") === true)!
+      const barSelector = selectors.find(component => component.props("barMode") === true)!
+      expect(inlineSelector).toBeTruthy()
+      expect(barSelector).toBeTruthy()
+      expect(inlineSelector.props("objectiveDisplay").badge.text).toContain("生命差")
+      expect(inlineSelector.props("objectiveDisplay").badge.title).toContain("首套")
+
+      // Switch workbench optimized rank via OptimizerResultSelector bar-mode
+      barSelector.vm.$emit("update:modelValue", 2)
+      applyPanelForCurrent()
+      await nextTick()
+      expect(buildStore.selectedOptimizedRank).toBe(2)
+      expect(inlineSelector.props("objectiveDisplay").badge.text).toContain("回能低")
+      expect(inlineSelector.props("objectiveDisplay").badge.title).toContain("首个差异")
+
+      // Switch between manual and optimized modes via segmented control
+      const sourceControl = wrapper.get('[aria-label="驱动盘方案来源"]')
+      const radios = sourceControl.findAll('button[role="radio"]')
+      const manualBtn = radios.find(btn => btn.text().trim() === "自选")!
+      const optimizedBtn = radios.find(btn => btn.text().trim() === "优化结果")!
+      await manualBtn.trigger("click")
+      await nextTick()
+      expect(buildStore.discMode).toBe("manual")
+      await optimizedBtn.trigger("click")
+      await nextTick()
+      expect(buildStore.discMode).toBe("optimized")
+      expect(buildStore.selectedOptimizedRank).toBe(2)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
   })
 
   it("clears unresolved priority errors via structured store action without string matching", () => {

@@ -100,12 +100,13 @@ function statMode(stat) {
     return PERCENT_STATS.has(stat) ? "pct" : "flat"
 }
 
-function formatInputDecimal(value, digits = 2) {
-    const number = Number(value)
-    if (!Number.isFinite(number)) {
+function cleanCustomPanelFloat(value, digits = 10) {
+    const number = numeric(value, 0)
+    if (number === 0) {
         return 0
     }
-    return Number(number.toFixed(digits))
+    const cleaned = Number(number.toFixed(digits))
+    return cleaned === 0 ? 0 : cleaned
 }
 
 export function customPanelValuesFromOutOfCombatPanel(outPanel = {}) {
@@ -116,14 +117,9 @@ export function customPanelValuesFromOutOfCombatPanel(outPanel = {}) {
             result[key] = ceilPanelStatInteger(raw)
         } else if (key === "atk") {
             result[key] = floorPanelStatInteger(raw)
-        } else if (key === "def" || key === "anomalyMastery") {
-            result[key] = formatInputDecimal(raw, 2)
-        } else if (key === "energyRegen") {
-            result[key] = rounded(raw, 6)
-        } else if (CUSTOM_PANEL_PERCENT_KEYS.has(key)) {
-            result[key] = formatInputDecimal(raw * 100, 2)
         } else {
-            result[key] = formatInputDecimal(raw, 1)
+            // 面板输入使用百分点。去除二进制浮点噪声并保留结算精度，显示精度由工作台决定。
+            result[key] = cleanCustomPanelFloat(CUSTOM_PANEL_PERCENT_KEYS.has(key) ? raw * 100 : raw)
         }
     }
     return result
@@ -607,7 +603,7 @@ export function createCustomPanelCalculator(catalog, input = {}) {
         preparedInput,
         buildOutOfCombat,
         calculate(options = {}) {
-            return inCombatCalculator.calculateFromPreparedPanel(baseOutOfCombat, setCounts, {
+            return inCombatCalculator.calculateFromPreparedPanel(buildOutOfCombat(options.statDelta), setCounts, {
                 round: options.round !== false,
             })
         },

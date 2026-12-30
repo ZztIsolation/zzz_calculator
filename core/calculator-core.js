@@ -9477,7 +9477,7 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
         compileDenseOutOfCombatTarget,
         // All exact consumers convert each disc separately, then apply set
         // effects and round the panel before testing in-combat thresholds.
-        calculate(driveDiscs = [], { scoreOnly = false } = {}) {
+        calculate(driveDiscs = [], { scoreOnly = false, statDelta = [] } = {}) {
             const bonusTotals = { ...staticBonusTotals }
             const setCounts = new Map()
             for (const disc of driveDiscs) {
@@ -9488,6 +9488,8 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
                     addBonus(bonusTotals, subStat.stat, subStat.value ?? 0, subStat.mode)
                 }
             }
+            // 试算副词条与实盘共用局外换算和取整，不占用槽位或改变套装计数。
+            for (const { stat, value } of statDelta) addBonus(bonusTotals, stat, value)
 
             const appliedEffects = scoreOnly ? null : []
             const ignoredEffects = scoreOnly ? null : []
@@ -10165,7 +10167,7 @@ export function buildMeta(catalog) {
     }
 }
 
-export function calculateOutOfCombatPanel(catalog, input) {
+export function calculateOutOfCombatPanel(catalog, input, { statDelta } = {}) {
     const agent = catalog.agentsMap?.get(input.agentId) ?? catalog.agents.find(item => item.id === input.agentId)
     if (!agent) {
         throw new Error(`Unknown agent: ${input.agentId}`)
@@ -10182,7 +10184,7 @@ export function calculateOutOfCombatPanel(catalog, input) {
 
     return createPreparedOutOfCombatPanelCalculator({
         agent, wEngine, driveDiscSets, coreSkillLevel: input.coreSkillLevel,
-    }).calculate(driveDiscs).outOfCombat
+    }).calculate(driveDiscs, { statDelta }).outOfCombat
 }
 
 export function createInCombatPanelCalculator(catalog, input, calculatorOptions = {}) {
@@ -13622,7 +13624,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
     }
 }
 
-export function calculateInCombatPanel(catalog, input) {
+export function calculateInCombatPanel(catalog, input, { statDelta } = {}) {
     const agent = catalog.agentsMap?.get(input.agentId) ?? catalog.agents.find(item => item.id === input.agentId)
     if (!agent) {
         throw new Error(`Unknown agent: ${input.agentId}`)
@@ -13649,7 +13651,7 @@ export function calculateInCombatPanel(catalog, input) {
     const rawRuntimeInputs = normalizeWEngineKeyedRecord(catalog, combatInput.runtimeInputs)
     const wEngineTeamModificationLevels = wEngineTeamModificationLevelMap(catalog, combatInput)
 
-    const outOfCombat = calculateOutOfCombatPanel(catalog, input)
+    const outOfCombat = calculateOutOfCombatPanel(catalog, input, { statDelta })
     const bonusTotals = createCombatBonusTotals()
     const activeEffects = []
     const ignoredEffects = []

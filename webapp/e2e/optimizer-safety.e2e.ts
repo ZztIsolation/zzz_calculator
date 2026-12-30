@@ -110,9 +110,11 @@ test("workbench restores only compatible Worker results and keeps the user's con
     }))
   }, { store, settings: input.settings, settingsKey, key: APPLIED_DEFAULT_AGENT_STORAGE_KEY, doc: appliedDefaultAgentDocument() })
   await page.goto("/")
-  const compare = page.getByTestId("open-optimizer-comparison")
+  const rankInput = page.getByTestId("optimizer-result-rank-input").locator("input")
+  const optimizedMode = page.getByRole("radio", { name: "优化结果", exact: true })
   const start = page.getByTestId("start-optimization-btn")
   const status = page.getByTestId("optimizer-status-slot")
+  const doneStatus = page.locator('[data-testid="optimizer-status-slot"][data-status="done"]')
   const readEntry = () => page.evaluate(key =>
     JSON.parse(localStorage.getItem(key)!).entries["default::yaojiayin"], resultsKey)
   for (const mode of ["priority", "damage"]) {
@@ -121,7 +123,7 @@ test("workbench restores only compatible Worker results and keeps the user's con
     await expect(toggle).toHaveAttribute("aria-checked", "true")
     await start.click()
     const confirm = page.getByTestId("empty-team-continue")
-    await expect(confirm.or(compare).first()).toBeVisible()
+    await expect(confirm.or(doneStatus).first()).toBeVisible()
     if (await confirm.isVisible()) await confirm.click()
     await expect(status).toHaveAttribute("data-status", "done")
     const saved = await readEntry()
@@ -136,7 +138,10 @@ test("workbench restores only compatible Worker results and keeps the user's con
     }
     await page.reload()
     await expect(toggle).toHaveAttribute("aria-checked", "true")
-    await expect(compare).toBeVisible()
+    await expect(rankInput).toBeVisible()
+    await expect(rankInput).toHaveValue("1")
+    await expect(optimizedMode).toBeEnabled()
+    await expect(page.getByTestId("open-optimizer-comparison")).toHaveCount(0)
     await expect(start).toHaveText("开始优化")
     expect(await readEntry()).toEqual(saved)
     await page.evaluate(({ resultsKey, mode }) => {
@@ -148,14 +153,15 @@ test("workbench restores only compatible Worker results and keeps the user's con
     }, { resultsKey, mode })
     await page.reload()
     await expect(page.getByTestId("optimizer-results-expired-notice")).toBeVisible()
-    await expect(compare).toHaveCount(0)
+    await expect(page.getByTestId("optimizer-result-rank-input")).toHaveCount(0)
+    await expect(optimizedMode).toBeDisabled()
     await expect(toggle).toHaveAttribute("aria-checked", "true")
     const selected = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).byAgent.yaojiayin, settingsKey)
     expect(selected.twoPieceSetIds).toEqual(input.settings.twoPieceSetIds)
   }
 })
 
-test("comparison modal, surviving gapped ranks after disc removal, and corrupted cache downgrade", async ({ page }) => {
+test("scenario rank picker read-only selection, surviving gapped ranks after disc removal, and corrupted cache downgrade", async ({ page }) => {
   test.setTimeout(90_000)
   const catalog = await loadCalculatorContext(fileURLToPath(new URL("../../", import.meta.url)))
   const { store, input } = recommendedCases(catalog).find(item => item.input.agentId === "yaojiayin")!
@@ -181,21 +187,58 @@ test("comparison modal, surviving gapped ranks after disc removal, and corrupted
   }, { store, settings: input.settings, settingsKey, storeKey, key: APPLIED_DEFAULT_AGENT_STORAGE_KEY, doc: appliedDefaultAgentDocument() })
 
   await page.goto("/")
-  const compare = page.getByTestId("open-optimizer-comparison")
+  const rankInput = page.getByTestId("optimizer-result-rank-input").locator("input")
+  const manualMode = page.getByRole("radio", { name: "自选", exact: true })
+  const optimizedMode = page.getByRole("radio", { name: "优化结果", exact: true })
   const start = page.getByTestId("start-optimization-btn")
   const status = page.getByTestId("optimizer-status-slot")
+  const doneStatus = page.locator('[data-testid="optimizer-status-slot"][data-status="done"]')
   await start.click()
   const confirm = page.getByTestId("empty-team-continue")
-  await expect(confirm.or(compare).first()).toBeVisible()
+  await expect(confirm.or(doneStatus).first()).toBeVisible()
   if (await confirm.isVisible()) await confirm.click()
   await expect(status).toHaveAttribute("data-status", "done")
 
   await page.reload()
-  await expect(compare).toBeVisible()
-  await compare.click()
-  await expect(page.getByTestId("comparison-row-1")).toBeVisible()
-  await expect(page.getByTestId("comparison-row-2")).toBeVisible()
-  await page.getByRole("button", { name: "关闭" }).click()
+  await expect(page.getByTestId("open-optimizer-comparison")).toHaveCount(0)
+  await expect(rankInput).toBeVisible()
+  await expect(rankInput).toHaveValue("1")
+
+  // Switch workbench to rank #2 and verify manual/optimized mode switching keeps rank #2.
+  await rankInput.fill("2")
+  await rankInput.press("Enter")
+  await rankInput.blur()
+  await expect(rankInput).toHaveValue("2")
+  await manualMode.click()
+  await expect(manualMode).toHaveAttribute("aria-checked", "true")
+  await optimizedMode.click()
+  await expect(optimizedMode).toHaveAttribute("aria-checked", "true")
+  await expect(rankInput).toHaveValue("2")
+
+  // Compare #1 (A) vs #3 (B) inside ScenarioModal without mutating the workbench rank (#2).
+  await page.getByTestId("scenario-start").click()
+  await expect(page.getByTestId("scenario")).toBeVisible()
+  await page.getByTestId("scenario-rank-a").click()
+  await expect(page.getByTestId("scenario-rank-picker")).toBeVisible()
+  await expect(page.getByTestId("scenario-rank-1")).toBeVisible()
+  await expect(page.getByTestId("scenario-rank-2")).toBeVisible()
+  await expect(page.getByTestId("scenario-rank-3")).toBeVisible()
+  await page.getByTestId("scenario-rank-1").click()
+  await expect(page.getByTestId("scenario-rank-picker")).toHaveCount(0)
+
+  await page.getByTestId("scenario-rank-b").click()
+  await expect(page.getByTestId("scenario-rank-picker")).toBeVisible()
+  await page.getByTestId("scenario-rank-3").click()
+  await expect(page.getByTestId("scenario-rank-picker")).toHaveCount(0)
+
+  await expect(page.getByTestId("scenario")).toContainText("优化排名 #1")
+  await expect(page.getByTestId("scenario")).toContainText("优化排名 #3")
+  await expect(page.getByTestId("scenario-a")).not.toHaveText("—")
+  await expect(page.getByTestId("scenario-b")).not.toHaveText("—")
+  await expect(page.getByTestId("scenario-gain")).toBeVisible()
+  await page.getByTestId("scenario-end").click()
+  await expect(page.getByTestId("scenario")).toHaveCount(0)
+  await expect(rankInput).toHaveValue("2")
 
   // Remove one disc unique to rank #1 so rank #1 is invalidated while #2 keeps its original rank.
   const removedId = await page.evaluate(({ resultsKey, storeKey }) => {
@@ -213,12 +256,18 @@ test("comparison modal, surviving gapped ranks after disc removal, and corrupted
   expect(removedId).toBeTruthy()
 
   await page.reload()
-  await expect(compare).toBeVisible()
-  await compare.click()
-  await expect(page.getByTestId("comparison-row-1")).toHaveCount(0)
-  await expect(page.getByTestId("comparison-row-2")).toBeVisible()
-  await expect(page.getByTestId("comparison-row-2")).toContainText("#2")
-  await page.getByRole("button", { name: "关闭" }).click()
+  await expect(rankInput).toBeVisible()
+  await expect(rankInput).toHaveValue("2")
+  await page.getByTestId("scenario-start").click()
+  await page.getByTestId("scenario-rank-a").click()
+  await expect(page.getByTestId("scenario-missing-rank1")).toBeVisible()
+  await expect(page.getByTestId("scenario-rank-1")).toHaveCount(0)
+  await expect(page.getByTestId("scenario-rank-2")).toBeVisible()
+  await expect(page.getByTestId("scenario-rank-2")).toContainText("#2")
+  await expect(page.getByTestId("scenario-rank-2")).not.toContainText("背包最优")
+  await expect(page.getByTestId("scenario-rank-2")).not.toContainText("目标最优")
+  await page.getByTestId("scenario-rank-close").click()
+  await page.getByTestId("scenario-end").click()
   const afterGapSettings = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).byAgent.yaojiayin, settingsKey)
   expect(afterGapSettings.twoPieceSetIds).toEqual(input.settings.twoPieceSetIds)
   expect(afterGapSettings.objectiveMode).toBe("priority")
@@ -227,7 +276,15 @@ test("comparison modal, surviving gapped ranks after disc removal, and corrupted
   await page.evaluate(key => { localStorage.setItem(key, "{bad-json") }, resultsKey)
   await page.reload()
   await expect(page.getByTestId("workbench-objective-mode-priority")).toHaveAttribute("aria-checked", "true")
-  await expect(compare).toHaveCount(0)
+  await expect(page.getByTestId("open-optimizer-comparison")).toHaveCount(0)
+  await expect(page.getByTestId("optimizer-result-rank-input")).toHaveCount(0)
+  await expect(optimizedMode).toBeDisabled()
+  await page.getByTestId("scenario-start").click()
+  await page.getByTestId("scenario-rank-a").click()
+  await expect(page.getByTestId("scenario-rank-empty")).toBeVisible()
+  await expect(page.getByTestId("scenario-rank-1")).toHaveCount(0)
+  await page.getByTestId("scenario-rank-close").click()
+  await page.getByTestId("scenario-end").click()
   const afterCorruptSettings = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).byAgent.yaojiayin, settingsKey)
   expect(afterCorruptSettings.twoPieceSetIds).toEqual(input.settings.twoPieceSetIds)
   expect(afterCorruptSettings.objectiveMode).toBe("priority")
@@ -275,13 +332,15 @@ test("account switch isolation and in-flight cancellation preserve cached result
   }, { store: multiOwnerStore, settings: input.settings, settingsKey, storeKey, accountKey, key: APPLIED_DEFAULT_AGENT_STORAGE_KEY, doc: appliedDefaultAgentDocument(["default", "alt"]) })
 
   await page.goto("/")
-  const compare = page.getByTestId("open-optimizer-comparison")
+  const rankInput = page.getByTestId("optimizer-result-rank-input").locator("input")
+  const optimizedMode = page.getByRole("radio", { name: "优化结果", exact: true })
   const start = page.getByTestId("start-optimization-btn")
   const cancel = page.getByTestId("cancel-optimization-btn")
   const status = page.getByTestId("optimizer-status-slot")
+  const doneStatus = page.locator('[data-testid="optimizer-status-slot"][data-status="done"]')
   await start.click()
   const confirm = page.getByTestId("empty-team-continue")
-  await expect(confirm.or(compare).first()).toBeVisible()
+  await expect(confirm.or(doneStatus).first()).toBeVisible()
   if (await confirm.isVisible()) await confirm.click()
   await expect(status).toHaveAttribute("data-status", "done")
   const savedCacheRaw = await page.evaluate(key => localStorage.getItem(key), resultsKey)
@@ -296,7 +355,8 @@ test("account switch isolation and in-flight cancellation preserve cached result
   }, { storeKey, accountKey })
   await page.reload()
   await expect(page.getByTestId("workbench-objective-mode-priority")).toHaveAttribute("aria-checked", "true")
-  await expect(compare).toHaveCount(0)
+  await expect(page.getByTestId("optimizer-result-rank-input")).toHaveCount(0)
+  await expect(optimizedMode).toBeDisabled()
 
   // Switch back to default: original saved results restore intact.
   await page.evaluate(({ storeKey, accountKey }) => {
@@ -306,7 +366,8 @@ test("account switch isolation and in-flight cancellation preserve cached result
     localStorage.setItem(accountKey, "default")
   }, { storeKey, accountKey })
   await page.reload()
-  await expect(compare).toBeVisible()
+  await expect(rankInput).toBeVisible()
+  await expect(rankInput).toHaveValue("1")
   expect(await page.evaluate(key => localStorage.getItem(key), resultsKey)).toBe(savedCacheRaw)
 
   // With a single Chord Tremolo the smaller inventory can finish during the click.
@@ -347,7 +408,7 @@ test("account switch isolation and in-flight cancellation preserve cached result
     localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify(build))
   }, storeKey)
   await page.reload()
-  await expect(compare).toBeVisible()
+  await expect(rankInput).toBeVisible()
   const cacheBeforeCancel = await page.evaluate(key => localStorage.getItem(key), resultsKey)
   expect(cacheBeforeCancel).toBe(savedCacheRaw)
 
@@ -366,5 +427,90 @@ test("account switch isolation and in-flight cancellation preserve cached result
   const afterCancelSettings = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).byAgent.yaojiayin, settingsKey)
   expect(afterCancelSettings.twoPieceSetIds).toEqual(input.settings.twoPieceSetIds)
   expect(afterCancelSettings.objectiveMode).toBe("priority")
+  expect(pageErrors).toEqual([])
+})
+
+test("unmet priority target explanation is shown on workbench and in scenario rank picker", async ({ page }) => {
+  test.setTimeout(90_000)
+  const catalog = await loadCalculatorContext(fileURLToPath(new URL("../../", import.meta.url)))
+  const { store, input } = recommendedCases(catalog).find(item => item.input.agentId === "yaojiayin")!
+  const storeKey = "zzz-calculator.userStore.v1"
+  const settingsKey = "zzz-calculator.webapp.optimizer.v1"
+  const customPriorities = [
+    { type: "maximize", stat: "energyRegen" },
+    { type: "reach", stat: "atk", value: 3500 },
+    { type: "output" },
+  ]
+  const pageErrors: string[] = []
+  page.on("pageerror", error => pageErrors.push(error.message))
+
+  await page.addInitScript(({ store, settings, customPriorities, settingsKey, storeKey, key, doc }) => {
+    Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined })
+    if (sessionStorage.getItem("optimizer-w18-unmet-seeded")) return
+    sessionStorage.setItem("optimizer-w18-unmet-seeded", "1")
+    if (doc) localStorage.setItem(key, doc)
+    localStorage.setItem(storeKey, JSON.stringify(store))
+    localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({
+      version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "yaojiayin", byAgent: {} } },
+    }))
+    localStorage.setItem(settingsKey, JSON.stringify({
+      version: 4, currentAgentId: "yaojiayin",
+      byAgent: {
+        yaojiayin: {
+          ...settings,
+          fourPieceSetSource: "manual",
+          twoPieceSetSource: "manual",
+          objectiveMode: "priority",
+          objectiveModeSource: "manual",
+          optimizationPriorities: customPriorities,
+          prioritiesSource: "manual",
+        },
+      },
+    }))
+  }, { store, settings: input.settings, customPriorities, settingsKey, storeKey, key: APPLIED_DEFAULT_AGENT_STORAGE_KEY, doc: appliedDefaultAgentDocument() })
+
+  await page.goto("/")
+  const start = page.getByTestId("start-optimization-btn")
+  const status = page.getByTestId("optimizer-status-slot")
+  const doneStatus = page.locator('[data-testid="optimizer-status-slot"][data-status="done"]')
+  await start.click()
+  const confirm = page.getByTestId("empty-team-continue")
+  await expect(confirm.or(doneStatus).first()).toBeVisible()
+  if (await confirm.isVisible()) await confirm.click()
+  await expect(status).toHaveAttribute("data-status", "done")
+
+  // Workbench keeps unmet target explanation and priority badge tooltip without legacy comparison button.
+  await expect(page.getByTestId("open-optimizer-comparison")).toHaveCount(0)
+  const unmetNotice = page.getByTestId("optimizer-unmet-notice")
+  await expect(unmetNotice).toBeVisible()
+  await expect(unmetNotice).toContainText("首套")
+  await expect(unmetNotice).toContainText("第 9 套")
+  await expect(unmetNotice).not.toContainText("当前背包未达到")
+  const statusBadge = page.getByTestId("optimizer-priority-status-badge")
+  await expect(statusBadge).toBeVisible()
+  await expect(statusBadge).toContainText("攻击差")
+  await expect(statusBadge).toHaveAttribute("title", /首套/)
+
+  // ScenarioRankPicker shows unmet summary, rank #1 gap, and rank #9 met checkmark + first deciding factor.
+  await page.getByTestId("scenario-start").click()
+  await page.getByTestId("scenario-rank-a").click()
+  const unmetSummary = page.getByTestId("scenario-rank-unmet-summary")
+  await expect(unmetSummary).toBeVisible()
+  await expect(unmetSummary).toContainText("首套未全达标")
+  await expect(unmetSummary).toContainText("攻击差")
+  await expect(unmetSummary).toContainText("第 9 套")
+  await expect(unmetSummary).not.toContainText("背包无解")
+
+  const row1Badge = page.getByTestId("scenario-rank-1").locator(".rank-badge")
+  await expect(row1Badge).toContainText("攻击差")
+  await expect(row1Badge).toHaveAttribute("title", /首套/)
+  const row9 = page.getByTestId("scenario-rank-9")
+  await expect(row9.locator(".is-met")).toContainText("✓")
+  await expect(row9.locator(".rank-badge")).toContainText("回能低")
+  await expect(row9.locator(".rank-badge")).toHaveAttribute("title", /首个差异/)
+  await expect(row9.locator(".rank-badge")).toHaveAttribute("title", /已全达标/)
+
+  await page.getByTestId("scenario-rank-close").click()
+  await page.getByTestId("scenario-end").click()
   expect(pageErrors).toEqual([])
 })

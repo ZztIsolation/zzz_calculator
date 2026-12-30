@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from "pinia"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { reactive } from "vue"
-import { useOptimizerStore } from "@/stores/optimizer"
+import { readValidOptimizerResults, useOptimizerStore } from "@/stores/optimizer"
 import { useCatalogStore } from "@/stores/catalog"
 
 class MockWorker {
@@ -1383,6 +1383,25 @@ describe("optimizer store", () => {
     }
 
     beforeEach(() => { localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1") })
+
+    it("手填模式可只读解析原排名，缺盘、异账号与目录过期时拒绝借用缓存", async () => {
+      const store = useOptimizerStore()
+      store.initialize(catalog)
+      store.setCatalogFingerprint("active")
+      const discs = sixSlots(disc("a", 1))
+      await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: discs }])
+      const idle = useOptimizerStore(createPinia())
+      const before = JSON.stringify(idle.$state)
+      const write = vi.spyOn(Storage.prototype, "setItem")
+      try {
+        expect(readValidOptimizerResults("default", "agent_a", discs, "active")?.schemes[0].rank).toBe(1)
+        expect(readValidOptimizerResults("default", "agent_a", discs.slice(1), "active")).toBeNull()
+        expect(readValidOptimizerResults("other", "agent_a", discs, "active")).toBeNull()
+        expect(readValidOptimizerResults("default", "agent_a", discs, "updated")).toBeNull()
+        expect(JSON.stringify(idle.$state)).toBe(before)
+        expect(write).not.toHaveBeenCalled()
+      } finally { write.mockRestore() }
+    })
 
     it("expires both cached rankings when only base attack changes", async () => {
       const data = useCatalogStore()

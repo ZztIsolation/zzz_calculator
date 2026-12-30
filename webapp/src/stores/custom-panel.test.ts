@@ -720,4 +720,88 @@ function withMockWebLocks<T>(run: () => Promise<T>): Promise<T> {
       expect(readCustomAgentRecord("acc-seq", "ellen_joe")?.panel?.atk).toBe(3666)
     })
   })
+
+  it("开发工具每次代理 action 时，runtimeFor 仍按 Store 状态共享并保持实例隔离", async () => {
+    const patchActionsLikePiniaDevtools = <T extends Record<string, any>>(target: T, actionNames: (keyof T)[]) => {
+      for (const name of actionNames) {
+        const original = target[name]
+        ;(target as any)[name] = function (...args: any[]) {
+          const tracked = new Proxy(target, {
+            get(...trapArgs) {
+              return Reflect.get(...trapArgs)
+            },
+            set(...trapArgs) {
+              return Reflect.set(...trapArgs)
+            },
+          })
+          return original.apply(tracked, args)
+        }
+      }
+    }
+
+    const actions = [
+      "assertScenarioBaseline",
+      "cancelPendingWork",
+      "resetMemoryState",
+      "setActiveAnalysisTab",
+      "loadForContext",
+      "recalculate",
+      "scheduleAnalysis",
+      "enqueueCommitJob",
+      "stageAndPlanCommit",
+      "flushPendingSave",
+      "schedulePersist",
+      "commitLocalMutation",
+      "updateStatValue",
+      "reloadFromExternalChange",
+      "resolveExternalConflict",
+    ] as const
+
+    const input = sampleSharedInput("ellen_joe")
+    const store = useCustomPanelStore()
+    const other = useCustomPanelStore(createPinia())
+    patchActionsLikePiniaDevtools(store, [...actions])
+    patchActionsLikePiniaDevtools(other, [...actions])
+
+    // 复现 Vite dev 下输入 3450：经由独立 action proxy 仍能重算、落盘并通过基线校验
+    await store.loadForContext("acc-1", "ellen_joe", catalog, input)
+    await other.loadForContext("acc-2", "ellen_joe", catalog, input)
+    store.updateStatValue("atk", 3450)
+    await store.flushPendingSave()
+    expect(store.panel.atk).toBe(3450)
+    expect(store.result?.outOfCombat?.panel?.atk).toBeCloseTo(3450, 4)
+    expect(store.dirty).toBe(false)
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3450)
+    expect(() => store.assertScenarioBaseline()).not.toThrow()
+
+    // 外部修改触发冲突冻结，后续经由新 proxy 的自动保存不得覆盖，显式覆盖后恢复
+    await saveCustomAgentRecordLocked("acc-1", "ellen_joe", {
+      ...store.currentRecord,
+      panel: { ...store.panel, atk: 3900 },
+    })
+    expect(() => store.assertScenarioBaseline()).toThrow("面板尚未保存或已被其他页面更新")
+    store.updateStatValue("atk", 3600)
+    await store.flushPendingSave()
+    expect(store.externalConflictNotice).toContain("其他标签页已修改")
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3900)
+
+    store.updateStatValue("atk", 3650)
+    await store.flushPendingSave()
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3900)
+
+    await store.resolveExternalConflict("overwrite")
+    expect(store.externalConflictNotice).toBe("")
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3650)
+    expect(() => store.assertScenarioBaseline()).not.toThrow()
+
+    // 另一个 Pinia 实例保持完全隔离，互不干扰保存与取消
+    other.updateStatValue("atk", 2800)
+    await other.flushPendingSave()
+    expect(readCustomAgentRecord("acc-2", "ellen_joe")?.panel?.atk).toBe(2800)
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3650)
+    expect(store.panel.atk).toBe(3650)
+    other.cancelPendingWork()
+    expect(store.ready).toBe(true)
+    expect(() => store.assertScenarioBaseline()).not.toThrow()
+  })
 })

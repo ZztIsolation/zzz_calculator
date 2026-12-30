@@ -13,8 +13,15 @@
 - `core/` 只承载可跨平台复用的计算、规范化、校验和搜索逻辑，不依赖 DOM、浏览器存储或 Node 文件系统；`webapp/src/runtime/` 提供目录、IndexedDB/localStorage 和扫描器桥接等适配；`backend/` 提供 Node API、文件存储适配和静态产物服务。同一业务规则不得在后端和浏览器各维护一份。
 - 浏览器重优化默认在本地 Worker（[optimizer.worker.ts](../webapp/src/workers/optimizer.worker.ts)，由 [stores/optimizer.ts](../webapp/src/stores/optimizer.ts) 创建）中运行；公开部署不得把用户仓库上传到共享服务端执行重计算。
 - **路径一致性（下文所有计算条款默认适用）**：普通、白盒、快速总伤、prepared、compiled、indexed、dense、固定套装评分、Node Worker、浏览器 Worker 和严格优化器对同一输入必须同值。路径一致不能替代对机制正确性的独立算例。
+- [方案快照](scenario-comparison-plan.md#snapshot)必须复现各自来源的局内外面板、总量及逐事件结果。复制和试算不得写入存储、改动原构筑、触发分析或覆盖异常来源。主控和队友所用套装均须能在当前目录中找到。验证见[快照与比较条件](../webapp/src/stores/scenario.test.ts)。
+- [方案差值](scenario-comparison-plan.md#events)按结算合计计算，切换白盒选中事件不改变结果。独立结算各计一次，倍率子段与次数不再叠加。来源冲突和重复标识不得强行配对，评分不生成伤害行。验证见[方案对比测试](../webapp/src/utils/scenarioComparison.test.ts)。
+- 比较时，等价的旧队伍、空槽与调换槽位不算变更。主控换用队友同款音擎不算换队，被覆盖的队友精修不影响结果。白盒选中行、替换分析标记、锁盘状态、来源时间和已被当前等级覆盖的技能引用不得改变计算标识。极性紊乱、异放与异常积蓄来源遵守相同规则，实际练度、手填倍率、积蓄占比和失衡条件的变化必须保留。
+- 主控换下同款音擎时，若队友音擎配置不变，只列装备变化。若同时修改队友精修或移除队友音擎，两个方向都要列出装备和队伍变化。异放缺少触发方案标识时不可配对。
 
 ## 计算与 Buff
+
+- [工作台方案试算](../webapp/src/components/workbench/useScenarioSession.test.ts)从目录读取副词条，支持按属性输入正负整数。实盘扣减不得超过已有贡献，4/5/6 号主属性替换按原值扣除再加入目标值。试算沿用实际局外换算、取整、派生属性和暴击率上限，不允许复制库存盘改变套装计数。对照[浏览器测试](../webapp/e2e/custom-panel.e2e.ts)验证选盘、换队友、模式切换和退出无写回。
+- [应用和恢复测试](../webapp/src/components/workbench/useScenarioCommit.test.ts)覆盖手选、预设和优化排名。理论主副属性调整可命名保存，禁止直接应用到真实库存，恢复不能覆盖其他页面的新值或恢复失效盘号。写入失败与回读失败分别验证回退和重试。存储边界见[本地数据](local-data.md#方案对比的应用与恢复)。
 
 - [公式来源范围](modeling.md#公式来源范围)须用独立算例覆盖无界、单边、双边、零、百分比和整数临界输入。分别核对实际生效值、预览、白盒、编译评分与反解门槛。自动面板来源未声明默认值时，不得用虚构的零值拒绝正下限。队友手填数值与主控投影分别验证。入口见[公式测试](../tests/formula.test.js)和[优化目标](../tests/optimizer-objectives.test.js)。
 
@@ -142,9 +149,9 @@
 
 条件混合循环基准使用合成角色的核心被动。计时前先检查开启公式时失衡直伤增加、非失衡异常伤害不变且两击均有伤害。性能对照使用 `npm run benchmark:optimizer` 和构建后的 `/optimizer-benchmark.html?runs=5&variants=3`。浏览器交替追加和去掉 `&kernel=0`，先核对前十盘号及分数，再比较同一场景的耗时中位数、范围、评分次数和回退原因。每页首次调用包含 Worker 启动，后续场景复用该线程。小库存复测可在单个进程设置 `OPTIMIZER_BENCHMARK_SCALE=small` 和 `OPTIMIZER_BENCHMARK_RUNS=5`。原始报告放在忽略的 `tmp/`，一并记录提交和未提交差异。关闭专用评分不能替代独立穷举。
 
-验证入口：[优化器](../tests/optimizer.test.js)、[多级优化目标](../tests/optimizer-objectives.test.js)、[前端目标展示与对比](../webapp/src/utils/optimizerObjectives.test.ts)、[方案对比弹窗](../webapp/src/components/OptimizerComparisonModal.test.ts)、[fuzz](../tests/optimizer-fuzz.test.js)、[浏览器 Worker](../webapp/e2e/velina-optimizer.e2e.ts)。
+验证入口：[优化器](../tests/optimizer.test.js)、[多级优化目标](../tests/optimizer-objectives.test.js)、[前端目标展示与对比](../webapp/src/utils/optimizerObjectives.test.ts)、[排名选择器](../webapp/src/components/workbench/ScenarioRankPicker.test.ts)、[fuzz](../tests/optimizer-fuzz.test.js)、[浏览器 Worker](../webapp/e2e/velina-optimizer.e2e.ts)。
 
-- 多级优化目标（语义见[建模说明](modeling.md#优化与持久化)）：开启精准剪枝、关闭剪枝、`exact-legacy`、浏览器 Worker 与 Node 并行对同一 `priority` 输入必须产出严格一致的 Top 10 盘序、`rankingValues` 与 `objectiveValues`；`reach` 显式达标优先（如 `1.872000001` 临界不把未达标排在达标前）；跨越 8 位小数舍入边界时开/关剪枝与 Worker Top-10 必须一致；失效动态引用拦截保存；方案对比弹窗反向切换缺失值仅显 `—` 且缺原 `#1` 禁用最优比较；动态 `mechanismCap` 门槛须随核心技、技能等级、影画与潜能自动更新，变更上述输入须使旧结果缓存失效；背包内无候选达到软门槛 `reach` 时不得返回空列表，必须按字典序返回最接近目标的前十套；通用单调局外公式编译（含 `defFlat`、`critRate`、`critDmg`、`sheerForceFlat` 及事件 `anomalyDamageBonus`、`disorderDamageBonus`）在 `dense` 与固定标量核下必须与普通计算逐项一致，非单调或未通过采样核验的公式必须安全回退。
+- 多级优化目标（语义见[建模说明](modeling.md#优化与持久化)）：开启精准剪枝、关闭剪枝、`exact-legacy`、浏览器 Worker 与 Node 并行对同一 `priority` 输入必须产出严格一致的 Top 10 盘序、`rankingValues` 与 `objectiveValues`；`reach` 显式达标优先（如 `1.872000001` 临界不把未达标排在达标前）；跨越 8 位小数舍入边界时开/关剪枝与 Worker Top-10 必须一致；失效动态引用拦截保存；排名选择器反向切换缺失值仅显 `—` 且缺原 `#1` 禁用最优比较；动态 `mechanismCap` 门槛须随核心技、技能等级、影画与潜能自动更新，变更上述输入须使旧结果缓存失效；背包内无候选达到软门槛 `reach` 时不得返回空列表，必须按字典序返回最接近目标的前十套；通用单调局外公式编译（含 `defFlat`、`critRate`、`critDmg`、`sheerForceFlat` 及事件 `anomalyDamageBonus`、`disorderDamageBonus`）在 `dense` 与固定标量核下必须与普通计算逐项一致，非单调或未通过采样核验的公式必须安全回退。
 
 - 浏览器固定使用 `exact-super-bound`，默认开启严格白名单安全上界剪枝（`enableUpperBoundPruning: true`）。忽略请求注入的分片、内部任务和全局截止值，未命中白名单或未证明安全的规则（未知规则类型、未知修饰器操作、未知门槛字段、带上限门槛、未知公式来源或负值增益）自动回退到精确 `map` 评分并完整枚举。Node 保留公开算法名、输入输出、进度和取消契约，`exact-legacy` 用于完整枚举对照。关闭剪枝记为 `pruning-disabled`，未通过白名单/上界判定记为 `unproven-bound`。
 - [独立穷举](../tests/optimizer-safety.test.js) 用普通计算逐套核对全目录全部可见角色（输出优先）及 13 位辅助推荐目标和合成白名单 fail-closed 反例的伤害、详情与完整排名，动态门槛使用夹具给出的独立值。回能的原始精度另用[跨舍入边界用例](../tests/optimizer-objectives.test.js)核对。构建后用[浏览器对照](../webapp/e2e/optimizer-safety.e2e.ts)及既有 Worker E2E 直接复验正式产物。

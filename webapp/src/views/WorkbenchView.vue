@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, inject, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch, type Component } from "vue"
+import { computed, defineAsyncComponent, inject, nextTick, onMounted, onBeforeUnmount, reactive, ref, shallowRef, watch, type Component } from "vue"
+import { captureDiscScenario, capturePanelScenario, type ScenarioDraft } from "@/stores/scenario"
 import { routerKey } from "vue-router"
 import { NButton, NInputNumber, NPopover, NSelect, NTooltip, useMessage } from "naive-ui"
-import { AlertCircle, ArrowRight, Ban, CheckSquare, ChevronRight, Columns2, Disc3, LineChart, LockKeyhole, Plus, Save, SlidersHorizontal, Square, UnlockKeyhole, Users, X } from "lucide-vue-next"
+import { AlertCircle, ArrowRight, Ban, CheckSquare, ChevronRight, Disc3, LineChart, LockKeyhole, Plus, Save, SlidersHorizontal, Square, UnlockKeyhole, Users, X } from "lucide-vue-next"
 import DriveDiscSlotCard from "@/components/DriveDiscSlotCard.vue"
 import AgentSelect from "@/components/AgentSelect.vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
@@ -39,7 +40,6 @@ const loadCalculationConfigModal = createRetryableLoader(() => import("@/compone
 const loadDriveDiscAnalysisModal = createRetryableLoader(() => import("@/components/DriveDiscAnalysisModal.vue"))
 const loadDriveDiscPickerModal = createRetryableLoader(() => import("@/components/DriveDiscPickerModal.vue"))
 const loadOptimizerConfigModal = createRetryableLoader(() => import("@/components/OptimizerConfigModal.vue"))
-const loadOptimizerComparisonModal = createRetryableLoader(() => import("@/components/OptimizerComparisonModal.vue"))
 const loadOptimizerSetChoiceModal = createRetryableLoader(() => import("@/components/workbench/OptimizerSetChoiceModal.vue"))
 const CustomPanelWorkbenchColumn = defineAsyncComponent(() => import("@/components/custom-panel/CustomPanelWorkbenchColumn.vue"))
 import { thumbnailForAgent, thumbnailForBuff, thumbnailForDriveDiscSet } from "@/utils/assets"
@@ -73,7 +73,7 @@ import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
-import { preferredFourPieceBuffRuntimeInputs, recommendedMainStats, useOptimizerStore } from "@/stores/optimizer"
+import { readValidOptimizerResults, preferredFourPieceBuffRuntimeInputs, recommendedMainStats, useOptimizerStore } from "@/stores/optimizer"
 import { fourPieceBuffEntriesForSet } from "@/utils/fourPieceRuntime"
 import { useWorkbenchMode } from "@runtime/workbench-mode"
 import { calculateOutOfCombatPanel } from "@core/calculator-core.js"
@@ -161,7 +161,6 @@ let disposed = false
 let optimizationRequest = 0
 function invalidateOptimization() {
   showOptimizerConfig.value = false
-  showOptimizerComparison.value = false
   showManualDiscPicker.value = false
   activeManualDiscSlot.value = 0
   showFourPieceSetModal.value = false
@@ -257,7 +256,6 @@ const showCalculationConfig = ref(false)
 const showEnemyTargetModal = ref(false)
 const showOptimizerConfig = ref(false)
 const pendingOptimizerObjectiveMode = ref<OptimizerObjectiveMode | null>(null)
-const showOptimizerComparison = ref(false)
 const showDriveDiscAnalysis = ref(false)
 const showFourPieceSetModal = ref(false)
 const showTwoPieceSetModal = ref(false)
@@ -272,7 +270,6 @@ const mountedModals = reactive({
   fourPieceSet: false,
   twoPieceSet: false,
   optimizerConfig: false,
-  optimizerComparison: false,
 })
 watch(showBuffPicker, visible => { if (visible) mountedModals.buffPicker = true })
 watch(showCalculationConfig, visible => { if (visible) mountedModals.calculationConfig = true })
@@ -287,7 +284,6 @@ watch(showOptimizerConfig, visible => {
     pendingOptimizerObjectiveMode.value = null
   }
 })
-watch(showOptimizerComparison, visible => { if (visible) mountedModals.optimizerComparison = true })
 
 function createModalAsyncComponent<T extends Component>(
   loader: () => Promise<{ default: T } | T>,
@@ -324,10 +320,6 @@ const DriveDiscPickerModal = createModalAsyncComponent(loadDriveDiscPickerModal,
 const OptimizerConfigModal = createModalAsyncComponent(loadOptimizerConfigModal, () => {
   showOptimizerConfig.value = false
   mountedModals.optimizerConfig = false
-})
-const OptimizerComparisonModal = createModalAsyncComponent(loadOptimizerComparisonModal, () => {
-  showOptimizerComparison.value = false
-  mountedModals.optimizerComparison = false
 })
 const OptimizerSetChoiceModal = createModalAsyncComponent(loadOptimizerSetChoiceModal, () => {
   showFourPieceSetModal.value = false
@@ -430,6 +422,68 @@ const optimizedResultsExpired = ref(false)
 const expiredNoticeDismissed = ref(false)
 const showExpiredNotice = computed(() => optimizedResultsExpired.value && !expiredNoticeDismissed.value)
 const catalogFingerprint = computed(() => catalogStore.optimizerFingerprint)
+const scenario = shallowRef<ScenarioDraft | null>(null)
+const ScenarioModal = createModalAsyncComponent(
+  createRetryableLoader(() => import("@/components/workbench/ScenarioModal.vue")),
+  () => { scenario.value = null },
+)
+watch([() => accountStore.currentOwnerId, () => accountStore.externalReloadVersion,
+  () => buildStore.agentId, catalogFingerprint, buildReady], () => {
+  scenario.value = null
+}, { flush: "sync" })
+
+// 只有本次事务主动切换来源时保留对比。切号、外部重载等监听独立生效。
+let publishingScenario = false
+watch(workbenchMode, () => {
+  if (!publishingScenario) scenario.value = null
+}, { flush: "sync" })
+async function publishScenario(update: () => void) {
+  publishingScenario = true
+  try {
+    const wasCustom = isCustomPanelMode.value
+    const session = scenario.value
+    update()
+    await nextTick()
+    if (!disposed && session === scenario.value && wasCustom && !isCustomPanelMode.value && inventoryReady.value) {
+      observeSetChipsWidth()
+      // 保留选中来源，不触发普通切换里会保存自选模式的回退分支。
+      optimizerStore.restoreSavedResults(session!.ownerId, buildStore.agentId, inventoryStore.driveDiscs, catalogFingerprint.value)
+      await nextTick()
+    }
+  } finally {
+    publishingScenario = false
+  }
+}
+
+const scenarioReady = computed(() => canDisplayResult.value && !catalogStore.loading && !optimizerStore.isBusy
+  && (isCustomPanelMode.value || !provisionalScheme.value)
+  && !!activeCalcResult.value && !activeCalcError.value && luminescenceParametersValid.value)
+function captureCurrent(owner: string) {
+  return isCustomPanelMode.value
+    ? capturePanelScenario(buildStore, customPanelStore)
+    : captureDiscScenario(buildStore, owner, selectedDriveDiscs.value, selectedDriveDiscRuntimeInputs.value)
+}
+function currentComparisonKey() {
+  return JSON.stringify([buildStore.buffSaveFingerprint(), isCustomPanelMode.value
+    ? customPanelStore.currentRecord : [selectedDriveDiscs.value, selectedDriveDiscRuntimeInputs.value]])
+}
+async function startComparison() {
+  if (!scenarioReady.value || scenario.value) return
+  try {
+    const owner = accountStore.currentOwnerId
+    const sequence = loadSequence, agentId = buildStore.agentId, fingerprint = catalogFingerprint.value
+    const custom = isCustomPanelMode.value, reload = accountStore.externalReloadVersion
+    if (!owner || (!custom && !inventoryReady.value)) throw new Error("请先加载当前账号")
+    const key = currentComparisonKey()
+    await Promise.all([buildStore.waitForBuildWrites(), custom && customPanelStore.flushPendingSave()])
+    if (disposed || scenario.value || sequence !== loadSequence || custom !== isCustomPanelMode.value
+      || owner !== accountStore.currentOwnerId || agentId !== buildStore.agentId || fingerprint !== catalogFingerprint.value
+      || reload !== accountStore.externalReloadVersion || !scenarioReady.value || key !== currentComparisonKey()) return
+    scenario.value = captureCurrent(owner)
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : "当前方案无法对比")
+  }
+}
 function restoreOptimizerResults() {
   if (isCustomPanelMode.value) return
   if (!catalogStore.catalog || !inventoryReady.value || !inventoryStore.store || optimizerStore.isBusy) return
@@ -566,6 +620,18 @@ const selectedDriveDiscs = computed(() => {
     agentId: buildStore.agentId,
     optimizedDriveDiscs: selectedOptimizedScheme.value?.driveDiscs ?? [],
   })
+})
+// 手填模式不初始化优化器。只为对比解析当前角色已保存且盘值仍有效的原排名。
+const comparisonDiscs = computed(() => {
+  if (!scenario.value || !isCustomPanelMode.value || buildStore.discMode !== "optimized") return selectedDriveDiscs.value
+  if (!inventoryReady.value) return []
+  const owner = scenario.value.ownerId
+  const sameContext = optimizerStore.completedOwnerId === owner && optimizerStore.completedAgentId === buildStore.agentId
+    && optimizerStore.catalogFingerprint === catalogFingerprint.value && !optimizerStore.resultsAreProvisional
+  if (sameContext && selectedOptimizedScheme.value) return selectedDriveDiscs.value
+  const saved = readValidOptimizerResults(owner, buildStore.agentId, inventoryStore.driveDiscs, catalogFingerprint.value)
+  const scheme = saved?.schemes.find(item => item.rank === buildStore.selectedOptimizedRank)
+  return scheme ? inventoryStore.calculatorDriveDiscs({ mode: "optimized", optimizedDriveDiscs: scheme.driveDiscs }) : []
 })
 const selectedDriveDiscRuntimeInputs = computed(() => {
   if (!catalogStore.catalog) {
@@ -1419,45 +1485,6 @@ const workbenchObjectiveDisplay = computed(() => evaluateWorkbenchObjectiveDispl
   candidateSchemes: topOptimizedResultSchemes.value,
 }))
 const showDriveDiscComparisonPercentage = computed(() => !workbenchObjectiveDisplay.value.active && optimalComparison.value.visible)
-const canOpenOptimizerComparison = computed(() => topOptimizedResultSchemes.value.length > 0 && !optimizerStore.resultsAreProvisional)
-const manualDiscsForComparison = computed(() => {
-  if (!showOptimizerComparison.value || !inventoryReady.value) return []
-  return inventoryStore.calculatorDriveDiscs({
-    mode: "manual",
-    idsBySlot: buildStore.manualDriveDiscIdsBySlot,
-    loadoutId: "",
-    agentId: buildStore.agentId,
-    optimizedDriveDiscs: [],
-  })
-})
-const manualComparisonSnapshot = computed(() => {
-  if (!showOptimizerComparison.value || !manualDiscsForComparison.value.length || !catalogStore.catalog || !catalogStore.meta) {
-    return { panel: null as Record<string, number> | null, score: null as number | null, setText: "" }
-  }
-  try {
-    const manualRuntime = activeDriveDisc4pcRuntimeInputs(catalogStore.catalog, manualDiscsForComparison.value, optimizerStore.settings)
-    const input = buildStore.buildInput(catalogStore.catalog, catalogStore.meta, manualDiscsForComparison.value, { runtimeInputs: manualRuntime })
-    const out = calculateOutOfCombatPanel(catalogStore.catalog, input)
-    const counts = new Map<string, { name: string, count: number }>()
-    for (const disc of manualDiscsForComparison.value) {
-      const id = String(disc?.setId ?? "")
-      if (!id) continue
-      const name = driveDiscSetName(disc)
-      const existing = counts.get(id)
-      if (existing) existing.count += 1
-      else counts.set(id, { name, count: 1 })
-    }
-    const setText = [...counts.values()]
-      .filter(item => item.count >= 2)
-      .sort((a, b) => b.count - a.count)
-      .map(item => `${item.name} ${item.count >= 4 ? "4" : "2"}`)
-      .join(" + ") || "散件"
-    const score = buildStore.discMode === "manual" ? currentDriveDiscScore.value : null
-    return { panel: out?.panel ?? null, score, setText }
-  } catch {
-    return { panel: null, score: null, setText: "" }
-  }
-})
 const selectedAgentImportantSubStats = computed(() => {
   const agentId = String(buildStore.agentId ?? "")
   const metaAgent = (catalogStore.meta?.agents ?? []).find((agent: any) => String(agent?.id ?? "") === agentId)
@@ -1503,21 +1530,23 @@ const buildSignature = computed(() => JSON.stringify({
 }))
 
 watch(buildSignature, () => {
+  if (publishingScenario) return
   if (!isCustomPanelMode.value) recalculate()
 })
 
 watch(sharedCombatSignature, () => {
+  if (publishingScenario) return
   if (isCustomPanelMode.value) recalculate()
 })
 
 watch(isCustomPanelMode, customActive => {
+  if (publishingScenario) return
   if (customActive) {
     optimizationRequest += 1
     if (optimizerStore.isBusy) {
       optimizerStore.cancel()
     }
     showOptimizerConfig.value = false
-    showOptimizerComparison.value = false
     showDriveDiscAnalysis.value = false
     showFourPieceSetModal.value = false
     showTwoPieceSetModal.value = false
@@ -2914,18 +2943,6 @@ function formatPercentValue(value: any) {
             </NPopover>
           </div>
           <div class="toolbar drive-disc-action-toolbar">
-            <NButton
-              v-if="canOpenOptimizerComparison"
-              class="drive-disc-compare-btn"
-              size="small"
-              data-testid="open-optimizer-comparison"
-              @pointerenter="prefetchModal(loadOptimizerComparisonModal)"
-              @focus="prefetchModal(loadOptimizerComparisonModal)"
-              @click="showOptimizerComparison = true"
-            >
-              <template #icon><Columns2 :size="14" /></template>
-              方案对比
-            </NButton>
             <NButton class="drive-disc-save-btn" size="small" :disabled="!canSaveCurrentScheme" @click="openSaveCurrentLoadout">
               <template #icon><Save :size="14" /></template>
               存为套装
@@ -2971,8 +2988,6 @@ function formatPercentValue(value: any) {
               :score-digits="isLuminescenceScore ? 3 : 0"
               :effective-substat-counts="effectiveDriveDiscSubstats"
               :objective-display="workbenchObjectiveDisplay"
-              :can-open-comparison="canOpenOptimizerComparison"
-              @open-comparison="showOptimizerComparison = true"
             />
           </div>
 
@@ -3118,11 +3133,16 @@ function formatPercentValue(value: any) {
       :selected-agent="selectedAgent"
       :selected-skill-catalog="selectedSkillCatalog"
       :calculation-context="resultColumnContext"
+      :compare-ready="scenarioReady"
       :objective-badges="workbenchObjectiveDisplay.active ? workbenchObjectiveDisplay.panelBadges : null"
       @open-luminescence="showLuminescenceModal = true"
+      @compare="startComparison()"
     />
   </section>
   </div>
+
+  <ScenarioModal v-if="scenario" :initial="scenario" :inventory-ready="inventoryReady"
+    :equipped="comparisonDiscs" :publish="publishScenario" @close="scenario = null" />
 
   <WorkbenchQuickModals
     v-model:show-empty-team-modal="showEmptyTeamModal"
@@ -3285,28 +3305,6 @@ function formatPercentValue(value: any) {
     :minimum-extras="optimizerStore.minimumExtras"
     :four-piece-runtime-buffs="fourPieceRuntimeBuffs"
     @save="saveOptimizerConfig"
-  />
-
-  <OptimizerComparisonModal
-    v-if="mountedModals.optimizerComparison || showOptimizerComparison"
-    v-model:show="showOptimizerComparison"
-    :schemes="topOptimizedResultSchemes"
-    :selected-rank="buildStore.selectedOptimizedRank"
-    :disc-mode="buildStore.discMode"
-    :objective-mode="optimizerStore.objectiveMode"
-    :priorities="optimizerStore.optimizationPriorities"
-    :results-stale="optimizerNeedsRerun"
-    :agent="selectedAgent"
-    :meta="catalogStore.meta"
-    :priority-context="priorityResolutionContext"
-    :drive-disc-sets="catalogStore.displayDriveDiscSets"
-    :manual-panel="manualComparisonSnapshot.panel"
-    :manual-score="manualComparisonSnapshot.score"
-    :manual-set-text="manualComparisonSnapshot.setText"
-    :has-manual-discs="manualDiscsForComparison.length > 0"
-    :is-luminescence-score="isLuminescenceScore"
-    :score-suffix="currentScoreSuffix"
-    @select-rank="rank => buildStore.selectOptimizedRank(rank)"
   />
 
   <DriveDiscAnalysisModal

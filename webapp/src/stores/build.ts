@@ -105,8 +105,20 @@ type BuildPersistenceContext = {
 
 const buildContexts = new WeakMap<object, BuildPersistenceContext>()
 
+// Pinia 开发工具为每个 action 创建独立代理。用同一个 Store 的状态对象关联账号和写入代次。
+function storeContextKey(store: object): object {
+  if ("$state" in store) {
+    const state = store.$state
+    if (state && typeof state === "object") {
+      return state
+    }
+  }
+  return store
+}
+
 function contextForStore(store: object): BuildPersistenceContext {
-  let ctx = buildContexts.get(store)
+  const key = storeContextKey(store)
+  let ctx = buildContexts.get(key)
   if (!ctx) {
     const conflictRef = ref("")
     watch(conflictRef, value => {
@@ -120,7 +132,7 @@ function contextForStore(store: object): BuildPersistenceContext {
       generation: 0,
       baselines: new Map(),
     }
-    buildContexts.set(store, ctx)
+    buildContexts.set(key, ctx)
   }
   return ctx
 }
@@ -1124,7 +1136,7 @@ function recordLoadedAgentBaseline(ctx: BuildPersistenceContext, ownerId: string
 }
 
 function buildPersistSnapshotFor(state: any) {
-  const ctx = state && typeof state === "object" ? buildContexts.get(state) : undefined
+  const ctx = state && typeof state === "object" ? buildContexts.get(storeContextKey(state)) : undefined
   const boundOwnerId = ctx?.loadedOwnerId.value || activeOwnerId()
   return {
     ownerId: boundOwnerId,
@@ -1499,8 +1511,8 @@ export function activeDriveDisc4pcRuntimeInputs(catalog: any, driveDiscs: any[] 
   )
 }
 
-export const useBuildStore = defineStore("build", {
-  state: () => ({
+function initialBuildState() {
+  return {
     agentId: "",
     agentLevel: 60,
     coreSkillLevel: "none" as string | number,
@@ -1527,7 +1539,340 @@ export const useBuildStore = defineStore("build", {
     outOfCombat: null as any,
     lastAnomalySourceSnapshot: null as any,
     error: "",
-  }),
+  }
+}
+
+export type BuildConfiguration = Omit<ReturnType<typeof initialBuildState>, "outOfCombat" | "result" | "error">
+
+function activeBossForBuild(state: BuildConfiguration, meta: any) {
+  const byId = new Map(bossBuffList(meta).map((buff: any) => [String(buff.id), buff]))
+  const selectedId = state.selectedBuffIds.find(id => byId.has(String(id)))
+  return selectedId ? (byId.get(String(selectedId)) ?? null) : null
+}
+
+function effectiveTargetForBuild(state: BuildConfiguration, meta: any) {
+  const boss = activeBossForBuild(state, meta)
+  return boss?.target && typeof boss.target === "object"
+    ? resolveBossTargetConfig(boss, state.targetConfig)
+    : clone(state.targetConfig)
+}
+
+export function defaultBuffIdsForBuild(state: BuildConfiguration, meta: any) {
+  const agent = meta?.agents?.find((item: any) => item.id === state.agentId)
+  const wEngine = meta?.wEngines?.find((item: any) => item.id === state.wEngineId)
+  return defaultBuffIdsFor(agent, state.cinemaLevel, wEngine)
+}
+
+export function activeBuffIdsForBuild(state: BuildConfiguration, meta: any, catalog: any = null, driveDiscs: any[] = []) {
+  const unchecked = new Set(state.manuallyUncheckedDefaultBuffIds)
+  const defaults = defaultBuffIdsForBuild(state, meta).filter(id => !unchecked.has(id))
+  const legacyWEngineTeamIds = activeWEngineTeamReferences(state.addedBuffs, meta).map(item => String(item.id))
+  const driveDiscBuffIds = catalog ? activeDriveDisc4pcBuffIds(catalog, driveDiscs) : []
+  return [...new Set([...defaults, ...state.selectedBuffIds, ...legacyWEngineTeamIds, ...driveDiscBuffIds])]
+}
+
+function teammateLevelsForBuild(state: BuildConfiguration, meta: any, activeIds?: string[]) {
+  return activeTeammateCinemaLevels(teammateBuffCandidates(meta), activeIds ?? activeBuffIdsForBuild(state, meta), state.buffPickerState)
+}
+
+// 试算和工作台按相同规则替换队友关联配置，保存由工作台单独处理。
+export function buffSelectionPatch(state: BuildConfiguration, payload: any, meta: any) {
+  const selectedIds = stringArray(payload?.selectedBuffIds)
+  const defaults = defaultBuffIdsForBuild(state, meta)
+  const agent = meta?.agents?.find((item: any) => item.id === state.agentId)
+  const pyrois = normalizePyroisBuffSelection(agent, selectedIds, payload.runtimeInputs ?? {})
+  const boss = normalizeBossBuffSelection(pyrois.selectedIds, pyrois.runtimeInputs, meta)
+  const skillLevelsPatch = payload?.skillLevels && typeof payload.skillLevels === "object"
+    ? {
+        skillLevels: {
+          ...state.skillLevels,
+          ...Object.fromEntries(
+            Object.entries(payload.skillLevels)
+              .filter(([, level]) => Number.isFinite(Number(level)))
+              .map(([key, level]) => [key, Number(level)]),
+          ),
+        },
+      }
+    : {}
+  const nextSelectedBuffIds = boss.selectedIds.filter(id => !defaults.includes(id))
+  const nextBuffPickerState = normalizePersistedBuffPickerState(payload.buffPickerState)
+  const nextRuntimeInputs = normalizeSkillBuffRuntimeInputs(agent, boss.runtimeInputs, meta, nextBuffPickerState)
+  return {
+    selectedBuffIds: nextSelectedBuffIds,
+    addedBuffs: normalizeAddedBuffs(payload.addedBuffs, meta),
+    runtimeInputs: nextRuntimeInputs,
+    manuallyUncheckedDefaultBuffIds: defaults.filter(id => !pyrois.selectedIds.includes(id)),
+    buffPickerState: nextBuffPickerState,
+    zhaoAdditionalSplitVersion: hasZhaoBuffReference(nextSelectedBuffIds, nextRuntimeInputs, nextBuffPickerState)
+      ? Math.max(1, state.zhaoAdditionalSplitVersion)
+      : state.zhaoAdditionalSplitVersion,
+    ...skillLevelsPatch,
+  }
+}
+
+// 普通工作台与方案试算共用。只装配计算输入，不读取当前账号、修改构筑或调度保存。
+export function assembleBuildInput(
+  state: BuildConfiguration,
+  catalog: any,
+  meta: any,
+  driveDiscs: any[],
+  options: { runtimeInputs?: Record<string, any> } = {},
+) {
+  const agent = meta?.agents?.find((item: any) => item.id === state.agentId)
+  const damageAgent = calculationAgentFor(agent, catalog, state.agentId)
+  const wEngine = meta?.wEngines?.find((item: any) => item.id === state.wEngineId)
+  const runtimeDefaults = Object.fromEntries([
+    ...(meta?.combatBuffs ?? []),
+    ...state.addedBuffs,
+  ].map((buff: any) => [buff.id, defaultRuntimeForBuff(buff)]))
+  const addedRuntimeById = addedBuffRuntimeInputs(state.addedBuffs)
+  const activeBuffIds = activeBuffIdsForBuild(state, meta, catalog, driveDiscs)
+  const expandedMechanismBuffs = [
+    ...teammateBuffCandidates(meta),
+    ...currentAgentBuffCandidates(
+      meta,
+      state.agentId,
+      state.cinemaLevel,
+      String(state.coreSkillLevel),
+      state.potentialLevel,
+      state.skillLevels,
+    ),
+  ]
+  const rawUserRuntimeInputs: Record<string, any> = {}
+  const rawRuntimeKeys = new Set([
+    ...Object.keys(addedRuntimeById),
+    ...Object.keys(state.runtimeInputs ?? {}),
+    ...Object.keys(options.runtimeInputs ?? {}),
+  ])
+  for (const id of rawRuntimeKeys) {
+    rawUserRuntimeInputs[id] = mergeBuffRuntimeInputs(
+      addedRuntimeById[id],
+      state.runtimeInputs?.[id],
+      options.runtimeInputs?.[id],
+    )
+  }
+  const migratedUserRuntimeInputs = resolveSharedMechanismRuntimeInputs(
+    rawUserRuntimeInputs,
+    expandedMechanismBuffs,
+    {
+      buffPickerState: state.buffPickerState,
+      activeBuffIds,
+    },
+  ).runtimeInputs
+  const normalizedRuntimeInputs: Record<string, any> = {
+    ...runtimeDefaults,
+    ...migratedUserRuntimeInputs,
+  }
+  for (const buff of [...(meta?.combatBuffs ?? []), ...expandedMechanismBuffs, ...state.addedBuffs]) {
+    if (buff?.id) {
+      normalizedRuntimeInputs[buff.id] = normalizeRuntimeForBuff(
+        buff,
+        migratedUserRuntimeInputs[buff.id] ?? {},
+      )
+    }
+  }
+  const untouchedFallbackDamage = state.damageConfig?.mode === "single"
+    && damageAgent?.id !== "velina"
+    && state.damageConfig?.selectedEventId === "direct-1"
+    && state.damageConfig?.events?.length === 1
+    && state.damageConfig?.events?.[0]?.id === "direct-1"
+    && hasAdminDefaultCalculation(damageAgent, state.cinemaLevel, state.potentialLevel)
+  const sourceDamageConfig = untouchedFallbackDamage
+    ? defaultDamageConfig(damageAgent, state.cinemaLevel, state.potentialLevel)
+    : state.damageConfig
+  const damage = normalizeDamageConfig({
+    ...sourceDamageConfig,
+    agentLevel: state.agentLevel,
+    skillLevelsByCategory: {
+      ...(sourceDamageConfig.skillLevelsByCategory ?? {}),
+      ...state.skillLevels,
+    },
+  }, damageAgent, state.cinemaLevel, state.potentialLevel)
+  const expandedDamage = expandCalculationConfigSkillGroups(damage, damageAgent, {
+    strict: true,
+    potentialLevel: state.potentialLevel,
+  })
+  const teammateCinemaLevels = teammateLevelsForBuild(state, meta, activeBuffIds)
+  const synchronizedRuntimeInputs = synchronizeAgentSharedStackRuntimeInputs(
+    damageAgent ?? agent,
+    normalizedRuntimeInputs,
+    activeBuffIds,
+  )
+  const customManual = customManualCalculationEntries(state.addedBuffs, synchronizedRuntimeInputs, meta)
+  return {
+    agentId: state.agentId,
+    agentLevel: state.agentLevel,
+    coreSkillLevel: state.coreSkillLevel,
+    cinemaLevel: state.cinemaLevel,
+    potentialLevel: state.potentialLevel,
+    wEngineId: state.wEngineId,
+    wEngineLevel: state.wEngineLevel,
+    wEngineModificationLevel: state.wEngineModificationLevel,
+    driveDiscs,
+    combatBuffs: {
+      activeBuffIds,
+      ...(teammateCinemaLevels && { teammateCinemaLevels }),
+      teammateDriveDiscSetIds: teammateDriveDiscSetIdsFromBuffIds(activeBuffIds),
+      manualStats: customManual.manualStats,
+      manualEffects: customManual.manualEffects,
+      runtimeInputs: synchronizedRuntimeInputs,
+      wEngineTeamModificationLevels: wEngineTeamModificationLevelsFromAddedBuffs(state.addedBuffs, meta),
+    },
+    damage: {
+      ...expandedDamage,
+      target: clone(effectiveTargetForBuild(state, meta)),
+    },
+    label: `${nameOf(agent)} / ${nameOf(wEngine)}`,
+  }
+}
+
+// 工作台加载与方案写入前的回读校验复用同一套规范化逻辑，不创建临时 Store 或写入本地状态。
+function hydrateBuildConfiguration(state: BuildConfiguration, agent: any, meta: any, config: any) {
+  const agentId = agent.id
+  const availableWEngines = displayWEngines(meta)
+  const wEngineId = defaultWEngineIdForAgent(availableWEngines, agentId, config.wEngineId)
+  const wEngine = availableWEngines.find((item: any) => item.id === wEngineId)
+  const combat = config.combat ?? {}
+  const rawDamageConfig = config.damage ?? config.damageConfig
+  const useDefaultTeammates = config.buffPickerState === undefined
+    && config.selectedBuffIds === undefined && combat.activeBuffIds === undefined
+  const defaultTeammateState = useDefaultTeammates && agent.defaultTeammates?.length
+    ? normalizeBuffPickerState({ teammateSlots: agent.defaultTeammates ?? [] })
+    : null
+  const defaultTeamSpecialties = [
+    agent?.specialty,
+    ...(defaultTeammateState?.teammateSlots ?? []).map(slot => {
+      if (!slot) return ""
+      const group = (meta.teammateCombatBuffGroups ?? []).find((item: any) => item.id === slot.teammateId)
+      return group?.specialty ?? ""
+    }),
+  ]
+  const defaultTeammateBuffIds = (defaultTeammateState?.teammateSlots ?? []).flatMap(slot => {
+    if (!slot) return []
+    const group = (meta.teammateCombatBuffGroups ?? []).find((item: any) => item.id === slot.teammateId)
+    return (group?.buffs ?? []).filter((buff: any) => !isTeammatePotentialBuff(buff)
+      && (teammateCinemaLevel(buff) ?? 0) <= slot.cinemaLevel
+      && (teammateCinemaLevel(buff) !== null || shouldAutoSelectTeammateBuff(buff, defaultTeamSpecialties))).map((buff: any) => buff.id)
+  })
+  if (defaultTeammateState) {
+    defaultTeammateState.origin = 'adminDefault'
+    defaultTeammateState.defaultFingerprint = teammateDefaultFingerprint(agent, defaultTeammateState, defaultTeammateBuffIds)
+  }
+
+  state.agentId = agent.id
+  state.agentLevel = numeric(config.agentLevel, 60)
+  state.coreSkillLevel = config.coreSkillLevel ?? coreSkillDefaultLevel(agent)
+  state.cinemaLevel = numeric(config.cinemaLevel, 0)
+  state.potentialLevel = normalizePotentialLevel(
+    agent,
+    config.potentialLevel,
+    agent?.potentialVision?.defaultLevel ?? 0,
+  )
+  const authoredLevels = authoredSkillLevels(agent, state.cinemaLevel, state.potentialLevel)
+  const explicitLevels = config.skillLevels
+    ?? config.skillLevelsByCategory
+    ?? config.damage?.skillLevelsByCategory
+    ?? {}
+  const legacyDefaultLevels = rawDamageConfig?.mode === "adminDefault"
+    && Object.keys(authoredLevels).length > 0
+    && Object.keys(explicitLevels).length > 0
+    && Object.values(explicitLevels).every(value => Number(value) === 12)
+  state.skillLevels = {
+    ...defaultSkillLevels(),
+    ...authoredLevels,
+    ...(legacyDefaultLevels ? {} : explicitLevels),
+  }
+  state.wEngineId = wEngineId
+  state.wEngineLevel = numeric(config.wEngineLevel, 60)
+  state.wEngineModificationLevel = clampWEngineModificationLevel(config.wEngineModificationLevel ?? 1, wEngine)
+  const rawTargetConfig = config.targetConfig ?? rawDamageConfig?.target ?? rawDamageConfig?.targetConfig ?? {}
+  const legacyBossEncounterId = String(rawTargetConfig?.bossEncounterId ?? "")
+  const rawSelectedBuffIds = stringArray(combat.activeBuffIds ?? config.selectedBuffIds ?? defaultTeammateBuffIds)
+    .map(id => normalizeTeammateBuffId(normalizeWEngineBuffId(meta, id)))
+  const normalizedTeammateState = normalizeTeammateBuffState(
+    rawSelectedBuffIds,
+    combat.runtimeInputs ?? config.runtimeInputs ?? {},
+  )
+  const normalizedFieldSelection = normalizeFieldBuffSelection(
+    normalizedTeammateState.ids,
+    normalizedTeammateState.runtimeInputs,
+    meta,
+  )
+  const selectedWithLegacyBoss = legacyBossEncounterId && !normalizedFieldSelection.selectedIds.includes(legacyBossEncounterId)
+    ? [...normalizedFieldSelection.selectedIds, legacyBossEncounterId]
+    : normalizedFieldSelection.selectedIds
+  const normalizedPyroisSelection = normalizePyroisBuffSelection(
+    agent,
+    selectedWithLegacyBoss,
+    normalizedFieldSelection.runtimeInputs,
+  )
+  const normalizedBossSelection = normalizeBossBuffSelection(
+    normalizedPyroisSelection.selectedIds,
+    normalizedPyroisSelection.runtimeInputs,
+    meta,
+    legacyBossEncounterId,
+  )
+  state.selectedBuffIds = normalizedBossSelection.selectedIds
+  state.addedBuffs = normalizeAddedBuffs(combat.addedBuffs ?? config.addedBuffs, meta)
+  state.buffPickerState = normalizePersistedBuffPickerState(config.buffPickerState) ?? defaultTeammateState
+  state.runtimeInputs = normalizeSkillBuffRuntimeInputs(agent, normalizedBossSelection.runtimeInputs, meta, state.buffPickerState)
+  const manuallyUncheckedDefaultBuffIds = stringArray(combat.manuallyUncheckedDefaultBuffIds)
+  state.manuallyUncheckedDefaultBuffIds = normalizedPyroisSelection.migrated
+    ? manuallyUncheckedDefaultBuffIds.filter(id => id !== PYROIS_CORE_PASSIVE_BUFF_ID)
+    : manuallyUncheckedDefaultBuffIds
+  const frenzy = normalizeJaneFrenzySplit(agent, config, state.selectedBuffIds, state.runtimeInputs, state.manuallyUncheckedDefaultBuffIds)
+  state.runtimeInputs = frenzy.runtimeInputs
+  state.manuallyUncheckedDefaultBuffIds = frenzy.uncheckedIds
+  state.janeFrenzySplitVersion = frenzy.version
+  const zhaoSplit = normalizeZhaoAdditionalAbilitySplit(
+    agent,
+    meta,
+    config,
+    state.selectedBuffIds,
+    state.runtimeInputs,
+    state.buffPickerState,
+  )
+  state.selectedBuffIds = zhaoSplit.selectedIds
+  state.runtimeInputs = zhaoSplit.runtimeInputs
+  state.zhaoAdditionalSplitVersion = zhaoSplit.version
+  state.damageConfig = ensureSingleSkillEventsUnlocked(
+    normalizeDamageConfig({
+      ...(rawDamageConfig ?? {}),
+      target: rawDamageConfig?.target ?? rawTargetConfig,
+      ...(legacyDefaultLevels ? { skillLevelsByCategory: authoredLevels } : {}),
+    }, agent, state.cinemaLevel, state.potentialLevel),
+    agent,
+    meta,
+    state.cinemaLevel,
+    state.skillLevels,
+  )
+  state.targetConfig = normalizeTargetConfig(legacyBossEncounterId ? {
+    ...rawTargetConfig,
+    presetId: "normal-boss",
+    defense: 952.8,
+    resistanceByElement: Object.fromEntries(ELEMENTS.map(element => [element, 0])),
+  } : rawTargetConfig)
+  state.discMode = normalizeDiscMode(config.discMode ?? config.driveDiscMode ?? config.mode)
+  state.manualDriveDiscIdsBySlot = stringRecord(
+    config.manualDriveDiscIdsBySlot
+      ?? config.manualDriveDiscsBySlot
+      ?? config.driveDiscIdsBySlot,
+  )
+  state.selectedLoadoutId = String(config.selectedLoadoutId ?? config.loadoutId ?? "")
+  state.selectedOptimizedRank = numeric(config.selectedOptimizedRank, 0)
+  state.lastAnomalySourceSnapshot = normalizeAnomalySourceSnapshot(config.lastAnomalySourceSnapshot)
+}
+
+export function previewBuildConfiguration(agentId: string, meta: any, config: any): BuildConfiguration {
+  const agent = displayAgents(meta).find((item: any) => item.id === agentId)
+  if (!agent || !config) throw new Error("当前角色配置已失效。")
+  const { result, outOfCombat, error, ...state } = initialBuildState()
+  hydrateBuildConfiguration(state, agent, meta, config)
+  return state
+}
+
+export const useBuildStore = defineStore("build", {
+  state: initialBuildState,
   getters: {
     title(state) {
       return state.agentId || "未选择角色"
@@ -1589,138 +1934,7 @@ export const useBuildStore = defineStore("build", {
       if (defaultAgentId) {
         markDefaultAgentApplied(defaultAgentId, ownerId)
       }
-      const availableWEngines = displayWEngines(meta)
-      const wEngineId = defaultWEngineIdForAgent(availableWEngines, agentId, config.wEngineId)
-      const wEngine = availableWEngines.find((item: any) => item.id === wEngineId)
-      const combat = config.combat ?? {}
-      const rawDamageConfig = config.damage ?? config.damageConfig
-      const useDefaultTeammates = config.buffPickerState === undefined
-        && config.selectedBuffIds === undefined && combat.activeBuffIds === undefined
-      const defaultTeammateState = useDefaultTeammates && agent.defaultTeammates?.length
-        ? normalizeBuffPickerState({ teammateSlots: agent.defaultTeammates ?? [] })
-        : null
-      const defaultTeamSpecialties = [
-        agent?.specialty,
-        ...(defaultTeammateState?.teammateSlots ?? []).map(slot => {
-          if (!slot) return ""
-          const group = (meta.teammateCombatBuffGroups ?? []).find((item: any) => item.id === slot.teammateId)
-          return group?.specialty ?? ""
-        }),
-      ]
-      const defaultTeammateBuffIds = (defaultTeammateState?.teammateSlots ?? []).flatMap(slot => {
-        if (!slot) return []
-        const group = (meta.teammateCombatBuffGroups ?? []).find((item: any) => item.id === slot.teammateId)
-        return (group?.buffs ?? []).filter((buff: any) => !isTeammatePotentialBuff(buff)
-          && (teammateCinemaLevel(buff) ?? 0) <= slot.cinemaLevel
-          && (teammateCinemaLevel(buff) !== null || shouldAutoSelectTeammateBuff(buff, defaultTeamSpecialties))).map((buff: any) => buff.id)
-      })
-      if (defaultTeammateState) {
-        defaultTeammateState.origin = 'adminDefault'
-        defaultTeammateState.defaultFingerprint = teammateDefaultFingerprint(agent, defaultTeammateState, defaultTeammateBuffIds)
-      }
-
-      this.agentId = agent.id
-      this.agentLevel = numeric(config.agentLevel, 60)
-      this.coreSkillLevel = config.coreSkillLevel ?? coreSkillDefaultLevel(agent)
-      this.cinemaLevel = numeric(config.cinemaLevel, 0)
-      this.potentialLevel = normalizePotentialLevel(
-        agent,
-        config.potentialLevel,
-        agent?.potentialVision?.defaultLevel ?? 0,
-      )
-      const authoredLevels = authoredSkillLevels(agent, this.cinemaLevel, this.potentialLevel)
-      const explicitLevels = config.skillLevels
-        ?? config.skillLevelsByCategory
-        ?? config.damage?.skillLevelsByCategory
-        ?? {}
-      const legacyDefaultLevels = rawDamageConfig?.mode === "adminDefault"
-        && Object.keys(authoredLevels).length > 0
-        && Object.keys(explicitLevels).length > 0
-        && Object.values(explicitLevels).every(value => Number(value) === 12)
-      this.skillLevels = {
-        ...defaultSkillLevels(),
-        ...authoredLevels,
-        ...(legacyDefaultLevels ? {} : explicitLevels),
-      }
-      this.wEngineId = wEngineId
-      this.wEngineLevel = numeric(config.wEngineLevel, 60)
-      this.wEngineModificationLevel = clampWEngineModificationLevel(config.wEngineModificationLevel ?? 1, wEngine)
-      const rawTargetConfig = config.targetConfig ?? rawDamageConfig?.target ?? rawDamageConfig?.targetConfig ?? {}
-      const legacyBossEncounterId = String(rawTargetConfig?.bossEncounterId ?? "")
-      const rawSelectedBuffIds = stringArray(combat.activeBuffIds ?? config.selectedBuffIds ?? defaultTeammateBuffIds)
-        .map(id => normalizeTeammateBuffId(normalizeWEngineBuffId(meta, id)))
-      const normalizedTeammateState = normalizeTeammateBuffState(
-        rawSelectedBuffIds,
-        combat.runtimeInputs ?? config.runtimeInputs ?? {},
-      )
-      const normalizedFieldSelection = normalizeFieldBuffSelection(
-        normalizedTeammateState.ids,
-        normalizedTeammateState.runtimeInputs,
-        meta,
-      )
-      const selectedWithLegacyBoss = legacyBossEncounterId && !normalizedFieldSelection.selectedIds.includes(legacyBossEncounterId)
-        ? [...normalizedFieldSelection.selectedIds, legacyBossEncounterId]
-        : normalizedFieldSelection.selectedIds
-      const normalizedPyroisSelection = normalizePyroisBuffSelection(
-        agent,
-        selectedWithLegacyBoss,
-        normalizedFieldSelection.runtimeInputs,
-      )
-      const normalizedBossSelection = normalizeBossBuffSelection(
-        normalizedPyroisSelection.selectedIds,
-        normalizedPyroisSelection.runtimeInputs,
-        meta,
-        legacyBossEncounterId,
-      )
-      this.selectedBuffIds = normalizedBossSelection.selectedIds
-      this.addedBuffs = normalizeAddedBuffs(combat.addedBuffs ?? config.addedBuffs, meta)
-      this.buffPickerState = normalizePersistedBuffPickerState(config.buffPickerState) ?? defaultTeammateState
-      this.runtimeInputs = normalizeSkillBuffRuntimeInputs(agent, normalizedBossSelection.runtimeInputs, meta, this.buffPickerState)
-      const manuallyUncheckedDefaultBuffIds = stringArray(combat.manuallyUncheckedDefaultBuffIds)
-      this.manuallyUncheckedDefaultBuffIds = normalizedPyroisSelection.migrated
-        ? manuallyUncheckedDefaultBuffIds.filter(id => id !== PYROIS_CORE_PASSIVE_BUFF_ID)
-        : manuallyUncheckedDefaultBuffIds
-      const frenzy = normalizeJaneFrenzySplit(agent, config, this.selectedBuffIds, this.runtimeInputs, this.manuallyUncheckedDefaultBuffIds)
-      this.runtimeInputs = frenzy.runtimeInputs
-      this.manuallyUncheckedDefaultBuffIds = frenzy.uncheckedIds
-      this.janeFrenzySplitVersion = frenzy.version
-      const zhaoSplit = normalizeZhaoAdditionalAbilitySplit(
-        agent,
-        meta,
-        config,
-        this.selectedBuffIds,
-        this.runtimeInputs,
-        this.buffPickerState,
-      )
-      this.selectedBuffIds = zhaoSplit.selectedIds
-      this.runtimeInputs = zhaoSplit.runtimeInputs
-      this.zhaoAdditionalSplitVersion = zhaoSplit.version
-      this.damageConfig = ensureSingleSkillEventsUnlocked(
-        normalizeDamageConfig({
-          ...(rawDamageConfig ?? {}),
-          target: rawDamageConfig?.target ?? rawTargetConfig,
-          ...(legacyDefaultLevels ? { skillLevelsByCategory: authoredLevels } : {}),
-        }, agent, this.cinemaLevel, this.potentialLevel),
-        agent,
-        meta,
-        this.cinemaLevel,
-        this.skillLevels,
-      )
-      this.targetConfig = normalizeTargetConfig(legacyBossEncounterId ? {
-        ...rawTargetConfig,
-        presetId: "normal-boss",
-        defense: 952.8,
-        resistanceByElement: Object.fromEntries(ELEMENTS.map(element => [element, 0])),
-      } : rawTargetConfig)
-      this.discMode = normalizeDiscMode(config.discMode ?? config.driveDiscMode ?? config.mode)
-      this.manualDriveDiscIdsBySlot = stringRecord(
-        config.manualDriveDiscIdsBySlot
-          ?? config.manualDriveDiscsBySlot
-          ?? config.driveDiscIdsBySlot,
-      )
-      this.selectedLoadoutId = String(config.selectedLoadoutId ?? config.loadoutId ?? "")
-      this.selectedOptimizedRank = numeric(config.selectedOptimizedRank, 0)
-      this.lastAnomalySourceSnapshot = normalizeAnomalySourceSnapshot(config.lastAnomalySourceSnapshot)
+      hydrateBuildConfiguration(this, agent, meta, config)
       recordLoadedAgentBaseline(ctx, ownerId, agent.id)
     },
     wEnginesForAgent(meta: any) {
@@ -1837,17 +2051,10 @@ export const useBuildStore = defineStore("build", {
       this.persist()
     },
     activeBossBuff(meta: any) {
-      const bosses = bossBuffList(meta)
-      const byId = new Map(bosses.map((buff: any) => [String(buff.id), buff]))
-      const selectedId = this.selectedBuffIds.find(id => byId.has(String(id)))
-      return selectedId ? (byId.get(String(selectedId)) ?? null) : null
+      return activeBossForBuild(this, meta)
     },
     effectiveTargetConfig(meta: any) {
-      const boss = this.activeBossBuff(meta)
-      if (boss?.target && typeof boss.target === "object") {
-        return resolveBossTargetConfig(boss, this.targetConfig)
-      }
-      return clone(this.targetConfig)
+      return effectiveTargetForBuild(this, meta)
     },
     exitBossTargetToCustom(meta: any, nextCustomTarget?: any) {
       const boss = this.activeBossBuff(meta)
@@ -1991,41 +2198,21 @@ export const useBuildStore = defineStore("build", {
         events: events.length ? events : [defaultEvent(fallbackKind, `${fallbackKind}-1`)],
       })
     },
+    assertScenarioBaseline(ownerId: string, agentId: string) {
+      const ctx = contextForStore(this)
+      if (ctx.loadedOwnerId.value !== ownerId || this.agentId !== agentId || ctx.pauseDepth > 0) {
+        throw new Error("当前账号或角色已变化，请重新对比。")
+      }
+      assertSnapshotFence({ ownerId, agentId }, {}, ctx)
+    },
+    async waitForBuildWrites() {
+      await buildPersistQueue
+    },
     buffSaveFingerprint(): string {
       return JSON.stringify(buildPersistSnapshotFor(this))
     },
     async saveBuffState(payload: any, meta: any, options: BuildPersistOptions) {
-      const selectedIds = stringArray(payload?.selectedBuffIds)
-      const defaults = this.defaultBuffIds(meta)
-      const agent = meta?.agents?.find((item: any) => item.id === this.agentId)
-      const pyrois = normalizePyroisBuffSelection(agent, selectedIds, payload.runtimeInputs ?? {})
-      const boss = normalizeBossBuffSelection(pyrois.selectedIds, pyrois.runtimeInputs, meta)
-      const skillLevelsPatch = payload?.skillLevels && typeof payload.skillLevels === "object"
-        ? {
-            skillLevels: {
-              ...this.skillLevels,
-              ...Object.fromEntries(
-                Object.entries(payload.skillLevels)
-                  .filter(([, level]) => Number.isFinite(Number(level)))
-                  .map(([key, level]) => [key, Number(level)]),
-              ),
-            },
-          }
-        : {}
-      const nextSelectedBuffIds = boss.selectedIds.filter(id => !defaults.includes(id))
-      const nextBuffPickerState = normalizePersistedBuffPickerState(payload.buffPickerState)
-      const nextRuntimeInputs = normalizeSkillBuffRuntimeInputs(agent, boss.runtimeInputs, meta, nextBuffPickerState)
-      const patch = {
-        selectedBuffIds: nextSelectedBuffIds,
-        addedBuffs: normalizeAddedBuffs(payload.addedBuffs, meta),
-        runtimeInputs: nextRuntimeInputs,
-        manuallyUncheckedDefaultBuffIds: defaults.filter(id => !pyrois.selectedIds.includes(id)),
-        buffPickerState: nextBuffPickerState,
-        zhaoAdditionalSplitVersion: hasZhaoBuffReference(nextSelectedBuffIds, nextRuntimeInputs, nextBuffPickerState)
-          ? Math.max(1, this.zhaoAdditionalSplitVersion)
-          : this.zhaoAdditionalSplitVersion,
-        ...skillLevelsPatch,
-      }
+      const patch = buffSelectionPatch(this, payload, meta)
       const snapshot = { ...buildPersistSnapshotFor(this), ...patch }
       const ctx = contextForStore(this)
       const startGeneration = ctx.generation
@@ -2103,19 +2290,13 @@ export const useBuildStore = defineStore("build", {
       return true
     },
     defaultBuffIds(meta: any) {
-      const agent = meta?.agents?.find((item: any) => item.id === this.agentId)
-      const wEngine = meta?.wEngines?.find((item: any) => item.id === this.wEngineId)
-      return defaultBuffIdsFor(agent, this.cinemaLevel, wEngine)
+      return defaultBuffIdsForBuild(this, meta)
     },
     activeBuffIds(meta: any, catalog: any = null, driveDiscs: any[] = []) {
-      const unchecked = new Set(this.manuallyUncheckedDefaultBuffIds)
-      const defaults = this.defaultBuffIds(meta).filter(id => !unchecked.has(id))
-      const legacyWEngineTeamIds = activeWEngineTeamReferences(this.addedBuffs, meta).map(item => String(item.id))
-      const driveDiscBuffIds = catalog ? activeDriveDisc4pcBuffIds(catalog, driveDiscs) : []
-      return [...new Set([...defaults, ...this.selectedBuffIds, ...legacyWEngineTeamIds, ...driveDiscBuffIds])]
+      return activeBuffIdsForBuild(this, meta, catalog, driveDiscs)
     },
     teammateCinemaLevels(meta: any, activeIds?: string[]) {
-      return activeTeammateCinemaLevels(teammateBuffCandidates(meta), activeIds ?? this.activeBuffIds(meta), this.buffPickerState)
+      return teammateLevelsForBuild(this, meta, activeIds)
     },
     setDiscMode(mode: DiscMode) {
       this.discMode = normalizeDiscMode(mode)
@@ -2144,114 +2325,9 @@ export const useBuildStore = defineStore("build", {
       this.persist()
     },
     buildInput(catalog: any, meta: any, driveDiscs: any[], options: { runtimeInputs?: Record<string, any> } = {}) {
-      const agent = meta?.agents?.find((item: any) => item.id === this.agentId)
-      const damageAgent = calculationAgentFor(agent, catalog, this.agentId)
-      const wEngine = meta?.wEngines?.find((item: any) => item.id === this.wEngineId)
-      const runtimeDefaults = Object.fromEntries([
-        ...(meta?.combatBuffs ?? []),
-        ...this.addedBuffs,
-      ].map((buff: any) => [buff.id, defaultRuntimeForBuff(buff)]))
-      const addedRuntimeById = addedBuffRuntimeInputs(this.addedBuffs)
-      const activeBuffIds = this.activeBuffIds(meta, catalog, driveDiscs)
-      const expandedMechanismBuffs = [
-        ...teammateBuffCandidates(meta),
-        ...currentAgentBuffCandidates(
-          meta,
-          this.agentId,
-          this.cinemaLevel,
-          String(this.coreSkillLevel),
-          this.potentialLevel,
-          this.skillLevels,
-        ),
-      ]
-      const rawUserRuntimeInputs: Record<string, any> = {}
-      const rawRuntimeKeys = new Set([
-        ...Object.keys(addedRuntimeById),
-        ...Object.keys(this.runtimeInputs ?? {}),
-        ...Object.keys(options.runtimeInputs ?? {}),
-      ])
-      for (const id of rawRuntimeKeys) {
-        rawUserRuntimeInputs[id] = mergeBuffRuntimeInputs(
-          addedRuntimeById[id],
-          this.runtimeInputs?.[id],
-          options.runtimeInputs?.[id],
-        )
-      }
-      const migratedUserRuntimeInputs = resolveSharedMechanismRuntimeInputs(
-        rawUserRuntimeInputs,
-        expandedMechanismBuffs,
-        {
-          buffPickerState: this.buffPickerState,
-          activeBuffIds,
-        },
-      ).runtimeInputs
-      const normalizedRuntimeInputs: Record<string, any> = {
-        ...runtimeDefaults,
-        ...migratedUserRuntimeInputs,
-      }
-      for (const buff of [...(meta?.combatBuffs ?? []), ...expandedMechanismBuffs, ...this.addedBuffs]) {
-        if (buff?.id) {
-          normalizedRuntimeInputs[buff.id] = normalizeRuntimeForBuff(
-            buff,
-            migratedUserRuntimeInputs[buff.id] ?? {},
-          )
-        }
-      }
-      const untouchedFallbackDamage = this.damageConfig?.mode === "single"
-        && damageAgent?.id !== "velina"
-        && this.damageConfig?.selectedEventId === "direct-1"
-        && this.damageConfig?.events?.length === 1
-        && this.damageConfig?.events?.[0]?.id === "direct-1"
-        && hasAdminDefaultCalculation(damageAgent, this.cinemaLevel, this.potentialLevel)
-      const sourceDamageConfig = untouchedFallbackDamage
-        ? defaultDamageConfig(damageAgent, this.cinemaLevel, this.potentialLevel)
-        : this.damageConfig
-      const damage = normalizeDamageConfig({
-        ...sourceDamageConfig,
-        agentLevel: this.agentLevel,
-        skillLevelsByCategory: {
-          ...(sourceDamageConfig.skillLevelsByCategory ?? {}),
-          ...this.skillLevels,
-        },
-      }, damageAgent, this.cinemaLevel, this.potentialLevel)
-      const expandedDamage = expandCalculationConfigSkillGroups(damage, damageAgent, {
-        strict: true,
-        potentialLevel: this.potentialLevel,
-      })
-      const teammateCinemaLevels = this.teammateCinemaLevels(meta, activeBuffIds)
-      const synchronizedRuntimeInputs = synchronizeAgentSharedStackRuntimeInputs(
-        damageAgent ?? agent,
-        normalizedRuntimeInputs,
-        activeBuffIds,
-      )
-      const customManual = customManualCalculationEntries(this.addedBuffs, synchronizedRuntimeInputs, meta)
-      return {
-        agentId: this.agentId,
-        agentLevel: this.agentLevel,
-        coreSkillLevel: this.coreSkillLevel,
-        cinemaLevel: this.cinemaLevel,
-        potentialLevel: this.potentialLevel,
-        wEngineId: this.wEngineId,
-        wEngineLevel: this.wEngineLevel,
-        wEngineModificationLevel: this.wEngineModificationLevel,
-        driveDiscs,
-        combatBuffs: {
-          activeBuffIds,
-          ...(teammateCinemaLevels && { teammateCinemaLevels }),
-          teammateDriveDiscSetIds: teammateDriveDiscSetIdsFromBuffIds(activeBuffIds),
-          manualStats: customManual.manualStats,
-          manualEffects: customManual.manualEffects,
-          runtimeInputs: synchronizedRuntimeInputs,
-          wEngineTeamModificationLevels: wEngineTeamModificationLevelsFromAddedBuffs(this.addedBuffs, meta),
-        },
-        damage: {
-          ...expandedDamage,
-          target: clone(this.effectiveTargetConfig(meta)),
-        },
-        label: `${nameOf(agent)} / ${nameOf(wEngine)}`,
-      }
+      return assembleBuildInput(this, catalog, meta, driveDiscs, options)
     },
-    calculate(catalog: any, meta: any, driveDiscs: any[], options: { runtimeInputs?: Record<string, any> } = {}) {
+    calculate(catalog: any, meta: any, driveDiscs: any[], options: { runtimeInputs?: Record<string, any>; persist?: boolean } = {}) {
       if (!catalog || !meta || !this.agentId || !this.wEngineId) {
         return
       }
@@ -2272,7 +2348,7 @@ export const useBuildStore = defineStore("build", {
         this.result = result
         this.lastAnomalySourceSnapshot = stableAnomalySnapshot(previousSnapshot, anomalySourceSnapshot).snapshot
         this.error = ""
-        this.persist()
+        if (options.persist !== false) this.persist()
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error)
       }

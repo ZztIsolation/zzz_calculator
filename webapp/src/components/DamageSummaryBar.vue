@@ -112,22 +112,27 @@ onBeforeUnmount(() => {
 <template>
   <section class="summary-bar">
     <div class="summary-head-block">
-      <div class="summary-title-row">
-        <div class="summary-label muted">
-          <Crosshair :size="15" class="summary-label-icon" aria-hidden="true" />
-          <span>{{ damageLabel }}</span>
+      <div class="summary-head-row">
+        <div class="summary-title-row">
+          <div class="summary-label muted">
+            <Crosshair :size="15" class="summary-label-icon" aria-hidden="true" />
+            <span>{{ damageLabel }}</span>
+          </div>
+          <Transition name="summary-delta">
+            <span
+              v-if="delta"
+              class="summary-delta num"
+              :class="delta.direction > 0 ? 'summary-delta--up' : 'summary-delta--down'"
+              role="status"
+              :aria-label="`较上次${delta.direction > 0 ? '提升' : '下降'} ${delta.text}`"
+            >
+              {{ delta.direction > 0 ? "▲" : "▼" }} {{ delta.text }}
+            </span>
+          </Transition>
         </div>
-        <Transition name="summary-delta">
-          <span
-            v-if="delta"
-            class="summary-delta num"
-            :class="delta.direction > 0 ? 'summary-delta--up' : 'summary-delta--down'"
-            role="status"
-            :aria-label="`较上次${delta.direction > 0 ? '提升' : '下降'} ${delta.text}`"
-          >
-            {{ delta.direction > 0 ? "▲" : "▼" }} {{ delta.text }}
-          </span>
-        </Transition>
+        <div v-if="$slots.action" class="summary-action-slot">
+          <slot name="action" />
+        </div>
       </div>
       <div class="summary-value-row">
         <div v-if="pending" class="summary-value-skeleton" role="status" aria-label="正在计算"></div>
@@ -169,17 +174,26 @@ onBeforeUnmount(() => {
 <style scoped>
 .summary-bar {
   display: grid;
-  gap: 5px;
+  gap: 4px;
   grid-template-columns: minmax(0, 1fr);
   container-type: inline-size;
 }
 
 .summary-head-block {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+}
+
+.summary-head-row {
+  display: flex;
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px 8px;
+  min-height: 22px;
   min-width: 0;
 }
 
@@ -189,6 +203,12 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+.summary-action-slot {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
 }
 
 .summary-label {
@@ -272,8 +292,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  justify-content: flex-end;
-  margin-left: auto;
+  justify-content: flex-start;
   gap: 4px 8px;
   min-width: 0;
 }
@@ -282,11 +301,17 @@ onBeforeUnmount(() => {
   min-width: 0;
   color: var(--app-blue-strong);
   font-family: var(--app-font-num);
-  font-size: 28px;
+  font-size: 25px;
   font-weight: 800;
-  line-height: 1.08;
+  line-height: 1.06;
   letter-spacing: -0.4px;
   overflow-wrap: anywhere;
+}
+
+@media (min-height: 860px) {
+  .summary-value {
+    font-size: 27px;
+  }
 }
 
 .summary-value--changed {
@@ -295,7 +320,7 @@ onBeforeUnmount(() => {
 
 .summary-value-skeleton {
   width: min(220px, 70%);
-  height: 32px;
+  height: 28px;
   border-radius: 6px;
   background: linear-gradient(90deg, var(--app-skeleton-a, #e6ebf2) 0%, var(--app-skeleton-b, #f3f6fa) 50%, var(--app-skeleton-a, #e6ebf2) 100%);
   background-size: 200% 100%;
@@ -349,16 +374,24 @@ onBeforeUnmount(() => {
 }
 
 @container (max-width: 340px) {
+  .summary-head-row {
+    gap: 4px;
+  }
+
+  .summary-title-row {
+    gap: 4px;
+  }
+
   .summary-label {
     font-size: 12px;
   }
 
   .summary-value {
-    font-size: 24px;
+    font-size: 23px;
   }
 
   .summary-delta {
-    padding: 0 6px;
+    padding: 0 5px;
     font-size: 11px;
   }
 }

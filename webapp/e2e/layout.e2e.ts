@@ -1344,19 +1344,29 @@ test("workbench objective mode toggle keeps zero vertical bounce, zero overflow,
   // 用 7 盘最小夹具（仅 2 组方案）触发一次快速优化
   await page.getByTestId("start-optimization-btn").click()
   const emptyTeamContinue = page.getByTestId("empty-team-continue")
-  if (await emptyTeamContinue.isVisible({ timeout: 1000 }).catch(() => false)) {
+  const statusSlot = page.getByTestId("optimizer-status-slot")
+  const doneStatus = page.locator('[data-testid="optimizer-status-slot"][data-status="done"]')
+  await expect(emptyTeamContinue.or(doneStatus).first()).toBeVisible({ timeout: 10_000 })
+  if (await emptyTeamContinue.isVisible().catch(() => false)) {
     await emptyTeamContinue.click()
   }
-  const compareBtn = page.getByTestId("open-optimizer-comparison")
-  await expect(compareBtn).toBeVisible({ timeout: 10_000 })
+  await expect(statusSlot).toHaveAttribute("data-status", "done", { timeout: 10_000 })
+  await expect(page.getByTestId("open-optimizer-comparison")).toHaveCount(0)
+  await expect(page.getByTestId("optimizer-result-rank-input")).toBeVisible()
+  await expect(page.getByTestId("optimizer-priority-status-badge")).toBeVisible()
+  await expect(page.getByTestId("optimizer-priority-status-badge")).toHaveAttribute("title", /.+/)
 
-  // 校验「方案对比」弹窗无横向溢出
-  await compareBtn.click()
-  const compareSurface = page.locator('[data-layout-surface="optimizer-comparison"]')
-  await expect(compareSurface).toBeVisible()
-  await expect(compareSurface.getByTestId("comparison-row-1")).toBeVisible()
-  await expect(compareSurface.getByTestId("comparison-row-1").locator(".comparison-badge")).toHaveAttribute("title", /.+/)
-  const compareOverflow = await compareSurface.evaluate(el => ({
+  // 校验新「方案对比」与「选择优化排名」弹窗无横向溢出、目标说明完整且支持键盘退出
+  await page.getByTestId("scenario-start").click()
+  const scenarioSurface = page.locator('[data-layout-surface="scenario"]')
+  await expect(scenarioSurface).toBeVisible()
+  await page.getByTestId("scenario-rank-b").click()
+  const rankPickerSurface = page.locator('[data-layout-surface="scenario-rank-picker"]')
+  await expect(rankPickerSurface).toBeVisible()
+  await expect(rankPickerSurface.getByTestId("scenario-rank-1")).toBeVisible()
+  await expect(rankPickerSurface.getByTestId("scenario-rank-2")).toBeVisible()
+  await expect(rankPickerSurface.getByTestId("scenario-rank-1").locator(".rank-badge")).toHaveAttribute("title", /.+/)
+  const compareOverflow = await rankPickerSurface.evaluate(el => ({
     surface: el.scrollWidth - el.clientWidth,
     dialog: (el.closest('[role="dialog"]') as HTMLElement | null)?.scrollWidth
       ? (el.closest('[role="dialog"]')!.scrollWidth - el.closest('[role="dialog"]')!.clientWidth)
@@ -1367,7 +1377,10 @@ test("workbench objective mode toggle keeps zero vertical bounce, zero overflow,
   expect(compareOverflow.dialog).toBeLessThanOrEqual(2)
   expect(compareOverflow.doc).toBeLessThanOrEqual(2)
   await page.keyboard.press("Escape")
-  await expect(compareSurface).toHaveCount(0)
+  await expect(rankPickerSurface).toHaveCount(0)
+  await expect(scenarioSurface).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(scenarioSurface).toHaveCount(0)
 
   // 校验「驱动盘词条分析」的「目标进度」页签可切换且无横向溢出
   await page.getByTestId("open-drive-disc-analysis").click()

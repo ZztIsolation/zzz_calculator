@@ -521,9 +521,7 @@ export function loadUserDriveDiscStoreFresh(options = {}) {
     return readAndMigratePersistedStore(options)
 }
 
-export async function checkPersistedOwnerExistsUnlocked(ownerId, options = {}) {
-    const owner = String(ownerId ?? "").trim()
-    if (!owner) return false
+async function readPersistedStoreUnlocked(options) {
     const timeoutMs = storageTimeout(options)
     const pendingDb = openDb({
         ...options,
@@ -559,13 +557,27 @@ export async function checkPersistedOwnerExistsUnlocked(ownerId, options = {}) {
             throw timeoutError ?? error
         }
     }
+    return persisted
+}
+
+// 调用方已持有库存锁。仅在内存中规范化，不触发自动修复回写。
+export async function readCurrentInventoryUnlocked(options = {}) {
+    const raw = await readPersistedStoreUnlocked(options)
+    return currentOwnerView(normalizeInventoryStore(migratePersistedInventoryStore(raw)))
+}
+
+export async function checkPersistedOwnerExistsUnlocked(ownerId, options = {}) {
+    const owner = String(ownerId ?? "").trim()
+    if (!owner) return false
+    const persisted = await readPersistedStoreUnlocked(options)
     if (!persisted || typeof persisted !== "object") {
-        return true
+        return !options.requireCurrent || owner === "default"
     }
     const rawOwners = Array.isArray(persisted.owners)
         ? persisted.owners.map(item => String(item?.id ?? "").trim()).filter(Boolean)
         : []
     const effectiveOwners = rawOwners.length ? rawOwners : ["default"]
+    if (options.requireCurrent && owner !== (persisted.currentOwnerId ?? effectiveOwners[0])) return false
     return effectiveOwners.includes(owner)
 }
 

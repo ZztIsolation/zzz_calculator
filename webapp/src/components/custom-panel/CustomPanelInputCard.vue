@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from "vue"
-import { NButton, NSelect, type SelectOption } from "naive-ui"
+import { computed, ref, watch } from "vue"
+import { NButton, NSelect } from "naive-ui"
 import { ChevronDown, ChevronUp, Download, RotateCcw, SlidersHorizontal } from "lucide-vue-next"
 import { damageElementForAgent } from "@core/shared-combat.js"
 import { useCustomPanelStore } from "@/stores/custom-panel"
 import { fourPieceBuffEntriesForSet } from "@/utils/fourPieceRuntime"
-import { thumbnailForDriveDiscSet } from "@/utils/assets"
-import { formatNumber, labelOf, statLabel } from "@/utils/format"
+import CustomSetPicker from "./CustomSetPicker.vue"
+import { formatPanelValue } from "@/utils/panelStats"
+import { labelOf, statLabel } from "@/utils/format"
 
 const props = defineProps<{
+  draftEditor?: Pick<ReturnType<typeof useCustomPanelStore>,
+    "ownerId" | "agentId" | "panel" | "fourPieceSetId" | "twoPieceSetId" | "outOfCombat" |
+    "updateSets" | "updateStatValue" | "validationErrors" | "validationWarnings" | "setEditing">
   catalog: any
   meta: any
   selectedAgent: any
@@ -19,9 +23,11 @@ const props = defineProps<{
 const emit = defineEmits<{
   openFourPieceTrigger: []
   importEquipped: []
+  toggleSetPicker: [open: boolean]
 }>()
 
-const customPanelStore = useCustomPanelStore()
+const workbench = useCustomPanelStore()
+const customPanelStore = props.draftEditor ?? workbench
 
 const showExtraStats = ref(false)
 const draftTexts = ref<Record<string, string>>({})
@@ -129,19 +135,31 @@ const warningStatSet = computed(() => new Set(
   (customPanelStore.validationWarnings ?? []).map(item => item.stat),
 ))
 
-function formatEditableNumber(value: unknown): string {
-  const num = Number(value)
-  if (!Number.isFinite(num)) return ""
-  return String(Number(num.toFixed(6)))
+function formatEditableValue(value: number): string {
+  if (!Number.isFinite(value)) return ""
+  if (value === 0) return "0"
+  const cleaned = Number(value.toFixed(10))
+  if (cleaned === 0) {
+    return value < 0 ? String(value) : "0"
+  }
+  return String(cleaned)
+}
+
+function displayValue(key: string, percent: boolean) {
+  const value = Number(customPanelStore.panel?.[key] ?? 0)
+  if (!Number.isFinite(value)) return ""
+  if (value < 0) return formatEditableValue(value)
+  const safeValue = value === 0 ? 0 : value
+  return formatPanelValue(key, percent ? safeValue / 100 : safeValue).replace(/[,%]/g, "")
 }
 
 function syncDraftsFromStore() {
   const next: Record<string, string> = {}
-  for (const field of [...primaryFields.value, ...extraFields.value, { key: "lacerationDmg", label: "锐暴伤害" }]) {
+  for (const field of [...primaryFields.value, ...extraFields.value, { key: "lacerationDmg", label: "锐暴伤害", suffix: "%" }]) {
     if (field.key === focusedKey.value && Object.prototype.hasOwnProperty.call(draftTexts.value, field.key)) {
       next[field.key] = draftTexts.value[field.key]
     } else {
-      next[field.key] = formatEditableNumber(customPanelStore.panel?.[field.key] ?? 0)
+      next[field.key] = displayValue(field.key, !!field.suffix)
     }
   }
   draftTexts.value = next
@@ -153,8 +171,17 @@ watch(
   { immediate: true, deep: true },
 )
 
-function handleInputFocus(key: string) {
+function handleInputFocus(key: string, event?: FocusEvent) {
   focusedKey.value = key
+  const nextText = formatEditableValue(Number(customPanelStore.panel?.[key] ?? 0))
+  draftTexts.value[key] = nextText
+  const el = event?.target as HTMLInputElement | null
+  if (el && el.value !== nextText) {
+    el.value = nextText
+    if (typeof el.select === "function") {
+      el.select()
+    }
+  }
   customPanelStore.setEditing(true)
 }
 
@@ -169,55 +196,20 @@ function handleInputChange(key: string, event: Event) {
   if (!Number.isFinite(num)) {
     return
   }
-  customPanelStore.updateStatValue(key, num)
+  customPanelStore.updateStatValue(key, num === 0 ? 0 : num)
 }
 
 function handleInputBlur(key: string) {
   if (focusedKey.value === key) {
     focusedKey.value = ""
   }
-  const trimmed = String(draftTexts.value[key] ?? "").trim()
-  const num = Number(trimmed)
-  if (trimmed === "" || !Number.isFinite(num)) {
-    // Restore last valid value instead of silently committing 0.
-    draftTexts.value = {
-      ...draftTexts.value,
-      [key]: formatEditableNumber(customPanelStore.panel?.[key] ?? 0),
-    }
-  } else {
-    customPanelStore.updateStatValue(key, num)
-    draftTexts.value = {
-      ...draftTexts.value,
-      [key]: formatEditableNumber(num),
-    }
-  }
+  // 只有 input 事件可修改原值，失焦仅恢复工作台展示格式。
+  syncDraftsFromStore()
   customPanelStore.setEditing(false)
 }
 
 const sortedSets = computed(() => [...(props.driveDiscSets ?? [])]
   .sort((left: any, right: any) => labelOf(left).localeCompare(labelOf(right), "zh-CN")))
-
-const setSelectOptions = computed<SelectOption[]>(() => sortedSets.value.map((set: any) => ({
-  label: labelOf(set),
-  value: set.id,
-  set,
-})))
-
-function renderSetOptionLabel(option: SelectOption) {
-  const set = (option as any)?.set
-  const text = String(option.label ?? "")
-  if (!set) return text
-  return h("span", { class: "custom-set-option" }, [
-    h("img", {
-      src: thumbnailForDriveDiscSet(set),
-      alt: "",
-      class: "custom-set-option-icon",
-      loading: "lazy",
-      decoding: "async",
-    }),
-    h("span", { class: "custom-set-option-text" }, text),
-  ])
-}
 
 const selectedFourPieceSet = computed(() => sortedSets.value
   .find((set: any) => set.id === customPanelStore.fourPieceSetId) ?? null)
@@ -238,17 +230,17 @@ const slot5Options = computed(() => mainStatOptionsForSlot("5"))
 const slot6Options = computed(() => mainStatOptionsForSlot("6"))
 
 const statusBanner = computed(() => {
-  if (customPanelStore.storageReadError) {
-    return { tone: "error", text: customPanelStore.storageReadError }
+  if (!props.draftEditor && workbench.storageReadError) {
+    return { tone: "error", text: workbench.storageReadError }
   }
-  if (customPanelStore.persistError) {
-    return { tone: "error", text: `保存失败（草稿已保留）：${customPanelStore.persistError}` }
+  if (!props.draftEditor && workbench.persistError) {
+    return { tone: "error", text: `保存失败（草稿已保留）：${workbench.persistError}` }
   }
   if (customPanelStore.validationErrors.length) {
     return { tone: "error", text: "存在无效数值（生命值须大于 0，其余属性不可为负），请检查标红项。" }
   }
-  if (customPanelStore.equipmentChangedNotice) {
-    return { tone: "warn", text: customPanelStore.equipmentChangedNotice }
+  if (!props.draftEditor && workbench.equipmentChangedNotice) {
+    return { tone: "warn", text: workbench.equipmentChangedNotice }
   }
   if (customPanelStore.validationWarnings.length) {
     const names = customPanelStore.validationWarnings
@@ -262,8 +254,8 @@ const statusBanner = computed(() => {
 </script>
 
 <template>
-  <section class="workbench-card workbench-section custom-panel-input-card" data-testid="custom-panel-input-card">
-    <div class="panel-header workbench-section-header custom-input-head">
+  <section class="workbench-card workbench-section custom-panel-input-card" :data-testid="draftEditor ? 'scenario-panel' : 'custom-panel-input-card'">
+    <div v-if="!draftEditor" class="panel-header workbench-section-header custom-input-head">
       <div class="workbench-card-title-group">
         <SlidersHorizontal :size="15" class="workbench-card-title-icon" aria-hidden="true" />
         <h2 class="panel-title">自定义面板</h2>
@@ -283,7 +275,7 @@ const statusBanner = computed(() => {
           size="tiny"
           secondary
           data-testid="custom-panel-reset"
-          @click="customPanelStore.resetToBaseline()"
+          @click="workbench.resetToBaseline()"
         >
           <template #icon><RotateCcw :size="13" /></template>
           重置裸装
@@ -292,11 +284,11 @@ const statusBanner = computed(() => {
     </div>
 
     <div class="workbench-section-body custom-input-body" data-layout-surface="custom-panel-inputs">
-      <div v-if="customPanelStore.externalConflictNotice" class="custom-banner custom-banner--warn" role="status">
-        <span>{{ customPanelStore.externalConflictNotice }}</span>
+      <div v-if="!draftEditor && workbench.externalConflictNotice" class="custom-banner custom-banner--warn" role="status">
+        <span>{{ workbench.externalConflictNotice }}</span>
         <span class="custom-banner-actions">
-          <NButton size="tiny" secondary @click="customPanelStore.resolveExternalConflict('reload')">加载最新</NButton>
-          <NButton size="tiny" type="primary" secondary @click="customPanelStore.resolveExternalConflict('overwrite')">保留当前</NButton>
+          <NButton size="tiny" secondary @click="workbench.resolveExternalConflict('reload')">加载最新</NButton>
+          <NButton size="tiny" type="primary" secondary @click="workbench.resolveExternalConflict('overwrite')">保留当前</NButton>
         </span>
       </div>
 
@@ -324,7 +316,7 @@ const statusBanner = computed(() => {
               class="custom-stat-input num"
               :value="draftTexts[field.key] ?? ''"
               :aria-label="field.label"
-              @focus="handleInputFocus(field.key)"
+              @focus="handleInputFocus(field.key, $event)"
               @input="handleInputChange(field.key, $event)"
               @blur="handleInputBlur(field.key)"
             >
@@ -336,7 +328,7 @@ const statusBanner = computed(() => {
       <div class="custom-specialty-and-extra-row">
         <div v-if="isRupture" class="custom-specialty-chip" data-testid="custom-sheer-force-readonly">
           <span class="custom-specialty-label">局外贯穿力（自动推导）</span>
-          <strong class="num">{{ derivedSheerForce !== null ? formatNumber(derivedSheerForce, 0) : "—" }}</strong>
+          <strong class="num">{{ derivedSheerForce !== null ? formatPanelValue("sheerForce", derivedSheerForce) : "—" }}</strong>
         </div>
 
         <label
@@ -356,7 +348,7 @@ const statusBanner = computed(() => {
               class="custom-stat-input num"
               :value="draftTexts.lacerationDmg ?? ''"
               aria-label="锐暴伤害"
-              @focus="handleInputFocus('lacerationDmg')"
+              @focus="handleInputFocus('lacerationDmg', $event)"
               @input="handleInputChange('lacerationDmg', $event)"
               @blur="handleInputBlur('lacerationDmg')"
             >
@@ -393,7 +385,7 @@ const statusBanner = computed(() => {
               class="custom-stat-input num"
               :value="draftTexts[field.key] ?? ''"
               :aria-label="field.label"
-              @focus="handleInputFocus(field.key)"
+              @focus="handleInputFocus(field.key, $event)"
               @input="handleInputChange(field.key, $event)"
               @blur="handleInputBlur(field.key)"
             >
@@ -418,16 +410,9 @@ const statusBanner = computed(() => {
               触发设置
             </NButton>
           </div>
-          <NSelect
-            size="small"
-            clearable
-            filterable
-            placeholder="选择 4 件套"
-            :value="customPanelStore.fourPieceSetId || null"
-            :options="setSelectOptions"
-            :render-label="renderSetOptionLabel"
-            @update:value="val => customPanelStore.updateSets({ fourPieceSetId: String(val ?? '') })"
-          />
+          <CustomSetPicker :pieces="4" :recommended="selectedAgent?.preferredDriveDiscs?.defaultSetIds" :sets="sortedSets" :meta="meta" :value="customPanelStore.fourPieceSetId"
+            @select="val => customPanelStore.updateSets({ fourPieceSetId: val })"
+            @toggle="emit('toggleSetPicker', $event)" />
         </div>
 
         <div class="custom-gear-field">
@@ -435,20 +420,13 @@ const statusBanner = computed(() => {
             <span>额外 2 件套</span>
             <span class="custom-gear-hint">仅补算战斗效果</span>
           </div>
-          <NSelect
-            size="small"
-            clearable
-            filterable
-            placeholder="选择 2 件套（选填）"
-            :value="customPanelStore.twoPieceSetId || null"
-            :options="setSelectOptions"
-            :render-label="renderSetOptionLabel"
-            @update:value="val => customPanelStore.updateSets({ twoPieceSetId: String(val ?? '') })"
-          />
+          <CustomSetPicker :pieces="2" :recommended="selectedAgent?.preferredDriveDiscs?.defaultTwoPieceSetIds" :sets="sortedSets" :meta="meta" :value="customPanelStore.twoPieceSetId"
+            @select="val => customPanelStore.updateSets({ twoPieceSetId: val })"
+            @toggle="emit('toggleSetPicker', $event)" />
         </div>
       </div>
 
-      <div class="custom-main-stats-block">
+      <div v-if="!draftEditor" class="custom-main-stats-block">
         <div class="custom-main-stats-head">
           <span>当前主词条 · 选填</span>
           <span class="custom-main-stats-note">S 级 +15 · 仅作替换对比</span>
@@ -460,9 +438,9 @@ const statusBanner = computed(() => {
               size="small"
               clearable
               placeholder="4号位"
-              :value="customPanelStore.mainStats['4'] || null"
+              :value="workbench.mainStats['4'] || null"
               :options="slot4Options"
-              @update:value="val => customPanelStore.updateMainStat('4', String(val ?? ''))"
+              @update:value="val => workbench.updateMainStat('4', String(val ?? ''))"
             />
           </div>
           <div class="custom-main-slot">
@@ -471,9 +449,9 @@ const statusBanner = computed(() => {
               size="small"
               clearable
               placeholder="5号位"
-              :value="customPanelStore.mainStats['5'] || null"
+              :value="workbench.mainStats['5'] || null"
               :options="slot5Options"
-              @update:value="val => customPanelStore.updateMainStat('5', String(val ?? ''))"
+              @update:value="val => workbench.updateMainStat('5', String(val ?? ''))"
             />
           </div>
           <div class="custom-main-slot">
@@ -482,9 +460,9 @@ const statusBanner = computed(() => {
               size="small"
               clearable
               placeholder="6号位"
-              :value="customPanelStore.mainStats['6'] || null"
+              :value="workbench.mainStats['6'] || null"
               :options="slot6Options"
-              @update:value="val => customPanelStore.updateMainStat('6', String(val ?? ''))"
+              @update:value="val => workbench.updateMainStat('6', String(val ?? ''))"
             />
           </div>
         </div>
@@ -760,27 +738,6 @@ const statusBanner = computed(() => {
   font-size: 11px;
   font-weight: 700;
   color: var(--app-text-secondary);
-}
-
-:deep(.custom-set-option) {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-:deep(.custom-set-option-icon) {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  object-fit: cover;
-  flex: 0 0 auto;
-}
-
-:deep(.custom-set-option-text) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 @container custom-panel-card (max-width: 539px) {

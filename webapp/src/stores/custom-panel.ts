@@ -51,7 +51,22 @@ function driveDiscSetById(catalog: any, setId: string) {
     ?? null
 }
 
-function buildCustomPanelConfig(catalog: any, record: Pick<CustomAgentPanelRecord, "panel" | "fourPieceSetId" | "twoPieceSetId" | "mainStats" | "fourPieceRuntimeInputs">) {
+export function equippedPanelSets(driveDiscs: any[]) {
+  const counts = new Map<string, number>()
+  const nextMainStats: Record<string, string> = { "4": "", "5": "", "6": "" }
+  for (const disc of driveDiscs ?? []) {
+    if (disc?.setId) counts.set(disc.setId, (counts.get(disc.setId) ?? 0) + 1)
+    const slot = String(disc?.partition ?? "")
+    if ((slot === "4" || slot === "5" || slot === "6") && disc?.mainStat?.stat) {
+      nextMainStats[slot] = String(disc.mainStat.stat)
+    }
+  }
+  const fourPiece = [...counts.entries()].find(([, count]) => count >= 4)?.[0] ?? ""
+  const twoPiece = [...counts.entries()].find(([id, count]) => id !== fourPiece && count >= 2)?.[0] ?? ""
+  return { fourPieceSetId: fourPiece, twoPieceSetId: twoPiece, mainStats: nextMainStats }
+}
+
+export function buildCustomPanelConfig(catalog: any, record: Pick<CustomAgentPanelRecord, "panel" | "fourPieceSetId" | "twoPieceSetId" | "mainStats" | "fourPieceRuntimeInputs">) {
   const normalizedRuntime: Record<string, any> = {}
   const set = driveDiscSetById(catalog, record.fourPieceSetId)
   if (set) {
@@ -75,7 +90,7 @@ function buildCustomPanelConfig(catalog: any, record: Pick<CustomAgentPanelRecor
   }
 }
 
-function evaluateCustomPanelRecord(
+export function evaluateCustomPanelRecord(
   core: CustomPanelCoreModule,
   catalog: any,
   sharedInput: any,
@@ -171,8 +186,20 @@ type StoreRuntimeState = {
 
 const runtimeStates = new WeakMap<object, StoreRuntimeState>()
 
+// Pinia 开发工具为每个 action 创建独立代理。用同一个 Store 的状态对象关联运行时上下文与保存基线。
+function storeStateKey(store: object): object {
+  if ("$state" in store) {
+    const state = store.$state
+    if (state && typeof state === "object") {
+      return state
+    }
+  }
+  return store
+}
+
 function runtimeFor(store: object): StoreRuntimeState {
-  let state = runtimeStates.get(store)
+  const key = storeStateKey(store)
+  let state = runtimeStates.get(key)
   if (!state) {
     state = {
       generation: 0,
@@ -195,7 +222,7 @@ function runtimeFor(store: object): StoreRuntimeState {
       contextEpoch: null,
       conflictExpectedLiveFingerprint: null,
     }
-    runtimeStates.set(store, state)
+    runtimeStates.set(key, state)
   }
   return state
 }
@@ -273,6 +300,14 @@ export const useCustomPanelStore = defineStore("custom-panel", {
     },
   },
   actions: {
+    assertScenarioBaseline() {
+      const rt = runtimeFor(this)
+      if (!this.ready || this.dirty || this.persistError || this.storageReadError || this.externalConflictNotice
+        || !isCustomPanelContextEpochCurrent(this.ownerId, rt.contextEpoch)
+        || customAgentRecordFingerprint(readCustomAgentRecord(this.ownerId, this.agentId)) !== rt.savedFingerprint) {
+        throw new Error("面板尚未保存或已被其他页面更新，请先核对。")
+      }
+    },
     cancelPendingWork() {
       const rt = runtimeFor(this)
       rt.generation += 1
@@ -946,23 +981,9 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       if (!rt.lastCatalog || !rt.lastSharedInput || !outOfCombatPanel) return
       const core = await loadCustomPanelCore()
       const imported = core.customPanelValuesFromOutOfCombatPanel(outOfCombatPanel)
-      const counts = new Map<string, number>()
-      const nextMainStats: Record<string, string> = { "4": "", "5": "", "6": "" }
-      for (const disc of driveDiscs ?? []) {
-        if (disc?.setId) counts.set(disc.setId, (counts.get(disc.setId) ?? 0) + 1)
-        const slot = String(disc?.partition ?? "")
-        if ((slot === "4" || slot === "5" || slot === "6") && disc?.mainStat?.stat) {
-          nextMainStats[slot] = String(disc.mainStat.stat)
-        }
-      }
-      const fourPiece = [...counts.entries()].find(([, count]) => count >= 4)?.[0] ?? ""
-      const twoPiece = [...counts.entries()].find(([id, count]) => id !== fourPiece && count >= 2)?.[0] ?? ""
-
       rt.revision += 1
       this.panel = imported
-      this.fourPieceSetId = fourPiece
-      this.twoPieceSetId = twoPiece
-      this.mainStats = nextMainStats
+      Object.assign(this, equippedPanelSets(driveDiscs))
       this.equipmentChangedNotice = ""
       this.validationErrors = []
       this.dirty = true

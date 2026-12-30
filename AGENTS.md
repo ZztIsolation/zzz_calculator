@@ -42,11 +42,12 @@ Vue 3 + 共享计算核心的绝区零工具：角色面板与伤害快照（含
 
 | 任务 | 判断信号 | 先读 | 按需读 | 一般不必读 |
 | --- | --- | --- | --- | --- |
-| **按计划重构与交接** | 按任务号实施、继续、验收、回退或更新重构进度 | [重构计划与执行记录](docs/refactoring-plan.md)的执行总表、目标卡和该卡最近日志 | 按实际影响再读下方 A–D 对应材料；按[记录格式](docs/refactoring-plan.md#format)更新进度 | 其他任务卡、临时审计报告 |
+| **按计划重构与交接** | 按任务号实施、继续、验收、回退或更新重构进度 | [重构计划与执行记录](docs/refactoring-plan.md)的执行总表、目标卡和该卡最近日志 | 按实际影响再读下方 A–E 对应材料；按[记录格式](docs/refactoring-plan.md#format)更新进度 | 其他任务卡、临时审计报告 |
 | **A. 角色与计算**：新增/修订角色、专武、队友 Buff；公式、伤害域、优化器内核 | `data/agents.json`、`agent_skills.json`、`core/`、`webapp/src/workers/`、角色相关测试 | [建模说明](docs/modeling.md)；[回归契约](docs/regression-contract.md)的“计算与 Buff”“目录与维护”“优化器”节；新增或修订角色再读[角色建模手册](docs/character-modeling-handbook.md)（写法与交付包）和[角色制作指南](docs/character-authoring-guide.md)（流程） | **仅当改动涉及某角色时**读 [docs/characters/](docs/characters/README.md) 下对应文件（新增角色先看其中的 `_template.md`） | 布局契约、部署文档；`docs/sources/` 下的原始快照（不整体读取，按需取字段） |
 | **B. 周期目录维护**：每期危局/防卫战的场地 Buff 与 Boss、新音擎、新驱动盘套装 | `data/combat_buffs.json`、`bosses.json`、`w_engines.json`、`drive_disc_sets.json` | [周期目录维护手册](docs/catalog-maintenance.md) | 回归契约的“目录与维护”节；建模说明的“效果、来源与目标” | 角色文件（除非涉及）、布局、部署 |
 | **C. 界面与本地功能**：前端界面与交互、维护页界面、存储/备份/导入/仓库、扫描器、抓包与 Enka | `webapp/src/` 下的 `components/`、`views/`、`styles/`、`runtime/`、`stores/`，以及 `config/*manifest`、`core/enka-import`、`core/account-import` | 界面读[布局契约](docs/frontend-layout-contract.md)；存储、备份、导入、仓库、扫描器读[本地数据](docs/local-data.md)；涉及抓包或双模式弹窗再读[抓包导入](docs/packet-capture.md) | 回归契约的“目录与维护”（维护页）、“本地数据与账号”节；账号快照字段见[导入导出格式](docs/import-format.md) | 角色文件、部署文档 |
 | **D. 发布与部署**：CI/CD、控制面、恢复 | `.github/workflows/`、`deploy/`、部署相关脚本 | [发布手册](docs/production-deployment-runbook.md) | [部署管理器说明](deploy/production/README.md)、[恢复手册](deploy/production/RECOVERY.md)、回归契约的“路由与发布”节 | 其余全部 |
+| **E. 方案比较** | 驱动盘配装与自定义面板的 A/B 试算、队友替换或技能收益对比 | [方案对比开发计划](docs/scenario-comparison-plan.md)和[任务表](docs/refactoring-plan.md#scenario-compare-queue) | 按计算、界面与本地数据的实际影响分别遵循 A、C 的阅读及验证要求 | 周期目录维护、发布文档 |
 | **文档维护** | 只改 `*.md` | [文档索引](docs/README.md)（分工、头部格式、验收） | — | — |
 
 **最低验证**（按影响再加）：A 运行相关 `npm run test:<角色/公式/优化器>` 聚焦脚本，共享逻辑变更跑 `npm test`；B 运行 `test:field-buffs`、`test:boss-catalog`、`test:repository-integrity` 等（清单见目录维护手册）；C 运行 `npm run test:webapp`、`npm run build:webapp`，布局变更加 `npm run test:layout`；D 运行 `node scripts/validate-deployment-config.js`、`npm run test:deployment-workflows`、`npm run test:deployment-timeouts`。纯文档改动不要求业务测试。
@@ -57,6 +58,7 @@ Vue 3 + 共享计算核心的绝区零工具：角色面板与伤害快照（含
 | --- | --- |
 | [docs/README.md](docs/README.md) | 文档分工、头部格式标准、更新规则、历史档案索引 |
 | [docs/refactoring-plan.md](docs/refactoring-plan.md) | 重构任务顺序、前置依赖、验收与回退、执行记录和跨会话交接 |
+| [docs/scenario-comparison-plan.md](docs/scenario-comparison-plan.md) | 基础模式、自定义面板模式和 A/B 方案比较的快照、兼容性、技能/事件差异与分阶段范围 |
 | [docs/modeling.md](docs/modeling.md) | 通用计算语义：面板、效果与目标、乘区归属、事件、伤害域、紊乱与乱流、接口状态 |
 | [docs/regression-contract.md](docs/regression-contract.md) | 跨角色必须保持的不变量与测试入口（计算、维护、本地数据、优化器、发布） |
 | [docs/character-modeling-handbook.md](docs/character-modeling-handbook.md) | 角色建模写法：交付包清单、命名约定、原文句式到数据结构的对照、专武与 Enka、询问边界 |

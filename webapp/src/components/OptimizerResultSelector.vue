@@ -19,7 +19,6 @@ const props = withDefaults(defineProps<{
   sameAsReference?: boolean
   effectiveSubstatCounts?: EffectiveDriveDiscSubstatCounts | null
   objectiveDisplay?: WorkbenchObjectiveDisplay | null
-  canOpenComparison?: boolean
   stale?: boolean
   showRank?: boolean
   showControls?: boolean
@@ -38,12 +37,10 @@ const props = withDefaults(defineProps<{
   showScore: true,
   showPercentage: true,
   barMode: false,
-  canOpenComparison: false,
 })
 
 const emit = defineEmits<{
   "update:modelValue": [rank: number]
-  openComparison: []
 }>()
 
 const normalizedResults = computed(() => [...(props.results ?? [])]
@@ -54,6 +51,7 @@ const availableRankKey = computed(() => availableRanks.value.join("|"))
 const minRank = computed(() => availableRanks.value[0] ?? 1)
 const maxRank = computed(() => availableRanks.value.at(-1) ?? minRank.value)
 const hasMultipleResults = computed(() => availableRanks.value.length > 1)
+const hasRankGaps = computed(() => maxRank.value - minRank.value + 1 > availableRanks.value.length)
 const rankMarks = computed(() => Object.fromEntries(availableRanks.value.map(rank => [String(rank), ""])))
 const currentRank = computed(() => availableRanks.value.includes(Number(props.modelValue))
   ? Number(props.modelValue)
@@ -182,7 +180,12 @@ function updateRank(value: unknown) {
   if (value === null || value === undefined || !availableRanks.value.length) {
     return
   }
-  const rank = normalizeRank(value)
+  // The number input steps by one even when the next surviving rank is farther away.
+  const delta = Number(value) - currentRank.value
+  const ranks = availableRanks.value
+  const rank = Math.abs(delta) === 1
+    ? ranks[ranks.indexOf(currentRank.value) + delta] ?? currentRank.value
+    : normalizeRank(value)
   if (rank !== Number(props.modelValue)) {
     emit("update:modelValue", rank)
   }
@@ -228,8 +231,8 @@ function rankTooltip(value: number) {
         :value="currentRank"
         :min="minRank"
         :max="maxRank"
-        :step="1"
-        :marks="props.barMode ? undefined : rankMarks"
+        :step="hasRankGaps ? 'mark' : 1"
+        :marks="props.barMode && !hasRankGaps ? undefined : rankMarks"
         :disabled="!hasMultipleResults"
         :format-tooltip="rankTooltip"
         @update:value="updateRank"
@@ -289,22 +292,18 @@ function rankTooltip(value: number) {
           </span>
         </div>
 
-        <component
-          :is="props.canOpenComparison ? 'button' : 'div'"
+        <div
           v-if="props.objectiveDisplay.badge.visible"
-          :type="props.canOpenComparison ? 'button' : undefined"
           class="optimizer-result-optimal-pill optimizer-result-priority-badge"
           :class="{
             'is-best': props.objectiveDisplay.badge.tone === 'ok',
             'is-stale': props.objectiveDisplay.badge.tone === 'warn',
-            'is-clickable': props.canOpenComparison,
           }"
           data-testid="optimizer-priority-status-badge"
           :title="props.objectiveDisplay.badge.title"
-          @click="props.canOpenComparison && emit('openComparison')"
         >
           <span class="optimizer-result-optimal-pill-text num">{{ props.objectiveDisplay.badge.text }}</span>
-        </component>
+        </div>
       </template>
 
       <template v-else>
@@ -665,14 +664,6 @@ function rankTooltip(value: number) {
   color: var(--app-amber-strong);
 }
 
-.optimizer-result-priority-badge.is-clickable {
-  cursor: pointer;
-}
-
-.optimizer-result-priority-badge.is-clickable:hover {
-  border-color: var(--app-blue);
-}
-
 .optimizer-priority-chips {
   display: inline-flex;
   align-items: center;
@@ -901,6 +892,7 @@ function rankTooltip(value: number) {
 }
 
 .optimizer-result-selector--bar .optimizer-result-slider {
+  margin: 0;
   flex: 1 2 180px;
   max-width: 224px;
   min-width: 64px;

@@ -94,10 +94,98 @@ function legacyBuffPickerBuild() {
   return { store, meta }
 }
 
+function patchActionsLikePiniaDevtools<T extends Record<string, any>>(store: T, actionNames: (keyof T)[]) {
+  for (const name of actionNames) {
+    const original = store[name]
+    ;(store as any)[name] = function (...args: any[]) {
+      const tracked = new Proxy(store, {
+        get(...trapArgs) {
+          return Reflect.get(...trapArgs)
+        },
+        set(...trapArgs) {
+          return Reflect.set(...trapArgs)
+        },
+      })
+      return original.apply(tracked, args)
+    }
+  }
+}
+
 describe("build store", () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()
+  })
+
+  it("开发工具每次代理 action 时，账号上下文仍按 Store 隔离", () => {
+    const store = useBuildStore()
+    const other = useBuildStore(createPinia())
+    const meta = buffPickerMeta()
+    patchActionsLikePiniaDevtools(store, ["initialize", "applyAgentConfig", "buffSaveFingerprint", "assertScenarioBaseline"])
+    patchActionsLikePiniaDevtools(other, ["initialize", "applyAgentConfig", "buffSaveFingerprint", "assertScenarioBaseline"])
+    store.initialize({}, meta, { ownerId: "owner-a" })
+    other.initialize({}, meta, { ownerId: "owner-b" })
+    expect(store.loadedOwnerId).toBe("owner-a")
+    expect(other.loadedOwnerId).toBe("owner-b")
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "owner-b")
+    expect(JSON.parse(store.buffSaveFingerprint()).ownerId).toBe("owner-a")
+    expect(JSON.parse(other.buffSaveFingerprint()).ownerId).toBe("owner-b")
+    expect(() => store.assertScenarioBaseline("owner-b", store.agentId)).toThrow("当前账号或角色已变化")
+    expect(() => other.assertScenarioBaseline("owner-a", other.agentId)).toThrow("当前账号或角色已变化")
+  })
+
+  it("开发工具每次代理 action 时，跨账号拦截、冲突 getter、基线校验与暂停写入保持一致", async () => {
+    const meta = buffPickerMeta()
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "owner-a")
+    const store = useBuildStore()
+    patchActionsLikePiniaDevtools(store, [
+      "initialize",
+      "applyAgentConfig",
+      "persist",
+      "buffSaveFingerprint",
+      "assertScenarioBaseline",
+      "suspendPersistence",
+      "refreshMountedBaselines",
+      "clearExternalSyncConflict",
+    ])
+
+    store.initialize({}, meta, { ownerId: "owner-a" })
+    await store.persist()
+    expect(store.loadedOwnerId).toBe("owner-a")
+    expect(store.externalSyncConflict).toBe("")
+
+    // 另一标签页切号后，经由新 proxy 调用 persist 仍能识别原账号并阻止覆盖，同时更新 conflict getter
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "owner-b")
+    expect(JSON.parse(store.buffSaveFingerprint()).ownerId).toBe("owner-a")
+    await expect(store.persist()).rejects.toThrow("已切换当前账号")
+    expect(store.externalSyncConflict).toContain("已切换当前账号")
+    expect(readBuildSelectionDocument().byOwner?.["owner-b"]).toBeUndefined()
+    expect(() => store.assertScenarioBaseline("owner-a", store.agentId)).toThrow("已切换当前账号")
+
+    store.clearExternalSyncConflict()
+    expect(store.externalSyncConflict).toBe("")
+
+    // 同账号外部导入改写后，经由新 proxy 仍能命中之前记录的基线并在刷新基线后恢复保存
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "owner-a")
+    const importedDoc = readBuildSelectionDocument()
+    importedDoc.byOwner["owner-a"].byAgent[store.agentId].cinemaLevel = 6
+    localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify(importedDoc))
+    await expect(store.persist()).rejects.toThrow("已被其他页面或导入更新")
+    expect(store.externalSyncConflict).toContain("已被其他页面或导入更新")
+
+    store.clearExternalSyncConflict()
+    store.refreshMountedBaselines("owner-a")
+    await store.persist()
+    expect(readBuildSelectionDocument().byOwner["owner-a"].byAgent[store.agentId].cinemaLevel).toBe(store.cinemaLevel)
+
+    // suspendPersistence 与 assertScenarioBaseline 经由不同 proxy 共享 pauseDepth
+    const release = await store.suspendPersistence()
+    try {
+      expect(() => store.assertScenarioBaseline("owner-a", store.agentId)).toThrow("当前账号或角色已变化")
+    } finally {
+      release()
+    }
+    expect(() => store.assertScenarioBaseline("owner-a", store.agentId)).not.toThrow()
   })
 
   it.each([0, 1, 2])("preserves default-owner records on first alt save, legacy version %i", async version => {
