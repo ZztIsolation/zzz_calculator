@@ -2,6 +2,7 @@ import { mount } from "@vue/test-utils"
 import { NSelect } from "naive-ui"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import DamageWhiteBox from "@/components/DamageWhiteBox.vue"
+import DamageWhiteBoxDetailsModal from "@/components/DamageWhiteBoxDetailsModal.vue"
 import { WHITEBOX_SOURCE_POPOVER_OPEN_DELAY } from "@/composables/useWhiteBoxSourcePopover"
 
 describe("DamageWhiteBox", () => {
@@ -195,6 +196,11 @@ describe("DamageWhiteBox", () => {
       let popover = document.body.querySelector("[data-testid='whitebox-floating-popover']") as HTMLElement
       expect(popover).not.toBeNull()
       expect(popover.querySelector("[data-testid='whitebox-popover-pinned']")).toBeNull()
+      expect(popover.getAttribute("role")).toBe("tooltip")
+      expect(tiles()[1].attributes("aria-describedby")).toBe(popover.id)
+      expect(tiles()[1].attributes("aria-expanded")).toBe("false")
+      expect(popover.textContent).toContain("点击乘区固定")
+      expect(popover.querySelector("button, [tabindex]")).toBeNull()
 
       // 悬停已展开时滑向相邻格即时切换
       await tiles()[0]!.trigger("mouseenter")
@@ -204,8 +210,15 @@ describe("DamageWhiteBox", () => {
       await tiles()[1]!.trigger("click")
       await wrapper.vm.$nextTick()
       expect(tiles()[1]!.attributes("aria-expanded")).toBe("true")
+      expect(tiles()[1].attributes("aria-controls")).toBe(popover.id)
+      expect(tiles()[1].attributes("aria-describedby")).toBeUndefined()
       popover = document.body.querySelector("[data-testid='whitebox-floating-popover']") as HTMLElement
       expect(popover.querySelector("[data-testid='whitebox-popover-pinned']")?.textContent).toContain("已固定")
+      expect(popover.querySelector("[data-testid='whitebox-popover-open-details']")).not.toBeNull()
+      expect(tiles()[1].find(".whitebox-trigger-pin").exists()).toBe(true)
+      await tiles()[0].trigger("mouseenter")
+      expect(popover.textContent).toContain("防御乘区")
+      expect(wrapper.findAll(".damage-whitebox-tile.is-active")).toHaveLength(1)
 
       const closeBtn = popover.querySelector("[data-testid='whitebox-popover-close']") as HTMLButtonElement
       closeBtn.click()
@@ -243,6 +256,141 @@ describe("DamageWhiteBox", () => {
       wrapper.unmount()
       document.body.innerHTML = ""
     } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("discards delayed previews on Esc or when the trigger disappears, and leaves outside Esc alone", async () => {
+    vi.useFakeTimers()
+    const wrapper = mountWhiteBox()
+    const keydown = vi.fn()
+    document.addEventListener("keydown", keydown)
+    const escape = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    try {
+      const tile = wrapper.get(".damage-whitebox-tile")
+      await tile.trigger("mouseenter")
+      escape()
+      await vi.advanceTimersByTimeAsync(160)
+      expect(document.querySelector(".damage-whitebox-floating-popover")).toBeNull()
+      await tile.trigger("mouseenter")
+      await wrapper.setProps({ damage: { whiteBoxRows: [
+        { key: "new", label: "新格", formula: "基准", value: 2 },
+        { key: "static", label: "静态", value: 1 },
+      ] } })
+      await vi.advanceTimersByTimeAsync(160)
+      escape()
+      expect(keydown).toHaveBeenCalledTimes(2)
+      const [active, inactive] = wrapper.findAll(".damage-whitebox-tile")
+      expect(inactive.element.tagName).toBe("DIV")
+      expect(inactive.attributes("data-whitebox-trigger")).toBeUndefined()
+      await active.trigger("mouseenter")
+      await vi.advanceTimersByTimeAsync(149)
+      expect(document.querySelector(".damage-whitebox-floating-popover")).toBeNull()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(document.querySelector(".damage-whitebox-floating-popover")).not.toBeNull()
+      await active.trigger("click")
+      await inactive.trigger("mousedown")
+      expect(document.querySelector(".damage-whitebox-floating-popover")).toBeNull()
+    } finally {
+      wrapper.unmount()
+      document.removeEventListener("keydown", keydown)
+      vi.useRealTimers()
+    }
+  })
+
+  it("restores keyboard focus after closing a pinned preview and closes it on a non-expandable result click", async () => {
+    const wrapper = mountWhiteBox({ contextKey: "focus" })
+    const tiles = wrapper.findAll("[data-testid='whitebox-multiplier-tile']")
+    const tile = tiles[1]!
+    ;(tile.element as HTMLElement).focus()
+    tile.element.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }))
+    await wrapper.vm.$nextTick()
+    const popover = document.querySelector<HTMLElement>("[data-testid='whitebox-floating-popover']")!
+    expect(popover.getAttribute("role")).toBe("dialog")
+    expect(document.activeElement?.getAttribute("data-testid")).toBe("whitebox-popover-open-details")
+
+    await wrapper.get(".damage-whitebox-sum").trigger("mousedown")
+    await wrapper.get(".damage-whitebox-sum").trigger("click")
+    await wrapper.vm.$nextTick()
+    expect(document.body.querySelector("[data-testid='whitebox-floating-popover']")).toBeNull()
+
+    ;(tile.element as HTMLElement).focus()
+    await tile.trigger("click")
+    await wrapper.vm.$nextTick()
+    expect(document.body.querySelector("[data-testid='whitebox-floating-popover']")).not.toBeNull()
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(document.body.querySelector("[data-testid='whitebox-floating-popover']")).toBeNull()
+    expect(document.activeElement).toBe(tile.element)
+    wrapper.unmount()
+    document.body.innerHTML = ""
+  })
+
+  it("keeps conditions in the pinned list and colors shared equipment by its type in both views", async () => {
+    vi.useFakeTimers()
+    const sources = [
+      ["agent", "角色", "agent"], ["base", "基础", "agent"],
+      ["wEngine", "音擎", "engine"], ["driveDisc", "驱动盘", "disc"], ["driveDiscSet", "套装", "disc"],
+      ["teammate", "队友", "team"], ["field", "场地", "team"], ["boss", "Boss", "team"],
+      ["manual", "手动", "neutral"], ["wEngineTeam", "队友音擎", "engine"], ["driveDiscSetTeam", "队友套装", "disc"],
+    ].map(([category, categoryLabel, tone], index) => ({
+      id: category, category, categoryLabel, label: `来源 ${index}`, tone,
+      displayValue: "5%", condition: "触发条件原文", coverage: 0.5, stacks: 2,
+    }))
+    const wrapper = mountWhiteBox({ damage: {
+      whiteBoxRows: [{ key: "bonus", label: "增伤", displayValue: "1.55",
+        sourceGroups: [{ key: "dmgBonus", label: "增伤加成", totalDisplayValue: "55%", items: sources }] }],
+    } })
+    try {
+      const tile = wrapper.get("[data-testid='whitebox-multiplier-tile']")
+      await tile.trigger("mouseenter")
+      vi.advanceTimersByTime(WHITEBOX_SOURCE_POPOVER_OPEN_DELAY)
+      await wrapper.vm.$nextTick()
+      const pop = document.querySelector<HTMLElement>(".damage-whitebox-floating-popover")!
+      expect(pop.textContent).toContain("合计 55%")
+      expect(pop.textContent).toContain("覆盖率 50% · 层数 ×2")
+      expect(pop.textContent).not.toContain("触发条件原文")
+      expect(pop.textContent).toContain("共省略 3 项来源 · 含手动、队友音擎、队友套装")
+      await tile.trigger("click")
+      const tones = (root: Element) => Array.from(root.querySelectorAll<HTMLElement>(".whitebox-source-badge"), el => el.dataset.tone)
+      expect(tones(pop)).toEqual(sources.map(source => source.tone))
+      expect(pop.textContent).toContain("触发条件原文")
+      expect(pop.querySelector(".whitebox-preview-summary")).toBeNull()
+      pop.querySelector<HTMLButtonElement>(".whitebox-pop-details-btn")!.click()
+      await wrapper.vm.$nextTick()
+      expect(tones(document.querySelector(".damage-details-inspector")!)).toEqual(sources.map(source => source.tone))
+      document.querySelector<HTMLButtonElement>(".damage-details-footer button")?.click()
+      await wrapper.vm.$nextTick()
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it("retains a total and note on an untitled group when previewing, pinning and opening details", async () => {
+    vi.useFakeTimers()
+    const wrapper = mountWhiteBox({ damage: {
+      whiteBoxRows: [{ key: "bonus", label: "增伤", displayValue: "1.5", sourceGroups: [
+        { key: "bonus", label: "", totalDisplayValue: "55%", note: "有效上限 50%", items: [{ label: "加成", displayValue: "55%" }] },
+      ] }],
+    } })
+    const readHeader = (selector: string) => {
+      const text = document.querySelector(selector)?.textContent
+      expect(text).toContain("合计 55%")
+      expect(text).toContain("有效上限 50%")
+    }
+    try {
+      const tile = wrapper.get(".damage-whitebox-tile")
+      await tile.trigger("mouseenter")
+      await vi.advanceTimersByTimeAsync(WHITEBOX_SOURCE_POPOVER_OPEN_DELAY)
+      readHeader(".whitebox-preview-group header")
+      await tile.trigger("click")
+      readHeader(".inline-source-group-header")
+      document.querySelector<HTMLButtonElement>(".whitebox-pop-details-btn")!.click()
+      await wrapper.vm.$nextTick()
+      readHeader(".detail-source-group-header")
+    } finally {
+      wrapper.unmount()
       vi.useRealTimers()
     }
   })
@@ -353,7 +501,7 @@ describe("DamageWhiteBox", () => {
     expect(popover.textContent).toContain("21%（面板 +201.72，7 条）")
 
     const names = (selector: string) => Array.from(document.querySelectorAll(selector), item => item.textContent)
-    expect(names(".inline-source-item-name")).toEqual(sources.map(item => item.label))
+    expect(names(".whitebox-pop-scroll .whitebox-source-name")).toEqual(sources.map(item => item.label))
     expect(popover.textContent).toContain("覆盖率 12.35%")
     expect(popover.textContent).toContain("覆盖率 0%")
 
@@ -369,7 +517,7 @@ describe("DamageWhiteBox", () => {
     const detail = document.querySelector<HTMLElement>(".damage-detail-row")!
     detail.click()
     await wrapper.vm.$nextTick()
-    expect(names(".detail-source-item-name")).toEqual(sources.map(item => item.label))
+    expect(names(".detail-source-group .whitebox-source-name")).toEqual(sources.map(item => item.label))
     expect(document.querySelector(".damage-detail-block-count")?.textContent).toContain("3 项")
     expect(document.body.textContent).toContain("覆盖率 12.35%")
     expect(document.body.textContent).toContain("覆盖率 0%")
@@ -620,6 +768,52 @@ describe("DamageWhiteBox", () => {
     wrapper.unmount()
   })
 
+  it.each(["pinned", "footer", "narrow"])("targets the original settlement row from %s without inheriting a hovered row", async route => {
+    const wrapper = mountWhiteBox({ damage: { whiteBoxRows: [
+      { key: "extra.count", group: "extra", label: "事件次数", value: 2, sources: [{ label: "配置" }] },
+      { key: "result.emberSettlement", group: "result", label: "烬灭", value: 1234, formula: "此前烬痕 + 本次积攒" },
+    ] } })
+    try {
+      const stage = wrapper.get("[data-testid='whitebox-settlement-stage']")
+      if (route === "narrow") {
+        window.innerWidth = 1280
+        window.dispatchEvent(new Event("resize"))
+        await wrapper.vm.$nextTick()
+        expect(stage.attributes("aria-haspopup")).toBe("dialog")
+        expect(stage.attributes("aria-expanded")).toBeUndefined()
+      }
+      await stage.trigger("click")
+      if (route === "pinned") {
+        document.querySelector<HTMLButtonElement>(".whitebox-pop-details-btn")!.click()
+      } else if (route === "footer") {
+        await wrapper.get("[data-testid='whitebox-open-details']").trigger("click")
+      }
+      await wrapper.vm.$nextTick()
+      expect(wrapper.getComponent(DamageWhiteBoxDetailsModal).props("initialRowKey")).toBe("result.emberSettlement")
+      expect(document.querySelector("[data-active-detail-row]")?.getAttribute("data-row-key")).toBe("result.emberSettlement")
+    } finally {
+      wrapper.unmount()
+      window.innerWidth = 1600
+    }
+  })
+
+  it("does not inherit the last preview in the leave buffer when opening details", async () => {
+    vi.useFakeTimers()
+    const wrapper = mountWhiteBox()
+    try {
+      const tile = wrapper.findAll(".damage-whitebox-tile")[1]
+      await tile.trigger("mouseenter")
+      await vi.advanceTimersByTimeAsync(150)
+      await tile.trigger("mouseleave")
+      await wrapper.get("[data-testid='whitebox-open-details']").trigger("click")
+      expect(wrapper.getComponent(DamageWhiteBoxDetailsModal).props("initialRowKey")).toBeNull()
+      expect(document.querySelector("[data-testid='damage-details-inspector'] h3")?.textContent).toBe("技能倍率")
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it("renders settlement derivation stage for Wanzhou ember and M6 echo settlements instead of an empty grid", async () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1600 })
     const wrapper = mount(DamageWhiteBox, {
@@ -670,6 +864,21 @@ describe("DamageWhiteBox", () => {
     expect(stage.text()).toContain("派生结算")
     expect(stage.text()).toContain("此前烬痕 350000 + 本次积攒 400000")
     expect(wrapper.find(".damage-whitebox-sum").text()).toContain("750,000")
+    await stage.trigger("click")
+    expect(stage.attributes("aria-expanded")).toBe("true")
+    expect(wrapper.find(".damage-whitebox-sum").attributes("aria-expanded")).toBe("false")
+    await wrapper.get(".damage-whitebox-sum").trigger("click")
+    expect(stage.attributes("aria-expanded")).toBe("false")
+    expect(wrapper.findAll(".whitebox-trigger-pin")).toHaveLength(1)
+    await stage.trigger("click")
+    await wrapper.get("[data-testid='whitebox-open-details']").trigger("click")
+    await wrapper.vm.$nextTick()
+    expect(document.querySelector("[data-testid='damage-details-inspector']")?.textContent).toContain("烬灭")
+    expect(document.querySelector("[data-active-detail-row]")?.getAttribute("data-row-key")).toBe("result.emberSettlement")
+    document.querySelector<HTMLButtonElement>(".damage-details-footer button")!.click()
+    await wrapper.vm.$nextTick()
+    expect(stage.attributes("aria-expanded")).toBe("false")
+    expect(wrapper.findAll(".whitebox-trigger-pin")).toHaveLength(0)
 
     await wrapper.findAll("[data-testid='whitebox-event-share-segment']")[1]!.trigger("click")
     await wrapper.vm.$nextTick()

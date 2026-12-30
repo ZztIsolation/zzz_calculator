@@ -238,7 +238,7 @@ export const ENUM_OPTIONS: Record<string, SelectOption[]> = {
   rarity: options(["S", "S"], ["A", "A"], ["B", "B"]),
   attribute: options(
     ["physical", "物理"], ["fire", "火"], ["ice", "冰"], ["electric", "电"], ["ether", "以太"],
-    ["wind", "风"], ["honed_edge", "凛刃"], ["frost", "烈霜"], ["xuanmo", "玄墨"], ["lumiflux", "流明"],
+    ["wind", "风"], ["honed_edge", "凛刃"], ["frost", "烈霜"], ["xuanmo", "玄墨"], ["liaoyuan", "燎源"], ["lumiflux", "流明"],
   ),
   damageElement: options(["physical", "物理"], ["fire", "火"], ["ice", "冰"], ["electric", "电"], ["ether", "以太"], ["wind", "风"], ["lumiflux", "流明"]),
   element: options(["physical", "物理"], ["fire", "火"], ["ice", "冰"], ["electric", "电"], ["ether", "以太"], ["wind", "风"]),

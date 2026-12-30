@@ -195,7 +195,9 @@ test("comparison modal, surviving gapped ranks after disc removal, and corrupted
   await compare.click()
   await expect(page.getByTestId("comparison-row-1")).toBeVisible()
   await expect(page.getByTestId("comparison-row-2")).toBeVisible()
-  await page.getByRole("button", { name: "关闭" }).click()
+  const closeComparison = page.getByRole("dialog").filter({ hasText: "优化方案对比" })
+    .getByRole("button", { name: "关闭", exact: true })
+  await closeComparison.click()
 
   // Remove one disc unique to rank #1 so rank #1 is invalidated while #2 keeps its original rank.
   const removedId = await page.evaluate(({ resultsKey, storeKey }) => {
@@ -218,7 +220,7 @@ test("comparison modal, surviving gapped ranks after disc removal, and corrupted
   await expect(page.getByTestId("comparison-row-1")).toHaveCount(0)
   await expect(page.getByTestId("comparison-row-2")).toBeVisible()
   await expect(page.getByTestId("comparison-row-2")).toContainText("#2")
-  await page.getByRole("button", { name: "关闭" }).click()
+  await closeComparison.click()
   const afterGapSettings = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).byAgent.yaojiayin, settingsKey)
   expect(afterGapSettings.twoPieceSetIds).toEqual(input.settings.twoPieceSetIds)
   expect(afterGapSettings.objectiveMode).toBe("priority")

@@ -233,7 +233,7 @@ export function fieldBuffPhaseName(phaseNo) {
     return fieldBuffPhaseOption(phaseNo)?.phaseName ?? null
 }
 
-const ATTRIBUTE_VALUES = new Set(["physical", "fire", "ice", "electric", "ether", "wind", "honed_edge", "frost", "xuanmo", "lumiflux"])
+const ATTRIBUTE_VALUES = new Set(["physical", "fire", "ice", "electric", "ether", "wind", "honed_edge", "frost", "xuanmo", "liaoyuan", "lumiflux"])
 const DAMAGE_ELEMENT_VALUES = new Set(["physical", "fire", "ice", "electric", "ether", "wind"])
 const DIRECT_DAMAGE_ELEMENT_VALUES = new Set([...DAMAGE_ELEMENT_VALUES, "lumiflux"])
 const OUT_OF_COMBAT_REQUIREMENT_STAT_VALUES = new Set([

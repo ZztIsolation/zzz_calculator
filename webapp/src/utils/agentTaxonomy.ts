@@ -4,8 +4,9 @@ export const SPECIALTY_ORDER = ["attack", "anomaly", "rupture", "armorer", "stun
 export const TEAMMATE_SPECIALTY_ORDER = ["support", "stun", "defense", "anomaly", "attack", "rupture", "armorer"] as const
 export const ATTRIBUTE_ORDER = ["fire", "ice", "electric", "ether", "physical", "wind", "lumiflux"] as const
 
-// 仅用于筛选与搜索归类：烈霜→冰、玄墨→以太、凛刃→物理；卡片展示与伤害结算仍保持原始属性。
+// 仅用于筛选与搜索归类：燎源→火、烈霜→冰、玄墨→以太、凛刃→物理；卡片展示与伤害结算仍保持原始属性。
 export const ATTRIBUTE_GROUPS: ReadonlyMap<string, string> = new Map([
+  ["liaoyuan", "fire"],
   ["frost", "ice"],
   ["xuanmo", "ether"],
   ["honed_edge", "physical"],
@@ -13,6 +14,7 @@ export const ATTRIBUTE_GROUPS: ReadonlyMap<string, string> = new Map([
 
 export const ATTRIBUTE_COLORS: Record<string, string> = {
   fire: "#f97316",
+  liaoyuan: "#f97316",
   ice: "#38bdf8",
   frost: "#60a5fa",
   electric: "#eab308",

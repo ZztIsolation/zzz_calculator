@@ -6007,7 +6007,7 @@
    "id": "sunbringer",
    "name": {"zhCN":"挽昼"},
    "rarity": "S",
-   "attribute": "fire",
+   "attribute": "liaoyuan",
    "damageElement": "fire",
    "damageElementModelingNote": "燎源属性按火属性结算伤害和增益。",
    "specialty": "armorer",

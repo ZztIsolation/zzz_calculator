@@ -14,7 +14,7 @@ function agent(id: string, specialty: string, attribute = "physical", rarity = "
 }
 
 const items = [
-  agent("sunbringer", "armorer", "fire", "S", "挽昼"),
+  agent("sunbringer", "armorer", "liaoyuan", "S", "挽昼"),
   agent("attack-a", "attack", "fire", "A"),
   agent("anomaly-a", "anomaly", "physical", "S"),
   agent("anomaly-b", "anomaly", "ether", "S"),
@@ -57,6 +57,17 @@ const gridIds = (modal: DOMWrapper<Element>) =>
   modal.findAll('[data-testid="agent-picker-grid"] [data-agent-id]').map(card => card.attributes("data-agent-id"))
 
 describe("AgentSelect", () => {
+  it("shows the variant name with its base attribute icon and updates both on switch", async () => {
+    const selected = mountSelect("sunbringer")
+    const meta = selected.get(".agent-select-meta")
+    expect(meta.text()).toContain("燎源 · 锋御")
+    expect(meta.get("img").attributes("src")).toBe("/assets/agent-filters/fire.png")
+    await selected.setProps({ value: "attack-a" })
+    expect(meta.text()).toContain("火属性")
+    await selected.setProps({ value: "anomaly-a" })
+    expect(meta.get("img").attributes("src")).toBe("/assets/agent-filters/physical.png")
+  })
+
   it("renders a unified identity trigger and preserves fixed catalog order inside the visual roster modal", async () => {
     const selected = mountSelect("anomaly-a")
     expect(selected.get(".agent-select-display img").attributes("src")).toBe("/anomaly-a.png")

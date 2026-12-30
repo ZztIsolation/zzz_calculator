@@ -60,7 +60,7 @@ const expectedTeammateProfiles = {
     seed: ["electric", "attack"],
     soldier_0_anby: ["electric", "attack"],
     soukaku: ["ice", "support"],
-    sunbringer: ["fire", "armorer"],
+    sunbringer: ["liaoyuan", "armorer"],
     trigger: ["electric", "stun"],
     tsukishiro_yanagi: ["electric", "anomaly"],
     velina: ["wind", "anomaly"],

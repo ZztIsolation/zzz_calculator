@@ -8,6 +8,23 @@ async function openAgentPicker(page: Page) {
   return { control, modal }
 }
 
+test("Sunbringer keeps the fire icon and variant label when searched and selected", async ({ page }) => {
+  await page.goto("/")
+  const { control, modal } = await openAgentPicker(page)
+  const fire = modal.locator('[data-agent-attribute="fire"]')
+  const src = await fire.locator("img").getAttribute("src")
+  await fire.click()
+  await modal.locator('[data-testid="agent-picker-search"] input').fill("燎源")
+  const card = modal.getByTestId("agent-picker-grid").locator('[data-agent-id="sunbringer"]')
+  await expect(card).toContainText("燎源 · 锋御")
+  await card.click()
+  const meta = control.getByTestId("agent-select-trigger").locator(".agent-select-meta")
+  await expect(meta).toContainText("燎源 · 锋御")
+  await expect(meta.locator("img")).toHaveAttribute("src", src!)
+  await expect.poll(() => meta.locator("img").evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  expect(await meta.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
+
 test("selects a role through visual roster specialty filter", async ({ page }) => {
   await page.goto("/")
   const { control, modal } = await openAgentPicker(page)

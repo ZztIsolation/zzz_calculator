@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { formulaLines, resolvedSourceGroups, sourceCountFor, sourceMeta, sourceRowKey } from "@/utils/whiteBoxDisplay"
+import { formulaLines, hasSourceHeader, resolvedSourceGroups, sourceCountFor, sourceRowKey } from "@/utils/whiteBoxDisplay"
+import WhiteBoxSourceItem from "@/components/WhiteBoxSourceItem.vue"
 import { computed, nextTick, ref, watch } from "vue"
 import { NButton, NModal, NSelect } from "naive-ui"
 import { ChevronLeft, ChevronRight } from "lucide-vue-next"
@@ -159,15 +160,6 @@ function rowDisplayValue(row: any): string {
   }
   if (row?.value === null || row?.value === undefined) return "-"
   return formatNumber(row.value, 4)
-}
-
-function categoryBadgeClass(source: any): string {
-  const cat = String(source?.category ?? "")
-  if (cat === "wEngine" || cat === "wEngineTeam") return "detail-source-badge--wengine"
-  if (cat === "driveDisc" || cat === "driveDiscSet" || cat === "driveDiscSetTeam") return "detail-source-badge--disc"
-  if (cat === "agent" || cat === "base") return "detail-source-badge--agent"
-  if (cat === "teammate" || cat === "field" || cat === "boss") return "detail-source-badge--team"
-  return "detail-source-badge--neutral"
 }
 
 function handleSelectEvent(value: string | number | null) {
@@ -339,23 +331,14 @@ function handleListKeydown(event: KeyboardEvent) {
                   :key="group.key"
                   class="detail-source-group"
                 >
-                  <header v-if="group.label" class="detail-source-group-header">
+                  <header v-if="hasSourceHeader(group)" class="detail-source-group-header">
                     <div class="detail-source-group-title">
-                      <span>{{ group.label }}</span>
+                      <span v-if="group.label">{{ group.label }}</span>
                       <span v-if="group.note" class="detail-source-group-note">{{ group.note }}</span>
                     </div>
                     <strong v-if="group.totalDisplayValue" class="detail-source-group-total num">合计 {{ group.totalDisplayValue }}</strong>
                   </header>
-                  <div class="detail-source-items">
-                    <div v-for="source in group.items" :key="source.id" class="detail-source-item">
-                      <div class="detail-source-item-label">
-                        <span v-if="source.categoryLabel" class="detail-source-badge" :class="categoryBadgeClass(source)">{{ source.categoryLabel }}</span>
-                        <span class="detail-source-item-name">{{ source.label }}</span>
-                      </div>
-                      <b class="num">{{ source.displayValue }}</b>
-                      <small v-if="sourceMeta(source)">{{ sourceMeta(source) }}</small>
-                    </div>
-                  </div>
+                  <WhiteBoxSourceItem v-for="(source, index) in group.items" :key="source.id ?? index" :source="source" />
                 </section>
               </div>
               <div v-else class="damage-inspector-empty">
@@ -764,7 +747,9 @@ function handleListKeydown(event: KeyboardEvent) {
 }
 
 .detail-source-group {
+  container: source-group / inline-size;
   display: grid;
+  min-width: 0;
   gap: 4px;
   padding: 9px 11px;
   border: 1px solid var(--app-border);
@@ -774,6 +759,7 @@ function handleListKeydown(event: KeyboardEvent) {
 
 .detail-source-group-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
@@ -793,66 +779,14 @@ function handleListKeydown(event: KeyboardEvent) {
 .detail-source-group-note {
   font-size: 11px;
   font-weight: 650;
-  color: var(--app-highlight);
+  color: var(--app-amber-strong);
 }
 
 .detail-source-group-total {
+  margin-left: auto;
   color: var(--app-blue-strong);
   font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.detail-source-items {
-  display: grid;
-}
-
-.detail-source-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 2px 10px;
-  padding: 6px 0;
-  border-top: 1px solid var(--app-border);
-  font-size: 12.5px;
-}
-
-.detail-source-item:first-child {
-  border-top: 0;
-}
-
-.detail-source-item-label {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-}
-
-.detail-source-badge {
-  flex: 0 0 auto;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--app-panel);
-  border: 1px solid var(--app-border);
-  color: var(--app-muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.detail-source-item-name {
-  color: var(--app-text-secondary);
   overflow-wrap: anywhere;
-}
-
-.detail-source-item b {
-  color: var(--app-text);
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.detail-source-item small {
-  grid-column: 1 / -1;
-  color: var(--app-muted);
-  font-size: 11.5px;
 }
 
 .damage-inspector-empty {
@@ -864,11 +798,7 @@ function handleListKeydown(event: KeyboardEvent) {
   text-align: center;
 }
 
-@media (max-width: 760px) {
-  .damage-details-surface {
-    height: min(76dvh, 660px);
-  }
-
+@container (max-width: 736px) {
   .damage-details-split {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(120px, 34%) minmax(0, 1fr);

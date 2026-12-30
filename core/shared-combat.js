@@ -336,6 +336,7 @@ export const ENUM_LABELS = {
         honed_edge: "凛刃",
         frost: "烈霜",
         xuanmo: "玄墨",
+        liaoyuan: "燎源",
         lumiflux: "流明",
         fire: "火属性",
         ice: "冰属性",

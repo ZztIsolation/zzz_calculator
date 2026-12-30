@@ -5,16 +5,11 @@ export const WHITEBOX_SOURCE_POPOVER_CLOSE_DELAY = 240
 
 export interface WhiteBoxSourcePopoverOptions {
   openDelayMs?: number
+  canPreview?: (key: string) => boolean
+  onRestoreFocus?: () => void
 }
 
-/**
- * 统一管理白盒来源弹层的 hover / click / focus / Escape 状态机：
- * - 首次悬停支持防误触延迟（默认 150ms），悬停已展开时滑向相邻乘区零延迟切换；
- * - 移动端/点击支持首次打开、再次点击关闭；
- * - 桌面端点击固定某行后，指针掠过其他行不会劫持切换，但点击另一行直接无缝切换固定；
- * - 任意来源弹层打开时按 Escape 仅关闭弹层，不穿透关闭外层弹窗；
- * - 点击固定态下若键盘 Tab 将焦点移到另一控件，自动收起避免残留孤立弹层。
- */
+/** 悬停首次延迟、换格即时更新。固定后只响应显式切换和关闭。 */
 export function useWhiteBoxSourcePopover(options: WhiteBoxSourcePopoverOptions = {}) {
   const openDelayMs = Math.max(0, Number(options.openDelayMs ?? WHITEBOX_SOURCE_POPOVER_OPEN_DELAY))
   const activeKey = ref<string | null>(null)
@@ -39,12 +34,14 @@ export function useWhiteBoxSourcePopover(options: WhiteBoxSourcePopoverOptions =
     }
   }
 
-  function clear() {
+  function clear(restoreFocus = false) {
+    const wasPinned = openedVia.value === "click"
     clearOpenTimer()
     clearCloseTimer()
     pointerInPopover.value = false
     activeKey.value = null
     openedVia.value = null
+    if (restoreFocus && wasPinned) options.onRestoreFocus?.()
   }
 
   function isOpen(key: string): boolean {
@@ -69,7 +66,7 @@ export function useWhiteBoxSourcePopover(options: WhiteBoxSourcePopoverOptions =
     }
     openTimer = window.setTimeout(() => {
       openTimer = null
-      if (openedVia.value === "click") return
+      if (openedVia.value === "click" || options.canPreview?.(key) === false) return
       pointerInPopover.value = false
       activeKey.value = key
       openedVia.value = "hover"
@@ -80,7 +77,7 @@ export function useWhiteBoxSourcePopover(options: WhiteBoxSourcePopoverOptions =
     clearOpenTimer()
     clearCloseTimer()
     if (activeKey.value === key && openedVia.value === "click") {
-      clear()
+      clear(true)
       return
     }
     pointerInPopover.value = false
@@ -101,18 +98,6 @@ export function useWhiteBoxSourcePopover(options: WhiteBoxSourcePopoverOptions =
     }, WHITEBOX_SOURCE_POPOVER_CLOSE_DELAY)
   }
 
-  function handleTriggerBlur(key: string, relatedTarget: EventTarget | null) {
-    if (activeKey.value !== key) return
-    if (openedVia.value === "click") {
-      // 键盘 Tab 移动到页面上的其他可聚焦控件时关闭孤立弹层；鼠标点到非聚焦弹层内容时 relatedTarget 为 null，保持打开
-      if (relatedTarget instanceof Element) {
-        clear()
-      }
-      return
-    }
-    scheduleClose()
-  }
-
   function enterPopover() {
     clearCloseTimer()
     pointerInPopover.value = true
@@ -124,9 +109,13 @@ export function useWhiteBoxSourcePopover(options: WhiteBoxSourcePopoverOptions =
   }
 
   function onDocumentKeydown(event: KeyboardEvent) {
-    if (event.key !== "Escape" || activeKey.value === null) return
+    if (event.key !== "Escape") return
+    if (activeKey.value === null) {
+      clearOpenTimer()
+      return
+    }
     event.stopPropagation()
-    clear()
+    clear(true)
   }
 
   onMounted(() => {
@@ -147,7 +136,6 @@ export function useWhiteBoxSourcePopover(options: WhiteBoxSourcePopoverOptions =
     openByHover,
     toggleByClick,
     scheduleClose,
-    handleTriggerBlur,
     enterPopover,
     leavePopover,
     clear,

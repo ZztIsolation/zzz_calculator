@@ -10,9 +10,9 @@ export const option = (value: string | number, label: string): SelectOption => (
 export const RARITY_OPTIONS = [option("S", "S"), option("A", "A"), option("B", "B")]
 export const ATTRIBUTE_OPTIONS = [
   option("physical", "物理"), option("fire", "火"), option("ice", "冰"), option("electric", "电"),
-  option("ether", "以太"), option("wind", "风"), option("honed_edge", "凛刃"), option("frost", "烈霜"), option("xuanmo", "玄墨"), option("lumiflux", "流明"),
+  option("ether", "以太"), option("wind", "风"), option("honed_edge", "凛刃"), option("frost", "烈霜"), option("xuanmo", "玄墨"), option("liaoyuan", "燎源"), option("lumiflux", "流明"),
 ]
-export const DAMAGE_ELEMENT_OPTIONS = ATTRIBUTE_OPTIONS.filter(item => !["honed_edge", "frost", "xuanmo", "lumiflux"].includes(String(item.value)))
+export const DAMAGE_ELEMENT_OPTIONS = ATTRIBUTE_OPTIONS.filter(item => !["honed_edge", "frost", "xuanmo", "liaoyuan", "lumiflux"].includes(String(item.value)))
 export const DIRECT_DAMAGE_ELEMENT_OPTIONS = [...DAMAGE_ELEMENT_OPTIONS, option("lumiflux", "流明")]
 export const SPECIALTY_OPTIONS = [
   option("attack", "强攻"), option("stun", "击破"), option("anomaly", "异常"),

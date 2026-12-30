@@ -1268,6 +1268,11 @@ function hasOutOfCombatStatRequirement(rule = {}) {
     return Boolean(outOfCombatStatRequirement(rule?.requirement))
 }
 
+// 燎源继承火属性条件，普通火角色不满足燎源专属条件。
+function matchesAgentAttribute(agent, required) {
+    return agent?.attribute === required || (agent?.attribute === "liaoyuan" && required === "fire")
+}
+
 function effectRuleRequirementMatches(rule = {}, modifierContext = {}) {
     const requiredAgentIds = rule?.requirement?.agentIds
     if (requiredAgentIds !== undefined && (!Array.isArray(requiredAgentIds)
@@ -1279,7 +1284,7 @@ function effectRuleRequirementMatches(rule = {}, modifierContext = {}) {
     const excludedAgentIds = stringArray(rule?.requirement?.excludedAgentIds)
     const excludedSpecialties = stringArray(rule?.requirement?.excludedSpecialties)
     return (!requiredSpecialty || requiredSpecialty === modifierContext.agent?.specialty)
-        && (!requiredAttribute || requiredAttribute === modifierContext.agent?.attribute)
+        && (!requiredAttribute || matchesAgentAttribute(modifierContext.agent, requiredAttribute))
         && (!excludedAgentIds.length || !excludedAgentIds.includes(String(modifierContext.agent?.id ?? "")))
         && (!excludedSpecialties.length || !excludedSpecialties.includes(String(modifierContext.agent?.specialty ?? "")))
         && (
@@ -2567,7 +2572,7 @@ function driveDiscWearerRequirementMatches(effect, agent) {
     if (req.specialty && String(agent?.specialty ?? "") !== String(req.specialty)) {
         return false
     }
-    if (req.attribute && String(agent?.attribute ?? "") !== String(req.attribute)) {
+    if (req.attribute && !matchesAgentAttribute(agent, req.attribute)) {
         return false
     }
     return true
