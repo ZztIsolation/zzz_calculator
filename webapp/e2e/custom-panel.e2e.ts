@@ -220,6 +220,9 @@ test("switches mode directly on workbench, uses large-icon set picker with 2pc g
   await page.getByTestId("custom-set-4").click()
   const picker = page.getByTestId("custom-set-picker")
   await expect(picker).toBeVisible()
+  // Wait for NModal entrance transition to finish so bounding rects reflect settled geometry.
+  await expect(picker.locator('input[type="search"]')).toBeFocused()
+  await expect.poll(() => picker.evaluate(root => root.querySelector(".set-option img")!.getBoundingClientRect().width)).toBeGreaterThanOrEqual(24)
   const desktopPickerStats = await picker.evaluate(root => {
     const scroll = root.querySelector(".set-scroll")!.getBoundingClientRect()
     const options = Array.from(root.querySelectorAll(".set-option"))
@@ -239,6 +242,7 @@ test("switches mode directly on workbench, uses large-icon set picker with 2pc g
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByTestId("custom-set-2").click()
   await expect(picker).toBeVisible()
+  await expect(picker.locator('input[type="search"]')).toBeFocused()
   await expect(picker.getByTestId("custom-set-group-combat")).toBeVisible()
   await expect(picker.getByTestId("custom-set-group-panel")).toBeVisible()
   const mobileVisibleCount = await picker.evaluate(root => {

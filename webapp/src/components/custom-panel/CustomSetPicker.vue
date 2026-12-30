@@ -387,6 +387,16 @@ small {
   object-fit: cover;
 }
 
+.set-option img {
+  width: 26px;
+  height: 26px;
+}
+
+.set-trigger img {
+  width: 22px;
+  height: 22px;
+}
+
 .set-name-line {
   display: flex;
   align-items: center;
