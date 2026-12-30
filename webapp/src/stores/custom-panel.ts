@@ -1,6 +1,7 @@
 import { configFingerprint, stableAnomalySnapshot } from "@/utils/anomalySnapshot"
 import { defineStore } from "pinia"
 import { createAnomalySourceSnapshot, normalizeAnomalySourceSnapshot } from "@core/anomalyRelease.js"
+import { hasCombatTwoPieceEffect } from "@core/calculator-core.js"
 import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 import {
   advanceCustomPanelSessionDraftBaseline,
@@ -159,6 +160,9 @@ type StoreRuntimeState = {
   commitChain: Promise<void>
   lastCalculator: any | null
   lastCalculatorKey: string
+  lastAnalysisCalculatorKey: string
+  lastGainsCalculatorKey: string
+  pendingFullAnalysis: boolean
   lastCatalog: any | null
   lastSharedInput: any | null
   lastLuminescenceValid: boolean
@@ -186,6 +190,9 @@ function runtimeFor(store: object): StoreRuntimeState {
       commitChain: Promise.resolve(),
       lastCalculator: null,
       lastCalculatorKey: "",
+      lastAnalysisCalculatorKey: "",
+      lastGainsCalculatorKey: "",
+      pendingFullAnalysis: false,
       lastCatalog: null,
       lastSharedInput: null,
       lastLuminescenceValid: true,
@@ -255,6 +262,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
     analysisError: "",
     isEditing: false,
     dirty: false,
+    resetUndoSnapshot: null as Pick<CustomAgentPanelRecord, "panel" | "fourPieceSetId" | "twoPieceSetId" | "mainStats" | "fourPieceRuntimeInputs"> | null,
   }),
   getters: {
     currentRecord(state): CustomAgentPanelRecord {
@@ -271,6 +279,17 @@ export const useCustomPanelStore = defineStore("custom-panel", {
         lastAnomalySourceSnapshot: clone(state.lastAnomalySourceSnapshot),
       }
     },
+    canUndoReset(state): boolean {
+      return Boolean(state.resetUndoSnapshot)
+    },
+    isAtBaseline(state): boolean {
+      if (!state.ready) return true
+      if (state.fourPieceSetId || state.twoPieceSetId) return false
+      if (state.mainStats?.["4"] || state.mainStats?.["5"] || state.mainStats?.["6"]) return false
+      const baseKeys = Object.keys(state.baselinePanel ?? {})
+      if (!baseKeys.length) return false
+      return baseKeys.every(key => Math.abs(Number(state.panel?.[key] ?? 0) - Number(state.baselinePanel?.[key] ?? 0)) <= 1e-9)
+    },
   },
   actions: {
     cancelPendingWork() {
@@ -279,9 +298,13 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       rt.analysisEpoch += 1
       clearTimers(rt)
       rt.pendingCommit = null
+      rt.pendingFullAnalysis = false
       rt.lastCalculator = null
       rt.lastCalculatorKey = ""
+      rt.lastAnalysisCalculatorKey = ""
+      rt.lastGainsCalculatorKey = ""
       this.ready = false
+      this.isEditing = false
       this.analysisLoading = false
     },
     resetMemoryState() {
@@ -319,6 +342,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       this.analysisError = ""
       this.isEditing = false
       this.dirty = false
+      this.resetUndoSnapshot = null
     },
     setEditing(value: boolean) {
       this.isEditing = Boolean(value)
@@ -330,7 +354,11 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       const rt = runtimeFor(this)
       if (!this.ready || !rt.lastCatalog || !rt.lastSharedInput || !rt.lastLuminescenceValid) return
       if (this.validationErrors.length > 0) return
-      const needsGains = tab === "gains" && (!this.analysis?.gains || Number(this.analysis?.gains?.maxRolls ?? 0) < 10)
+      const needsGains = tab === "gains" && (
+        !this.analysis?.gains
+        || Number(this.analysis?.gains?.maxRolls ?? 0) < 10
+        || rt.lastGainsCalculatorKey !== rt.lastCalculatorKey
+      )
       const needsMain = tab === "main" && (!this.analysis?.mainStatDiffsBySlot || !Object.keys(this.analysis.mainStatDiffsBySlot).length)
       if (needsGains || needsMain) {
         this.scheduleAnalysis(rt.lastCatalog, rt.lastSharedInput, { immediate: true })
@@ -366,11 +394,16 @@ export const useCustomPanelStore = defineStore("custom-panel", {
         if (rt.lastBaseSignature && rt.lastBaseSignature !== baseSignature) {
           const core = await loadCustomPanelCore()
           if (this.ownerId !== normalizedOwner || this.agentId !== normalizedAgent) return
-          this.baselinePanel = core.defaultCustomPanelValues(catalog, sharedInput)
-          if (rt.hasSavedRecord || this.dirty) {
-            this.equipmentChangedNotice = "角色核心技或音擎已调整，当前仍保留手填面板；如需同步请手动核对或重置裸装。"
-          } else {
-            this.panel = clone(this.baselinePanel)
+          const nextBaseline = core.defaultCustomPanelValues(catalog, sharedInput)
+          const baselineChanged = JSON.stringify(nextBaseline) !== JSON.stringify(this.baselinePanel)
+          this.baselinePanel = nextBaseline
+          if (baselineChanged) {
+            this.resetUndoSnapshot = null
+            if (rt.hasSavedRecord || this.dirty) {
+              this.equipmentChangedNotice = "角色核心技或音擎已调整，当前仍保留手填面板；如需同步请手动核对或重置裸装。"
+            } else {
+              this.panel = clone(this.baselinePanel)
+            }
           }
           rt.lastBaseSignature = baseSignature
         }
@@ -403,6 +436,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       this.persistError = ""
       this.externalConflictNotice = ""
       this.equipmentChangedNotice = ""
+      this.resetUndoSnapshot = null
       this.dirty = false
       this.isEditing = false
       rt.sharedInputSeq += 1
@@ -609,13 +643,24 @@ export const useCustomPanelStore = defineStore("custom-panel", {
         rt.analysisTimer = null
       }
       if (!this.ready || this.validationErrors.length > 0 || !rt.lastLuminescenceValid) {
+        rt.pendingFullAnalysis = false
         this.analysisLoading = false
         return
+      }
+      const effectiveMainStatsOnly = Boolean(
+        options.mainStatsOnly
+        && this.analysis
+        && !rt.pendingFullAnalysis
+        && rt.lastAnalysisCalculatorKey === rt.lastCalculatorKey,
+      )
+      if (!effectiveMainStatsOnly) {
+        rt.pendingFullAnalysis = true
       }
       const epoch = ++rt.analysisEpoch
       const gen = rt.generation
       const targetOwner = this.ownerId
       const targetAgent = this.agentId
+      const calcKeyAtStart = rt.lastCalculatorKey
       const run = async () => {
         rt.analysisTimer = null
         const core = await loadCustomPanelCore()
@@ -630,19 +675,27 @@ export const useCustomPanelStore = defineStore("custom-panel", {
             calculator,
             maxRolls: 10,
             includeGains: tab === "gains",
-            includeMainStats: tab === "main" || Boolean(options.mainStatsOnly),
+            includeMainStats: tab === "main" || effectiveMainStatsOnly,
             objectiveKind: this.result?.damage?.objectiveKind,
           })
           if (rt.generation !== gen || rt.analysisEpoch !== epoch) return
-          if (options.mainStatsOnly && this.analysis) {
+          if (effectiveMainStatsOnly && this.analysis) {
             this.analysis = { ...this.analysis, mainStatDiffsBySlot: next.mainStatDiffsBySlot }
           } else {
+            const reuseGains = tab !== "gains"
+              && Boolean(this.analysis?.gains)
+              && rt.lastGainsCalculatorKey === calcKeyAtStart
             this.analysis = {
               ...next,
-              gains: tab === "gains"
-                ? next.gains
-                : (this.analysis?.gains && this.analysis?.baseline?.finalDamage === next.baseline.finalDamage ? this.analysis.gains : next.gains),
+              gains: tab === "gains" ? next.gains : (reuseGains ? this.analysis.gains : next.gains),
               mainStatDiffsBySlot: tab === "main" ? next.mainStatDiffsBySlot : (next.mainStatDiffsBySlot ?? {}),
+            }
+            rt.lastAnalysisCalculatorKey = calcKeyAtStart
+            rt.pendingFullAnalysis = false
+            if (tab === "gains") {
+              rt.lastGainsCalculatorKey = calcKeyAtStart
+            } else if (!reuseGains) {
+              rt.lastGainsCalculatorKey = ""
             }
           }
           this.analysisError = ""
@@ -768,6 +821,15 @@ export const useCustomPanelStore = defineStore("custom-panel", {
               this.lastAnomalySourceSnapshot = clone(recordToPersist.lastAnomalySourceSnapshot)
               this.dirty = false
             }
+          } else if (
+            !this.ready
+            && !isConflicted(rt)
+            && this.ownerId === job.ownerId
+            && this.agentId === job.agentId
+            && rt.revision === job.revision
+            && rt.sharedInputSeq === job.sharedInputSeq
+          ) {
+            this.dirty = false
           }
         } catch (err) {
           const sameActiveTarget = this.ownerId === job.ownerId
@@ -869,6 +931,9 @@ export const useCustomPanelStore = defineStore("custom-panel", {
     commitLocalMutation(options: { immediateAnalysis?: boolean } = {}) {
       const rt = runtimeFor(this)
       this.dirty = true
+      rt.lastCalculator = null
+      rt.lastCalculatorKey = ""
+      rt.pendingFullAnalysis = true
       this.stageAndPlanCommit()
       if (rt.lastCatalog && rt.lastSharedInput) {
         void this.recalculate(rt.lastCatalog, rt.lastSharedInput, {
@@ -885,6 +950,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       rt.revision += 1
       this.panel = { ...this.panel, [key]: value }
       this.equipmentChangedNotice = ""
+      this.resetUndoSnapshot = null
       this.validationErrors = []
       this.commitLocalMutation()
     },
@@ -892,17 +958,28 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       const rt = runtimeFor(this)
       rt.revision += 1
       if (payload.fourPieceSetId !== undefined) {
-        this.fourPieceSetId = String(payload.fourPieceSetId ?? "").trim()
+        const nextFour = String(payload.fourPieceSetId ?? "").trim()
+        if (nextFour !== this.fourPieceSetId) {
+          this.fourPieceSetId = nextFour
+          this.fourPieceRuntimeInputs = {}
+        }
       }
       if (payload.twoPieceSetId !== undefined) {
         this.twoPieceSetId = String(payload.twoPieceSetId ?? "").trim()
       }
+      this.resetUndoSnapshot = null
       this.commitLocalMutation({ immediateAnalysis: true })
     },
     updateFourPieceRuntimeInputs(patch: Record<string, any>) {
       const rt = runtimeFor(this)
       rt.revision += 1
-      this.fourPieceRuntimeInputs = { ...this.fourPieceRuntimeInputs, ...clone(patch) }
+      const set = driveDiscSetById(rt.lastCatalog, this.fourPieceSetId)
+      const validIds = new Set(fourPieceBuffEntriesForSet(set).map((entry: any) => entry.id))
+      const merged = { ...this.fourPieceRuntimeInputs, ...clone(patch) }
+      this.fourPieceRuntimeInputs = validIds.size
+        ? Object.fromEntries(Object.entries(merged).filter(([id]) => validIds.has(id)))
+        : {}
+      this.resetUndoSnapshot = null
       this.commitLocalMutation({ immediateAnalysis: true })
     },
     updateMainStat(slot: "4" | "5" | "6", stat: string) {
@@ -911,6 +988,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       const rt = runtimeFor(this)
       rt.revision += 1
       this.mainStats = { ...this.mainStats, [slot]: nextValue }
+      this.resetUndoSnapshot = null
       this.dirty = true
       if (rt.lastCatalog && rt.lastSharedInput && rt.lastLuminescenceValid && this.validationErrors.length === 0) {
         this.scheduleAnalysis(rt.lastCatalog, rt.lastSharedInput, {
@@ -923,6 +1001,18 @@ export const useCustomPanelStore = defineStore("custom-panel", {
     async resetToBaseline() {
       const rt = runtimeFor(this)
       if (!rt.lastCatalog || !rt.lastSharedInput) return
+      if (this.isAtBaseline) return
+      const previous = {
+        panel: clone(this.panel),
+        fourPieceSetId: this.fourPieceSetId,
+        twoPieceSetId: this.twoPieceSetId,
+        mainStats: {
+          "4": String(this.mainStats?.["4"] ?? ""),
+          "5": String(this.mainStats?.["5"] ?? ""),
+          "6": String(this.mainStats?.["6"] ?? ""),
+        },
+        fourPieceRuntimeInputs: clone(this.fourPieceRuntimeInputs),
+      }
       const core = await loadCustomPanelCore()
       const baseline = core.defaultCustomPanelValues(rt.lastCatalog, rt.lastSharedInput)
       rt.revision += 1
@@ -931,6 +1021,29 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       this.fourPieceSetId = ""
       this.twoPieceSetId = ""
       this.mainStats = { "4": "", "5": "", "6": "" }
+      this.fourPieceRuntimeInputs = {}
+      this.equipmentChangedNotice = ""
+      this.validationErrors = []
+      this.resetUndoSnapshot = previous
+      this.dirty = true
+      this.stageAndPlanCommit()
+      await this.recalculate(rt.lastCatalog, rt.lastSharedInput, {
+        luminescenceValid: rt.lastLuminescenceValid,
+        persist: true,
+        immediateAnalysis: true,
+      })
+    },
+    async undoReset() {
+      const rt = runtimeFor(this)
+      const snapshot = this.resetUndoSnapshot
+      if (!snapshot || !rt.lastCatalog || !rt.lastSharedInput) return
+      rt.revision += 1
+      this.panel = clone(snapshot.panel)
+      this.fourPieceSetId = snapshot.fourPieceSetId
+      this.twoPieceSetId = snapshot.twoPieceSetId
+      this.mainStats = clone(snapshot.mainStats)
+      this.fourPieceRuntimeInputs = clone(snapshot.fourPieceRuntimeInputs)
+      this.resetUndoSnapshot = null
       this.equipmentChangedNotice = ""
       this.validationErrors = []
       this.dirty = true
@@ -941,7 +1054,11 @@ export const useCustomPanelStore = defineStore("custom-panel", {
         immediateAnalysis: true,
       })
     },
-    async importFromEquipped(outOfCombatPanel: Record<string, any>, driveDiscs: any[] = []) {
+    async importFromEquipped(
+      outOfCombatPanel: Record<string, any>,
+      driveDiscs: any[] = [],
+      fourPieceRuntimeInputs?: Record<string, any> | null,
+    ) {
       const rt = runtimeFor(this)
       if (!rt.lastCatalog || !rt.lastSharedInput || !outOfCombatPanel) return
       const core = await loadCustomPanelCore()
@@ -956,13 +1073,32 @@ export const useCustomPanelStore = defineStore("custom-panel", {
         }
       }
       const fourPiece = [...counts.entries()].find(([, count]) => count >= 4)?.[0] ?? ""
-      const twoPiece = [...counts.entries()].find(([id, count]) => id !== fourPiece && count >= 2)?.[0] ?? ""
+      const twoPieceCandidates = [...counts.entries()]
+        .filter(([id, count]) => id !== fourPiece && count >= 2)
+        .map(([id]) => id)
+      const twoPiece = twoPieceCandidates.find(id => hasCombatTwoPieceEffect(driveDiscSetById(rt.lastCatalog, id)))
+        ?? twoPieceCandidates[0]
+        ?? ""
+
+      const nextRuntime: Record<string, any> = {}
+      const set = driveDiscSetById(rt.lastCatalog, fourPiece)
+      if (set) {
+        const defaults = defaultFourPieceRuntimeInputsForSet(set)
+        for (const entry of fourPieceBuffEntriesForSet(set)) {
+          const incoming = fourPieceRuntimeInputs?.[entry.id]
+          nextRuntime[entry.id] = incoming && typeof incoming === "object"
+            ? normalizeFourPieceRuntimeForBuff(entry, clone(incoming))
+            : clone(defaults[entry.id])
+        }
+      }
 
       rt.revision += 1
       this.panel = imported
       this.fourPieceSetId = fourPiece
       this.twoPieceSetId = twoPiece
       this.mainStats = nextMainStats
+      this.fourPieceRuntimeInputs = nextRuntime
+      this.resetUndoSnapshot = null
       this.equipmentChangedNotice = ""
       this.validationErrors = []
       this.dirty = true
@@ -1011,6 +1147,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       const rt = runtimeFor(this)
       if (action === "reload" && rt.lastCatalog && rt.lastSharedInput) {
         this.externalConflictNotice = ""
+        this.resetUndoSnapshot = null
         rt.conflictExpectedLiveFingerprint = null
         clearCustomPanelSessionDraft(this.ownerId, this.agentId)
         clearSaveTimer(rt)
@@ -1040,6 +1177,9 @@ export const useCustomPanelStore = defineStore("custom-panel", {
           explicitOverwriteExpectedLive: expectedLive,
         })
         await this.flushPendingSave()
+        if (!isConflicted(rt) && !this.persistError) {
+          this.resetUndoSnapshot = null
+        }
       }
     },
   },

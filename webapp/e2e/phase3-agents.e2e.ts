@@ -32,17 +32,28 @@ test("Orphie & Xixifu auto-associate signatures and preserve exact 2.496 energyR
   await selectAgentBySearch(page, "希希芙", "xixifu", "希希芙")
   await expect(page.locator(".workbench-w-engine-section")).toContainText("鳞齿寻踪")
 
-  // Switch back to Orphie and enter custom panel mode: naked + signature ER must stay 2.496 (NOT 2.50)
+  // Switch back to Orphie and enter custom panel mode: idle shows panel-rounded 2.5,
+  // while focusing reveals exact 2.496 and unchanged blur never writes back the rounded display value.
   await selectAgentBySearch(page, "奥菲丝", "orphie_magusa", "奥菲丝")
   await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "设置" }).click()
   await page.getByTestId("settings-workbench-mode-row").getByRole("radio", { name: "自定义面板" }).click()
   await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "计算" }).click()
   await expect(page.getByTestId("custom-panel-workbench-column")).toBeVisible()
-  await expect(page.getByTestId("custom-stat-energyRegen").locator("input")).toHaveValue("2.496")
+  const energyInput = page.getByTestId("custom-stat-energyRegen").locator("input")
+  await expect(energyInput).toHaveValue("2.5")
+  await energyInput.focus()
+  await expect(energyInput).toHaveValue("2.496")
+  await energyInput.blur()
+  await expect(energyInput).toHaveValue("2.5")
 
   await page.reload()
   await expect(page.getByTestId("custom-panel-workbench-column")).toBeVisible()
-  await expect(page.getByTestId("custom-stat-energyRegen").locator("input")).toHaveValue("2.496")
+  const reloadedEnergyInput = page.getByTestId("custom-stat-energyRegen").locator("input")
+  await expect(reloadedEnergyInput).toHaveValue("2.5")
+  await reloadedEnergyInput.focus()
+  await expect(reloadedEnergyInput).toHaveValue("2.496")
+  await reloadedEnergyInput.blur()
+  await expect(reloadedEnergyInput).toHaveValue("2.5")
 })
 
 test("built Browser Worker matches strict Top 10 for Orphie C6 and Xixifu C1 across Slot 6 ER% vs ATK% x set crossing", async ({ page }) => {

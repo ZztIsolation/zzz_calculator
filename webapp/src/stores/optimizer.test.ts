@@ -3531,4 +3531,57 @@ describe("optimizer store", () => {
       await pBlank
     })
   })
+
+  it("clears stale cancelled progress when restoring saved results", () => {
+    const store = useOptimizerStore()
+    const makeDisc = (id: string, partition: number, setId: string) => ({
+      id,
+      ownerId: "default",
+      partition,
+      setId,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      mainStat: { stat: "atkFlat", value: 100 },
+      subStats: [],
+    })
+    const discs = [
+      makeDisc("d1", 1, "woodpecker_electro"),
+      makeDisc("d2", 2, "woodpecker_electro"),
+      makeDisc("d3", 3, "woodpecker_electro"),
+      makeDisc("d4", 4, "woodpecker_electro"),
+      makeDisc("d5", 5, "hormone_punk"),
+      makeDisc("d6", 6, "hormone_punk"),
+    ]
+    const fp = JSON.stringify({
+      constraintSemanticsVersion: 4,
+      algorithm: "exact-super-bound",
+      enableUpperBoundPruning: true,
+    })
+    localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
+      version: 2,
+      entries: {
+        "default::ellen_joe": {
+          calculationSemanticsVersion: 9,
+          catalogFingerprint: "cat-v1",
+          completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
+          completedSettingsFingerprint: fp,
+          resultSchemes: [{ rank: 1, score: 500000, driveDiscs: discs }],
+          savedAt: "2026-12-30T00:00:00.000Z",
+        },
+      },
+    }))
+    store.$patch({
+      status: "cancelled",
+      progress: { status: "cancelled", processedCombinations: 10 },
+      metrics: { processedCombinationCount: 10 },
+      progressMetrics: { processedCombinationCount: 10 },
+    })
+    const restored = store.restoreSavedResults("default", "ellen_joe", discs, "cat-v1")
+    expect(restored).toBe(true)
+    expect(store.status).toBe("idle")
+    expect(store.progress).toBeNull()
+    expect(store.metrics).toBeNull()
+    expect(store.progressMetrics).toBeNull()
+  })
 })

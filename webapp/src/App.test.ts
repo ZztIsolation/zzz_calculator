@@ -640,4 +640,48 @@ describe("App cross-tab sync and same-account reload loop", () => {
       wrapper.unmount()
     }
   })
+
+  it("defers cross-tab workbench-mode-changed while optimizer is busy and ignores stale inactive custom panel dirty flags", async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const { useCustomPanelStore } = await import("@/stores/custom-panel")
+    const { useOptimizerStore } = await import("@/stores/optimizer")
+    const { setWorkbenchMode, readWorkbenchMode, WORKBENCH_MODE_STORAGE_KEY } = await import("@runtime/workbench-mode")
+    setWorkbenchMode("driveDisc", { broadcast: false })
+    const customPanelStore = useCustomPanelStore()
+    const optimizerStore = useOptimizerStore()
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia],
+        stubs: { RouterLink: true, RouterView: true, TopbarAccountMenu: true, PersonalBackupPanel: true, GameImportModal: true },
+      },
+    })
+    try {
+      // P1-3: running optimization blocks silent workbench-mode-changed reload
+      optimizerStore.status = "running"
+      localStorage.setItem(WORKBENCH_MODE_STORAGE_KEY, "customPanel")
+      syncSubscribers[0]!({
+        kind: "workbench-mode-changed",
+        sourceTabId: "other-tab",
+        timestamp: Date.now(),
+      })
+      await vi.waitFor(() => expect(wrapper.find('[data-testid="cross-tab-sync-banner"]').exists()).toBe(true))
+      expect(wrapper.get('[data-testid="cross-tab-sync-banner"]').text()).toContain("运行中的优化任务")
+      expect(readWorkbenchMode()).toBe("customPanel")
+
+      // P0-3: once optimizer finishes, an inactive (ready=false) customPanelStore with dirty=true does NOT block sync
+      optimizerStore.status = "idle"
+      customPanelStore.$patch({ ready: false, dirty: true, isEditing: false })
+      localStorage.setItem(WORKBENCH_MODE_STORAGE_KEY, "driveDisc")
+      syncSubscribers[0]!({
+        kind: "workbench-mode-changed",
+        sourceTabId: "other-tab",
+        timestamp: Date.now(),
+      })
+      await vi.waitFor(() => expect(wrapper.find('[data-testid="cross-tab-sync-banner"]').exists()).toBe(false))
+    } finally {
+      wrapper.unmount()
+      localStorage.removeItem(WORKBENCH_MODE_STORAGE_KEY)
+    }
+  })
 })

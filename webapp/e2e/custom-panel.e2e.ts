@@ -165,3 +165,108 @@ test("freezes auto-commits during two-tab conflict recovery so subsequent edits 
   await expect(page.getByTestId("custom-stat-atk").locator("input")).toHaveValue("3777")
   await expect(page.getByTestId("custom-panel-input-card")).not.toContainText("其他标签页")
 })
+
+test("switches mode directly on workbench, uses large-icon set picker with 2pc grouping, preserves precision, imports 4pc triggers, and undoes reset", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // Seed 6 equipped discs (4pc Woodpecker + 2pc Dawn's Bloom) via warehouse JSON import
+  await page.goto("/discs")
+  await page.getByRole("button", { name: "导入文件", exact: true }).click()
+  const importDialog = page.getByRole("dialog")
+  await importDialog.getByTestId("disc-import-toggle-paste").click()
+  await importDialog.locator("textarea").fill(JSON.stringify([
+    { 序号: 1, 名称: "啄木鸟电音", 槽位: 1, 品质: "S", 等级: 15, 最大等级: 15, 主属性: { 生命值: 2200 }, 副属性: [{ 暴击率: "4.8%" }, { 暴击伤害: "9.6%" }, { 攻击力: "6%" }, { 防御力: "9.6%" }] },
+    { 序号: 2, 名称: "啄木鸟电音", 槽位: 2, 品质: "S", 等级: 15, 最大等级: 15, 主属性: { 攻击力: 316 }, 副属性: [{ 暴击率: "4.8%" }, { 暴击伤害: "9.6%" }, { 防御力: "4.8%" }, { 生命值: "3%" }] },
+    { 序号: 3, 名称: "啄木鸟电音", 槽位: 3, 品质: "S", 等级: 15, 最大等级: 15, 主属性: { 防御力: 184 }, 副属性: [{ 暴击率: "2.4%" }, { 暴击伤害: "9.6%" }, { 攻击力: "6%" }, { 穿透值: 18 }] },
+    { 序号: 4, 名称: "啄木鸟电音", 槽位: 4, 品质: "S", 等级: 15, 最大等级: 15, 主属性: { 暴击伤害: "48%" }, 副属性: [{ 暴击率: "4.8%" }, { 攻击力: "6%" }, { 防御力: "4.8%" }, { 生命值: "3%" }] },
+    { 序号: 5, 名称: "拂晓生花", 槽位: 5, 品质: "S", 等级: 15, 最大等级: 15, 主属性: { 攻击力: "30%" }, 副属性: [{ 暴击率: "4.8%" }, { 暴击伤害: "9.6%" }, { 防御力: "4.8%" }, { 生命值: "3%" }] },
+    { 序号: 6, 名称: "拂晓生花", 槽位: 6, 品质: "S", 等级: 15, 最大等级: 15, 主属性: { 攻击力: "30%" }, 副属性: [{ 暴击率: "4.8%" }, { 暴击伤害: "9.6%" }, { 防御力: "4.8%" }, { 生命值: "3%" }] },
+  ]))
+  await importDialog.getByRole("button", { name: "预览", exact: true }).click()
+  await importDialog.getByRole("button", { name: "确认导入", exact: true }).click()
+  await expect(importDialog).toHaveCount(0)
+
+  await page.goto("/")
+  await expect(page.getByTestId("workbench-mode-bar")).toBeVisible()
+  // Equip all 6 discs manually
+  for (const slot of [1, 2, 3, 4, 5, 6]) {
+    await page.locator(`.disc-slot-card[data-slot="${slot}"]`).first().click()
+    await page.locator(".manual-disc-option").first().click()
+  }
+  await expect(page.locator(".summary-value")).toBeVisible()
+  const equippedDamage = (await page.locator(".summary-value").innerText()).trim()
+
+  // Switch directly from workbench mode bar without leaving workbench
+  await page.getByTestId("workbench-mode-bar").getByRole("radio", { name: "自定义面板" }).click()
+  await expect(page.getByTestId("custom-panel-workbench-column")).toBeVisible()
+
+  // Import equipped panel + sets + 4pc runtime triggers -> damage matches drive disc mode
+  await page.getByTestId("custom-panel-import-equipped").click()
+  await expect(page.getByTestId("custom-set-4")).toContainText("啄木鸟电音")
+  await expect(page.getByTestId("custom-set-2")).toContainText("拂晓生花")
+  await expect(page.getByTestId("custom-2pc-hint")).toContainText("已补算局内效果")
+  await expect(page.locator(".summary-value")).toHaveText(equippedDamage)
+
+  // Defense displays as integer while idle and reveals exact decimal on focus; unchanged blur keeps damage identical
+  const defInput = page.getByTestId("custom-stat-def").locator("input")
+  const idleDef = await defInput.inputValue()
+  expect(idleDef).toMatch(/^\d+$/)
+  await defInput.focus()
+  await defInput.blur()
+  await expect(defInput).toHaveValue(idleDef)
+  await expect(page.locator(".summary-value")).toHaveText(equippedDamage)
+
+  // Open 4pc large-icon picker: verify icon >= 24px, >= 8 complete options visible at desktop & >= 5 at 390px
+  await page.getByTestId("custom-set-4").click()
+  const picker = page.getByTestId("custom-set-picker")
+  await expect(picker).toBeVisible()
+  // Wait for NModal entrance transition to finish so bounding rects reflect settled geometry.
+  await expect(picker.locator('input[type="search"]')).toBeFocused()
+  await expect.poll(() => picker.evaluate(root => root.querySelector(".set-option img")!.getBoundingClientRect().width)).toBeGreaterThanOrEqual(24)
+  const desktopPickerStats = await picker.evaluate(root => {
+    const scroll = root.querySelector(".set-scroll")!.getBoundingClientRect()
+    const options = Array.from(root.querySelectorAll(".set-option"))
+    const visibleCount = options.filter(el => {
+      const r = el.getBoundingClientRect()
+      return r.top >= scroll.top - 1 && r.bottom <= scroll.bottom + 1
+    }).length
+    const iconRect = root.querySelector(".set-option img")!.getBoundingClientRect()
+    return { visibleCount, iconW: iconRect.width, iconH: iconRect.height }
+  })
+  expect(desktopPickerStats.iconW).toBeGreaterThanOrEqual(24)
+  expect(desktopPickerStats.visibleCount).toBeGreaterThanOrEqual(8)
+  await page.keyboard.press("Escape")
+  await expect(picker).toHaveCount(0)
+
+  // Open 2pc picker on 390px mobile: combat group sits above panel group and >= 5 options visible
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByTestId("custom-set-2").click()
+  await expect(picker).toBeVisible()
+  await expect(picker.locator('input[type="search"]')).toBeFocused()
+  await expect(picker.getByTestId("custom-set-group-combat")).toBeVisible()
+  await expect(picker.getByTestId("custom-set-group-panel")).toBeVisible()
+  const mobileVisibleCount = await picker.evaluate(root => {
+    const scroll = root.querySelector(".set-scroll")!.getBoundingClientRect()
+    return Array.from(root.querySelectorAll(".set-option")).filter(el => {
+      const r = el.getBoundingClientRect()
+      return r.top >= scroll.top - 1 && r.bottom <= scroll.bottom + 1
+    }).length
+  })
+  expect(mobileVisibleCount).toBeGreaterThanOrEqual(5)
+  await picker.getByTestId("custom-set-group-panel").locator(".set-option").first().click()
+  await expect(picker).toHaveCount(0)
+  await expect(page.getByTestId("custom-2pc-hint")).toContainText("纯面板")
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // Reset to baseline and one-click undo restores sets & stats
+  await page.getByTestId("custom-panel-reset").click()
+  await expect(page.getByTestId("custom-panel-reset-banner")).toBeVisible()
+  await expect(page.getByTestId("custom-set-4")).not.toContainText("啄木鸟电音")
+  await page.getByTestId("custom-panel-undo-reset").click()
+  await expect(page.getByTestId("custom-panel-reset-banner")).toHaveCount(0)
+  await expect(page.getByTestId("custom-set-4")).toContainText("啄木鸟电音")
+
+  // Switch back to drive disc mode directly on workbench
+  await page.getByTestId("workbench-mode-bar").getByRole("radio", { name: "驱动盘配装" }).click()
+  await expect(page.getByTestId("open-optimizer-config")).toBeVisible()
+})

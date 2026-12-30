@@ -2524,6 +2524,10 @@ function driveDiscTwoPieceCombatBuff(set) {
         : null
 }
 
+export function hasCombatTwoPieceEffect(set) {
+    return Boolean(driveDiscTwoPieceCombatBuff(set))
+}
+
 function driveDisc2pcKey(setId) {
     return `driveDisc2pc:${setId}`
 }

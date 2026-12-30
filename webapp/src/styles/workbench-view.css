@@ -2,6 +2,28 @@
   min-width: 0;
 }
 
+.workbench-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-bottom: 2px;
+}
+
+.workbench-mode-switch {
+  flex: 0 0 auto;
+}
+
+.workbench-mode-switch :deep(.workbench-segmented-control__track) {
+  min-height: 26px;
+  padding: 2px;
+}
+
+.workbench-mode-switch :deep(.workbench-segmented-control__option) {
+  min-height: 22px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
 /* 三栏画布：1580px 上限（左 360 / 中 780 / 右 416，两道 12px 间距，平滑无断层跳变） */
 .workbench-merged-grid {
   display: grid;

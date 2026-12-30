@@ -73,7 +73,13 @@ import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
-import { preferredFourPieceBuffRuntimeInputs, recommendedMainStats, useOptimizerStore } from "@/stores/optimizer"
+import {
+  preferredFourPieceBuffRuntimeInputs,
+  readOptimizerSettingsForAgent,
+  readValidOptimizerResults,
+  recommendedMainStats,
+  useOptimizerStore,
+} from "@/stores/optimizer"
 import { fourPieceBuffEntriesForSet } from "@/utils/fourPieceRuntime"
 import { useWorkbenchMode } from "@runtime/workbench-mode"
 import { calculateOutOfCombatPanel } from "@core/calculator-core.js"
@@ -107,7 +113,16 @@ const inventoryStore = useInventoryStore()
 const buildStore = useBuildStore()
 const customPanelStore = useCustomPanelStore()
 const optimizerStore = useOptimizerStore()
-const { mode: workbenchMode, isCustomPanelMode } = useWorkbenchMode()
+const { mode: workbenchMode, isCustomPanelMode, setMode: setWorkbenchMode } = useWorkbenchMode()
+const workbenchModeOptions = [
+  { label: "驱动盘配装", value: "driveDisc" },
+  { label: "自定义面板", value: "customPanel" },
+]
+function switchWorkbenchMode(value: string) {
+  if (value !== "driveDisc" && value !== "customPanel") return
+  if (value === workbenchMode.value) return
+  setWorkbenchMode(value)
+}
 const message = useMessage()
 const router = inject(routerKey, null)
 const reservationUiEnabled = computed(() => appConfigStore.driveDiscReservationsUiEnabled)
@@ -567,11 +582,49 @@ const selectedDriveDiscs = computed(() => {
     optimizedDriveDiscs: selectedOptimizedScheme.value?.driveDiscs ?? [],
   })
 })
+const effectiveOptimizerSettings = computed(() => {
+  if (!catalogStore.catalog) return {}
+  if (buildStore.agentId && optimizerStore.activeAgentId === buildStore.agentId) {
+    return optimizerStore.settings
+  }
+  return readOptimizerSettingsForAgent(selectedAgent.value, catalogStore.catalog)
+})
+const equippedDiscsForCustomImport = computed(() => {
+  if (!inventoryReady.value) return []
+  if (!isCustomPanelMode.value || buildStore.discMode !== "optimized") {
+    return selectedDriveDiscs.value
+  }
+  const ownerId = String(inventoryStore.store?.currentOwnerId ?? accountStore.currentOwnerId ?? "default")
+  const memoryAligned = optimizerStore.completedOwnerId === ownerId
+    && optimizerStore.completedAgentId === buildStore.agentId
+    && Boolean(selectedOptimizedScheme.value)
+  if (memoryAligned) return selectedDriveDiscs.value
+  const saved = readValidOptimizerResults(ownerId, buildStore.agentId, inventoryStore.driveDiscs, catalogFingerprint.value)
+  const scheme = saved?.schemes.find(item => Number(item.rank) === Number(buildStore.selectedOptimizedRank))
+    ?? saved?.schemes[0]
+  if (scheme?.driveDiscs?.length) {
+    return inventoryStore.calculatorDriveDiscs({
+      mode: "optimized",
+      idsBySlot: buildStore.manualDriveDiscIdsBySlot,
+      loadoutId: "",
+      agentId: buildStore.agentId,
+      optimizedDriveDiscs: scheme.driveDiscs,
+    })
+  }
+  // 缓存优化结果缺失或已失效时回退到自选配装，避免自定义面板模式下导入入口消失。
+  return inventoryStore.calculatorDriveDiscs({
+    mode: "manual",
+    idsBySlot: buildStore.manualDriveDiscIdsBySlot,
+    loadoutId: "",
+    agentId: buildStore.agentId,
+    optimizedDriveDiscs: [],
+  })
+})
 const selectedDriveDiscRuntimeInputs = computed(() => {
   if (!catalogStore.catalog) {
     return {}
   }
-  return activeDriveDisc4pcRuntimeInputs(catalogStore.catalog, selectedDriveDiscs.value, optimizerStore.settings)
+  return activeDriveDisc4pcRuntimeInputs(catalogStore.catalog, selectedDriveDiscs.value, effectiveOptimizerSettings.value)
 })
 const selectedBuildOptions = computed(() => ({
   runtimeInputs: selectedDriveDiscRuntimeInputs.value,
@@ -1403,9 +1456,12 @@ const optimalComparison = computed(() => evaluateOptimalComparison({
 const optimizerReferenceScore = computed<number | null>(() => (
   optimalComparison.value.visible ? optimalComparison.value.referenceScore : null
 ))
+const optimizerSettingsAligned = computed(() => Boolean(
+  buildStore.agentId && optimizerStore.activeAgentId === buildStore.agentId,
+))
 const workbenchObjectiveDisplay = computed(() => evaluateWorkbenchObjectiveDisplay({
-  objectiveMode: optimizerStore.objectiveMode,
-  priorities: optimizerStore.optimizationPriorities,
+  objectiveMode: optimizerSettingsAligned.value ? optimizerStore.objectiveMode : "damage",
+  priorities: optimizerSettingsAligned.value ? optimizerStore.optimizationPriorities : [],
   agent: selectedAgent.value,
   meta: catalogStore.meta,
   priorityContext: priorityResolutionContext.value,
@@ -1582,12 +1638,18 @@ function recalculate() {
 }
 
 function handleImportEquippedToCustomPanel() {
-  if (!catalogStore.catalog || !catalogStore.meta || !inventoryReady.value || !selectedDriveDiscs.value.length) return
+  const discs = equippedDiscsForCustomImport.value
+  if (!catalogStore.catalog || !catalogStore.meta || !inventoryReady.value || !discs.length) return
   try {
-    const input = buildStore.buildInput(catalogStore.catalog, catalogStore.meta, selectedDriveDiscs.value)
+    const input = buildStore.buildInput(catalogStore.catalog, catalogStore.meta, discs)
     const out = calculateOutOfCombatPanel(catalogStore.catalog, input)
-    void customPanelStore.importFromEquipped(out?.panel ?? {}, selectedDriveDiscs.value)
-    message.success("已填入当前穿戴面板与套装")
+    const runtimeInputs = activeDriveDisc4pcRuntimeInputs(catalogStore.catalog, discs, effectiveOptimizerSettings.value)
+    void customPanelStore.importFromEquipped(
+      out?.panel ?? {},
+      discs,
+      runtimeInputs,
+    )
+    message.success("已填入当前穿戴面板、套装与触发设置")
   } catch (error) {
     message.error(error instanceof Error ? error.message : "读取当前配装失败")
   }
@@ -2230,6 +2292,16 @@ function formatPercentValue(value: any) {
 
 <template>
   <div class="workbench-page-shell">
+    <div class="workbench-mode-bar" data-testid="workbench-mode-bar">
+      <WorkbenchSegmentedControl
+        class="workbench-mode-switch"
+        :model-value="workbenchMode"
+        :options="workbenchModeOptions"
+        aria-label="工作台配装模式"
+        data-testid="workbench-mode-switch"
+        @update:model-value="switchWorkbenchMode"
+      />
+    </div>
     <section class="workbench-grid workbench-merged-grid ui-layout-scope" data-layout-surface="workbench">
     <aside class="workbench-left workbench-column">
       <!-- 1. 角色与装备 -->
@@ -2561,7 +2633,7 @@ function formatPercentValue(value: any) {
         :meta="catalogStore.meta"
         :selected-agent="selectedAgent"
         :drive-disc-sets="catalogStore.displayDriveDiscSets"
-        :can-import-from-equipped="selectedDriveDiscs.length > 0"
+        :can-import-from-equipped="equippedDiscsForCustomImport.length > 0"
         :luminescence-parameters-valid="luminescenceParametersValid"
         @import-equipped="handleImportEquippedToCustomPanel"
       />
@@ -3118,7 +3190,7 @@ function formatPercentValue(value: any) {
       :selected-agent="selectedAgent"
       :selected-skill-catalog="selectedSkillCatalog"
       :calculation-context="resultColumnContext"
-      :objective-badges="workbenchObjectiveDisplay.active ? workbenchObjectiveDisplay.panelBadges : null"
+      :objective-badges="!isCustomPanelMode && workbenchObjectiveDisplay.active ? workbenchObjectiveDisplay.panelBadges : null"
       @open-luminescence="showLuminescenceModal = true"
     />
   </section>

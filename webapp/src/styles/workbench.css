@@ -3,9 +3,9 @@
  * 计算页和拆出去的子组件（如右侧结果栏）都使用这些类，因此放在全局。
  */
 
-/* 工作台纵向舒展基准：视口高 <=768px 为 0px（守住矮屏紧凑），>=960px 封顶 16px（1080p/2K 舒展至 ~805px），随 dvh 平滑过渡 */
+/* 工作台纵向舒展基准：视口高 <=768px 为 0px，900px 为 8px，950px 为 14px，封顶 15px，兼顾顶部模式切换条与 1440×900 一屏零滚动 */
 :root {
-  --wb-breath: clamp(0px, calc(8.3333dvh - 64px), 16px);
+  --wb-breath: clamp(0px, calc(12dvh - 100px), 15px);
 }
 
 .workbench-column {

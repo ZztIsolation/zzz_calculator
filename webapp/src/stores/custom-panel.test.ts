@@ -720,4 +720,142 @@ function withMockWebLocks<T>(run: () => Promise<T>): Promise<T> {
       expect(readCustomAgentRecord("acc-seq", "ellen_joe")?.panel?.atk).toBe(3666)
     })
   })
+
+  it("imports equipped 4pc runtime triggers along with panel/sets and supports one-step undo after resetToBaseline", async () => {
+    const store = useCustomPanelStore()
+    const input = sampleSharedInput("ellen_joe")
+    await store.loadForContext("acc-import", "ellen_joe", catalog, input)
+    expect(store.isAtBaseline).toBe(true)
+    expect(store.canUndoReset).toBe(false)
+
+    const fourPieceSet = catalog.driveDiscSets.find((s: any) => s.id === "woodpecker_electro")
+      ?? catalog.driveDiscSets[0]
+    const twoPieceSet = catalog.driveDiscSets.find((s: any) => s.id !== fourPieceSet.id)
+    const discs = [
+      ...Array.from({ length: 4 }, (_, i) => ({
+        id: `d-${i + 1}`,
+        partition: i + 1,
+        setId: fourPieceSet.id,
+        mainStat: { stat: i === 3 ? "critDmg" : "atkFlat", value: 10 },
+        subStats: [],
+      })),
+      { id: "d-5", partition: 5, setId: twoPieceSet.id, mainStat: { stat: "iceDmg", value: 30 }, subStats: [] },
+      { id: "d-6", partition: 6, setId: twoPieceSet.id, mainStat: { stat: "atkPct", value: 30 }, subStats: [] },
+    ]
+    const fourPieceBuffId = `driveDisc4pc:${fourPieceSet.id}.self`
+    const firstRuleId = fourPieceSet.fourPiece?.selfBuff?.effects?.[0]?.id
+      ?? fourPieceSet.fourPiece?.effects?.[0]?.id
+    const customRuntime = firstRuleId
+      ? { [fourPieceBuffId]: { effects: { [firstRuleId]: { enabled: false } } } }
+      : {}
+
+    await store.importFromEquipped(
+      { ...store.outOfCombat.panel, atk: 3321, critRate: 0.725, critDmg: 1.65 },
+      discs,
+      customRuntime,
+    )
+    expect(store.isAtBaseline).toBe(false)
+    expect(store.panel.atk).toBe(3321)
+    expect(store.fourPieceSetId).toBe(fourPieceSet.id)
+    expect(store.twoPieceSetId).toBe(twoPieceSet.id)
+    expect(store.mainStats).toEqual({ "4": "critDmg", "5": "iceDmg", "6": "atkPct" })
+    if (firstRuleId) {
+      expect(store.fourPieceRuntimeInputs[fourPieceBuffId]?.effects?.[firstRuleId]?.enabled).toBe(false)
+    }
+
+    const damageBeforeReset = store.result.damage.finalDamage
+    await store.resetToBaseline()
+    expect(store.isAtBaseline).toBe(true)
+    expect(store.canUndoReset).toBe(true)
+    expect(store.fourPieceSetId).toBe("")
+    expect(store.twoPieceSetId).toBe("")
+    expect(store.fourPieceRuntimeInputs).toEqual({})
+
+    await store.undoReset()
+    expect(store.canUndoReset).toBe(false)
+    expect(store.isAtBaseline).toBe(false)
+    expect(store.panel.atk).toBe(3321)
+    expect(store.fourPieceSetId).toBe(fourPieceSet.id)
+    expect(store.twoPieceSetId).toBe(twoPieceSet.id)
+    expect(store.mainStats).toEqual({ "4": "critDmg", "5": "iceDmg", "6": "atkPct" })
+    if (firstRuleId) {
+      expect(store.fourPieceRuntimeInputs[fourPieceBuffId]?.effects?.[firstRuleId]?.enabled).toBe(false)
+    }
+    expect(store.result.damage.finalDamage).toBe(damageBeforeReset)
+
+    // Subsequent manual edit clears undo snapshot
+    await store.resetToBaseline()
+    expect(store.canUndoReset).toBe(true)
+    store.updateStatValue("atk", 2800)
+    expect(store.canUndoReset).toBe(false)
+  })
+
+  it("prioritizes combat-effect 2pc sets on 2+2 import, clears stale 4pc runtime on set switch, and clears dirty/isEditing after leave+flush", async () => {
+    const store = useCustomPanelStore()
+    const input = sampleSharedInput("ellen_joe")
+    await store.loadForContext("acc-audit", "ellen_joe", catalog, input)
+
+    // P1-1: 2+2 with stat-only 2pc first + combat 2pc (拂晓生花) second -> picks 拂晓生花
+    const statOnly = catalog.driveDiscSets.find((s: any) => s.id === "woodpecker_electro")
+    const combat2pc = catalog.driveDiscSets.find((s: any) => s.id === "zzz_wiki_1552")
+    expect(statOnly).toBeTruthy()
+    expect(combat2pc).toBeTruthy()
+    const twoPlusTwo = [
+      { id: "s1", partition: 1, setId: statOnly.id, mainStat: { stat: "hpFlat", value: 2200 }, subStats: [] },
+      { id: "s2", partition: 2, setId: statOnly.id, mainStat: { stat: "atkFlat", value: 316 }, subStats: [] },
+      { id: "s3", partition: 3, setId: combat2pc.id, mainStat: { stat: "defFlat", value: 184 }, subStats: [] },
+      { id: "s4", partition: 4, setId: combat2pc.id, mainStat: { stat: "critDmg", value: 48 }, subStats: [] },
+    ]
+    await store.importFromEquipped({ ...store.outOfCombat.panel, atk: 3200 }, twoPlusTwo, {})
+    expect(store.fourPieceSetId).toBe("")
+    expect(store.twoPieceSetId).toBe("zzz_wiki_1552")
+
+    // P1-4: changing or clearing 4pc clears stale fourPieceRuntimeInputs
+    const firstRuleId = statOnly.fourPiece?.selfBuff?.effects?.[0]?.id ?? statOnly.fourPiece?.effects?.[0]?.id
+    store.updateSets({ fourPieceSetId: statOnly.id })
+    if (firstRuleId) {
+      store.updateFourPieceRuntimeInputs({
+        [`driveDisc4pc:${statOnly.id}.self`]: { effects: { [firstRuleId]: { enabled: false } } },
+        "driveDisc4pc:unrelated.self": { effects: { x: { enabled: false } } },
+      })
+      expect(Object.keys(store.fourPieceRuntimeInputs)).toEqual([`driveDisc4pc:${statOnly.id}.self`])
+      store.updateSets({ fourPieceSetId: "" })
+      expect(store.fourPieceRuntimeInputs).toEqual({})
+    }
+
+    // P2-6 & P1-2: changing only wEngineModificationLevel (same naked baseline) does not warn or drop undo
+    await store.resetToBaseline()
+    expect(store.canUndoReset).toBe(true)
+    await store.loadForContext("acc-audit", "ellen_joe", catalog, { ...input, wEngineModificationLevel: 3 })
+    expect(store.equipmentChangedNotice).toBe("")
+    expect(store.canUndoReset).toBe(true)
+
+    // Changing wEngineId (different naked baseline) warns and clears stale resetUndoSnapshot
+    const otherEngine = catalog.wEngines.find((w: any) => w.id !== input.wEngineId && w.specialty === "attack")
+      ?? catalog.wEngines.find((w: any) => w.id !== input.wEngineId)
+    await store.loadForContext("acc-audit", "ellen_joe", catalog, { ...input, wEngineId: otherEngine.id })
+    expect(store.equipmentChangedNotice).not.toBe("")
+    expect(store.canUndoReset).toBe(false)
+
+    // P2-4: mainStat update while full analysis is debounced (within 180ms) upgrades to full analysis instead of dropping substat diffs
+    await store.loadForContext("acc-audit", "ellen_joe", catalog, input, { forceReload: true })
+    await store.recalculate(catalog, input, { immediateAnalysis: true, persist: false })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    const prevBaseDamage = store.analysis.baseline.finalDamage
+    store.updateStatValue("atk", 4200)
+    // Wait for recalculate microtask to schedule the 180ms debounce timer, then immediately change mainStat before 180ms fires
+    await new Promise(resolve => setTimeout(resolve, 20))
+    store.updateMainStat("5", "iceDmg")
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(store.analysis.baseline.finalDamage).toBeGreaterThan(prevBaseDamage)
+
+    // P0-3: flushPendingSave + cancelPendingWork (leaving custom panel mode) clears isEditing and settles dirty=false
+    store.setEditing(true)
+    store.updateStatValue("atk", 4350)
+    const flushPromise = store.flushPendingSave()
+    store.cancelPendingWork()
+    expect(store.isEditing).toBe(false)
+    await flushPromise
+    expect(store.dirty).toBe(false)
+  })
 })

@@ -658,17 +658,21 @@ function baseDirectDamage(element = "physical", extra = {}) {
     const precisionSample = customPanelValuesFromOutOfCombatPanel({
         hp: 12000.1,
         atk: 3000.9,
-        def: 2412.64,
-        anomalyMastery: 148.48,
-        energyRegen: 2.496,
-        critRate: 0.784,
+        def: 2412.641234,
+        anomalyMastery: 148.48125,
+        energyRegen: 2.4960000000000004,
+        critRate: 0.7840000000000001,
+        penFlat: 18.000000000000004,
+        dmgBonus: -0,
     })
     assert.equal(precisionSample.hp, 12001, "hp ceils to integer")
     assert.equal(precisionSample.atk, 3000, "atk floors to integer")
-    assert.equal(precisionSample.def, 2412.64, "def preserves decimal settlement precision")
-    assert.equal(precisionSample.anomalyMastery, 148.48, "anomalyMastery preserves decimal settlement precision")
-    assert.equal(precisionSample.energyRegen, 2.496, "energyRegen preserves full decimal precision without threshold rounding")
-    assert.equal(precisionSample.critRate, 78.4, "critRate converts to percentage points")
+    assert.equal(precisionSample.def, 2412.641234, "def preserves full decimal settlement precision")
+    assert.equal(precisionSample.anomalyMastery, 148.48125, "anomalyMastery preserves decimal settlement precision")
+    assert.equal(precisionSample.energyRegen, 2.496, "energyRegen strips binary float tail without rounding")
+    assert.equal(precisionSample.critRate, 78.4, "critRate strips binary float tail in percentage points")
+    assert.equal(precisionSample.penFlat, 18, "penFlat strips binary float tail")
+    assert.ok(Object.is(precisionSample.dmgBonus, 0), "negative zero normalizes to +0")
 }
 
 console.log("custom-panel-core.test.js: ALL 10 TEST SUITES PASSED")
