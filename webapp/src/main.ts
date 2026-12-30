@@ -4,16 +4,12 @@ import App from "@/App.vue"
 import { router } from "@/router"
 import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
-import { recoverAllPendingDriveDiscImports } from "@runtime/drive-disc-import-transaction"
-import { recoverPendingEnkaImport } from "@runtime/enka-import-transaction"
-import { loadUserDriveDiscStoreFresh } from "@runtime/local-store.js"
+import { recoverStartupData } from "@runtime/startup-recovery"
 import { formatStartupError } from "@runtime/startup-errors"
-import { recoverPersonalRestore } from "@runtime/personal-backup"
 import "@/styles/tokens.css"
 import { initTheme } from "@/runtime/theme"
 import "@/styles/workbench.css"
 
-const STARTUP_RECOVERY_LOCK_TIMEOUT_MS = 5_000
 initTheme()
 
 async function bootstrap() {
@@ -21,21 +17,7 @@ async function bootstrap() {
   const accountStore = useAccountStore(pinia)
   let startupError = ""
   try {
-    await recoverPersonalRestore()
-    const recoveryLockOptions = {
-      waitTimeoutMs: STARTUP_RECOVERY_LOCK_TIMEOUT_MS,
-      purpose: "恢复未完成的驱动盘导入",
-    }
-    await recoverAllPendingDriveDiscImports(recoveryLockOptions)
-    const store = await loadUserDriveDiscStoreFresh()
-    const ownerIds = new Set([
-      String(store?.currentOwnerId ?? "default"),
-      ...(store?.owners ?? []).map((owner: any) => String(owner?.id ?? "")).filter(Boolean),
-      ...Object.keys(store?.enkaImportState?.byOwner ?? {}),
-    ])
-    for (const ownerId of ownerIds) {
-      await recoverPendingEnkaImport(ownerId, recoveryLockOptions)
-    }
+    await recoverStartupData()
   } catch (error) {
     startupError = formatStartupError(error)
   }
