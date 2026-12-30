@@ -521,44 +521,44 @@ export function loadUserDriveDiscStoreFresh(options = {}) {
     return readAndMigratePersistedStore(options)
 }
 
+// Read-only checks can inspect stored metadata without migrating or hashing discs.
+export async function readRawInventory(options = {}) {
+    const timeoutMs = storageTimeout(options)
+    const purpose = options.purpose ?? "读取驱动盘库存"
+    const pendingDb = openDb({ ...options, storageTimeoutMs: timeoutMs, purpose })
+    if (!pendingDb) return readFallbackStore()
+
+    const db = await pendingDb
+    const tx = db.transaction(STATE_STORE, "readonly")
+    const completed = transactionToPromise(tx, {
+        storageTimeoutMs: timeoutMs,
+        purpose,
+    })
+    completed.catch(() => {})
+    try {
+        const request = tx.objectStore(STATE_STORE).get(STORE_KEY)
+        const persisted = await Promise.race([
+            requestToPromise(request, {
+                timeoutHandledByTransaction: true,
+                purpose,
+            }),
+            completed.then(() => request.result),
+        ])
+        await completed
+        return persisted
+    } catch (error) {
+        const timeoutError = transactionTimeoutErrors.get(tx)
+        transactionTimeoutErrors.delete(tx)
+        abortTransaction(tx)
+        await completed.catch(() => {})
+        throw timeoutError ?? error
+    }
+}
+
 export async function checkPersistedOwnerExistsUnlocked(ownerId, options = {}) {
     const owner = String(ownerId ?? "").trim()
     if (!owner) return false
-    const timeoutMs = storageTimeout(options)
-    const pendingDb = openDb({
-        ...options,
-        storageTimeoutMs: timeoutMs,
-        purpose: options.purpose ?? "核对账号是否存在",
-    })
-    let persisted = null
-    if (!pendingDb) {
-        persisted = readFallbackStore()
-    } else {
-        const db = await pendingDb
-        const tx = db.transaction(STATE_STORE, "readonly")
-        const completed = transactionToPromise(tx, {
-            storageTimeoutMs: timeoutMs,
-            purpose: options.purpose ?? "核对账号是否存在",
-        })
-        completed.catch(() => {})
-        try {
-            const request = tx.objectStore(STATE_STORE).get(STORE_KEY)
-            persisted = await Promise.race([
-                requestToPromise(request, {
-                    timeoutHandledByTransaction: true,
-                    purpose: options.purpose ?? "核对账号是否存在",
-                }),
-                completed.then(() => request.result),
-            ])
-            await completed
-        } catch (error) {
-            const timeoutError = transactionTimeoutErrors.get(tx)
-            transactionTimeoutErrors.delete(tx)
-            abortTransaction(tx)
-            await completed.catch(() => {})
-            throw timeoutError ?? error
-        }
-    }
+    const persisted = await readRawInventory({ purpose: "核对账号是否存在", ...options })
     if (!persisted || typeof persisted !== "object") {
         return true
     }

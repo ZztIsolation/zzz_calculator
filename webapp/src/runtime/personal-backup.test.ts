@@ -1,3 +1,4 @@
+import { recoverStartupData } from "./startup-recovery"
 import { storageKeyKind, isClearableStorageKey } from "./storage-keys.js"
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest"
 import { createPersonalBackup, previewPersonalRestore, restorePersonalBackup, recoverPersonalRestore, validatePersonalBackup } from "./personal-backup"
@@ -112,6 +113,8 @@ describe("complete personal backup", () => {
   it("allows an explicit backup restore of a corrupt fallback and preserves the raw recovery copy", async () => {
     const backup = await createPersonalBackup()
     localStorage.setItem(FALLBACK, "{broken-inventory")
+    await expect(recoverStartupData()).rejects.toMatchObject({ code: "LOCAL_DATA_PARSE_ERROR" })
+    expect(localStorage.getItem(FALLBACK)).toBe("{broken-inventory")
     const plan = await previewPersonalRestore(backup)
     expect(plan.before.unreadableFallback).toBe("{broken-inventory")
     await restorePersonalBackup(plan)
