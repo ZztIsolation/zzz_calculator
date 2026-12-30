@@ -299,6 +299,7 @@ it.each([
   ["zzz_maintenance_vue_draft_v4", "setting"], [FALLBACK, "inventory"],
   [CURRENT_ACCOUNT_SWITCHING_KEY, "transient"], ["zzz-calculator.packetCapture.activeOwner.v1", "transient"],
   ["zzz-calculator.scanner.last-storage-root.v1", "local"], ["zzz-calculator.webapp.custom-panel-epoch.v1", "local"],
+  ["zzz-calculator.changelog.state.v1", "local"],
   ["another.site", "unrelated"],
 ])("keeps backup and clear scopes distinct for %s", (key, kind) => {
   expect(storageKeyKind(key)).toBe(kind)

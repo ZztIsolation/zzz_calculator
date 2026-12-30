@@ -1,6 +1,7 @@
 export const FALLBACK_STORAGE_KEY = "zzz-calculator.userStore.v1"
 export const CURRENT_ACCOUNT_SWITCHING_KEY = "zzz-calculator.currentAccountSwitching.v1"
 export const CUSTOM_PANEL_INVALIDATION_EPOCH_KEY = "zzz-calculator.webapp.custom-panel-epoch.v1"
+export const CHANGELOG_STATE_STORAGE_KEY = "zzz-calculator.changelog.state.v1"
 
 export const ROLE_TAB_DRAFT = "zzz_maintenance_tab_draft_v1"
 
@@ -17,6 +18,7 @@ export const legacyTransientKeys = Object.freeze([
 ])
 const localOnly = new Set([
     CUSTOM_PANEL_INVALIDATION_EPOCH_KEY,
+    CHANGELOG_STATE_STORAGE_KEY,
     "zzz-calculator.scanner.last-storage-root.v1",
     "zzz-calculator.helper.ever-connected.v1",
 ])

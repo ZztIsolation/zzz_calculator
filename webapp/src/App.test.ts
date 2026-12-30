@@ -1,9 +1,11 @@
 import { mount } from "@vue/test-utils"
 import { createPinia, setActivePinia } from "pinia"
 import { defineComponent, h, reactive } from "vue"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import App from "@/App.vue"
 import { useTheme } from "@/runtime/theme"
+import { resetChangelogForTest } from "@/runtime/changelog"
+import { CHANGELOG_STATE_STORAGE_KEY } from "@runtime/storage-keys.js"
 import { storageIssues } from "@runtime/storage-guard.js"
 import { sharedExternalSyncConflict, type AppDataSyncEvent } from "@runtime/cross-tab-sync"
 import { useBuildStore } from "@/stores/build"
@@ -109,8 +111,10 @@ vi.mock("@/stores/packet-capture", () => ({
   usePacketCaptureStore: () => packetCaptureFixture,
 }))
 
+const mountedWrappers: Array<ReturnType<typeof mount>> = []
+
 function mountApp(props: Record<string, unknown> = {}, extraStubs: Record<string, unknown> = {}) {
-  return mount(App, {
+  const wrapper = mount(App, {
     props,
     global: {
       plugins: [createPinia()],
@@ -122,7 +126,20 @@ function mountApp(props: Record<string, unknown> = {}, extraStubs: Record<string
       },
     },
   })
+  mountedWrappers.push(wrapper)
+  return wrapper
 }
+
+afterEach(() => {
+  while (mountedWrappers.length) {
+    const wrapper = mountedWrappers.pop()!
+    try {
+      wrapper.unmount()
+    } catch {
+      // Test may have already unmounted this wrapper.
+    }
+  }
+})
 
 beforeEach(() => {
   appConfigFixture.packetCaptureUiEnabled = false
@@ -162,6 +179,8 @@ beforeEach(() => {
   packetCaptureFixture.setModalOpen.mockClear()
   packetCaptureFixture.closeImportModalIfSafe.mockClear()
   storageIssues.value = []
+  localStorage.clear()
+  resetChangelogForTest()
   useTheme().setPreference("system")
   routerFixture.guards = []
   routerFixture.beforeEach.mockReset()
@@ -249,10 +268,11 @@ describe("App filing information", () => {
 })
 
 describe("App GitHub star link", () => {
-  it("renders a compact GitHub star link to the left of the theme button", () => {
+  it("renders a compact GitHub star link to the left of the theme button and changelog button to its right", () => {
     const wrapper = mountApp()
     const actions = wrapper.get(".topbar-actions")
     const link = actions.get('[data-testid="github-star-link"]')
+    const changelogButton = actions.get('[data-testid="changelog-toggle"]')
 
     expect(link.attributes("href")).toBe("https://github.com/ZztIsolation/zzz_calculator")
     expect(link.attributes("target")).toBe("_blank")
@@ -262,6 +282,72 @@ describe("App GitHub star link", () => {
     expect(link.text()).toContain("Star")
     expect(actions.element.children[0]).toBe(link.element)
     expect(actions.element.children[1]).toBe(actions.get('[data-testid="theme-toggle"]').element)
+    expect(actions.element.children[2]).toBe(changelogButton.element)
+  })
+})
+
+describe("App changelog entries and one-time prompt", () => {
+  it("keeps first-time visitors quiet and opens the modal from topbar and footer entries", async () => {
+    localStorage.clear()
+    resetChangelogForTest()
+    const wrapper = mountApp()
+
+    expect(wrapper.find('[data-testid="changelog-toast"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="changelog-unread-dot"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="changelog-toggle"]').trigger("click")
+    expect(wrapper.find('[data-testid="changelog-modal"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="changelog-modal-close"]').trigger("click")
+    expect(wrapper.find('[data-testid="changelog-modal"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="footer-changelog-trigger"]').trigger("click")
+    expect(wrapper.find('[data-testid="changelog-modal"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it("shows the highlight toast once to returning users and persists dismissal", async () => {
+    localStorage.clear()
+    localStorage.setItem("zzz-calculator.userStore.v1", "{}")
+    resetChangelogForTest()
+
+    const first = mountApp()
+    await first.vm.$nextTick()
+    expect(first.find('[data-testid="changelog-unread-dot"]').exists()).toBe(true)
+    expect(first.find('[data-testid="changelog-toast"]').exists()).toBe(true)
+
+    await first.get('[data-testid="changelog-toast-dismiss"]').trigger("click")
+    expect(first.find('[data-testid="changelog-toast"]').exists()).toBe(false)
+    expect(first.find('[data-testid="changelog-unread-dot"]').exists()).toBe(true)
+    expect(JSON.parse(localStorage.getItem(CHANGELOG_STATE_STORAGE_KEY) || "null")).toMatchObject({
+      version: 1,
+      lastReadId: null,
+    })
+    first.unmount()
+
+    resetChangelogForTest()
+    const second = mountApp()
+    expect(second.find('[data-testid="changelog-toast"]').exists()).toBe(false)
+    expect(second.find('[data-testid="changelog-unread-dot"]').exists()).toBe(true)
+
+    await second.get('[data-testid="changelog-toggle"]').trigger("click")
+    expect(second.find('[data-testid="changelog-modal"]').exists()).toBe(true)
+    expect(second.find('[data-testid="changelog-unread-dot"]').exists()).toBe(false)
+    second.unmount()
+  })
+
+  it("does not auto-prompt on startup error or maintenance route", () => {
+    localStorage.clear()
+    localStorage.setItem("zzz-calculator.userStore.v1", "{}")
+    resetChangelogForTest()
+    const startup = mountApp({ startupError: "恢复失败" })
+    expect(startup.find('[data-testid="changelog-toast"]').exists()).toBe(false)
+    startup.unmount()
+
+    resetChangelogForTest()
+    routeFixture.path = "/maintenance"
+    const maintenance = mountApp()
+    expect(maintenance.find('[data-testid="changelog-toast"]').exists()).toBe(false)
+    maintenance.unmount()
   })
 })
 

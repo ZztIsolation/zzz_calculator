@@ -46,6 +46,11 @@ async function openAccounts(page: Page, ownerCount: number) {
   await page.goto("/accounts")
   await expect(page.getByRole("heading", { name: /^账号/ })).toBeVisible()
   await expect(page.locator(".entity-grid > article")).toHaveCount(ownerCount)
+  const toastDismiss = page.getByTestId("changelog-toast-dismiss")
+  if (await toastDismiss.isVisible()) {
+    await toastDismiss.click()
+    await expect(page.getByTestId("changelog-toast")).toHaveCount(0)
+  }
   await expect(page.getByRole("contentinfo")).toBeVisible()
 }
 
@@ -57,10 +62,10 @@ async function openShortPage(page: Page) {
 async function footerMetrics(page: Page) {
   return page.evaluate(() => {
     const footer = document.querySelector<HTMLElement>(".site-footer")!
-    const link = footer.querySelector<HTMLElement>("a")!
+    const content = footer.querySelector<HTMLElement>(".site-footer__inner")!
     const main = document.querySelector<HTMLElement>(".app-main")!
     const footerRect = footer.getBoundingClientRect()
-    const linkRect = link.getBoundingClientRect()
+    const contentRect = content.getBoundingClientRect()
     const mainRect = main.getBoundingClientRect()
     const footerStyle = getComputedStyle(footer)
     return {
@@ -74,7 +79,7 @@ async function footerMetrics(page: Page) {
       footerDocumentTop: footerRect.top + window.scrollY,
       mainBottom: mainRect.bottom,
       mainDocumentBottom: mainRect.bottom + window.scrollY,
-      linkCenter: (linkRect.left + linkRect.right) / 2,
+      contentCenter: (contentRect.left + contentRect.right) / 2,
       footerPosition: footerStyle.position,
       footerPaddingLeft: Number.parseFloat(footerStyle.paddingLeft),
       footerPaddingRight: Number.parseFloat(footerStyle.paddingRight),
@@ -86,7 +91,7 @@ async function footerMetrics(page: Page) {
 function expectSharedFooterGeometry(metrics: Awaited<ReturnType<typeof footerMetrics>>) {
   expect(metrics.documentScrollWidth - metrics.viewportWidth, JSON.stringify(metrics)).toBeLessThanOrEqual(2)
   expect(metrics.bodyScrollWidth - metrics.viewportWidth, JSON.stringify(metrics)).toBeLessThanOrEqual(2)
-  expect(Math.abs(metrics.linkCenter - metrics.viewportWidth / 2), JSON.stringify(metrics)).toBeLessThanOrEqual(2)
+  expect(Math.abs(metrics.contentCenter - metrics.viewportWidth / 2), JSON.stringify(metrics)).toBeLessThanOrEqual(2)
   expect(metrics.footerPosition).toBe("static")
   expect(metrics.footerPaddingLeft).toBeGreaterThanOrEqual(16)
   expect(metrics.footerPaddingRight).toBeGreaterThanOrEqual(16)
@@ -121,6 +126,13 @@ test("filing footer stays centered at the viewport bottom on short pages", async
     })
     expect(focusStyle.outlineStyle).not.toBe("none")
     expect(focusStyle.outlineWidth).toBeGreaterThanOrEqual(3)
+
+    const changelogButton = page.getByTestId("footer-changelog-trigger")
+    await expect(changelogButton).toBeVisible()
+    await changelogButton.click()
+    await expect(page.getByTestId("changelog-modal")).toBeVisible()
+    await page.getByTestId("changelog-modal-close").click()
+    await expect(page.getByTestId("changelog-modal")).toHaveCount(0)
 
     await page.screenshot({
       path: `../output/playwright/site-footer-short-${viewport.width}.png`,

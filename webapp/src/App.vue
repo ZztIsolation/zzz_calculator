@@ -4,18 +4,22 @@ import { getActivePinia } from "pinia"
 import { NAlert, NButton, NConfigProvider, NMessageProvider } from "naive-ui"
 import { storageIssues, exportUnreadableData } from "@runtime/storage-guard.js"
 import { sharedExternalSyncConflict, subscribeAppDataSync, type AppDataSyncEvent } from "@runtime/cross-tab-sync"
-import { Calculator, Database, Download, HardDrive, Settings2, UserRound, Monitor, Sun, Moon, Star, RefreshCw } from "lucide-vue-next"
+import { Calculator, Database, Download, HardDrive, Settings2, UserRound, Monitor, Sun, Moon, Star, RefreshCw, Sparkles } from "lucide-vue-next"
 import { useRoute, useRouter } from "vue-router"
 import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
 import { useInventoryStore } from "@/stores/inventory"
 import { usePacketCaptureStore } from "@/stores/packet-capture"
 import { useTheme } from "@/runtime/theme"
+import { useChangelog } from "@/runtime/changelog"
+import { RELEASE_NOTES } from "@/data/releaseNotes"
 import { reloadWorkbenchModeFromStorage } from "@runtime/workbench-mode"
 import { clearRoleTabDraft } from "@runtime/storage-keys.js"
 import { clearAllCustomPanelSessionDrafts, clearCustomPanelSessionDraft } from "@runtime/custom-panel-storage"
 import PersonalBackupPanel from "@/components/PersonalBackupPanel.vue"
 import TopbarAccountMenu from "@/components/TopbarAccountMenu.vue"
+import ChangelogModal from "@/components/ChangelogModal.vue"
+import ChangelogToast from "@/components/ChangelogToast.vue"
 
 const GameImportModal = Object.assign(
   defineAsyncComponent(() => import("@/components/GameImportModal.vue")),
@@ -53,6 +57,36 @@ const themeButtonLabel = computed(() => ({
   light: "主题：浅色（点击切换为深色）",
   dark: "主题：深色（点击切换为跟随系统）",
 })[preference.value])
+
+const {
+  hasUnread: hasUnreadChangelog,
+  modalOpen: changelogModalOpen,
+  toastEntry: changelogToastEntry,
+  modalUnreadIds: changelogModalUnreadIds,
+  openChangelogModal,
+  closeChangelogModal,
+  dismissChangelogToast,
+  tryAutoPrompt: tryChangelogAutoPrompt,
+} = useChangelog()
+const changelogButtonLabel = computed(() => (
+  hasUnreadChangelog.value ? "更新日志（有新更新）" : "更新日志"
+))
+
+function hasActiveOverlayModal() {
+  return typeof document !== "undefined"
+    && Boolean(document.querySelector(".n-modal-body-wrapper, .n-drawer-body-content-wrapper"))
+}
+
+function checkChangelogAutoPrompt() {
+  const blocked = Boolean(
+    props.startupError
+    || storageIssues.value.length > 0
+    || route.path === "/maintenance"
+    || (appConfigStore.packetCaptureUiEnabled && packetCaptureStore.modalOpen)
+    || hasActiveOverlayModal(),
+  )
+  tryChangelogAutoPrompt({ blocked })
+}
 
 // 主导航的滑块：一个绝对定位的白色块滑到当前链接下面。
 // 链接位置只在导航尺寸变化时量一次并缓存，切页时直接取缓存，避免新页面渲染时强制排版。
@@ -306,6 +340,18 @@ watch(() => maintenanceEnabled.value, () => {
   void nextTick(() => measureNavIndicator(false))
 })
 
+watch(
+  [
+    () => route.path,
+    () => props.startupError,
+    () => storageIssues.value.length,
+    () => Boolean(appConfigStore.packetCaptureUiEnabled && packetCaptureStore.modalOpen),
+  ],
+  () => {
+    void nextTick(() => checkChangelogAutoPrompt())
+  },
+)
+
 onMounted(() => {
   void nextTick(() => measureNavIndicator(false))
   if (typeof ResizeObserver !== "undefined" && navRef.value) {
@@ -321,6 +367,7 @@ onMounted(() => {
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", handleVisibilityChange)
   }
+  checkChangelogAutoPrompt()
 })
 
 onBeforeUnmount(() => {
@@ -406,6 +453,17 @@ onBeforeUnmount(() => {
               <Sun v-else-if="preference === 'light'" :size="16" aria-hidden="true" />
               <Moon v-else :size="16" aria-hidden="true" />
             </button>
+            <button
+              type="button"
+              class="changelog-toggle"
+              data-testid="changelog-toggle"
+              :title="changelogButtonLabel"
+              :aria-label="changelogButtonLabel"
+              @click="openChangelogModal"
+            >
+              <Sparkles :size="16" aria-hidden="true" />
+              <span v-if="hasUnreadChangelog" class="changelog-unread-dot" data-testid="changelog-unread-dot" aria-hidden="true" />
+            </button>
             <TopbarAccountMenu />
           </div>
         </header>
@@ -442,11 +500,20 @@ onBeforeUnmount(() => {
           </RouterView>
         </main>
         <footer class="site-footer">
-          <a
-            href="https://beian.miit.gov.cn/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >浙ICP备2026054969号-1</a>
+          <div class="site-footer__inner">
+            <a
+              href="https://beian.miit.gov.cn/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >浙ICP备2026054969号-1</a>
+            <span class="site-footer__sep" aria-hidden="true">·</span>
+            <button
+              type="button"
+              class="site-footer__link-button"
+              data-testid="footer-changelog-trigger"
+              @click="openChangelogModal"
+            >更新日志</button>
+          </div>
         </footer>
       </div>
       <GameImportModal
@@ -455,6 +522,17 @@ onBeforeUnmount(() => {
         :initial-tab="packetCaptureStore.modalInitialTab"
         :initial-scope="packetCaptureStore.modalInitialScope"
         @update:show="packetCaptureStore.setModalOpen($event)"
+      />
+      <ChangelogToast
+        :entry="changelogModalOpen ? null : changelogToastEntry"
+        @view="openChangelogModal"
+        @dismiss="dismissChangelogToast"
+      />
+      <ChangelogModal
+        :show="changelogModalOpen"
+        :entries="RELEASE_NOTES"
+        :unread-ids="changelogModalUnreadIds"
+        @update:show="value => { if (!value) closeChangelogModal() }"
       />
     </NMessageProvider>
   </NConfigProvider>

@@ -107,12 +107,15 @@ for (const width of [1440, 390, 320]) {
       bar: el.scrollWidth - el.clientWidth,
       githubRight: el.querySelector(".github-star-link")!.getBoundingClientRect().right,
       buttonRight: el.querySelector(".theme-toggle")!.getBoundingClientRect().right,
+      changelogRight: el.querySelector(".changelog-toggle")!.getBoundingClientRect().right,
     }))
     expect(overflow.page).toBeLessThanOrEqual(2)
     expect(overflow.bar).toBeLessThanOrEqual(2)
     await expectNavigationFits(page)
+    await expect(page.getByTestId("changelog-toggle")).toBeVisible()
     expect(overflow.githubRight).toBeLessThanOrEqual(width)
     expect(overflow.buttonRight).toBeLessThanOrEqual(width)
+    expect(overflow.changelogRight).toBeLessThanOrEqual(width)
     await page.reload()
     await expect(button).toHaveAccessibleName("主题：深色（点击切换为跟随系统）")
     expect(await page.evaluate(key => localStorage.getItem(key), THEME_KEY)).toBe("dark")
@@ -272,4 +275,47 @@ test("equipped discs, analysis and configuration dialogs stay readable in dark m
   await page.getByRole("button", { name: "卸下此槽位" }).click()
   await expect(page.locator(".drive-disc-analysis-strip")).toHaveText("未选择驱动盘")
   await expect(page.locator(".optimizer-result-effective-total")).toHaveCount(0)
+})
+
+test("returning users see the changelog toast once and can read release notes in both themes", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("zzz-calculator.userStore.v1", JSON.stringify({
+      version: 1,
+      currentOwnerId: "default",
+      owners: [{ id: "default", label: "默认用户" }],
+      imports: [],
+      driveDiscLoadouts: [],
+      driveDiscs: [],
+    }))
+  })
+  await page.emulateMedia({ colorScheme: "light" })
+  await page.goto("/")
+
+  const toast = page.getByTestId("changelog-toast")
+  await expect(toast).toBeVisible()
+  await expect(page.getByTestId("changelog-unread-dot")).toBeVisible()
+  await expectReadable(toast.locator(".changelog-toast__title"))
+  await expectReadable(toast.getByTestId("changelog-toast-view"))
+  await expectReadable(toast.getByTestId("changelog-toast-dismiss"))
+
+  await page.getByTestId("theme-toggle").click()
+  await page.getByTestId("theme-toggle").click()
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(16, 18, 22)")
+  await expectReadable(toast.locator(".changelog-toast__title"))
+  await expectReadable(toast.getByTestId("changelog-toast-view"))
+  await expectReadable(toast.getByTestId("changelog-toast-dismiss"))
+
+  await toast.getByTestId("changelog-toast-dismiss").click()
+  await expect(toast).toHaveCount(0)
+  await expect(page.getByTestId("changelog-unread-dot")).toBeVisible()
+
+  await page.reload()
+  await expect(toast).toHaveCount(0)
+  await expect(page.getByTestId("changelog-unread-dot")).toBeVisible()
+
+  await page.getByTestId("changelog-toggle").click()
+  await expect(page.getByTestId("changelog-modal")).toBeVisible()
+  await expect(page.getByTestId("changelog-unread-dot")).toHaveCount(0)
+  await page.getByTestId("changelog-modal-close").click()
+  await expect(page.getByTestId("changelog-modal")).toHaveCount(0)
 })

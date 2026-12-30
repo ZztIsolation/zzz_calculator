@@ -10,11 +10,13 @@ import { loadUserDriveDiscStoreFresh } from "@runtime/local-store.js"
 import { formatStartupError } from "@runtime/startup-errors"
 import { recoverPersonalRestore } from "@runtime/personal-backup"
 import "@/styles/tokens.css"
+import { initChangelog } from "@/runtime/changelog"
 import { initTheme } from "@/runtime/theme"
 import "@/styles/workbench.css"
 
 const STARTUP_RECOVERY_LOCK_TIMEOUT_MS = 5_000
 initTheme()
+initChangelog()
 
 async function bootstrap() {
   const pinia = createPinia()

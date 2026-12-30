@@ -600,7 +600,8 @@ textarea {
   }
 }
 
-.theme-toggle {
+.theme-toggle,
+.changelog-toggle {
   display: inline-grid;
   flex: 0 0 30px;
   place-items: center;
@@ -614,14 +615,32 @@ textarea {
   cursor: pointer;
 }
 
-.theme-toggle:hover {
+.changelog-toggle {
+  position: relative;
+}
+
+.theme-toggle:hover,
+.changelog-toggle:hover {
   border-color: var(--app-blue-line);
   color: var(--app-text);
 }
 
-.theme-toggle:focus-visible {
+.theme-toggle:focus-visible,
+.changelog-toggle:focus-visible {
   outline: var(--app-focus-ring);
   outline-offset: 2px;
+}
+
+.changelog-unread-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--app-red);
+  box-shadow: 0 0 0 1.5px var(--app-panel);
+  pointer-events: none;
 }
 
 .account-chip {
@@ -706,16 +725,46 @@ textarea {
   text-align: center;
 }
 
-.site-footer a {
+.site-footer__inner {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.site-footer__sep {
+  color: var(--app-faint);
+  user-select: none;
+}
+
+.site-footer a,
+.site-footer__link-button {
   color: inherit;
   text-underline-offset: 3px;
 }
 
-.site-footer a:hover {
+.site-footer__link-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.site-footer a:hover,
+.site-footer__link-button:hover {
   color: var(--app-text);
 }
 
-.site-footer a:focus-visible {
+.site-footer__link-button:hover {
+  text-decoration: underline;
+}
+
+.site-footer a:focus-visible,
+.site-footer__link-button:focus-visible {
   border-radius: 2px;
   outline: var(--app-focus-ring);
   outline-offset: 3px;
