@@ -109,6 +109,45 @@ afterEach(() => {
   vi.resetModules()
 })
 
+describe("startup recovery through IndexedDB", () => {
+  it("reads inventory only three times through account initialization with five settled owners", async () => {
+    const { recoverStartupData } = await import("./startup-recovery")
+    const { localStore } = await loadModules()
+    const store = state.records.get(STORE_KEY)
+    store.owners.push(...["c", "d", "e"].map(id => ({ id, label: id })))
+    store.enkaImportState.byOwner.alt.undoJournal = { status: "committed" }
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    const reads = vi.spyOn(state.records, "get")
+
+    await recoverStartupData()
+    const summary = await localStore.accountSummary()
+    expect(summary.owners).toHaveLength(5)
+    expect(reads.mock.calls.filter(([key]) => key === STORE_KEY)).toHaveLength(3)
+    expect(state.putCalls).toBe(0)
+  })
+
+  it.each(["driveDiscImportState", "enkaImportState"])("keeps recovery for pending %s outside the current owner", async key => {
+    const generic = await import("./drive-disc-import-transaction")
+    const enka = await import("./enka-import-transaction")
+    const { recoverStartupData } = await import("./startup-recovery")
+    const store = state.records.get(STORE_KEY)
+    const journal = { status: "prepared" }
+    store[key] = { version: 1, byOwner: { alt: key === "enkaImportState"
+      ? { undoJournal: journal } : { pendingJournal: journal } } }
+    const recover = vi.spyOn(generic, "recoverAllPendingDriveDiscImports").mockResolvedValue({})
+    const check = vi.spyOn(enka, "recoverPendingEnkaImport").mockResolvedValue("none")
+    try {
+      await recoverStartupData()
+      expect(recover).toHaveBeenCalledOnce()
+      expect(check).toHaveBeenCalledWith("alt", expect.objectContaining({ waitTimeoutMs: 5000 }))
+      expect(recover.mock.invocationCallOrder[0]).toBeLessThan(check.mock.invocationCallOrder[0])
+    } finally {
+      recover.mockRestore()
+      check.mockRestore()
+    }
+  })
+})
+
 describe("personal backup through IndexedDB", () => {
   it("writes the restore journal to IndexedDB, replaces data and clears the journal", async () => {
     const { localStore, personalBackup } = await loadModules()
