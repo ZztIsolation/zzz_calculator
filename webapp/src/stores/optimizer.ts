@@ -922,6 +922,59 @@ function resultReason(result: any = {}) {
     ?? "没有符合条件的结果。请放宽 2 件套、主词条或最小值限制后重试。"
 }
 
+export function readOptimizerSettingsForAgent(agent: any = null, catalog: any = null) {
+  const saved = readSettings()
+  const agentId = agentSettingsId(agent, saved, "")
+  return normalizeOptimizerSettings(storedOptimizerSettingsForAgent(saved, agentId), catalog, agent)
+}
+
+export function readValidOptimizerResults(
+  ownerId: string,
+  agentId: string,
+  inventoryDiscs: any[] = [],
+  catalogFingerprint = "",
+) {
+  if (!ownerId || !agentId) return null
+  const entry = readSavedResults()[savedResultsKey(ownerId, agentId)]
+  if (!entry || !Array.isArray(entry.resultSchemes)) return null
+  if (entry.calculationSemanticsVersion !== CALCULATION_SEMANTICS_VERSION) return null
+  if (!matchesBrowserExecution(entry.completedSettings)) return null
+  if (catalogFingerprint && entry.catalogFingerprint !== catalogFingerprint) return null
+  const liveContent = buildLiveDiscContentMap(inventoryDiscs, undefined, ownerId)
+  const schemes = filterValidSchemes(entry.resultSchemes, liveContent, ownerId)
+  if (!schemes.length) return null
+  try {
+    const fpIntent = parseSubmittedIntentFromFingerprint(entry.completedSettingsFingerprint)
+    if (!fpIntent || !fpIntent.valid || !fpIntent.fpObj) return null
+    if (optimizerSettingsFingerprint(fpIntent.fpObj) !== optimizerSettingsFingerprint(entry.completedSettings)) {
+      return null
+    }
+    if (fpIntent.objectiveMode === "priority") {
+      if (
+        entry.completedSettings?.objectiveMode !== "priority"
+        || !hasActivePriorityObjectives("priority", entry.completedSettings?.optimizationPriorities)
+        || !sameOptimizationPriorities(
+          normalizePrioritiesPreservingSources(entry.completedSettings?.optimizationPriorities),
+          fpIntent.optimizationPriorities,
+        )
+      ) {
+        return null
+      }
+    } else if (entry.completedSettings?.objectiveMode === "priority") {
+      return null
+    }
+    if (!hasValidPriorityResultMetadata(schemes, entry.completedSettings)) {
+      return null
+    }
+    if (!hasValidSchemeRankingOrder(schemes, fpIntent.objectiveMode === "priority")) {
+      return null
+    }
+  } catch {
+    return null
+  }
+  return { entry, schemes }
+}
+
 export const useOptimizerStore = defineStore("optimizer", {
   state: () => ({
     status: "idle" as OptimizerStatus,
@@ -1252,47 +1305,9 @@ export const useOptimizerStore = defineStore("optimizer", {
         }
         this.reset()
       }
-      const entry = readSavedResults()[savedResultsKey(ownerId, agentId)]
-      if (!entry || !Array.isArray(entry.resultSchemes)) return false
-      // Calculation semantics changes (e.g. out-of-combat rounding / Sheer Force split)
-      // invalidate cached schemes even when catalog and inventory are unchanged.
-      if (entry.calculationSemanticsVersion !== CALCULATION_SEMANTICS_VERSION) return false
-      if (!matchesBrowserExecution(entry.completedSettings)) return false
-      // Catalog changes can alter scoring without touching the inventory; a
-      // result saved under another catalog must not be shown as usable.
-      if (catalogFingerprint && entry.catalogFingerprint !== catalogFingerprint) return false
-      const schemes = validSchemes(entry.resultSchemes)
-      if (!schemes.length) return false
-      try {
-        const fpIntent = parseSubmittedIntentFromFingerprint(entry.completedSettingsFingerprint)
-        if (!fpIntent || !fpIntent.valid || !fpIntent.fpObj) return false
-        if (optimizerSettingsFingerprint(fpIntent.fpObj) !== optimizerSettingsFingerprint(entry.completedSettings)) {
-          return false
-        }
-        if (fpIntent.objectiveMode === "priority") {
-          if (
-            entry.completedSettings?.objectiveMode !== "priority"
-            || !hasActivePriorityObjectives("priority", entry.completedSettings?.optimizationPriorities)
-            || !sameOptimizationPriorities(
-              normalizePrioritiesPreservingSources(entry.completedSettings?.optimizationPriorities),
-              fpIntent.optimizationPriorities,
-            )
-          ) {
-            return false
-          }
-        } else if (entry.completedSettings?.objectiveMode === "priority") {
-          return false
-        }
-        if (!hasValidPriorityResultMetadata(schemes, entry.completedSettings)) {
-          return false
-        }
-        if (!hasValidSchemeRankingOrder(schemes, fpIntent.objectiveMode === "priority")) {
-          return false
-        }
-      } catch {
-        // Saved settings are untrusted. Leave the current build and inventory untouched.
-        return false
-      }
+      const validated = readValidOptimizerResults(ownerId, agentId, inventoryDiscs, catalogFingerprint)
+      if (!validated) return false
+      const { entry, schemes } = validated
       this.resultSchemes = schemes
       this.results = []
       this.resultsAreProvisional = false
@@ -1304,6 +1319,9 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.completedInventoryFingerprint = String(entry.completedInventoryFingerprint ?? "")
       this.completedCalculationInputFingerprint = String(entry.completedCalculationInputFingerprint ?? "")
       this.restoredResultsSavedAt = String(entry.savedAt ?? "")
+      this.progress = null
+      this.metrics = null
+      this.progressMetrics = null
       this.status = "idle"
       this.error = ""
       this.errorCode = null

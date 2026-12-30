@@ -165,16 +165,20 @@ async function checkExternalSync(event?: AppDataSyncEvent) {
   try {
     const pinia = getActivePinia() as any
     const mountedCustomPanel = pinia?._s?.get?.("custom-panel") ?? null
+    const mountedOptimizer = pinia?._s?.get?.("optimizer") ?? null
     const hasOpenModal = typeof document !== "undefined"
       && Boolean(document.querySelector(".n-modal-body-wrapper, .n-drawer-body-content-wrapper"))
-    const hasCustomDraft = Boolean(mountedCustomPanel && (mountedCustomPanel.isEditing || mountedCustomPanel.dirty))
+    const hasCustomDraft = Boolean(mountedCustomPanel?.ready && (mountedCustomPanel.isEditing || mountedCustomPanel.dirty))
+    const hasRunningOptimization = Boolean(mountedOptimizer?.isBusy)
 
     if (event?.kind === "workbench-mode-changed") {
-      if (!hasOpenModal && !hasCustomDraft && !sharedExternalSyncConflict.value) {
+      if (!hasOpenModal && !hasCustomDraft && !hasRunningOptimization && !sharedExternalSyncConflict.value) {
         externalSyncNotice.value = ""
         reloadWorkbenchModeFromStorage()
       } else {
-        externalSyncNotice.value = "其他标签页已切换工作台模式，已暂缓自动切换以保护当前草稿。"
+        externalSyncNotice.value = hasRunningOptimization
+          ? "其他标签页已切换工作台模式，已暂缓自动切换以保护当前运行中的优化任务。"
+          : "其他标签页已切换工作台模式，已暂缓自动切换以保护当前草稿。"
       }
       return
     }

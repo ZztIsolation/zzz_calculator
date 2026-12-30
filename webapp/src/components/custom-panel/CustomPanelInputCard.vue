@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from "vue"
-import { NButton, NSelect, type SelectOption } from "naive-ui"
-import { ChevronDown, ChevronUp, Download, RotateCcw, SlidersHorizontal } from "lucide-vue-next"
+import { computed, ref, watch } from "vue"
+import { NButton, NSelect } from "naive-ui"
+import { ChevronDown, ChevronUp, Download, RotateCcw, SlidersHorizontal, Undo2 } from "lucide-vue-next"
+import { hasCombatTwoPieceEffect } from "@core/calculator-core.js"
 import { damageElementForAgent } from "@core/shared-combat.js"
 import { useCustomPanelStore } from "@/stores/custom-panel"
-import { fourPieceBuffEntriesForSet } from "@/utils/fourPieceRuntime"
-import { thumbnailForDriveDiscSet } from "@/utils/assets"
+import { defaultFourPieceRuntimeInputsForSet, fourPieceBuffEntriesForSet, normalizeFourPieceRuntimeForBuff } from "@/utils/fourPieceRuntime"
+import { formatPanelValue } from "@/utils/panelStats"
 import { formatNumber, labelOf, statLabel } from "@/utils/format"
+import CustomSetPicker from "./CustomSetPicker.vue"
 
 const props = defineProps<{
   catalog: any
@@ -121,108 +123,157 @@ const derivedSheerForce = computed(() => {
   return Number.isFinite(Number(val)) ? Number(val) : null
 })
 
-const invalidStatSet = computed(() => new Set(
-  (customPanelStore.validationErrors ?? []).map(item => item.stat),
-))
+const invalidDraftKeys = ref<Set<string>>(new Set())
+
+const invalidStatSet = computed(() => new Set([
+  ...(customPanelStore.validationErrors ?? []).map(item => item.stat),
+  ...invalidDraftKeys.value,
+]))
+
+const extraInvalidCount = computed(() => extraFields.value.filter(field => invalidStatSet.value.has(field.key)).length)
 
 const warningStatSet = computed(() => new Set(
   (customPanelStore.validationWarnings ?? []).map(item => item.stat),
 ))
 
-function formatEditableNumber(value: unknown): string {
-  const num = Number(value)
-  if (!Number.isFinite(num)) return ""
-  return String(Number(num.toFixed(6)))
+function formatEditableValue(value: number): string {
+  if (!Number.isFinite(value)) return ""
+  if (value === 0) return "0"
+  const cleaned = Number(value.toFixed(10))
+  if (cleaned === 0) {
+    return value < 0 ? String(value) : "0"
+  }
+  return String(cleaned)
+}
+
+function displayValue(key: string, percent: boolean): string {
+  const value = Number(customPanelStore.panel?.[key] ?? 0)
+  if (!Number.isFinite(value)) return ""
+  if (value < 0) return formatEditableValue(value)
+  const safeValue = value === 0 ? 0 : value
+  return formatPanelValue(key, percent ? safeValue / 100 : safeValue).replace(/[,%]/g, "")
 }
 
 function syncDraftsFromStore() {
   const next: Record<string, string> = {}
-  for (const field of [...primaryFields.value, ...extraFields.value, { key: "lacerationDmg", label: "锐暴伤害" }]) {
+  for (const field of [...primaryFields.value, ...extraFields.value, { key: "lacerationDmg", label: "锐暴伤害", suffix: "%" }]) {
     if (field.key === focusedKey.value && Object.prototype.hasOwnProperty.call(draftTexts.value, field.key)) {
       next[field.key] = draftTexts.value[field.key]
     } else {
-      next[field.key] = formatEditableNumber(customPanelStore.panel?.[field.key] ?? 0)
+      next[field.key] = displayValue(field.key, Boolean(field.suffix))
     }
   }
   draftTexts.value = next
 }
 
 watch(
-  () => [customPanelStore.ownerId, customPanelStore.agentId, customPanelStore.panel, props.selectedAgent?.id],
+  () => [customPanelStore.ownerId, customPanelStore.agentId, props.selectedAgent?.id],
+  () => {
+    focusedKey.value = ""
+    if (invalidDraftKeys.value.size) invalidDraftKeys.value = new Set()
+    syncDraftsFromStore()
+  },
+  { flush: "sync" },
+)
+
+watch(
+  () => customPanelStore.panel,
   () => syncDraftsFromStore(),
   { immediate: true, deep: true },
 )
 
-function handleInputFocus(key: string) {
+function clearInvalidDraftKey(key: string) {
+  if (!invalidDraftKeys.value.has(key)) return
+  const next = new Set(invalidDraftKeys.value)
+  next.delete(key)
+  invalidDraftKeys.value = next
+}
+
+function markInvalidDraftKey(key: string) {
+  if (invalidDraftKeys.value.has(key)) return
+  const next = new Set(invalidDraftKeys.value)
+  next.add(key)
+  invalidDraftKeys.value = next
+}
+
+function handleInputFocus(key: string, event?: FocusEvent) {
   focusedKey.value = key
+  clearInvalidDraftKey(key)
+  const nextText = formatEditableValue(Number(customPanelStore.panel?.[key] ?? 0))
+  draftTexts.value[key] = nextText
+  const el = event?.target as HTMLInputElement | null
+  if (el && el.value !== nextText) {
+    el.value = nextText
+    if (typeof el.select === "function") {
+      el.select()
+    }
+  }
   customPanelStore.setEditing(true)
 }
 
 function handleInputChange(key: string, event: Event) {
   const raw = (event.target as HTMLInputElement).value
   draftTexts.value = { ...draftTexts.value, [key]: raw }
-  const trimmed = raw.trim()
-  if (trimmed === "" || trimmed === "-" || trimmed === "." || trimmed === "-.") {
+  const normalized = raw.trim().replace(/[,，\s]/g, "").replace(/%$/, "")
+  if (normalized === "" || normalized === "-" || normalized === "." || normalized === "-.") {
+    clearInvalidDraftKey(key)
     return
   }
-  const num = Number(trimmed)
+  const num = Number(normalized)
   if (!Number.isFinite(num)) {
+    markInvalidDraftKey(key)
     return
   }
-  customPanelStore.updateStatValue(key, num)
+  clearInvalidDraftKey(key)
+  customPanelStore.updateStatValue(key, num === 0 ? 0 : num)
 }
 
 function handleInputBlur(key: string) {
   if (focusedKey.value === key) {
     focusedKey.value = ""
   }
-  const trimmed = String(draftTexts.value[key] ?? "").trim()
-  const num = Number(trimmed)
-  if (trimmed === "" || !Number.isFinite(num)) {
-    // Restore last valid value instead of silently committing 0.
-    draftTexts.value = {
-      ...draftTexts.value,
-      [key]: formatEditableNumber(customPanelStore.panel?.[key] ?? 0),
-    }
-  } else {
-    customPanelStore.updateStatValue(key, num)
-    draftTexts.value = {
-      ...draftTexts.value,
-      [key]: formatEditableNumber(num),
-    }
-  }
+  clearInvalidDraftKey(key)
+  // 只有 input 事件会改动原值；无修改失焦只恢复面板展示口径，绝不把展示取整写回计算。
+  syncDraftsFromStore()
   customPanelStore.setEditing(false)
 }
 
 const sortedSets = computed(() => [...(props.driveDiscSets ?? [])]
   .sort((left: any, right: any) => labelOf(left).localeCompare(labelOf(right), "zh-CN")))
 
-const setSelectOptions = computed<SelectOption[]>(() => sortedSets.value.map((set: any) => ({
-  label: labelOf(set),
-  value: set.id,
-  set,
-})))
-
-function renderSetOptionLabel(option: SelectOption) {
-  const set = (option as any)?.set
-  const text = String(option.label ?? "")
-  if (!set) return text
-  return h("span", { class: "custom-set-option" }, [
-    h("img", {
-      src: thumbnailForDriveDiscSet(set),
-      alt: "",
-      class: "custom-set-option-icon",
-      loading: "lazy",
-      decoding: "async",
-    }),
-    h("span", { class: "custom-set-option-text" }, text),
-  ])
-}
-
 const selectedFourPieceSet = computed(() => sortedSets.value
   .find((set: any) => set.id === customPanelStore.fourPieceSetId) ?? null)
 
+const selectedTwoPieceSet = computed(() => sortedSets.value
+  .find((set: any) => set.id === customPanelStore.twoPieceSetId) ?? null)
+
+const twoPieceHint = computed(() => {
+  if (!selectedTwoPieceSet.value) {
+    return { text: "仅补算局内战斗效果", tone: "muted" as const }
+  }
+  if (hasCombatTwoPieceEffect(selectedTwoPieceSet.value)) {
+    return { text: "已补算局内效果", tone: "active" as const }
+  }
+  return { text: "纯面板 · 请计入上方数值", tone: "warn" as const }
+})
+
 const hasFourPieceTriggerRules = computed(() => fourPieceBuffEntriesForSet(selectedFourPieceSet.value).length > 0)
+
+const hasCustomFourPieceTrigger = computed(() => {
+  const set = selectedFourPieceSet.value
+  if (!set || !hasFourPieceTriggerRules.value) return false
+  const defaults = defaultFourPieceRuntimeInputsForSet(set)
+  for (const buff of fourPieceBuffEntriesForSet(set)) {
+    const current = customPanelStore.fourPieceRuntimeInputs?.[buff.id]
+    if (!current) continue
+    const normalizedCurrent = normalizeFourPieceRuntimeForBuff(buff, current)
+    const normalizedDefault = normalizeFourPieceRuntimeForBuff(buff, defaults[buff.id])
+    if (JSON.stringify(normalizedCurrent) !== JSON.stringify(normalizedDefault)) {
+      return true
+    }
+  }
+  return false
+})
 
 function mainStatOptionsForSlot(slot: "4" | "5" | "6") {
   const pools = props.meta?.statRules?.driveDisc?.mainStatPools ?? {}
@@ -283,6 +334,7 @@ const statusBanner = computed(() => {
           size="tiny"
           secondary
           data-testid="custom-panel-reset"
+          :disabled="customPanelStore.isAtBaseline"
           @click="customPanelStore.resetToBaseline()"
         >
           <template #icon><RotateCcw :size="13" /></template>
@@ -302,6 +354,16 @@ const statusBanner = computed(() => {
 
       <div v-else-if="statusBanner" class="custom-banner" :class="`custom-banner--${statusBanner.tone}`" role="status">
         <span>{{ statusBanner.text }}</span>
+      </div>
+
+      <div v-if="customPanelStore.canUndoReset" class="custom-banner custom-banner--info" role="status" data-testid="custom-panel-reset-banner">
+        <span>已重置为当前角色与音擎裸装值</span>
+        <span class="custom-banner-actions">
+          <NButton size="tiny" type="primary" secondary data-testid="custom-panel-undo-reset" @click="customPanelStore.undoReset()">
+            <template #icon><Undo2 :size="13" /></template>
+            撤销重置
+          </NButton>
+        </span>
       </div>
 
       <div class="custom-stat-grid">
@@ -324,7 +386,7 @@ const statusBanner = computed(() => {
               class="custom-stat-input num"
               :value="draftTexts[field.key] ?? ''"
               :aria-label="field.label"
-              @focus="handleInputFocus(field.key)"
+              @focus="handleInputFocus(field.key, $event)"
               @input="handleInputChange(field.key, $event)"
               @blur="handleInputBlur(field.key)"
             >
@@ -356,7 +418,7 @@ const statusBanner = computed(() => {
               class="custom-stat-input num"
               :value="draftTexts.lacerationDmg ?? ''"
               aria-label="锐暴伤害"
-              @focus="handleInputFocus('lacerationDmg')"
+              @focus="handleInputFocus('lacerationDmg', $event)"
               @input="handleInputChange('lacerationDmg', $event)"
               @blur="handleInputBlur('lacerationDmg')"
             >
@@ -367,11 +429,12 @@ const statusBanner = computed(() => {
         <button
           type="button"
           class="custom-extra-toggle"
+          :class="{ 'has-error': extraInvalidCount > 0 }"
           data-testid="custom-panel-extra-toggle"
           :aria-expanded="showExtraStats"
           @click="showExtraStats = !showExtraStats"
         >
-          <span>其他属性{{ extraNonZeroCount ? `（已填 ${extraNonZeroCount}）` : "" }}</span>
+          <span>其他属性{{ extraInvalidCount ? `（${extraInvalidCount} 项异常）` : extraNonZeroCount ? `（已填 ${extraNonZeroCount}）` : "" }}</span>
           <ChevronUp v-if="showExtraStats" :size="13" aria-hidden="true" />
           <ChevronDown v-else :size="13" aria-hidden="true" />
         </button>
@@ -393,7 +456,7 @@ const statusBanner = computed(() => {
               class="custom-stat-input num"
               :value="draftTexts[field.key] ?? ''"
               :aria-label="field.label"
-              @focus="handleInputFocus(field.key)"
+              @focus="handleInputFocus(field.key, $event)"
               @input="handleInputChange(field.key, $event)"
               @blur="handleInputBlur(field.key)"
             >
@@ -411,39 +474,36 @@ const statusBanner = computed(() => {
             <NButton
               size="tiny"
               secondary
+              :type="hasCustomFourPieceTrigger ? 'primary' : 'default'"
               data-testid="custom-4pc-trigger-btn"
               :disabled="!hasFourPieceTriggerRules"
               @click="emit('openFourPieceTrigger')"
             >
-              触发设置
+              {{ hasCustomFourPieceTrigger ? "触发设置 · 已调" : "触发设置" }}
             </NButton>
           </div>
-          <NSelect
-            size="small"
-            clearable
-            filterable
-            placeholder="选择 4 件套"
-            :value="customPanelStore.fourPieceSetId || null"
-            :options="setSelectOptions"
-            :render-label="renderSetOptionLabel"
-            @update:value="val => customPanelStore.updateSets({ fourPieceSetId: String(val ?? '') })"
+          <CustomSetPicker
+            :pieces="4"
+            :recommended="selectedAgent?.preferredDriveDiscs?.defaultSetIds"
+            :sets="sortedSets"
+            :meta="meta"
+            :value="customPanelStore.fourPieceSetId"
+            @select="val => customPanelStore.updateSets({ fourPieceSetId: val })"
           />
         </div>
 
         <div class="custom-gear-field">
           <div class="custom-gear-head">
             <span>额外 2 件套</span>
-            <span class="custom-gear-hint">仅补算战斗效果</span>
+            <span class="custom-gear-hint" :class="`is-${twoPieceHint.tone}`" data-testid="custom-2pc-hint">{{ twoPieceHint.text }}</span>
           </div>
-          <NSelect
-            size="small"
-            clearable
-            filterable
-            placeholder="选择 2 件套（选填）"
-            :value="customPanelStore.twoPieceSetId || null"
-            :options="setSelectOptions"
-            :render-label="renderSetOptionLabel"
-            @update:value="val => customPanelStore.updateSets({ twoPieceSetId: String(val ?? '') })"
+          <CustomSetPicker
+            :pieces="2"
+            :recommended="selectedAgent?.preferredDriveDiscs?.defaultTwoPieceSetIds"
+            :sets="sortedSets"
+            :meta="meta"
+            :value="customPanelStore.twoPieceSetId"
+            @select="val => customPanelStore.updateSets({ twoPieceSetId: val })"
           />
         </div>
       </div>
@@ -527,6 +587,12 @@ const statusBanner = computed(() => {
   border-radius: 7px;
   font-size: 12px;
   line-height: 1.4;
+}
+
+.custom-banner--info {
+  border: 1px solid var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
+  color: var(--app-text);
 }
 
 .custom-banner--warn {
@@ -673,6 +739,11 @@ const statusBanner = computed(() => {
   color: var(--app-text);
 }
 
+.custom-extra-toggle.has-error {
+  color: var(--app-red-strong, #dc2626);
+  background: var(--app-red-soft, rgba(220, 38, 38, 0.1));
+}
+
 .custom-divider {
   height: 1px;
   background: var(--app-border);
@@ -703,8 +774,17 @@ const statusBanner = computed(() => {
 
 .custom-gear-hint {
   font-size: 11px;
-  font-weight: 400;
+  font-weight: 500;
   color: var(--app-muted);
+}
+
+.custom-gear-hint.is-active {
+  color: var(--app-blue-strong);
+  font-weight: 600;
+}
+
+.custom-gear-hint.is-warn {
+  color: var(--app-amber-strong, #b45309);
 }
 
 .custom-main-stats-block {
@@ -760,27 +840,6 @@ const statusBanner = computed(() => {
   font-size: 11px;
   font-weight: 700;
   color: var(--app-text-secondary);
-}
-
-:deep(.custom-set-option) {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-:deep(.custom-set-option-icon) {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  object-fit: cover;
-  flex: 0 0 auto;
-}
-
-:deep(.custom-set-option-text) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 @container custom-panel-card (max-width: 539px) {

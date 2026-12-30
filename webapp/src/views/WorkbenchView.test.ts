@@ -1391,4 +1391,148 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     expect(switchFnBlock).toContain("optimizerStore.clearUnresolvedPriorityError()")
     expect(switchFnBlock).not.toContain('includes("动态优化目标")')
   })
+
+  it("switches driveDisc and customPanel directly from workbench mode bar and forwards 4pc trigger runtime on import", async () => {
+    const { wrapper, buildStore, inventoryStore, optimizerStore } = await mountWorkbenchWithStores(miyabi)
+    const customPanelStore = useCustomPanelStore()
+    const importSpy = vi.spyOn(customPanelStore, "importFromEquipped").mockResolvedValue(undefined as any)
+    try {
+      const discs = sampleDiscs("equipped")
+      inventoryStore.store.driveDiscs = discs
+      buildStore.manualDriveDiscIdsBySlot = Object.fromEntries(discs.map(d => [String(d.partition), d.id]))
+      const fourPcId = `driveDisc4pc:${firstSet.id}.self`
+      optimizerStore.fourPieceBuffMode = "manual"
+      optimizerStore.fourPieceBuffRuntimeInputs = { [fourPcId]: { effects: { rule1: { coverage: 0.5 } } } }
+      await nextTick()
+
+      const modeBar = wrapper.get('[data-testid="workbench-mode-bar"]')
+      await modeBar.findAll('[role="radio"]')[1].trigger("click")
+      await flushPromises()
+      await nextTick()
+      expect(wrapper.find('[data-testid="workbench-mode-bar"]').exists()).toBe(true)
+
+      const vm = wrapper.vm as any
+      vm.handleImportEquippedToCustomPanel()
+      expect(importSpy).toHaveBeenCalledTimes(1)
+      expect(importSpy.mock.calls[0][1]).toHaveLength(6)
+      expect(importSpy.mock.calls[0][2]).toEqual(vm.selectedDriveDiscRuntimeInputs)
+
+      await modeBar.findAll('[role="radio"]')[0].trigger("click")
+      await flushPromises()
+      await nextTick()
+      expect(wrapper.find('[data-testid="open-optimizer-config"]').exists()).toBe(true)
+    } finally {
+      wrapper.unmount()
+      setWorkbenchMode("driveDisc", { broadcast: false })
+    }
+  })
+
+  it("hides optimizer objective badges in custom panel mode and prevents stale agent objectives from leaking across agent switches", async () => {
+    const { wrapper, buildStore, optimizerStore } = await mountWorkbenchWithStores(miyabi)
+    try {
+      optimizerStore.$patch({
+        activeAgentId: "robin",
+        objectiveMode: "priority",
+        optimizationPriorities: [
+          { type: "reach", stat: "atk", value: 3000 },
+          { type: "maximize", stat: "energyRegen" },
+        ],
+      })
+      await nextTick()
+      // Optimizer belongs to robin while workbench shows miyabi -> must not leak robin's badges
+      expect(wrapper.getComponent({ name: "WorkbenchResultColumn" }).props("objectiveBadges")).toBeNull()
+
+      // When activeAgentId aligns with current agent in driveDisc mode -> badges appear
+      optimizerStore.activeAgentId = buildStore.agentId
+      await nextTick()
+      const driveDiscBadges = wrapper.getComponent({ name: "WorkbenchResultColumn" }).props("objectiveBadges")
+      expect(driveDiscBadges).toBeTruthy()
+      expect(driveDiscBadges).toHaveProperty("atk")
+      expect(driveDiscBadges).toHaveProperty("energyRegen")
+
+      // Switching to customPanel mode hides optimizer objective badges immediately
+      setWorkbenchMode("customPanel", { broadcast: false })
+      await flushPromises()
+      await nextTick()
+      expect(wrapper.getComponent({ name: "WorkbenchResultColumn" }).props("objectiveBadges")).toBeNull()
+    } finally {
+      wrapper.unmount()
+      setWorkbenchMode("driveDisc", { broadcast: false })
+    }
+  })
+
+  it("imports saved optimized discs (or manual fallback) and current agent's own 4pc triggers in customPanel mode even when optimizerStore holds another agent", async () => {
+    const { wrapper, buildStore, inventoryStore, optimizerStore, catalogStore } = await mountWorkbenchWithStores(miyabi)
+    const customPanelStore = useCustomPanelStore()
+    const importSpy = vi.spyOn(customPanelStore, "importFromEquipped").mockResolvedValue(undefined as any)
+    try {
+      const discs = sampleDiscs("opt-saved")
+      inventoryStore.store.driveDiscs = discs
+      const fourPcId = `driveDisc4pc:${firstSet.id}.self`
+      // Persist miyabi's own optimizer settings with 4pc coverage 0.25, while memory holds another agent (robin) with 0.9
+      localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
+        version: 4,
+        currentAgentId: "robin",
+        byAgent: {
+          [miyabi.id]: {
+            fourPieceBuffMode: "manual",
+            fourPieceBuffRuntimeInputs: { [fourPcId]: { effects: { rule1: { coverage: 0.25 } } } },
+            fourPieceBuffDefaultsVersion: 1,
+            preferredFourPieceBuffDefaultsVersion: 1,
+          },
+        },
+      }))
+      // Persist miyabi's saved optimized results while optimizerStore in memory has no schemes and belongs to robin
+      const settingsFingerprint = JSON.stringify({
+        constraintSemanticsVersion: 4,
+        algorithm: "exact-super-bound",
+        enableUpperBoundPruning: true,
+      })
+      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
+        version: 2,
+        entries: {
+          [`default::${miyabi.id}`]: {
+            calculationSemanticsVersion: 9,
+            catalogFingerprint: catalogStore.optimizerFingerprint,
+            completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
+            completedSettingsFingerprint: settingsFingerprint,
+            resultSchemes: [{ rank: 1, score: 123456, driveDiscs: discs }],
+          },
+        },
+      }))
+
+      optimizerStore.$patch({
+        activeAgentId: "robin",
+        resultSchemes: [],
+        completedAgentId: "robin",
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: { [fourPcId]: { effects: { rule1: { coverage: 0.9 } } } },
+      })
+      buildStore.discMode = "optimized"
+      buildStore.selectedOptimizedRank = 1
+      setWorkbenchMode("customPanel", { broadcast: false })
+      await flushPromises()
+      await nextTick()
+
+      const vm = wrapper.vm as any
+      expect(vm.equippedDiscsForCustomImport).toHaveLength(6)
+      vm.handleImportEquippedToCustomPanel()
+      expect(importSpy).toHaveBeenCalledTimes(1)
+      expect(importSpy.mock.calls[0][1]).toHaveLength(6)
+      expect(importSpy.mock.calls[0][2]).toEqual({
+        [fourPcId]: { effects: { rule1: { coverage: 0.25 } } },
+      })
+
+      // If saved optimized results expire, falls back to manual discs instead of hiding import button
+      localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+      buildStore.manualDriveDiscIdsBySlot = { "1": discs[0].id }
+      await nextTick()
+      expect(vm.equippedDiscsForCustomImport).toHaveLength(1)
+    } finally {
+      wrapper.unmount()
+      localStorage.removeItem("zzz-calculator.webapp.optimizer.v1")
+      localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+      setWorkbenchMode("driveDisc", { broadcast: false })
+    }
+  })
 })

@@ -19,6 +19,7 @@ declare module "@core/calculator-core.js" {
   export function ceilDamageDisplayInteger(value: unknown): number | null
   export function damageModifierAppliesTo(modifier?: any, event?: any): boolean
   export function isTeamAnomalyDamageModifier(modifier?: any): boolean
+  export function hasCombatTwoPieceEffect(set?: any): boolean
 }
 
 declare module "@core/customPanel-core.js" {
