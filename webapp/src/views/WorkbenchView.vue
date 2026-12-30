@@ -253,10 +253,6 @@ async function refreshAutomaticTeammates() {
   if (disposed || sequence !== loadSequence || !inventoryReady.value || ownerId !== accountStore.currentOwnerId || agentId !== buildStore.agentId) return
   await buildStore.persist()
   if (disposed || sequence !== loadSequence || !inventoryReady.value || ownerId !== accountStore.currentOwnerId || agentId !== buildStore.agentId) return
-  const state = buildStore.buffSaveFingerprint()
-  const context = await readTeammateSources()
-  if (disposed || sequence !== loadSequence || showBuffPicker.value || !inventoryReady.value || ownerId !== accountStore.currentOwnerId || context.sources.ownerId !== ownerId
-    || agentId !== buildStore.agentId || state !== buildStore.buffSaveFingerprint()) return
   const input = currentBuffPayload()
   if (!input.buffPickerState) {
     const candidates = teammateBuffCandidates(catalogStore.meta)
@@ -265,6 +261,10 @@ async function refreshAutomaticTeammates() {
     if (!owners.size || owners.size > 2) return
     input.buffPickerState = inferBuffPickerState(candidates, input.selectedBuffIds)
   }
+  const state = buildStore.buffSaveFingerprint()
+  const context = await readTeammateSources()
+  if (disposed || sequence !== loadSequence || showBuffPicker.value || !inventoryReady.value || ownerId !== accountStore.currentOwnerId || context.sources.ownerId !== ownerId
+    || agentId !== buildStore.agentId || state !== buildStore.buffSaveFingerprint()) return
   const result = syncEnkaTeammates(input, context.sources, catalogStore.meta, agentId, { kind: 'refresh' }, buildStore.wEngineId)
   if (!sameTeammateValue(currentBuffPayload(), result.payload)) await commitBuffDraft(result.payload, { context, state, agentId })
 }
