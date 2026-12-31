@@ -18,54 +18,56 @@
 - **边界**　原反馈 1600×900、144 DPI 及 3000 件实仓仍待真机复验；全仓单行滚动 P95 增加约 12.8%（合并中位数 +3.09%），继续在后续版本跟踪。
 - **验证**　`switch-scanner-manifest.mjs` 预览与切换通过，`repository-integrity` 与 `scanner-bridge`（含 `2.0.2 -> 2.0.1` 回退）回归通过。
 
-## 2026-12-29 — 优化任务与结果恢复（待发布）
+## 2026-12-29 — 优化任务与结果恢复（已随 #185 发布）
+
+[PR #185](https://github.com/ZztIsolation/zzz_calculator/pull/185) 已发布至生产，包含下方两项优化器和维护页改动。见[发布核验](refactoring-plan.md#log-0494)。
 
 - **问题**　角色基础属性发生变化后，旧结果仍可能显示为有效。异常进度可能使搜索中断。目录发送失败后，再次运行可能遗漏目录。不同账号如有相同盘号，还需要核对盘的归属。
 - **变化**　计算目录更新后，工作台会让旧榜单失效。损坏的优化条件不会阻止页面恢复。优化器会忽略异常进度，拒绝不完整的最终结果。重新启动时会按需发送目录，恢复方案时核对库存所属账号。
 - **边界**　保留既有的同分排序、自选方案、手动条件和配装。此前按展示信息保存的榜单需要重新优化。套装换序仅做隔离对照，没有改变搜索顺序。
-- **验证**　覆盖角色基础攻击变化、缓存损坏、异常完成消息、浏览器取消与重试、跨账号同号盘、旧版升级、穷举排名与双四件套压力对照。见[验收台账](refactoring-plan.md#pr173-r2)。
+- **验证**　覆盖角色基础攻击变化、缓存损坏、异常完成消息、浏览器取消与重试、跨账号同号盘、旧版升级、穷举排名与双四件套压力对照。见[验收台账](archive/refactoring-plan-through-2026-12-29.md#pr173-r2)。
 
-## 2026-12-28 — 优化器安全剪枝守卫、下限剪枝修复与旧结果缓存失效（本地验收，尚未发布）
+## 2026-12-28 — 优化器安全剪枝守卫、下限剪枝修复与旧结果缓存失效（已随 #185 发布）
 
 - **问题**　① 面板下限未达标或偏严时，内部剪枝在截止值为 `-Infinity` / `null` 时直接跳过下限检查，导致 0% 剪枝退化为全量枚举；② #183 引入的静态外部负增益在 `optimizerStatMetadata` 中二次乘覆盖率，且未检查乱流事件下的 `anomalyDamageBonus + turbulenceDamageBonus < 0` 叠加与零盘真实基础暴伤（含缺失/`NaN`/音擎负属性），可能将反号规则误判为安全剪枝；③ 带面板下限或优先级模式预热与叶子过滤未走标量上界快路径，关闭标量核时叶子还可能回落未上界舍入的普通标量评分；④ 小数面板下限保守容差与最终判定的浮点余量相同、非数值上界与缺失摘要可能被强制转 `0`，以及多 4 件套准备期心跳、完成计数、临时结果盘 ID 协议过滤和预热统计存在边界缺陷。
 - **变化**　① [calculator-core.js](../core/calculator-core.js) 移除负增益覆盖率二次乘算，补充乱流事件联合负值检查与基于零盘真实局外面板的暴伤非负/有限校验；② [driveDiscOptimizer-core.js](../core/driveDiscOptimizer-core.js) 抽出 `canBranchMeetMinimums` 在无有限截止值时即执行硬下限剪枝，为小数面板下限保守判定叠加浮点余量，严格限定叶子/预热快筛仅使用 `scoreUpperBoundScalar`，统一严化摘要与标量上界有限数值校验，补齐严苛下限二段预热、优先级叶子标量快筛、多 4 件套准备期心跳/取消/协议校验及并行/多套预热统计合并；③ [optimizer.ts](../webapp/src/stores/optimizer.ts) 将计算语义版本由 `8` 升至 `9`，使旧版结果缓存安全失效，同步更新[本地数据](local-data.md#优化结果缓存)与[上界守卫回归](../tests/optimizer-leaf-bound-guard.test.js)（含全量目录 46 角色 / 266 Buff / 106 音擎 / 32 套装安全门禁及跨账号缓存失效测试）。
 - **边界**　保留浏览器单 Worker 架构、UI 布局以及全部账号、驱动盘库存、角色配装、手动限制与自定义循环；仅旧版优化结果缓存需重跑刷新，不改变任何目录数值或精确排序口径。
-- **验证**　本地工作树（`fix/optimizer-plan1-guards`，尚未提交或发布）串行通过 `optimizer-leaf-bound-guard`（含 46 角色 / 266 Buff / 106 音擎 / 32 套装门禁与全部临界反例）、`test:optimizer-objectives`、`test:optimizer-progress`、`test:optimizer-api`、`test:compiled-score`、`test:compiled-panel-score`、`test:formula`、`test:sunbringer`、`test:repository-integrity`、`ci-test-groups --check`、`test:optimizer-fuzz`（160 种子）、`test:optimizer`、`optimizer-safety.test.js`（76 用例 / 46 角色 / 76 并行 Worker）、`test:browser-local-compute`、`test:velina-optimizer`、`test:webapp`（126 文件 / 1,832 用例，含 v8→v9 跨账号缓存失效永久回归）、`build:webapp` 与 `playwright e2e/optimizer-safety.e2e.ts`（4/4 通过）。
+- **验证**　合并前在本地工作树 `fix/optimizer-plan1-guards` 串行通过 `optimizer-leaf-bound-guard`（含 46 角色 / 266 Buff / 106 音擎 / 32 套装门禁与全部临界反例）、`test:optimizer-objectives`、`test:optimizer-progress`、`test:optimizer-api`、`test:compiled-score`、`test:compiled-panel-score`、`test:formula`、`test:sunbringer`、`test:repository-integrity`、`ci-test-groups --check`、`test:optimizer-fuzz`（160 种子）、`test:optimizer`、`optimizer-safety.test.js`（76 用例 / 46 角色 / 76 并行 Worker）、`test:browser-local-compute`、`test:velina-optimizer`、`test:webapp`（126 文件 / 1,832 用例，含 v8→v9 跨账号缓存失效永久回归）、`build:webapp` 与 `playwright e2e/optimizer-safety.e2e.ts`（4/4 通过）。
 
-## 2026-12-28 — 统一优化规则与推荐主词条校验（本地验收通过，尚未发布）
+## 2026-12-28 — 统一优化规则与推荐主词条校验（已随 #185 发布）
 
 - **问题**　角色维护页的主属性选项与目录分开维护，可能保存不属于该号位的推荐。打开旧格式时，原有选择还可能被误读为不限。
 - **变化**　维护页和服务端按目录校验推荐主词条。目录加载失败时保留草稿，可重新加载。推荐格式损坏时提示重新选择，修正时保留其他修改。优化器共用属性、单位和推荐读取规则，公式计算与预览共用来源处理。
 - **边界**　保留角色默认值和玩家手动选择。未设置的号位继承推荐，明确清空仍为不限。R1 保留方案一采用的计算语义版本，旧榜单按[优化结果缓存](local-data.md#优化结果缓存)规则失效。
-- **验证**　[第二阶段 R1](refactoring-plan.md#pr173-r1) 的 59 组固定样本共 590 条排名与基线一致。12 次非法保存均被拒绝，文件、历史与版本保持不变。四组测试清单共 103 项分批通过，构建通过。默认布局矩阵 264 项通过、74 项按条件跳过，维护专项 23 项通过。
+- **验证**　[第二阶段 R1](archive/refactoring-plan-through-2026-12-29.md#pr173-r1) 的 59 组固定样本共 590 条排名与基线一致。12 次非法保存均被拒绝，文件、历史与版本保持不变。四组测试清单共 103 项分批通过，构建通过。默认布局矩阵 264 项通过、74 项按条件跳过，维护专项 23 项通过。
 
 ## 2026-12-28 — 目录容量、公式边界与优化结果说明（已随 #182 发布）
 
 - **问题**　角色目录接近单文件发布上限。部分公式只填上限时未按上限计算，快速评分缺失时还可能错过更优方案。优化结果容易让人把首套未达标理解成整个背包都无解。
 - **变化**　角色和技能目录紧凑保存，维护页在容量达到 85% 和 90% 时提醒。统一[公式来源范围](modeling.md#公式来源范围)，修正丽娜手填穿透率的封顶目标。无法确定上界时保留候选精算。工作台区分首套与当前方案，对比页说明排序原因，词条分析只建议合法调整。
 - **边界**　目录数值、角色默认方案和个人设置保留。[旧优化榜单](local-data.md)需重新计算。词条建议不保证背包已有可替换的盘。
-- **验证**　59 组面板与白盒、590 套配装的排名和得分与基线一致。见[第一阶段验收记录](refactoring-plan.md#stage1)和[生产发布核验](refactoring-plan.md#log-0364)。
+- **验证**　59 组面板与白盒、590 套配装的排名和得分与基线一致。见[第一阶段验收记录](archive/refactoring-plan-through-2026-12-29.md#stage1)和[生产发布核验](archive/refactoring-plan-through-2026-12-29.md#log-0364)。
 
 ## 2026-12-27 — 放宽辅助默认主词条、恢复浏览器白名单剪枝与发布前缺陷收口（已随 #181 发布）
 
 - **问题**　① 12 位属性优先辅助原有的 4/5/6 号位输出向主词条限制会在优化前误排高辅助属性盘；② P01 全局禁用浏览器上界剪枝使默认主 C 与辅助在中大库存下耗时退化 20–32 倍；③ 全量审查发现 7 处边缘缺陷与 1 处上游 CI 秒跳变竞态（含省略 `mainStatLimits` 后维护页渲染异常、编译路径异常暴击漏算初始异常掌控转换、Node 并行指标 `NaN`/双计、维护页版本下拉漏 `3.4`、多段直伤白盒漏显生命附伤行等）。
-- **变化**　① 除柚叶保留 6 号位异常掌控、丽娜保留 5 号位穿透率、卡芙卡维持输出限制外，放开其余 10 位辅助的默认主词条限制，由多级优化优先级决定配装（同步防护维护页缺省 `mainStatLimits` 渲染）；② [calculator-core.js](../core/calculator-core.js) 将 `optimizerStatMetadata` 收紧为默认拒绝（fail-closed）白名单，浏览器 Worker 恢复安全上界剪枝并升级约束语义版本至 `v4`（详见 [P04](refactoring-plan.md#task-p04)）；③ 修复上述编译异常暴击、Node 并行统计、节点剪枝与叶子快筛取整对齐、多段生命附伤白盒、工作台模式切换清理与弹窗关闭、Worker 排名向量长度校验、维护页 `3.4` 版本/参数文案同步，以及 [production-deploy-manager.integration.sh](../tests/production-deploy-manager.integration.sh) 的 `SECONDS` 墙钟竞态；合入主线 Scanner `2.0.1`、新版双语 README 与 OCR 提示。
+- **变化**　① 除柚叶保留 6 号位异常掌控、丽娜保留 5 号位穿透率、卡芙卡维持输出限制外，放开其余 10 位辅助的默认主词条限制，由多级优化优先级决定配装（同步防护维护页缺省 `mainStatLimits` 渲染）；② [calculator-core.js](../core/calculator-core.js) 将 `optimizerStatMetadata` 收紧为默认拒绝（fail-closed）白名单，浏览器 Worker 恢复安全上界剪枝并升级约束语义版本至 `v4`（详见 [P04](archive/refactoring-plan-through-2026-12-29.md#task-p04)）；③ 修复上述编译异常暴击、Node 并行统计、节点剪枝与叶子快筛取整对齐、多段生命附伤白盒、工作台模式切换清理与弹窗关闭、Worker 排名向量长度校验、维护页 `3.4` 版本/参数文案同步，以及 [production-deploy-manager.integration.sh](../tests/production-deploy-manager.integration.sh) 的 `SECONDS` 墙钟竞态；合入主线 Scanner `2.0.1`、新版双语 README 与 OCR 提示。
 - **边界**　保留已保存的个人主词条与自定义循环；未证明单调或含非常规修饰器的规则自动回退精确评分，不牺牲 Top 10 一致性。
-- **验证**　见[网站候选验收记录](refactoring-plan.md#pr173-queue)。
+- **验证**　见[网站候选验收记录](archive/refactoring-plan-through-2026-12-29.md#pr173-queue)。
 
 ## 2026-12-27 — 修订生命附伤、掣电和后三位角色的默认方案（已随 #181 发布）
 
 - **问题**　知更鸟、照和卢西娅的部分招式缺少生命值带来的伤害。卡芙卡的掣电缺少专属的影画加成。
 - **变化**　知更鸟默认计算一次震律齐鸣，照用霜迸接满蓄最终裁决，卡芙卡用三轮宣叙接失序回响。卢西娅沿用三次破晓接失衡终结技，生命附伤只给合唱末击。旧优化榜单需要重新计算，个人配装、优化条件和自定义循环保留。
 - **边界**　生命附伤暂按共用原招式乘区估算。照默认只在最终裁决结算蓄力。卡芙卡默认目标已感电，起手有 60 点能量和至少 45 点即兴宣奏。四影连携掣电缺少可识别的来源，暂不自动计算对应的抗性无视。
-- **验证**　见[第三批默认输出轴验收](refactoring-plan.md#task-p07)。
+- **验证**　见[第三批默认输出轴验收](archive/refactoring-plan-through-2026-12-29.md#task-p07)。
 
 ## 2026-12-27 — 调整十位角色的默认输出轴（已随 #181 发布）
 
 - **问题**　部分辅助角色以失衡期终结技代表个人输出，和常用支援动作差异较大。
 - **变化**　妮可、露西、耀嘉音、丽娜按一次代表招式计算。潘引壶、凯撒、千夏、卢西娅按各自的技能组合计算。苍角加入霜寒紊乱，柚叶合计首轮 40 秒直伤与一次强击。属性优先模式的末级输出和伤害优先模式都使用当前方案的总伤。
 - **边界**　仅更新默认方案，保留自定义循环、角色增益开关和优化优先级。次数为固定假设，具体条件见[各角色说明](characters/README.md)。
-- **验证**　见[默认输出轴验收](refactoring-plan.md#task-p05)和[执行记录](refactoring-plan.md#pr173-queue)。
+- **验证**　见[默认输出轴验收](archive/refactoring-plan-through-2026-12-29.md#task-p05)和[执行记录](archive/refactoring-plan-through-2026-12-29.md#pr173-queue)。
 
 ## 2026-12-26 — Scanner 2.0.1 扫描提速
 
@@ -76,8 +78,8 @@
 
 - **问题**　局外属性派生、混合格式的覆盖率和临界取整可能改变候选排名，甚至造成有盘却无结果。
 - **变化**　按槽位逐套计算，排名、门槛和伤害分别遵循[评分精度](modeling.md#优化与持久化)。旧优化榜单不再恢复，已保存的盘和优化条件保留。
-- **边界**　本批先在浏览器临时关闭剪枝以固定正确性基线；后续已由 [P04](refactoring-plan.md#task-p04) 以严格白名单方式恢复浏览器安全上界剪枝（见上方 2026-12-27 条目）。
-- **验证**　见[优化器回归契约](regression-contract.md#优化器)与[验收台账](refactoring-plan.md#pr173-queue)。
+- **边界**　本批先在浏览器临时关闭剪枝以固定正确性基线；后续已由 [P04](archive/refactoring-plan-through-2026-12-29.md#task-p04) 以严格白名单方式恢复浏览器安全上界剪枝（见上方 2026-12-27 条目）。
+- **验证**　见[优化器回归契约](regression-contract.md#优化器)与[验收台账](archive/refactoring-plan-through-2026-12-29.md#pr173-queue)。
 
 ## 2026-12-25 — 多级优先级优化器、辅助推荐配装与维护页（已随 #181 发布）
 
@@ -87,7 +89,7 @@
 - **工作台与方案对比**　工作台主布局不增高，优化配置收敛为单页设置（集成模式切换与优先级编辑）；新增方案对比弹窗与局外目标微型达标徽标，直观呈现首套最优理由及各候选方案的差距项。
 - **校验与维护**　[maintenanceValidation.js](../core/maintenanceValidation.js) 新增默认优化模式、优化优先级、动态来源可解性及 `derived` 规则 `sourceStat` / `ratioSource` 校验，守护推荐配装与共享机制的关联一致性。
 - **已知边界**　仅队友侧生效的共享机制按基础模板反推，不自动叠入队友侧影画修饰器（例如低核心技 + 6 影潘引壶时仍按核心基础比例计算，核心 F 下 0–6 影均为 `3000`）；Enka 展柜接口不返回潜能等级，相关门槛按当前面板所选潜能计算。
-- **验证**　对应测试入口为 [optimizer-objectives.test.js](../tests/optimizer-objectives.test.js)、[agent-maintenance-api.test.js](../tests/agent-maintenance-api.test.js)、[account-snapshot-import.test.js](../tests/account-snapshot-import.test.js)、各角色专项测试及维护页与布局回归；生产记录见[历史交付核对](refactoring-plan.md#log-0277)。
+- **验证**　对应测试入口为 [optimizer-objectives.test.js](../tests/optimizer-objectives.test.js)、[agent-maintenance-api.test.js](../tests/agent-maintenance-api.test.js)、[account-snapshot-import.test.js](../tests/account-snapshot-import.test.js)、各角色专项测试及维护页与布局回归；生产记录见[历史交付核对](archive/refactoring-plan-through-2026-12-29.md#log-0277)。
 
 ## 2026-12-25 — 辅助增益与维护页（已随 #181 发布）
 
@@ -104,7 +106,7 @@
 - **问题**　同一技能分两处维护，主控与队友的技能等级可能不同步。耀嘉音二影曾单独读取攻击，核心关闭后仍有加攻。
 - **变化**　[知更鸟](characters/robin.md)的守护咏叹和重音节拍、[耀嘉音](characters/yaojiayin.md)的核心、二影和咏叹华彩、[照](characters/zhao.md)的凝聚力和二影使用[共享定义](modeling.md#效果来源与目标)。耀嘉音二影沿用核心输入和覆盖率，照二影区分本人和其他受益者。
 - **边界**　仅迁移上述机制。其他队友仍可独立维护。辅助优先级和全队联合选盘未纳入这次变更。
-- **验证入口**　见[队友增益回归](regression-contract.md#队友-buff)和[浏览器回归](../webapp/e2e/shared-mechanism-phase3b.e2e.ts)。
+- **验证入口**　见[队友增益回归](regression-contract.md#计算与-buff)和[浏览器回归](../webapp/e2e/shared-mechanism-phase3b.e2e.ts)。
 
 ## 2026-12-24 — Scanner 1.0.54 集成与两阶段接收端保护
 
@@ -132,7 +134,7 @@
 
 ## 2026-12-23 — 网站重构正式发布
 
-- **正式发布**　[PR #174](https://github.com/ZztIsolation/zzz_calculator/pull/174) 已随[网站版本 `256b15a` 上线](https://github.com/ZztIsolation/zzz_calculator/actions/runs/51369419141)。新旧正式包之间的升级、回退、再次升级和备用存储验证通过。公网五个主要页面及浏览器配置回读正常，详见[生产交付记录](refactoring-plan.md#log-0260)。
+- **正式发布**　[PR #174](https://github.com/ZztIsolation/zzz_calculator/pull/174) 已随[网站版本 `256b15a` 上线](https://github.com/ZztIsolation/zzz_calculator/actions/runs/51369419141)。新旧正式包之间的升级、回退、再次升级和备用存储验证通过。公网五个主要页面及浏览器配置回读正常，详见[生产交付记录](archive/refactoring-plan-through-2026-12-29.md#log-0260)。
 - **已知限制**　切换角色后，如果保存还在排队，立即刷新可能回到上次保存的角色。新旧版本都能在写入锁被占用时复现，详见[本地数据说明](local-data.md#账号与优化任务隔离)。
 
 ## 2026-12-23 — 工作台切号、扫描恢复与优化结果复核（F16–F21）
@@ -140,7 +142,7 @@
 - 库存读取失败时隐藏旧角色伤害并暂停优化条件编辑。同一角色重试保留输入。
 - 扫描部分失败和提交后刷新失败可以分别恢复。抓包、快照和撤销会忽略已经失效的刷新请求。
 - 最优提示仅对相同六张盘容忍浮点尾差。新结果按原有排名规则校验，回包仅为候选涉及的盘计算指纹。历史方案仍逐套恢复。
-- 保留当前伤害公式、库存与备份格式、扫描删盘保护及扫描器 1.0.53。验证范围见[收尾记录](refactoring-plan.md#task-f21)。
+- 保留当前伤害公式、库存与备份格式、扫描删盘保护及扫描器 1.0.53。验证范围见[收尾记录](archive/refactoring-plan-through-2026-12-29.md#task-f21)。
 
 ## 2026-12-23 — 六批结构重构与质量收尾（F01–F15）：数据与跨账号安全保护、工作台异常恢复、最优对比识别与工程测试收口
 
@@ -151,7 +153,7 @@
   - **计算核心、优化器与维护页可靠性（[panelNumbers.js](../core/panelNumbers.js)、[directDamageWhiteBox.js](../core/directDamageWhiteBox.js)、[fixed-score-capabilities.js](../core/fixed-score-capabilities.js)、[calculator-core.js](../core/calculator-core.js)、[driveDiscOptimizer-core.js](../core/driveDiscOptimizer-core.js)、[optimizerProtocol.ts](../webapp/src/workers/optimizerProtocol.ts)、[optimizerSession.ts](../webapp/src/workers/optimizerSession.ts)、[optimizer.ts](../webapp/src/stores/optimizer.ts)、[server.js](../backend/server.js)、[routes.js](../backend/maintenance/routes.js)、[MaintenanceView.vue](../webapp/src/views/MaintenanceView.vue)、[catalog-loader.js](../webapp/src/runtime/catalog-loader.js)）**：等价拆分面板取整/贯穿力、直伤白盒、固定评分能力判定、维护路由与清洗器，理清运行时事件属性与维护页技能目标属性边界；优化器 Worker 按实例隔离并区分旧任务忽略、异常进度忽略与当前任务异常终态快速失败（含非法请求报错、正式六槽及提交库存内容核验），缓存恢复兼容规范化历史合法字符串槽位 `"1"`～`"6"`；维护页冲突面板全操作受 `editorLocked` 约束并保留草稿导出，待刷新目录时「加载最新资料」自动先重建运行目录；修复 `catalog-loader.js` 的 `Promise.all` 快速失败立即重试竞态。
   - **工程与测试收尾（[ci-test-manifest.js](../scripts/ci-test-manifest.js)、[ci-contracts.test.js](../tests/ci-contracts.test.js)、[maintenance-sandbox.ts](../webapp/e2e/maintenance-sandbox.ts)、[isolated-webapp.js](../tests/isolated-webapp.js)、[import-claret-official-data.mjs](../scripts/import-claret-official-data.mjs)）**：收敛单一测试清单与用例级 Playwright 矩阵校验，隔离生产服务与维护页写入构建副本，使用 `realpathSync` 归一化维护沙箱路径并校验所有 `maintenanceSandbox` 用例登记，停用旧版克拉蕾导入器，清理 19 组无引用工作台旧样式。
 - 关键边界：不调整伤害公式、优化器搜索算法、人工维护目录数据、IndexedDB/备份存储格式、扫描器 1.0.53 清单与生产部署工作流；真实游戏扫描、Windows 系统提权、实机助手和在线展柜导入未实测。
-- 验证：见[本地全量回归与数值对照](refactoring-plan.md#log-0259)和[正式包与生产验收](refactoring-plan.md#log-0260)。
+- 验证：见[本地全量回归与数值对照](archive/refactoring-plan-through-2026-12-29.md#log-0259)和[正式包与生产验收](archive/refactoring-plan-through-2026-12-29.md#log-0260)。
 
 ## 2026-12-21 — 驱动盘优化条件与面板临界值
 
