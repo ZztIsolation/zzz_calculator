@@ -1,3 +1,11 @@
+// Apply only after both scorers agree and return finite results. Single-score
+// timings cannot measure the search branches lost by switching to maps.
+export function chooseScoreKernel(denseMs, mapMs, retried, keepSpecializedSearch) {
+    if (denseMs <= mapMs * 1.15) return "dense"
+    if (!retried) return "retry"
+    return keepSpecializedSearch ? "dense" : "map"
+}
+
 // A scalar score evaluates one candidate. A finite Release bound additionally
 // requires both a proof from the compiler and the combined-vector evaluator.
 export function fixedScoreCapabilities(baseCompiled, enabled, minimumCount) {

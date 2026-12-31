@@ -19,6 +19,7 @@ import {
     attachDeterministicDamageDisplay,
 } from "./panelNumbers.js"
 export { ceilPanelStatInteger, floorPanelStatInteger, ceilDamageDisplayInteger } from "./panelNumbers.js"
+import { compileLinearBound } from "./optimizer-linear-bound.js"
 import { evaluateFormulaExpression } from "./formulaEvaluator.js"
 import { buildGameIdIndex, compactGameIdMapping } from "./game-id-mapping.js"
 import { anomalyCritMultiplierForMode, anomalyDamageVariants, normalizeAnomalyCritMode, resolveAnomalyCritState, supportsAnomalyCrit } from "./anomalyCrit.js"
@@ -586,35 +587,53 @@ const BASE_PERCENT_STATS = new Set([
     "lacerationDmg",
 ])
 
-function roundNumbers(value) {
+function roundNumbers(value, roundedValues) {
     if (typeof value === "number") {
-        return Number(value.toFixed(12))
+        // Preserve toFixed's conversion of -0 to +0.
+        if (Number.isSafeInteger(value)) return value === 0 ? 0 : value
+        if (!roundedValues) return Number(value.toFixed(12))
+        const cached = roundedValues.get(value)
+        if (cached !== undefined) return cached
+        const rounded = Number(value.toFixed(12))
+        roundedValues.set(value, rounded)
+        return rounded
     }
 
     if (Array.isArray(value)) {
-        return value.map(item => roundNumbers(item))
+        return value.map(item => roundNumbers(item, roundedValues))
     }
 
     if (value && typeof value === "object") {
-        return Object.fromEntries(
-            Object.entries(value).map(([key, item]) => [key, roundNumbers(item)])
-        )
+        const result = {}
+        for (const key of Object.keys(value)) {
+            const rounded = roundNumbers(value[key], roundedValues)
+            if (key === "__proto__") {
+                Object.defineProperty(result, key, { value: rounded, enumerable: true, writable: true, configurable: true })
+            } else {
+                result[key] = rounded
+            }
+        }
+        return result
     }
 
     return value
 }
 
+// Only share numeric defaults. Per-calculation lists must remain independent.
+const EMPTY_BONUSES = Object.freeze(Object.fromEntries(BONUS_KEYS.map(key => [key, 0])))
+const EMPTY_COMBAT_BONUSES = Object.freeze({
+    ...EMPTY_BONUSES,
+    ...Object.fromEntries(COMBAT_BONUS_EXTRA_KEYS.map(key => [key, 0])),
+    ...Object.fromEntries(COMBAT_TARGET_BONUS_KEYS.map(key => [key, 0])),
+})
+const EMPTY_PANEL = Object.freeze(Object.fromEntries(OUTPUT_PANEL_KEYS.map(key => [key, 0])))
+
 function createBonusTotals() {
-    return Object.fromEntries(BONUS_KEYS.map(key => [key, 0]))
+    return { ...EMPTY_BONUSES }
 }
 
 function createCombatBonusTotals() {
-    const totals = {
-        ...createBonusTotals(),
-        ...Object.fromEntries(COMBAT_BONUS_EXTRA_KEYS.map(key => [key, 0])),
-        ...Object.fromEntries(COMBAT_TARGET_BONUS_KEYS.map(key => [key, 0])),
-        damageModifiers: [],
-    }
+    const totals = { ...EMPTY_COMBAT_BONUSES, damageModifiers: [] }
     Object.defineProperty(totals, "dynamicFormulas", {
         value: [],
         writable: true,
@@ -625,7 +644,7 @@ function createCombatBonusTotals() {
 }
 
 function createPanel() {
-    return Object.fromEntries(OUTPUT_PANEL_KEYS.map(key => [key, 0]))
+    return { ...EMPTY_PANEL }
 }
 
 function calculateAnomalyMastery(baseAnomalyMastery, anomalyMasteryPct = 0, anomalyMasteryFlat = 0) {
@@ -7562,9 +7581,13 @@ function calculateDamageResult({ catalog, agent, panel, outOfCombatPanel = panel
     const { events: rawSettledEvents, ember } = settleEmberResults(hits, emberPlan)
     const events = rawSettledEvents.map(attachDeterministicDamageDisplay)
     const decoratorHelpers = includeWhiteBox ? whiteBoxDecoratorHelpers() : null
+    // The rounded result is deep-copied, so shared intermediate rows cannot
+    // alias one another in the public result. Raw results skip row reuse.
+    const sources = includeWhiteBox ? { discs: new Map(), rows: whiteBoxContext.copyRows ? new Map() : null } : null
     const decoratedEvents = includeWhiteBox
         ? events.map(event => decorateWhiteBoxEvent(event, {
             ...whiteBoxContext,
+            sharedSources: sources,
             agents: catalog.agentsMap,
             statRules: catalog.statRules,
             bonusTotals,
@@ -9450,6 +9473,19 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
 
                 return {
                     base,
+                    // Share the fixed-set stat mapping with the bound compiler.
+                    linearPanel: {
+                        size: statCount, base, initial: basePanelStats,
+                        core: compiledCoreOutOfCombat, rupture: isRupture,
+                        bonus(key) {
+                            const index = BONUS_KEY_INDEX.get(key)
+                            const w = new Float64Array(statCount)
+                            for (const { statIndex, factor } of statTermsByBonusIndex[index] ?? []) {
+                                w[statIndex] += factor
+                            }
+                            return { offset: fixedBonusValues[index] ?? 0, w }
+                        },
+                    },
                     prepareCombinedStats,
                     bonusReaderForKey,
                     readHp,
@@ -11713,6 +11749,9 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 const ev = compiledEvents[i]
                 const dmgKey = OUTPUT_PANEL_KEYS[ev.damageIndex]
                 const resKey = OUTPUT_PANEL_KEYS[ev.resIgnoreIndex]
+                ev.kind = "direct"
+                ev.damageKey = dmgKey
+                ev.resIgnoreKey = resKey
                 ev.elementBonusReader = dmgKey ? fixedOutOfCombatTarget.bonusReaderForKey(dmgKey) : null
                 ev.cElementDmg = dmgKey ? denseCombatValue(fixedCombatValues, dmgKey) : 0
                 ev.resIgnoreBonusReader = !ev.resistanceFixedOne && resKey ? fixedOutOfCombatTarget.bonusReaderForKey(resKey) : null
@@ -11911,6 +11950,12 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             }
 
             return {
+                createLinearBound: !activeDynamicEntries.length && !hasInitialFormulas && !activeInitialEventFormulas.length
+                    ? () => compileLinearBound(fixedOutOfCombatTarget.linearPanel, compiledEvents, {
+                            cCritRate, cCritDmg, cAtkStatic, cAtkPctOut, cHpStatic, cHpPctOut,
+                            cPenFlat, cPenRatio, cDmgBonus, cAllResIgnore,
+                        }, conditionalStats)
+                    : null,
                 scoreObjectiveScalar,
                 scoreCombinedScalar(statValues = [], branchIndexedVector = null, suffixDenseVector = null, optimisticIndexedVector = null) {
                     return scoreObjectiveScalar(statValues, suffixDenseVector, branchIndexedVector, optimisticIndexedVector, false)
@@ -12888,6 +12933,39 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             }
 
             return {
+                // Bound dynamic anomaly crit by a full crit, and monotone
+                // proficiency-to-ATK conversions at the top of the stat box.
+                createLinearBound: activeDynamicFormulaEntries.length === dynamicPlan.eventAnomalyCritFormulas.length + dynamicPlan.atkFormulas.length
+                    && dynamicPlan.atkFormulas.every(f => f.sourceStat === "anomalyProficiency")
+                    && !hasInitialFormulas
+                    && !activeInitialEventFormulas.length && !needsRelease && !needsLuminescence
+                    && !dynamicCritSources.length && !dynamicReleaseDamageSources.length
+                    ? () => compileLinearBound(fixedOutOfCombatTarget.linearPanel, compiledEvents.map((event, index) => {
+                        if (event.kind === "direct") {
+                            return {
+                                ...event,
+                                staticPreFactor: event.imbuementMultiplier * event.finalDamageMultiplier
+                                    * event.stunMultiplier * event.damageScale * event.count,
+                            }
+                        }
+                        if (event.kind !== "anomaly" && event.kind !== "disorder") return event
+                        // The exact scorer keeps the true per-build conversion.
+                        const dynamicRate = dynamicPlan.eventAnomalyCritFormulas.some(f => f.hitByEvent[index])
+                        const crit = anomalyCritMultiplierForMode(
+                            dynamicRate ? 1 : event.anomalyCritRate, event.anomalyCritDmg, event.critMode, !event.isDisorder,
+                        )
+                        return {
+                            ...event,
+                            anomalyScale: event.effectiveBaseMultiplier * event.stunMultiplier
+                                * compiledDamageTarget.anomalyLevelMultiplier * event.anomalyDamageBonus
+                                * event.alienationMultiplier * crit * event.damageScale * event.count / 100,
+                        }
+                    }), {
+                            cCritRate, cCritDmg, cAtkStatic, cAtkPctOut, cHpStatic, cHpPctOut,
+                            cPenFlat, cPenRatio, cDmgBonus, cAllResIgnore,
+                            cDefStatic, cDefPctOut, cSheerForceFlat, cLacerationDmg, cApFlat, cApPerAm140,
+                        }, conditionalStats, sharpCritRateCap, dynamicPlan.atkFormulas)
+                    : null,
                 releaseIntervalBound: compiledEvents.some(event => event.isRelease),
                 scoreObjectiveScalar,
                 scoreCombinedScalar(statValues = [], branchIndexedVector = null, suffixDenseVector = null, optimisticIndexedVector = null) {
@@ -13000,6 +13078,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                                 optimisticIndexedVector,
                             )
                         : null,
+                    createLinearBound: fixedObjectiveKernel?.createLinearBound,
                     scoreObjectiveScalar: fixedObjectiveKernel?.scoreObjectiveScalar,
                     scoreCombinedScalar: fixedObjectiveKernel?.scoreCombinedScalar,
                     scoreUpperBoundScalar: fixedObjectiveKernel?.scoreUpperBoundScalar,
@@ -13531,7 +13610,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 buffModifiers: activeBuffModifiers,
                 emberActiveCinemaLevels,
             },
-            whiteBoxContext: { activeEffects, outOfCombat, agent, wEngine, wEngines: catalog.wEnginesMap, driveDiscs, driveDiscSets },
+            whiteBoxContext: { copyRows: round !== false, activeEffects, outOfCombat, agent, wEngine, wEngines: catalog.wEnginesMap, driveDiscs, driveDiscSets },
         })
 
         const result = {
@@ -13557,7 +13636,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             damage,
         }
 
-        return round === false ? result : roundNumbers(result)
+        return round === false ? result : roundNumbers(result, new Map())
     }
 
     return {
