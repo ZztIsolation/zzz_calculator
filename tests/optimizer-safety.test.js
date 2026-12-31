@@ -4,8 +4,10 @@ import { loadCalculatorContext } from "../backend/calculator.js"
 import { optimizeDriveDiscs, optimizeDriveDiscsAsync } from "../backend/driveDiscOptimizer.js"
 import { recommendedCases, safetyCases } from "./fixtures/optimizer-safety-cases.js"
 import { enumerateTopTen, assertOracleResult } from "./fixtures/optimizer-oracle.js"
+import { checkLinearSearch } from "./fixtures/optimizer-linear.js"
 
 const catalog = await loadCalculatorContext(fileURLToPath(new URL("../", import.meta.url)))
+await checkLinearSearch(catalog)
 const cases = [...safetyCases(catalog), ...recommendedCases(catalog)]
 let workers = 0
 let combinations = 0

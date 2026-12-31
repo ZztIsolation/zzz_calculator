@@ -946,16 +946,27 @@ function buildWhiteBoxSourceGroups(sources = [], rowMeta, context = {}) {
     }
 }
 
-function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = {}, panel = {}, ...sourceContext } = {}, rawHelpers) {
+// Only these rows have no input or target-specific contribution. Skill
+// modifiers are matched before reuse and must have identical object identity.
+const SHARED_PANEL_ROWS = new Set([
+    "basis.atk", "basis.def", "basis.anomalyProficiency", "basis.sheerForceBreakdown",
+    "crit.ordinary", "crit.sharp", "bonus.damage", "bonus.ordinary", "target.anomalyProficiency",
+])
+
+function whiteBoxRowSources(rowMeta, event, sourceContext, helpers) {
+    const { activeEffects = [], bonusTotals = {}, panel = {} } = sourceContext
     if (!rowMeta) return { sources: [], sourceGroups: [] }
-    const helpers = normalizedWhiteBoxHelpers(rawHelpers)
-    sourceContext = { ...sourceContext, panel, bonusTotals, activeEffects }
+
     if (rowMeta.key === "target.defense" && event.kind === "sheer") return { sources: [], sourceGroups: [] }
     if (rowMeta.key === "target.resistance" && event.damageElement === "lumiflux") return { sources: [], sourceGroups: [] }
     const isRelease = event?.settlementType === "release"
     const isFrozenRelease = isRelease && Boolean(sourceContext.frozen)
     const frozenName = String(sourceContext.frozenAgentName ?? "外部施加者")
-    const sourceByKey = whiteBoxSourceContext(activeEffects, sourceContext, helpers.localizedName)
+    // The calculator shares these inputs only between rows of a single
+    // damage result. A frozen release can supply a different panel.
+    const shared = isRelease || isFrozenRelease ? null : sourceContext.sharedSources
+    const sourceByKey = shared?.byKey ?? whiteBoxSourceContext(activeEffects, sourceContext, helpers.localizedName)
+    if (shared) shared.byKey = sourceByKey
     const rawSources = []
     const seen = new Set()
     let insertCounter = 0
@@ -1038,6 +1049,20 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
         modifierKinds.delete("stunDmgMultiplierBonus")
     }
 
+    const reuse = shared?.rows && SHARED_PANEL_ROWS.has(rowMeta.key)
+        && !event.buildupContributors?.length && !sourceContext.modifiersOnly
+    let matchedRow, cacheKey
+    if (reuse) {
+        cacheKey = rowMeta.key + ":" + element
+        matchedRow = []
+        for (const kind of modifierKinds) {
+            if (kind) matchedRow.push(...helpers.matchingDamageModifiers(bonusTotals, event, kind))
+        }
+        const previous = shared.rows.get(cacheKey)
+        if (previous && previous.matched.length === matchedRow.length
+            && matchedRow.every((item, i) => item === previous.matched[i])) return previous.result
+    }
+
     const collectLocalPanel = !sourceContext.modifiersOnly && !isFrozenRelease
     if (collectLocalPanel) {
         if (isCustomPanel && rowMeta.key === "basis.danOutOfCombatAtk") {
@@ -1059,22 +1084,29 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
                 )
             }
         } else {
-            const panelSources = isCustomPanel
+            const panelSources = shared?.panelSources ?? (isCustomPanel
                 ? [...(activeEffects ?? [])]
                 : [
                     ...(sourceContext.outOfCombat?.appliedEffects ?? []),
                     ...(activeEffects ?? []),
                 ]
+            )
+            if (shared && !shared.panelSources) {
+                shared.panelSources = panelSources
+                shared.contributions = new Map()
+            }
             for (const source of panelSources) {
                 const sourceStats = source.resolvedStats ?? source.stats ?? []
-                const ruleOccurrences = new Map()
-                for (const stat of sourceStats) {
-                    const contribution = whiteBoxPanelContribution(
-                        stat,
-                        sourceContext,
-                        Array.isArray(source.resolvedStats) || source.scope === "outOfCombat",
-                        helpers,
-                    )
+                let ruleOccurrences
+                const resolved = Array.isArray(source.resolvedStats) || source.scope === "outOfCombat"
+                let projected = shared?.contributions.get(source)
+                if (!projected) {
+                    projected = sourceStats.map(stat => whiteBoxPanelContribution(stat, sourceContext, resolved, helpers))
+                    shared?.contributions.set(source, projected)
+                }
+                for (let i = 0; i < sourceStats.length; i++) {
+                    const stat = sourceStats[i]
+                    const contribution = projected[i]
                     const contributionStat = contribution?.stat ?? stat?.stat
                     if (!panelStats.includes(contributionStat) && !modifierKinds.has(stat?.stat)) continue
                     const contributionItem = contribution?.displayValue
@@ -1088,6 +1120,7 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
                     }
                     const targetKey = panelStats.includes(contributionStat) ? contributionStat : stat.stat
                     const occKey = `${stat?.id ?? targetKey}:${targetKey}`
+                    ruleOccurrences ??= new Map()
                     const occ = (ruleOccurrences.get(occKey) ?? 0) + 1
                     ruleOccurrences.set(occKey, occ)
                     addSource(
@@ -1131,7 +1164,10 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
                 for (const contribution of whiteBoxBasePanelSources(sourceContext, panelStats, helpers)) {
                     addSource(contribution.source, contribution.item, contribution.value, contribution.stat, "buff")
                 }
-                for (const contribution of whiteBoxDriveDiscSources(sourceContext, panelStats, helpers)) {
+                const key = shared && JSON.stringify(panelStats)
+                const discSources = shared?.discs.get(key) ?? whiteBoxDriveDiscSources(sourceContext, panelStats, helpers)
+                if (shared) shared.discs.set(key, discSources)
+                for (const contribution of discSources) {
                     addSource(contribution.source, contribution.item, contribution.value, contribution.stat, "buff", {
                         sortSubOrder: contribution.sortSubOrder ?? 0,
                     })
@@ -1236,8 +1272,9 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
     }
 
     const collectModifiers = (totals, targetEvent, lookupSourceByKey, fallbackSourcePrefix = "") => {
-        const matched = [...modifierKinds].filter(Boolean)
+        const matched = matchedRow ?? [...modifierKinds].filter(Boolean)
             .flatMap(kind => helpers.matchingDamageModifiers(totals, targetEvent, kind))
+        if (!matched.length) return
         const imbuementMax = Math.max(0, ...matched.filter(item => item.kind === "imbuementDmgBonus").map(item => item.value))
         const selectedImbuement = matched.find(item => item.kind === "imbuementDmgBonus" && item.value === imbuementMax)
         const stunFloorMax = Math.max(0, ...matched.filter(item => item.kind === "stunDmgMultiplierBonusFloorAlways").map(item => item.value))
@@ -1355,7 +1392,9 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
     }
 
     const merged = mergeWhiteBoxSources(rawSources, sourceContext, helpers.localizedName)
-    return buildWhiteBoxSourceGroups(merged, rowMeta, sourceContext)
+    const result = buildWhiteBoxSourceGroups(merged, rowMeta, sourceContext)
+    if (reuse) shared.rows.set(cacheKey, { matched: matchedRow, result })
+    return result
 }
 
 export function decorateWhiteBoxRows(rows = [], event, context = {}, rawHelpers) {
@@ -1433,6 +1472,7 @@ export function decorateWhiteBoxEvent(event, context = {}, rawHelpers) {
     const snapshot = isRelease ? (event.panelSnapshot?.sourceSnapshot ?? null) : null
     let rowContext = { ...context, result: event }
     if (isRelease) {
+        rowContext.sharedSources = null
         const triggerOutOfCombatPanel = context.outOfCombatPanel ?? context.panel
         const triggerBonusTotals = helpers.releaseOnlyBonusTotals(context.bonusTotals ?? {})
         if (snapshot) {

@@ -175,11 +175,16 @@ export function sharpCritBreakdown({
         lacerationCrit: deterministicLacerationCrit,
     }
     return {
-        ...critRate,
-        ...laceration,
-        // Keep the two domains explicit; both helper results have a `value`
-        // field, and the public breakdown uses `value` for laceration damage.
+        panelCritRate: critRate.panelCritRate,
+        skillTargetedCritRateBonus: critRate.skillTargetedCritRateBonus,
+        rawInCombatCritRate: critRate.rawInCombatCritRate,
+        effectiveCritRate: critRate.effectiveCritRate,
+        Csharp: critRate.Csharp,
+        cap: critRate.cap,
+        base: laceration.base,
+        bonus: laceration.bonus,
         value: laceration.value,
+        panelLacerationDmg: laceration.panelLacerationDmg,
         lacerationValue: laceration.value,
         p1,
         p2,

@@ -3,6 +3,7 @@ import { RESULT_LIMIT } from "./optimizer-ranking.js"
 export const MULTI_SET_SUM_METRIC_KEYS = [
     "estimatedCombinationCount",
     "enumerationPlanCount",
+    "linearBoundPlans",
     "evaluated",
     "scoredCombinationCount",
     "processedCombinationCount",
