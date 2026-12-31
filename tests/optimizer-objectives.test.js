@@ -698,7 +698,7 @@ for (const id of [
 ]) {
     const agent = catalog.agentsMap.get(id)
     const expected = id === "kafka"
-        ? { 4: ["anomalyProficiency", "atkPct"], 5: ["electricDmg", "penRatio", "atkPct"], 6: ["energyRegen", "anomalyMastery", "atkPct"] }
+        ? { 4: ["anomalyProficiency", "atkPct"], 5: ["electricDmg", "penRatio", "atkPct"], 6: ["energyRegen"] }
         : {
             rina: { 4: [], 5: ["penRatio"], 6: [] },
             youye: { 4: [], 5: [], 6: ["anomalyMastery"] },
@@ -1106,7 +1106,7 @@ assert.ok(caesarRes.results[1].driveDiscs.some(d => d.id === "ck6-imp-lo"), "cae
 assert.ok(caesarTop.objectiveValues.impact > caesarRes.results[2].objectiveValues.impact,
     `caesar top1 impact (${caesarTop.objectiveValues.impact}) beats non-max impact rank 3 (${caesarRes.results[2].objectiveValues.impact})`)
 
-// 11e. Kafka: default mode ("damage") picks slot-6 atkPct/AM; switching to priority picks ER >= 2.88 then damage
+// 11e. Kafka: default ER slot 6, preserved manual choices and optional ER 2.88 priority.
 const kafkaStore = makeStore([
     makeDisc("kf1", 1, "chaos_jazz", { stat: "hpFlat", value: 2200 }, [
         { stat: "atkPct", value: 6 }, { stat: "anomalyProficiency", value: 18 }, { stat: "critRate", value: 2.4 }, { stat: "defFlat", value: 15 },
@@ -1157,17 +1157,23 @@ const kafkaBaseInput = {
     settings: {
         fourPieceSetIds: ["chaos_jazz", "freedom_blues", "zzz_wiki_2116"],
         twoPieceSetIds: [],
-        mainStatLimits: { "4": ["anomalyProficiency"], "5": ["electricDmg"], "6": ["energyRegen", "anomalyMastery", "atkPct"] },
         minimums: {},
     },
 }
 const kafkaDefaultRes = assertExactLegacyParity("kafka default (damage)", kafkaStore, kafkaBaseInput)
+const kafkaManualRes = assertExactLegacyParity("kafka saved slot 6 choices", kafkaStore, {
+    ...kafkaBaseInput,
+    settings: { ...kafkaBaseInput.settings, mainStatLimits: { 6: ["energyRegen", "anomalyMastery", "atkPct"] } },
+})
 const kafkaPriorityRes = assertExactLegacyParity("kafka priority (ER 2.88)", kafkaStore, {
     ...kafkaBaseInput,
     settings: { ...kafkaBaseInput.settings, objectiveMode: "priority", optimizationPriorities: kafkaRec },
 })
-assert.ok(!kafkaDefaultRes.results[0].driveDiscs.some(d => d.id.startsWith("kf6-er")),
-    "kafka default damage mode skips ER slot 6 in favor of atkPct/anomalyMastery")
+assert.ok(kafkaDefaultRes.results.every(r => r.driveDiscIdsBySlot[6].startsWith("kf6-er")),
+    "kafka inherits only ER for slot 6")
+assert.equal(kafkaManualRes.results[0].driveDiscIdsBySlot[6], "kf6-atk")
+assert.ok(kafkaManualRes.results[0].score > kafkaDefaultRes.results[0].score,
+    "manual slot 6 choices can favor ATK on a fixed rotation")
 assert.ok(kafkaDefaultRes.results[0].data.outOfCombat.panel.energyRegen < 2.88,
     `kafka default top1 ER < 2.88 (got ${kafkaDefaultRes.results[0].data.outOfCombat.panel.energyRegen})`)
 assert.ok(kafkaPriorityRes.results[0].objectiveValues.energyRegen >= 2.88 - 1e-9,
