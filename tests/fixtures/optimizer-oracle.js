@@ -64,9 +64,11 @@ export function enumerateTopTen(sample) {
     const { fourPieceSetIds, twoPieceSetIds, mainStatLimits, minimums, minimumPercentUnit } = input.settings
     const slots = Array.from({ length: 6 }, (_, i) => store.driveDiscs.filter(d => {
         const allowed = mainStatLimits[i + 1]
+        // A reservation takes precedence over a stale exclusion on an imported disc.
+        const reserved = String(d.reservedForAgentId ?? "").trim()
         return d.partition === i + 1 && (d.ownerId ?? "default") === (input.ownerId ?? "default")
-            && (!d.reservedForAgentId || d.reservedForAgentId === input.agentId)
-            && !d.excludedForAgentIds?.includes(input.agentId)
+            && (reserved ? reserved === input.agentId
+                : !d.excludedForAgentIds?.some(id => String(id).trim() === input.agentId))
             && (!allowed?.length || allowed.includes(d.mainStat.stat))
     }))
     const rows = []
@@ -103,6 +105,7 @@ export function enumerateTopTen(sample) {
     if (sample.expectedCombinations != null) assert.equal(combinations, sample.expectedCombinations, label)
     const top = rows.sort(compareRows).slice(0, 10)
     assert.equal(top.length, sample.expectedCount, label + " ordinary count")
+    if (sample.expectedFirstSlotIds) assert.deepEqual(top.map(row => row.ids[0]), sample.expectedFirstSlotIds, label)
     if (sample.expectedFirstId != null) assert.equal(top[0].ids[0], sample.expectedFirstId, label + " first disc")
     if (sample.expectedSecondSlotSix != null) assert.equal(top[1].ids[5], sample.expectedSecondSlotSix, label + " runner-up")
     if (sample.expectedScore != null) assertClose(top[0].score, sample.expectedScore, label + " reference damage", 1e-6)
@@ -119,6 +122,8 @@ export function assertOracleResult(actual, oracle, label) {
     assert.equal(actual.metrics.strictExact, true, label)
     assert.equal(actual.metrics.estimatedCombinationCount, oracle.combinations, label + " legal space")
     assert.equal(actual.metrics.processedCombinationCount, oracle.combinations, label + " accounted combinations")
+    assert.equal(actual.metrics.scoredCombinationCount + actual.metrics.prunedBySuperBound,
+        oracle.combinations, label + " scored + pruned")
     assert.equal(actual.results.length, oracle.top.length, label + " result count")
     oracle.top.forEach((expected, i) => {
         const row = actual.results[i]

@@ -59,7 +59,7 @@ export function ownerScopedStore(store, ownerId = store?.currentOwnerId) {
 }
 
 export function currentOwnerId(store) {
-    return getCurrentOwnerId(store, modelOptions())
+    return getCurrentOwnerId(store)
 }
 
 export function normalizeScannerExport(input, options = {}) {

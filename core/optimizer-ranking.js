@@ -103,3 +103,15 @@ export function compareTopResult(left, right) {
     if (Math.abs(b - a) > scoreTieEpsilon(a, b)) return b - a
     return rankingScore(b) - rankingScore(a) || compareStable(left, right)
 }
+
+// No cutoff exists until the list is full. In priority mode the entire
+// ranking vector, not the damage of this row, is the threshold to beat.
+export function topResultCutoff(results) {
+    return results.length >= RESULT_LIMIT ? results[results.length - 1] : null
+}
+
+export function insertTopResult(results, candidate) {
+    results.push(candidate)
+    results.sort(compareTopResult)
+    if (results.length > RESULT_LIMIT) results.length = RESULT_LIMIT
+}

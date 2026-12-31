@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { chooseScoreKernel } from "../../core/fixed-score-capabilities.js"
+import { compileFixedScoreBound } from "../../core/optimizer-linear-bound.js"
 import { createInCombatPanelCalculator } from "../../core/calculator-core.js"
 import { optimizeDriveDiscs, optimizeDriveDiscsAsync } from "../../backend/driveDiscOptimizer.js"
 import { createDriveDiscOptimizerRuntime, OptimizerCancelledError } from "../../core/driveDiscOptimizer-core.js"
@@ -40,7 +41,7 @@ function checkPlanes(catalog, input) {
     })
     const counts = new Int16Array([6])
     const kernel = target.compileForSetCounts(counts)
-    const build = kernel.createLinearBound?.()
+    const build = compileFixedScoreBound(kernel.fixedScore)
     assert.ok(build, input.agentId)
     // Clamping a negative panel value before a skill-specific bonus can
     // differ from clamping the sum. Keep both cases off the linear path.
@@ -58,7 +59,7 @@ function checkPlanes(catalog, input) {
     }).compileDensePanelScoreTarget({
         statIds, setIds: [setId], candidateStatIndexes: statIds.map((_, i) => i),
     })
-    assert.ok(!negative.compileForSetCounts(counts)?.createLinearBound?.())
+    assert.equal(compileFixedScoreBound(negative.compileForSetCounts(counts)?.fixedScore), null)
     const min = new Float64Array(statIds.length)
     const max = Float64Array.of(60, 70, 80, 210, 240, 110, 400)
     for (const saturated of [false, true]) {
@@ -74,6 +75,33 @@ function checkPlanes(catalog, input) {
                 }
             }
         }
+    }
+}
+
+function checkAnomalyBound(catalog, input, event) {
+    // A missing multiplier can preserve the order of every score yet lower the
+    // bound enough to drop a winning branch. Check the bound itself.
+    const panel = createInCombatPanelCalculator(catalog, {
+        ...input,
+        damage: { events: [{ ...event, stunned: true, count: 2, damageRatioPct: 137 }] },
+    })
+    const statIds = ["atkFlat", "anomalyProficiency", "iceDmg"]
+    const target = panel.compileDensePanelScoreTarget({ statIds, setIds: [setId], candidateStatIndexes: [0, 1, 2] })
+    const counts = Int16Array.of(6)
+    const kernel = target.compileForSetCounts(counts)
+    const build = compileFixedScoreBound(kernel.fixedScore)
+    assert.ok(build, event.settlementType)
+    const min = Float64Array.of(0, 0, 0)
+    const max = Float64Array.of(95, 90, 30)
+    const ref = Float64Array.of(38, 36, 15)
+    const plane = build(min, max, ref)
+    assert.ok(plane, event.settlementType)
+    for (const x of [min, ref, max]) {
+        const exact = target.scoreDense(x, counts).finalDamage
+        const fixed = kernel.scoreObjectiveScalar(x).finalDamage
+        const upper = Math.exp(x.reduce((v, stat, i) => v + stat * plane.w[i], plane.offset))
+        assert.ok(exact > 0 && Math.abs(fixed - exact) <= 1e-8, event.settlementType)
+        assert.ok(upper >= exact, `${event.settlementType}: ${upper} vs ${exact}`)
     }
 }
 
@@ -95,6 +123,7 @@ async function checkMixedDamage(catalog, store) {
     for (const type of ["attribute", "disorder"]) {
         const event = input.damage.events.find(e => e.kind === "anomaly" && e.settlementType === type)
         assert.ok(event)
+        checkAnomalyBound(catalog, input, event)
         await checkAgainstEnumeration(catalog, mixed, { ...input, damage: { events: [event] } })
     }
 
@@ -126,13 +155,22 @@ async function checkMixedDamage(catalog, store) {
 }
 
 async function checkAgainstEnumeration(catalog, store, input, { enabled = true, expectPruning = false } = {}) {
+    // Legacy shares candidate selection and ranking with the linear search.
+    // Check the pruned rotations against ordinary calculations as well.
+    const label = input.agentId + " linear search"
+    const oracle = expectPruning && enumerateTopTen({
+        catalog, store, input, label, expectedCombinations: 1024, expectedCount: 10,
+    })
     const reference = optimizeDriveDiscs(catalog, store, {
         ...input, settings: { ...input.settings, algorithm: "exact-legacy" },
     })
     for (const run of [optimizeDriveDiscs, optimizeDriveDiscsAsync]) {
         const actual = await run(catalog, store, input)
         assert.equal(actual.metrics.linearBoundPlans, enabled ? 1 : 0, input.agentId)
-        if (expectPruning) assert.ok(actual.metrics.prunedBySuperBound > 0)
+        if (expectPruning) {
+            assert.ok(actual.metrics.prunedBySuperBound > 0, label)
+            assertOracleResult(actual, oracle, label)
+        }
         assert.equal(actual.metrics.processedCombinationCount, 1024)
         assert.deepEqual(actual.results, reference.results)
         assert.deepEqual(actual.error, reference.error)

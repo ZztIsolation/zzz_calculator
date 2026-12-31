@@ -204,6 +204,9 @@ export function safetyCases(catalog) {
         const store = robinStore(4, 1)
         store.driveDiscs[0].reservedForAgentId = "nicole"
         store.driveDiscs[1].excludedForAgentIds = ["robin"]
+        // This disc remains available to Robin even if an old exclusion is present.
+        store.driveDiscs[2].reservedForAgentId = "robin"
+        store.driveDiscs[2].excludedForAgentIds = ["robin"]
         cases.push({
             label: "scarce inventory minimum " + minHp, catalog, store, input,
             targets: { hp: 99999 }, expectedCount: count, expectedCombinations: 3,

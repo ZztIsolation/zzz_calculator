@@ -171,6 +171,38 @@ const fingerprintBefore = driveDiscOptimizationInventoryFingerprint(baseStore, {
 const fingerprintAfter = driveDiscOptimizationInventoryFingerprint(excluded.nextStore, { ownerId: "default", agentId: "agent-a" })
 assert.notEqual(fingerprintBefore, fingerprintAfter)
 
+// A saved fingerprint must still match after resolving a set alias, old Enka units
+// and an invalid current owner. Never trust a cached fingerprint after a live edit.
+{
+    const legacyDisc = disc("legacy", "alt", 4, {
+        setId: "scanner-set-old", setName: "旧套装", source: { type: "enka-showcase" },
+        mainStat: { stat: "critRate", mode: "pct", value: 0.24 },
+        subStats: [{ stat: "critDmg", mode: "pct", value: 480 }],
+        reservedForAgentId: " beta ", excludedForAgentIds: ["gamma", "alpha", "beta", "alpha"],
+        contentFingerprint: "stale",
+    })
+    const store = { owners: [{ id: "alt" }, { id: "default" }], currentOwnerId: "missing", driveDiscs: [legacyDisc] }
+    const options = { setAliases: { "旧套装": { id: "woodpecker_electro", name: { zhCN: "啄木鸟电音" } } } }
+    const fingerprint = () => driveDiscOptimizationInventoryFingerprint(store, { agentId: " agent-a " }, options)
+    const saved = "cb629ec81d67" // Pre-change value from 2c31d54.
+    assert.equal(fingerprint(), saved)
+    assert.equal(legacyDisc.subStats[0].value, 480)
+    legacyDisc.subStats[0].value = 960
+    assert.notEqual(fingerprint(), saved)
+    legacyDisc.subStats[0].value = 480
+    legacyDisc.excludedForAgentIds = ["alpha", "gamma"]
+    assert.equal(fingerprint(), saved)
+    legacyDisc.reservedForAgentId = null
+    assert.notEqual(fingerprint(), saved)
+}
+
+// A different owner's disc with the same ID should never need to be read.
+const otherOwner = disc("d1", "alt")
+Object.defineProperty(otherOwner, "subStats", { get() { throw new Error("unexpected cross-owner stat read") } })
+assert.equal(driveDiscOptimizationInventoryFingerprint({
+    ...baseStore, currentOwnerId: "alt", driveDiscs: [otherOwner, ...baseStore.driveDiscs.slice(0, 2).reverse()],
+}, { ownerId: "default", agentId: "agent-a" }), fingerprintBefore)
+
 const scannerPayload = [{
     "序号": 1,
     "名称": "啄木鸟电音",

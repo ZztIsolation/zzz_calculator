@@ -492,17 +492,21 @@ export function driveDiscUsageStateForAgent(disc, agentId) {
 }
 
 export function driveDiscOptimizationInventoryFingerprint(store, input = {}, options = {}) {
-    const normalized = normalizeInventoryStore(store, options)
-    const ownerId = String(input.ownerId ?? normalized.currentOwnerId ?? "default")
+    const ownerId = String(input.ownerId ?? currentOwnerId(store))
     const agentId = String(input.agentId ?? "").trim()
-    const driveDiscs = normalized.driveDiscs
-        .filter(disc => (disc.ownerId ?? "default") === ownerId)
-        .map(disc => ({
-            id: String(disc.id ?? ""),
-            contentFingerprint: disc.contentFingerprint ?? driveDiscContentFingerprint(disc, options),
-            reservedForAgentId: cleanReservedForAgentId(disc.reservedForAgentId),
-            excludedForAgentIds: normalizeExcludedForAgentIds(disc.excludedForAgentIds, disc.reservedForAgentId).sort(),
-        }))
+    // Recompute live content without rebuilding import history or identity fingerprints.
+    const driveDiscs = (Array.isArray(store?.driveDiscs) ? store.driveDiscs : [])
+        .filter(disc => (disc?.ownerId ?? "default") === ownerId)
+        .map(disc => {
+            const content = normalizeLegacyEnkaStatUnits(normalizeDriveDiscSetAlias(disc, options))
+            const reservedForAgentId = cleanReservedForAgentId(disc?.reservedForAgentId)
+            return {
+                id: String(disc?.id ?? ""),
+                contentFingerprint: driveDiscContentFingerprint(content, options),
+                reservedForAgentId,
+                excludedForAgentIds: normalizeExcludedForAgentIds(disc?.excludedForAgentIds, reservedForAgentId).sort(),
+            }
+        })
         .sort((left, right) => left.id.localeCompare(right.id))
     return hashWith(options, stableStringify({ ownerId, agentId, driveDiscs }))
 }
@@ -624,26 +628,27 @@ export function migrateDriveDiscSetAliases(store, options = {}) {
     return changed ? { ...store, driveDiscs } : store
 }
 
-export function normalizeInventoryStore(store, options = {}) {
-    const fallback = createEmptyInventoryStore()
-    const owners = Array.isArray(store?.owners) && store.owners.length
+function normalizeInventoryOwners(store) {
+    const owners = Array.isArray(store?.owners)
         ? store.owners
             .map(owner => ({
                 id: cleanOwnerId(owner.id),
                 label: String(owner.label ?? owner.name ?? owner.id ?? "").trim() || cleanOwnerId(owner.id),
             }))
             .filter(owner => owner.id)
-        : fallback.owners
+        : []
     const safeOwners = owners.length ? owners : [defaultOwner()]
     const currentOwnerId = safeOwners.some(owner => owner.id === store?.currentOwnerId)
         ? store.currentOwnerId
         : safeOwners[0].id
+    return { currentOwnerId, owners: safeOwners }
+}
 
+export function normalizeInventoryStore(store, options = {}) {
     return {
-        ...fallback,
+        ...createEmptyInventoryStore(),
         ...(store ?? {}),
-        currentOwnerId,
-        owners: safeOwners,
+        ...normalizeInventoryOwners(store),
         imports: Array.isArray(store?.imports) ? store.imports : [],
         driveDiscs: Array.isArray(store?.driveDiscs)
             ? store.driveDiscs.map(disc => withDriveDiscProvenance(
@@ -667,8 +672,8 @@ export function ownerScopedStore(store, ownerId = store?.currentOwnerId, options
     }
 }
 
-export function currentOwnerId(store, options = {}) {
-    return normalizeInventoryStore(store, options).currentOwnerId
+export function currentOwnerId(store) {
+    return normalizeInventoryOwners(store).currentOwnerId
 }
 
 function driveDiscForExport(disc, options = {}) {

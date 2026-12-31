@@ -1,4 +1,5 @@
 import { scoreTieEpsilon } from "./optimizer-ranking.js"
+import { recordBoundCheck, recordBoundPrune } from "./optimizer-metrics.js"
 
 // For each slot a single disc contributes all its stats together. Maximising
 // the dot product over real discs avoids combining incompatible stat maxima.
@@ -189,15 +190,14 @@ function boxesForPlan(groups, lists, parent) {
 
 // Synchronous and cooperative searches consume the same iterator. Return null
 // before doing any work to keep the original search as an exact fallback.
-export function linearSearch(plan, state, { cutoff, push, pop, evaluate, canMeetMinimums }) {
-    const build = plan.specializedScoreKernel?.linearBound
-    if (!build || plan.orderedSlots.length !== 6 || !Number.isFinite(limit(cutoff()))) return null
-    const size = state.statIds.length
+export function linearSearch(orderedSlots, build, {
+    size, cache, metrics, cutoff, atGlobalCutoff, push, pop, evaluate, canMeetMinimums,
+}) {
+    if (!build || orderedSlots.length !== 6 || !Number.isFinite(limit(cutoff()))) return null
     // Ordered slot entries are shared by many masks in one search.
     // Cache only the immutable input lists. Ranking always copies the items.
-    const cache = state.linearSlotCache ??= new WeakMap()
     const lists = [], groups = []
-    for (const slot of plan.orderedSlots) {
+    for (const slot of orderedSlots) {
         let entry = cache.get(slot)
         if (!entry) {
             const grouped = slot.groups.map(g => g.discs.map((disc, i) => ({
@@ -213,18 +213,15 @@ export function linearSearch(plan, state, { cutoff, push, pop, evaluate, canMeet
     }
     const parent = fit(lists, size, build, limit(cutoff()))
     if (!parent) return null
-    const metrics = state.metrics
     metrics.linearBoundPlans = (metrics.linearBoundPlans ?? 0) + 1
     let remaining = 256
     let threshold = limit(cutoff())
     function prune(n) {
-        metrics.prunedBySuperBound += n
-        metrics.prunedByUpperBound += n
-        if (Number.isFinite(state.globalCutoffScore) && state.globalCutoffScore >= cutoff()) metrics.prunedByGlobalCutoff += n
+        recordBoundPrune(metrics, n)
+        if (atGlobalCutoff()) metrics.prunedByGlobalCutoff += n
     }
     function* run() {
-        metrics.superBoundChecks++
-        metrics.upperBoundChecks++
+        recordBoundCheck(metrics)
         if (parent.upper < threshold) {
             prune(count(lists))
             return
@@ -265,8 +262,7 @@ export function linearSearch(plan, state, { cutoff, push, pop, evaluate, canMeet
                 remaining = 256
                 threshold = limit(cutoff())
             }
-            metrics.upperBoundChecks++
-            metrics.superBoundChecks++
+            recordBoundCheck(metrics)
             const d = items[i]
             if (a + d.a + tailA < threshold) {
                 prune(rest * (items.length - i))
@@ -276,19 +272,18 @@ export function linearSearch(plan, state, { cutoff, push, pop, evaluate, canMeet
                 prune(rest)
                 continue
             }
-            push(state, d.disc, d.vec, d.set)
+            push(d.disc, d.vec, d.set)
             try {
                 if (depth === 5) {
                     evaluate()
                     threshold = limit(cutoff())
                 } else if (canMeetMinimums && !canMeetMinimums(depth + 1)) {
-                    metrics.prunedBySuperBound += rest
-                    metrics.prunedByUpperBound += rest
+                    recordBoundPrune(metrics, rest)
                 } else {
                     yield* walk(slots, depth + 1, a + d.a, b + d.b)
                 }
             } finally {
-                pop(state, d.vec, d.set)
+                pop(d.vec, d.set)
             }
         }
     }

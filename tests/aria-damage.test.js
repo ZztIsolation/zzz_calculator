@@ -377,6 +377,30 @@ assert.equal(releaseWhiteBoxRows.find(row => row.label === "原异常单次倍�
 assert.equal(releaseWhiteBoxRows.find(row => row.label === "异放最终倍率")?.key, "skill.releaseMultiplier")
 assert.equal(releaseConversionRow?.summary, false, "Release conversion source should stay in the detail rows")
 
+// Synthetic trigger outside the catalog allowlist exercises both generic panel readers.
+const inCombatReleaseAgent = structuredClone(agent)
+inCombatReleaseAgent.anomalyReleaseProfiles[0].expression = {
+    kind: "triggerStat",
+    panel: "inCombat",
+    stat: "critRate",
+    unit: "raw",
+}
+const inCombatReleaseCalc = createInCombatPanelCalculator(
+    catalogWithAria(inCombatReleaseAgent),
+    releaseInput({ manualStats: [{ stat: "critRate", value: 0.5, mode: "flat" }] }),
+)
+const inCombatReleaseTarget = inCombatReleaseCalc.compileDensePanelScoreTarget({ statIds: ["critRate"], setIds: [] })
+const inCombatReleaseKernel = inCombatReleaseTarget.compileForSetCounts([])
+assert.equal(inCombatReleaseKernel.releaseIntervalBound, true)
+for (const values of [Float64Array.of(0), Float64Array.of(0.1)]) {
+    // Both scalar calls reuse the same result object.
+    const expected = inCombatReleaseTarget.scoreDense(values, []).finalDamage
+    const exact = inCombatReleaseKernel.scoreObjectiveScalar(values).finalDamage
+    const upper = inCombatReleaseKernel.scoreUpperBoundScalar(values).finalDamage
+    approx(exact, expected, "fixed release should include the in-combat trigger bonus")
+    assert.ok(Number.isFinite(upper) && upper >= exact, "release upper bound must cover the exact score")
+}
+
 const legacyReleaseEvent = {
     ...agent.defaultCalculationConfig.events[0],
     settlementType: "attribute",

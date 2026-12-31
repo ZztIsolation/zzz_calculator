@@ -1,4 +1,5 @@
 import { SHEER_FORCE_ATK_RATIO, SHEER_FORCE_HP_RATIO } from "./panelNumbers.js"
+import { anomalyCritMultiplierForMode } from "./anomalyCrit.js"
 
 // For a fixed set, each stat is a constant plus a weighted sum of disc stats.
 // Offsets and weights must be nonnegative before replacing rounded stats by
@@ -52,6 +53,46 @@ function critLogPlane(lo, hi, lowY, highY, p, y, cap, saturated) {
         check((1 + d) / (2 * b))
     }
     return [offset, b, g]
+}
+
+// Only a fixed set can supply the affine panel and the per-event constants.
+// Keep eligibility and optimistic substitutions out of the exact scorers.
+export function compileFixedScoreBound(score) {
+    if (!score?.panel || score.initialFormulas.length || score.hasInitialEventFormulas) return null
+    const { panel, events, combat, conditionalStats, dynamicFormulaCount, dynamicPlan } = score
+    const { cCritRate, cCritDmg, cAtkStatic, cAtkPctOut, cHpStatic, cHpPctOut,
+        cPenFlat, cPenRatio, cDmgBonus, cAllResIgnore } = combat
+    const common = { cCritRate, cCritDmg, cAtkStatic, cAtkPctOut, cHpStatic, cHpPctOut,
+        cPenFlat, cPenRatio, cDmgBonus, cAllResIgnore }
+    if (events.every(event => event.kind === "direct")) {
+        return dynamicFormulaCount ? null : compileLinearBound(panel, events, common, conditionalStats)
+    }
+
+    // A dynamic anomaly rate is at most 100%. The only other supported
+    // conversion is monotone proficiency -> ATK, evaluated at the box maximum.
+    const { atkFormulas, eventAnomalyCritFormulas } = dynamicPlan
+    if (dynamicFormulaCount !== eventAnomalyCritFormulas.length + atkFormulas.length
+        || atkFormulas.some(f => f.sourceStat !== "anomalyProficiency")
+        || events.some(event => event.isRelease || event.isLuminescence)) return null
+    // Mirror the fixed factors of compileFixedNonDirectObjectiveKernel. A new
+    // multiplier must be covered here or keep the event off the linear path.
+    const boundedEvents = events.map((event, index) => {
+        if (event.kind !== "anomaly" && event.kind !== "disorder") return event
+        const dynamicRate = eventAnomalyCritFormulas.some(f => f.hitByEvent[index])
+        const crit = anomalyCritMultiplierForMode(
+            dynamicRate ? 1 : event.anomalyCritRate, event.anomalyCritDmg, event.critMode, !event.isDisorder,
+        )
+        return {
+            ...event,
+            anomalyScale: event.effectiveBaseMultiplier * event.stunMultiplier
+                * score.anomalyLevelMultiplier * event.anomalyDamageBonus
+                * event.alienationMultiplier * crit * event.damageScale * event.count / 100,
+        }
+    })
+    const { cDefStatic, cDefPctOut, cSheerForceFlat, cLacerationDmg, cApFlat, cApPerAm140 } = combat
+    return compileLinearBound(panel, boundedEvents, {
+        ...common, cDefStatic, cDefPctOut, cSheerForceFlat, cLacerationDmg, cApFlat, cApPerAm140,
+    }, conditionalStats, score.sharpCritRateCap, atkFormulas)
 }
 
 export function compileLinearBound(panel, events, combat, conditions, sharpCap = 2, atkFormulas = []) {
