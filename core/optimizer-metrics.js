@@ -1,5 +1,18 @@
 import { RESULT_LIMIT } from "./optimizer-ranking.js"
 
+// Generic and linear traversal report the same checks and the same number of
+// excluded physical combinations. Subtotals describe why a branch was skipped.
+export function recordBoundCheck(metrics, count = 1) {
+    metrics.superBoundChecks += count
+    metrics.upperBoundChecks += count
+}
+
+export function recordBoundPrune(metrics, count, kind) {
+    metrics.prunedBySuperBound += count
+    metrics.prunedByUpperBound += count
+    if (kind === "chunk") metrics.prunedByChunkBound += count
+}
+
 export const MULTI_SET_SUM_METRIC_KEYS = [
     "estimatedCombinationCount",
     "enumerationPlanCount",

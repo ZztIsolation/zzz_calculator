@@ -1,5 +1,9 @@
 import { linearSearch } from "./optimizer-linear-search.js"
-import { RESULT_LIMIT, SCORE_TIE_EPSILON, scoreTieEpsilon, sourceOrder, stableDiscSignature, compareSignature, compareStableDiscs, compareTopResult, compareRankingVectors, compareUpperBoundScalar } from "./optimizer-ranking.js"
+import { compileFixedScoreBound } from "./optimizer-linear-bound.js"
+import {
+    RESULT_LIMIT, SCORE_TIE_EPSILON, scoreTieEpsilon, sourceOrder, stableDiscSignature, compareSignature,
+    compareStableDiscs, compareTopResult, compareRankingVectors, compareUpperBoundScalar, topResultCutoff, insertTopResult,
+} from "./optimizer-ranking.js"
 import {
     normalizeOptimizationPriorities,
     recommendedPrioritiesForAgent,
@@ -15,9 +19,14 @@ import { chooseScoreKernel, fixedScoreCapabilities } from "./fixed-score-capabil
 import { convertOptimizerUnitValue } from "./optimizer-stats.js"
 import { createInCombatPanelCalculator } from "./calculator-core.js"
 import { toCalculatorDriveDisc } from "./drive-disc-core.js"
-import { driveDiscUsageStateForAgent } from "./inventory-model.js"
-import { preferredMainStatSource, mainStatSlotValues } from "./preferred-main-stats.js"
-import { PARALLEL_SUM_METRIC_KEYS, MULTI_SET_SUM_METRIC_KEYS, addParallelMetricSnapshot, mergeParallelMetricSnapshots, mergeReleaseBoundDiagnostics } from "./optimizer-metrics.js"
+import {
+    SLOT_NUMBERS, limitedTwoPieceSetIds, hasTwoPieceLimit, bitCount,
+    applyPreferredMainStatLimits, collectCandidates, buildEnumerationPlans, freeTwoPiecePlanMetrics,
+} from "./optimizer-candidates.js"
+import {
+    PARALLEL_SUM_METRIC_KEYS, MULTI_SET_SUM_METRIC_KEYS, addParallelMetricSnapshot, mergeParallelMetricSnapshots,
+    mergeReleaseBoundDiagnostics, recordBoundCheck, recordBoundPrune,
+} from "./optimizer-metrics.js"
 import { finiteScalarOrFallback, isConservativeIntegerMinimumStat, shouldPruneLeafPriority, shouldPruneLeafDamage } from "./optimizer-leaf-guards.js"
 export { shouldPruneLeafPriority, shouldPruneLeafDamage }
 
@@ -32,7 +41,6 @@ const DEFAULT_OPTIMIZER_RUNTIME = Object.freeze({
     maxWorkerCount: 6,
 })
 
-const SLOT_NUMBERS = [1, 2, 3, 4, 5, 6]
 const SUPER_BOUND_CHUNK_SIZE = 8
 const DEFAULT_SEED_CUTOFF_ATTEMPTS = 768
 const SUFFIX_TOPK_BOUND_MAX_LEAVES = 64
@@ -328,25 +336,6 @@ function normalizeSettings(input = {}, agent = null) {
         parallelThreshold: Number(settings.parallelThreshold ?? input.parallelThreshold ?? 2_000_000),
         disableParallel: settings.disableParallel === true || input.disableParallel === true,
     }
-}
-
-function limitedTwoPieceSetIds(settings = {}) {
-    if (Array.isArray(settings.twoPieceSetIds) && settings.twoPieceSetIds.length) {
-        return settings.twoPieceSetIds
-    }
-    return settings.twoPieceSetId ? [settings.twoPieceSetId] : []
-}
-
-function hasTwoPieceLimit(settings = {}) {
-    return limitedTwoPieceSetIds(settings).length > 0
-}
-
-function allowedExtraTwoPieceSetIds(settings = {}) {
-    return limitedTwoPieceSetIds(settings).filter(setId => setId !== settings.fourPieceSetId)
-}
-
-function allowsSixPieceSameSet(settings = {}) {
-    return limitedTwoPieceSetIds(settings).includes(settings.fourPieceSetId)
 }
 
 function statValueEntries(disc) {
@@ -887,245 +876,13 @@ function removeDominatedDiscs(discs, relevantStatIds = null) {
     return discs.filter((_, index) => !removed.has(index))
 }
 
-function mainStatValuesForSlot(mainStatLimits = {}, slot) {
-    return mainStatSlotValues(mainStatLimits, slot).filter(Boolean).map(String)
-}
-
-function normalizeMainStatLimits(mainStatLimits = {}) {
-    const result = {}
-    for (const slot of SLOT_NUMBERS) {
-        result[String(slot)] = new Set(mainStatValuesForSlot(mainStatLimits, slot))
-    }
-    return result
-}
-
-function passesMainStatLimit(disc, limits) {
-    const limit = limits[String(disc.partition)]
-    return !limit?.size || limit.has(disc.mainStat?.stat)
-}
-
-function preferredMainStatLimitsForAgent(agent = {}) {
-    const source = preferredMainStatSource(agent?.preferredDriveDiscs)
-    return Object.fromEntries([4, 5, 6].map(slot => [String(slot), mainStatValuesForSlot(source, slot)]))
-}
-
-function applyPreferredMainStatLimits(settings, agent) {
-    const preferredMainStatLimits = preferredMainStatLimitsForAgent(agent)
-    const mainStatLimits = {}
-    const explicitMainStatLimits = {}
-    const appliedPreferredMainStatLimits = {}
-    for (const slot of SLOT_NUMBERS) {
-        const explicit = mainStatValuesForSlot(settings.mainStatLimits, slot)
-        const preferred = preferredMainStatLimits[String(slot)] ?? []
-        explicitMainStatLimits[String(slot)] = explicit
-        // Presence wins over recommendations: an explicit empty array means
-        // unrestricted, and only an omitted slot inherits the recommendation.
-        const hasExplicitLimit = settings.mainStatLimits?.[String(slot)] != null
-        mainStatLimits[String(slot)] = hasExplicitLimit ? explicit : preferred
-        appliedPreferredMainStatLimits[String(slot)] = hasExplicitLimit ? [] : preferred
-    }
-    return {
-        ...settings,
-        mainStatLimits,
-        explicitMainStatLimits,
-        preferredMainStatLimits,
-        appliedPreferredMainStatLimits,
-    }
-}
-
-function collectPossibleTwoPieceSetIds(store, settings) {
-    const mainStatLimits = normalizeMainStatLimits(settings.mainStatLimits)
-    const twoPieceSetIds = limitedTwoPieceSetIds(settings)
-    const slotsBySet = new Map()
-    for (const disc of store.driveDiscs ?? []) {
-        if ((disc.ownerId ?? "default") !== settings.ownerId) continue
-        const slot = Number(disc.partition)
-        if (slot < 1 || slot > 6) continue
-        if (!disc.setId || !disc.mainStat?.stat || disc.mainStat?.stat === "unknown") continue
-        if (twoPieceSetIds.length) {
-            if (twoPieceSetIds.length === 1 && twoPieceSetIds[0] === settings.fourPieceSetId) {
-                if (disc.setId !== settings.fourPieceSetId) continue
-            } else if (disc.setId !== settings.fourPieceSetId && !twoPieceSetIds.includes(disc.setId)) {
-                continue
-            }
-        }
-        if (!passesMainStatLimit(disc, mainStatLimits)) continue
-        if (!driveDiscUsageStateForAgent(disc, settings.agentId).available) continue
-        if (!slotsBySet.has(disc.setId)) slotsBySet.set(disc.setId, new Set())
-        slotsBySet.get(disc.setId).add(slot)
-    }
-    return [...slotsBySet.entries()]
-        .filter(([, slots]) => slots.size >= 2)
-        .map(([setId]) => setId)
-}
-
-function groupCandidatesBySlot(store, settings, relevantStatIds = null, restrictionMetrics = null) {
-    const mainStatLimits = normalizeMainStatLimits(settings.mainStatLimits)
-    const eligibleBeforeReservation = (store.driveDiscs ?? [])
-        .filter(disc => (disc.ownerId ?? "default") === settings.ownerId)
-        .filter(disc => Number(disc.partition) >= 1 && Number(disc.partition) <= 6)
-        .filter(disc => disc.setId && disc.mainStat?.stat && disc.mainStat?.stat !== "unknown")
-        .filter(disc => {
-            const twoPieceSetIds = limitedTwoPieceSetIds(settings)
-            if (!twoPieceSetIds.length) {
-                return true
-            }
-            if (twoPieceSetIds.length === 1 && twoPieceSetIds[0] === settings.fourPieceSetId) {
-                return disc.setId === settings.fourPieceSetId
-            }
-            return disc.setId === settings.fourPieceSetId || twoPieceSetIds.includes(disc.setId)
-        })
-        .filter(disc => passesMainStatLimit(disc, mainStatLimits))
-    const usageStates = eligibleBeforeReservation.map(disc => ({
-        disc,
-        usage: driveDiscUsageStateForAgent(disc, settings.agentId),
-    }))
-    const excludedByReservation = usageStates
-        .filter(item => item.usage.state === "excluded-by-reservation")
-        .map(item => item.disc)
-    const excludedByExclusion = usageStates
-        .filter(item => item.usage.state === "excluded-explicit")
-        .map(item => item.disc)
-    if (restrictionMetrics) {
-        restrictionMetrics.excludedByReservation = excludedByReservation.length
-        restrictionMetrics.excludedByReservationBySlot = Object.fromEntries(SLOT_NUMBERS.map(slot => [
-            slot,
-            excludedByReservation.filter(disc => Number(disc.partition) === slot).length,
-        ]))
-        restrictionMetrics.excludedByExclusion = excludedByExclusion.length
-        restrictionMetrics.excludedByExclusionBySlot = Object.fromEntries(SLOT_NUMBERS.map(slot => [
-            slot,
-            excludedByExclusion.filter(disc => Number(disc.partition) === slot).length,
-        ]))
-    }
-    const filtered = usageStates.filter(item => item.usage.available).map(item => item.disc)
-
-    const canCompressDominatedCandidates = normalizeAlgorithm(settings.algorithm) === "heuristic-potential"
+// Approximate mode alone may discard candidates. The exact modes keep every
+// physical disc, including distinct copies with identical stats.
+function compressHeuristicCandidates(bySlot, relevantStatIds) {
     return Object.fromEntries(SLOT_NUMBERS.map(slot => {
-        const slotDiscs = filtered
-            .filter(disc => Number(disc.partition) === slot)
-            .sort((left, right) =>
-                sourceOrder(left) - sourceOrder(right)
-                || String(left.id).localeCompare(String(right.id))
-            )
-        if (!canCompressDominatedCandidates) {
-            return [String(slot), slotDiscs]
-        }
-        const baselineCandidates = removeDominatedDiscs(slotDiscs)
-        return [String(slot), relevantStatIds?.size
-            ? removeDominatedDiscs(baselineCandidates, relevantStatIds)
-            : baselineCandidates]
+        const candidates = removeDominatedDiscs(bySlot[slot])
+        return [slot, relevantStatIds?.size ? removeDominatedDiscs(candidates, relevantStatIds) : candidates]
     }))
-}
-
-function bitCount(value) {
-    let count = 0
-    let cursor = Number(value) >>> 0
-    while (cursor) {
-        count += cursor & 1
-        cursor >>>= 1
-    }
-    return count
-}
-
-function productOfCandidateLengths(slotCandidates) {
-    return slotCandidates.reduce((product, candidates) => product * candidates.length, 1)
-}
-
-function buildEnumerationPlans(candidatesBySlot, settings) {
-    const plans = []
-    const allSlotsMask = (1 << SLOT_NUMBERS.length) - 1
-    const extraSetIds = allowedExtraTwoPieceSetIds(settings)
-    const autoMatchTwoPiece = !hasTwoPieceLimit(settings)
-
-    // All masks in one request use the same filtered candidates. Share
-    // the lists by identity so their sorted groups can be reused as well.
-    const bySlot = SLOT_NUMBERS.map(slot => {
-        const bySet = new Map()
-        for (const disc of candidatesBySlot[String(slot)] ?? []) {
-            if (!bySet.has(disc.setId)) bySet.set(disc.setId, [])
-            bySet.get(disc.setId).push(disc)
-        }
-        return bySet
-    })
-
-    function appendPlan(mask, extraSetId, freeTwoPieceMode = null) {
-        const slotCandidates = SLOT_NUMBERS.map((_, index) => {
-            const requiredSetId = mask & (1 << index) ? settings.fourPieceSetId : extraSetId
-            return bySlot[index].get(requiredSetId) ?? []
-        })
-        if (!slotCandidates.every(candidates => candidates.length > 0)) {
-            return
-        }
-        plans.push({
-            mask,
-            extraSetId,
-            slotCandidates,
-            combinationCount: productOfCandidateLengths(slotCandidates),
-            freeTwoPieceMode,
-        })
-    }
-
-    if (autoMatchTwoPiece || allowsSixPieceSameSet(settings)) {
-        appendPlan(allSlotsMask, settings.fourPieceSetId, autoMatchTwoPiece ? "6-piece" : null)
-    }
-
-    if (autoMatchTwoPiece) {
-        for (let mask = 0; mask <= allSlotsMask; mask += 1) {
-            if (bitCount(mask) !== 4) {
-                continue
-            }
-            const freeSlotIndexes = SLOT_NUMBERS
-                .map((_, index) => index)
-                .filter(index => !(mask & (1 << index)))
-            const [leftIndex, rightIndex] = freeSlotIndexes
-            const leftSetIds = new Set((candidatesBySlot[String(SLOT_NUMBERS[leftIndex])] ?? [])
-                .map(disc => disc.setId)
-                .filter(setId => setId && setId !== settings.fourPieceSetId))
-            const rightSetIds = new Set((candidatesBySlot[String(SLOT_NUMBERS[rightIndex])] ?? [])
-                .map(disc => disc.setId)
-                .filter(setId => setId && setId !== settings.fourPieceSetId))
-            const matchingSetIds = [...leftSetIds]
-                .filter(setId => rightSetIds.has(setId))
-                .sort((left, right) => String(left).localeCompare(String(right)))
-            for (const extraSetId of matchingSetIds) {
-                appendPlan(mask, extraSetId, "4+2")
-            }
-        }
-        return plans
-    }
-
-    for (let mask = 0; mask <= allSlotsMask; mask += 1) {
-        if (bitCount(mask) !== 4) {
-            continue
-        }
-        for (const extraSetId of extraSetIds) {
-            appendPlan(mask, extraSetId)
-        }
-    }
-
-    return plans
-}
-
-function freeTwoPiecePlanMetrics(plans, settings) {
-    if (hasTwoPieceLimit(settings)) {
-        return {
-            freeTwoPieceAutoSetCount: 0,
-            freeFourTwoPlanCount: 0,
-            freeSixPiecePlanCount: 0,
-            freeFourTwoCombinationCount: 0,
-            freeSixPieceCombinationCount: 0,
-        }
-    }
-    const fourTwoPlans = plans.filter(plan => plan.freeTwoPieceMode === "4+2")
-    const sixPiecePlans = plans.filter(plan => plan.freeTwoPieceMode === "6-piece")
-    return {
-        freeTwoPieceAutoSetCount: new Set(fourTwoPlans.map(plan => plan.extraSetId)).size,
-        freeFourTwoPlanCount: fourTwoPlans.length,
-        freeSixPiecePlanCount: sixPiecePlans.length,
-        freeFourTwoCombinationCount: fourTwoPlans.reduce((total, plan) => total + Number(plan.combinationCount ?? 0), 0),
-        freeSixPieceCombinationCount: sixPiecePlans.reduce((total, plan) => total + Number(plan.combinationCount ?? 0), 0),
-    }
 }
 
 function hasEffectRules(effect) {
@@ -1259,34 +1016,6 @@ function setSummary(discs, catalog) {
             twoPieceActive: count >= 2,
             fourPieceActive: count >= 4,
         }))
-}
-
-function insertTopResult(results, candidate, limit = RESULT_LIMIT) {
-    results.push(candidate)
-    results.sort(compareTopResult)
-    if (results.length > limit) {
-        results.length = limit
-    }
-}
-
-function shouldKeepTopCandidate(results, score, driveDiscs, limit = RESULT_LIMIT, rankingValues = null) {
-    if (results.length < limit) {
-        return true
-    }
-
-    const cutoff = results.at(-1)
-    if (Array.isArray(rankingValues) && rankingValues.length) {
-        return compareTopResult({ score, driveDiscs, rankingValues }, cutoff) < 0
-    }
-    const tieEpsilon = scoreTieEpsilon(score, cutoff.score)
-    if (Number(score) > Number(cutoff.score) + tieEpsilon) {
-        return true
-    }
-    if (Number(score) + tieEpsilon < Number(cutoff.score)) {
-        return false
-    }
-
-    return compareTopResult({ score, driveDiscs }, cutoff) < 0
 }
 
 function defaultYieldControl() {
@@ -1545,11 +1274,7 @@ function sortCandidatesByPotential(candidatesBySlot, vectorById, weights) {
     }
 }
 
-function filterCandidatesByPotential(candidatesBySlot, vectorById, weights, settings) {
-    if (normalizeAlgorithm(settings.algorithm) !== "heuristic-potential") {
-        return candidatesBySlot
-    }
-
+function filterHeuristicCandidatesByPotential(candidatesBySlot, vectorById, weights, settings) {
     const filtered = {}
     for (const slot of SLOT_NUMBERS) {
         const key = String(slot)
@@ -1974,8 +1699,8 @@ export function compileSpecializedPlanScoreKernel(state, setCountValues, ordered
         const supportsMinimums = panelChecksNeeded > 0
             && typeof compiled.scoreCombinedScalar === "function"
             && typeof compiled.outOfCombatPanelUpperBoundValue === "function"
-        if (state.allowLinear && (useObjectiveScalar || supportsMinimums) && compiled.createLinearBound) {
-            compiled.linearBound = compiled.createLinearBound()
+        if (state.allowLinear && (useObjectiveScalar || supportsMinimums)) {
+            compiled.linearBound = compileFixedScoreBound(compiled.fixedScore)
         }
         // Match worker aggregation: any verified plan can enable bounds, while
         // a fallback on another set combination must remain visible.
@@ -2492,10 +2217,6 @@ function discsInSlotOrder(discs) {
     )
 }
 
-function selectedDiscsInSlotOrder(state) {
-    return discsInSlotOrder(state.selected)
-}
-
 // Rebuild short prefixes as well: a Map bound must not inherit subtraction
 // error from siblings. Indexed searches already use a separate buffer per depth.
 function selectedStatTotals(state) {
@@ -2642,13 +2363,11 @@ export function superBoundScoreDense(state, superPlan, nextOrderIndex, branchInd
                     return Number.POSITIVE_INFINITY
                 }
                 if (!canBranchMeetMinimums(state, superPlan, nextOrderIndex, branchIndexedSuperVector, { allowFallback: false })) {
-                    state.metrics.superBoundChecks += 1
-                    state.metrics.upperBoundChecks += 1
+                    recordBoundCheck(state.metrics)
                     return Number.NEGATIVE_INFINITY
                 }
             }
-            state.metrics.superBoundChecks += 1
-            state.metrics.upperBoundChecks += 1
+            recordBoundCheck(state.metrics)
             const scoreCallCount = Number(state.metrics.denseScoreCalls ?? 0) + 1
             state.metrics.denseScoreCalls = scoreCallCount
             state.metrics.specializedScoreCalls += 1
@@ -2684,8 +2403,7 @@ export function superBoundScoreDense(state, superPlan, nextOrderIndex, branchInd
             addIndexedVectorToTotals(statTotals, superPlan.indexedFreeTwoPieceOptimisticEntries, 1)
         }
 
-        state.metrics.superBoundChecks += 1
-        state.metrics.upperBoundChecks += 1
+        recordBoundCheck(state.metrics)
         const summary = scoreFn === scoreOnlyFromDenseState
             ? scoreOnlyFromDenseState(
                 state,
@@ -2754,8 +2472,7 @@ export function superBoundScore(state, superPlan, nextOrderIndex, branchSuperVec
             addVectorEntriesToTotals(statTotals, superPlan.freeTwoPieceOptimisticEntries)
         }
 
-        state.metrics.superBoundChecks += 1
-        state.metrics.upperBoundChecks += 1
+        recordBoundCheck(state.metrics)
         const summary = scoreOnlyFromMaps(state, statTotals, superPlan.completeSetCounts, { upperBoundRounding: true })
         if (!passesConservativeMinimums(state, summary, null, null)) {
             return Number.NEGATIVE_INFINITY
@@ -2996,23 +2713,13 @@ function finiteScoreOrNegativeInfinity(value) {
     return Number.isFinite(numeric) ? numeric : Number.NEGATIVE_INFINITY
 }
 
-function resultCutoffScore(state) {
-    return state.results.length >= RESULT_LIMIT
-        ? Number(state.results.at(-1)?.score ?? Number.NEGATIVE_INFINITY)
-        : Number.NEGATIVE_INFINITY
-}
-
-function pruningCutoffScoreParts(state) {
-    return {
-        resultCutoff: resultCutoffScore(state),
-        seedCutoff: finiteScoreOrNegativeInfinity(state.seedCutoffScore),
-        globalCutoff: finiteScoreOrNegativeInfinity(state.globalCutoffScore),
-    }
+function localCutoffScore(state) {
+    const result = topResultCutoff(state.results)
+    return Math.max(Number(result?.score ?? -Infinity), finiteScoreOrNegativeInfinity(state.seedCutoffScore))
 }
 
 function pruningCutoffScore(state) {
-    const parts = pruningCutoffScoreParts(state)
-    return Math.max(parts.resultCutoff, parts.seedCutoff, parts.globalCutoff)
+    return Math.max(localCutoffScore(state), finiteScoreOrNegativeInfinity(state.globalCutoffScore))
 }
 
 function refreshGlobalCutoffScore(state, options = {}) {
@@ -3099,7 +2806,7 @@ function effectivePriorityCutoffVector(state) {
     if (!expectedLength) return null
     // Ranking vectors are built once, then replaced (not mutated) at
     // insertion, seed improvement or receipt of a new global threshold.
-    const last = state.results.length >= RESULT_LIMIT ? state.results.at(-1)?.rankingValues : null
+    const last = topResultCutoff(state.results)?.rankingValues ?? null
     const seed = state.seedCutoffRankingValues
     const global = state.globalCutoffRankingValues
     const cache = state.priorityCutoffCache
@@ -3189,15 +2896,12 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
     const startedAt = nowMs()
     try {
         if (!cutoffVec) {
-            state.metrics.superBoundChecks += 1
-            state.metrics.upperBoundChecks += 1
+            recordBoundCheck(state.metrics)
             const meetsMinimums = canBranchMeetMinimums(state, superPlan, nextOrderIndex, branchSuperVector)
             recordBoundCheckKind(state, kind, beforeChecks)
             if (!meetsMinimums) {
                 const count = Math.max(1, Number(prunedLeafCount ?? 1))
-                state.metrics.prunedBySuperBound += count
-                state.metrics.prunedByUpperBound += count
-                if (kind === "chunk") state.metrics.prunedByChunkBound += count
+                recordBoundPrune(state.metrics, count, kind)
                 return { pruned: true, upperBound: Number.NEGATIVE_INFINITY }
             }
             return { pruned: false, upperBound: Number.POSITIVE_INFINITY }
@@ -3273,8 +2977,7 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
             }
         }
 
-        state.metrics.superBoundChecks += 1
-        state.metrics.upperBoundChecks += 1
+        recordBoundCheck(state.metrics)
 
         // 1. Check hard minimums on conservative optimistic panel first
         for (let idx = 0; idx < (state.minimumPanelChecks?.length ?? 0); idx += 1) {
@@ -3282,9 +2985,7 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
             const { value: optVal, discreteInteger } = readOptimisticPriorityOutStat(stat, index)
             if (!meetsConservativeMinimum(optVal, minimum, discreteInteger, stat)) {
                 const count = Math.max(1, Number(prunedLeafCount ?? 1))
-                state.metrics.prunedBySuperBound += count
-                state.metrics.prunedByUpperBound += count
-                if (kind === "chunk") state.metrics.prunedByChunkBound += count
+                recordBoundPrune(state.metrics, count, kind)
                 recordBoundCheckKind(state, kind, beforeChecks)
                 return { pruned: true, upperBound: Number.NEGATIVE_INFINITY }
             }
@@ -3325,9 +3026,7 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
                 const upperMet = meetsReachTarget(optimisticReach, rule.targetValue) ? 1 : 0
                 if (upperMet < cutoffMet) {
                     const count = Math.max(1, Number(prunedLeafCount ?? 1))
-                    state.metrics.prunedBySuperBound += count
-                    state.metrics.prunedByUpperBound += count
-                    if (kind === "chunk") state.metrics.prunedByChunkBound += count
+                    recordBoundPrune(state.metrics, count, kind)
                     recordBoundCheckKind(state, kind, beforeChecks)
                     return { pruned: true, upperBound: rawStat }
                 }
@@ -3347,9 +3046,7 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
                 const cmp = compareUpperBoundScalar(rawStat, cutoffVal, compareErr)
                 if (cmp === "prune") {
                     const count = Math.max(1, Number(prunedLeafCount ?? 1))
-                    state.metrics.prunedBySuperBound += count
-                    state.metrics.prunedByUpperBound += count
-                    if (kind === "chunk") state.metrics.prunedByChunkBound += count
+                    recordBoundPrune(state.metrics, count, kind)
                     recordBoundCheckKind(state, kind, beforeChecks)
                     return { pruned: true, upperBound: rawStat }
                 }
@@ -3401,9 +3098,7 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
                 const cmp = compareUpperBoundScalar(upperVal, cutoffVal, dmgErr)
                 if (cmp === "prune") {
                     const count = Math.max(1, Number(prunedLeafCount ?? 1))
-                    state.metrics.prunedBySuperBound += count
-                    state.metrics.prunedByUpperBound += count
-                    if (kind === "chunk") state.metrics.prunedByChunkBound += count
+                    recordBoundPrune(state.metrics, count, kind)
                     recordBoundCheckKind(state, kind, beforeChecks)
                     return { pruned: true, upperBound: upperVal }
                 }
@@ -3430,9 +3125,7 @@ function checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSu
             const cmp = compareUpperBoundScalar(rawStat, cutoffVal, statErr)
             if (cmp === "prune") {
                 const count = Math.max(1, Number(prunedLeafCount ?? 1))
-                state.metrics.prunedBySuperBound += count
-                state.metrics.prunedByUpperBound += count
-                if (kind === "chunk") state.metrics.prunedByChunkBound += count
+                recordBoundPrune(state.metrics, count, kind)
                 recordBoundCheckKind(state, kind, beforeChecks)
                 return { pruned: true, upperBound: rawStat }
             }
@@ -3462,13 +3155,9 @@ function checkSuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVecto
     if (state.hasPriorityObjectives) {
         return checkPrioritySuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVector, prunedLeafCount, kind)
     }
-    const resultCutoff = state.results.length >= RESULT_LIMIT
-        ? Number(state.results[state.results.length - 1]?.score ?? Number.NEGATIVE_INFINITY)
-        : Number.NEGATIVE_INFINITY
-    const seedCutoff = finiteScoreOrNegativeInfinity(state.seedCutoffScore)
+    const localMax = localCutoffScore(state)
     const globalCutoff = finiteScoreOrNegativeInfinity(state.globalCutoffScore)
-    const localMax = resultCutoff >= seedCutoff ? resultCutoff : seedCutoff
-    const cutoff = localMax >= globalCutoff ? localMax : globalCutoff
+    const cutoff = Math.max(localMax, globalCutoff)
     if (!Number.isFinite(cutoff)) {
         if (!state.minimumPanelChecks?.length
             || (superPlan.needsOptimisticFreeTwoPiece && !superPlan.freeTwoPieceOptimisticEntries)) {
@@ -3480,8 +3169,7 @@ function checkSuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVecto
         const sample = hotMetricSample(state.metrics, "boundCheckMs", beforeChecks + 1)
         let meetsMinimums = true
         try {
-            state.metrics.superBoundChecks += 1
-            state.metrics.upperBoundChecks += 1
+            recordBoundCheck(state.metrics)
             meetsMinimums = canBranchMeetMinimums(state, superPlan, nextOrderIndex, branchSuperVector)
         } catch {
             state.metrics.safeBoundFallbacks += 1
@@ -3492,11 +3180,7 @@ function checkSuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVecto
         recordBoundCheckKind(state, kind, beforeChecks)
         if (!meetsMinimums) {
             const count = Math.max(1, Number(prunedLeafCount ?? 1))
-            state.metrics.prunedBySuperBound += count
-            state.metrics.prunedByUpperBound += count
-            if (kind === "chunk") {
-                state.metrics.prunedByChunkBound += count
-            }
+            recordBoundPrune(state.metrics, count, kind)
             reusableBoundPruneResult.pruned = true
             reusableBoundPruneResult.upperBound = Number.NEGATIVE_INFINITY
             return reusableBoundPruneResult
@@ -3538,11 +3222,7 @@ function checkSuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVecto
     const finalEpsilon = scoreTieEpsilon(upperBound, cutoff)
     if (usableBoundScore(upperBound) && upperBound + finalEpsilon < cutoff) {
         const count = Math.max(1, Number(prunedLeafCount ?? 1))
-        state.metrics.prunedBySuperBound += count
-        state.metrics.prunedByUpperBound += count
-        if (kind === "chunk") {
-            state.metrics.prunedByChunkBound += count
-        }
+        recordBoundPrune(state.metrics, count, kind)
         if (prunedBySuffixTopK) {
             state.metrics.prunedBySuffixTopKBound += count
         }
@@ -3685,12 +3365,14 @@ function createOptimizerState(catalog, store, input = {}, options = {}) {
     const hasPriorityObjectives = resolvedPriorities.some(item => item.type !== "output")
     const priorityStatIds = priorityStatKeys(resolvedPriorities)
     const priorityDiscStatIds = expandPriorityPanelStatsToDiscStats(priorityStatIds)
+    const { bySlot, possibleTwoPieceSetIds, reservationMetrics } = collectCandidates(store, settings)
+    const heuristic = settings.algorithm === "heuristic-potential"
     const wantsBounds = settings.enableUpperBoundPruning && usesSuperBoundAlgorithm(settings.algorithm)
-    const optimizerStatMetadata = (wantsBounds || settings.algorithm === "heuristic-potential")
+    const optimizerStatMetadata = (wantsBounds || heuristic)
         && typeof panelCalculator.optimizerStatMetadata === "function"
         ? panelCalculator.optimizerStatMetadata({
             minimums: settings.minimums,
-            candidateSetIds: collectPossibleTwoPieceSetIds(store, settings),
+            candidateSetIds: possibleTwoPieceSetIds,
         })
         : null
     // All cutoffs (including minimums, priority tiers, seed and leaf checks)
@@ -3703,13 +3385,7 @@ function createOptimizerState(catalog, store, input = {}, options = {}) {
         ])
         : null
 
-    const reservationMetrics = {
-        excludedByReservation: 0,
-        excludedByReservationBySlot: Object.fromEntries(SLOT_NUMBERS.map(slot => [slot, 0])),
-        excludedByExclusion: 0,
-        excludedByExclusionBySlot: Object.fromEntries(SLOT_NUMBERS.map(slot => [slot, 0])),
-    }
-    let candidatesBySlot = groupCandidatesBySlot(store, settings, relevantStatIds, reservationMetrics)
+    let candidatesBySlot = heuristic ? compressHeuristicCandidates(bySlot, relevantStatIds) : bySlot
     const emptySlots = SLOT_NUMBERS.filter(slot => !candidatesBySlot[String(slot)]?.length)
     reportPrepare("candidates", "正在筛选候选驱动盘", settings, {
         ...reservationMetrics,
@@ -3746,11 +3422,10 @@ function createOptimizerState(catalog, store, input = {}, options = {}) {
     })
     // Declared dependencies are useful for approximate ranking even when they
     // are not monotonic enough for exact dominance pruning.
-    const useHeuristicRelevance = normalizeAlgorithm(settings.algorithm) === "heuristic-potential"
     const potentialWeights = inferPotentialWeights(
         panelCalculator,
         optimizerStatMetadata?.relevantStatIds ?? null,
-        useHeuristicRelevance,
+        heuristic,
     )
     if (hasPriorityObjectives) {
         const scaleBase = Math.max(1, ...Object.values(potentialWeights).map(v => Math.abs(Number(v) || 0)))
@@ -3763,7 +3438,9 @@ function createOptimizerState(catalog, store, input = {}, options = {}) {
         })
     }
     sortCandidatesByPotential(candidatesBySlot, candidateData.vectorById, potentialWeights)
-    candidatesBySlot = filterCandidatesByPotential(candidatesBySlot, candidateData.vectorById, potentialWeights, settings)
+    if (heuristic) {
+        candidatesBySlot = filterHeuristicCandidatesByPotential(candidatesBySlot, candidateData.vectorById, potentialWeights, settings)
+    }
     reportPrepare("potential", "正在排序候选评分潜力", settings, {
         candidateCountsBySlot: candidateCountsBySlot(candidatesBySlot),
         estimatedCombinationCount: 0,
@@ -4258,10 +3935,7 @@ function updateCutoffMetrics(state) {
     if (!metrics || state.isEmpty || state.hasPriorityObjectives) {
         return
     }
-    const localCutoff = Math.max(
-        resultCutoffScore(state),
-        finiteScoreOrNegativeInfinity(state.seedCutoffScore),
-    )
+    const localCutoff = localCutoffScore(state)
     const globalCutoff = finiteScoreOrNegativeInfinity(state.globalCutoffScore)
     const pruningCutoff = Math.max(localCutoff, globalCutoff)
     if (Number.isFinite(localCutoff)) {
@@ -4318,7 +3992,7 @@ function previewFromOptimizerState(state) {
     }
 }
 
-function evaluateSelected(catalog, input, state, superPlan = null) {
+function evaluateSelected(state, superPlan, evaluate) {
     if (state.pruningEnabled
         && usesSuperBoundAlgorithm(state.settings.algorithm)
         && state.useCompiledDenseScore
@@ -4521,38 +4195,40 @@ function evaluateSelected(catalog, input, state, superPlan = null) {
         }
     }
 
-    const scoreStartedAt = nowMs()
-    let summary
-    try {
-        summary = selectedScoreOnlySummary(state)
-    } finally {
-        addMetricTime(state.metrics, "scoreOnlyMs", scoreStartedAt)
-    }
-    state.metrics.evaluated += 1
-    if (!passesMinimumScoreSummary(summary, state)) {
-        state.metrics.rejectedByMinimums += 1
-        return
-    }
+    evaluate(state.selected)
+}
 
-    const score = Number(Number(summary.finalDamage ?? Number.NEGATIVE_INFINITY).toFixed(12))
-    if (!Number.isFinite(score)) {
-        return
-    }
-    const rankingMeta = state.hasPriorityObjectives ? rankingFromSummary(summary, state) : null
-    const inventoryDiscs = selectedDiscsInSlotOrder(state)
-    if (!shouldKeepTopCandidate(state.results, score, inventoryDiscs, RESULT_LIMIT, rankingMeta?.rankingValues ?? null)) {
-        return
-    }
+// A branch owns its rankings and counters. A traversal only supplies the six
+// discs. Rebuild the exact score in slot order, independent of the walk order.
+function createBranchEvaluator(catalog, state) {
+    const { results, metrics, panelCalculator, calcDiscById, hasPriorityObjectives } = state
+    return function evaluate(discs) {
+        const scoreStartedAt = nowMs()
+        const driveDiscs = discsInSlotOrder(discs)
+        const summary = panelCalculator.scoreOnlyFromDiscs(driveDiscs.map(disc => calcDiscById.get(disc.id)))
+        addMetricTime(metrics, "scoreOnlyMs", scoreStartedAt)
+        metrics.evaluated += 1
+        if (!passesMinimumScoreSummary(summary, state)) {
+            metrics.rejectedByMinimums += 1
+            return
+        }
 
-    insertTopResult(state.results, {
-        rank: 0,
-        score,
-        ...(rankingMeta ? { rankingValues: rankingMeta.rankingValues, objectiveValues: rankingMeta.objectiveValues } : {}),
-        driveDiscIdsBySlot: Object.fromEntries(inventoryDiscs.map(disc => [String(disc.partition), disc.id])),
-        driveDiscs: inventoryDiscs,
-        setSummary: setSummary(inventoryDiscs, catalog),
-        data: null,
-    })
+        const score = Number(Number(summary.finalDamage ?? -Infinity).toFixed(12))
+        if (!Number.isFinite(score)) return
+        const ranking = hasPriorityObjectives ? rankingFromSummary(summary, state) : null
+        const cutoff = topResultCutoff(results)
+        if (cutoff && compareTopResult({ score, driveDiscs, rankingValues: ranking?.rankingValues }, cutoff) >= 0) return
+
+        insertTopResult(results, {
+            rank: 0,
+            score,
+            ...(ranking ? { rankingValues: ranking.rankingValues, objectiveValues: ranking.objectiveValues } : {}),
+            driveDiscIdsBySlot: Object.fromEntries(driveDiscs.map(disc => [String(disc.partition), disc.id])),
+            driveDiscs,
+            setSummary: setSummary(driveDiscs, catalog),
+            data: null,
+        })
+    }
 }
 
 function hydrateOptimizerResults(catalog, state, results = state.results, metrics = state.metrics) {
@@ -5073,16 +4749,17 @@ function optimizeDriveDiscsLegacyExact(catalog, store, input = {}) {
         return finalizeOptimizerResult(state)
     }
 
+    const evaluate = createBranchEvaluator(catalog, state)
+    const selected = []
     function walkPlan(slotCandidates, index) {
         if (index >= SLOT_NUMBERS.length) {
-            evaluateSelected(catalog, input, state)
+            evaluate(selected)
             return
         }
 
         for (const disc of slotCandidates[index]) {
-            pushSelectedDisc(state, disc)
+            selected[index] = disc
             walkPlan(slotCandidates, index + 1)
-            popSelectedDisc(state)
         }
     }
 
@@ -5096,18 +4773,23 @@ function resolveSeedAttempts(configured, fallback) {
     return configured !== undefined && configured !== null ? configured : fallback
 }
 
-function linearPlanIterator(catalog, input, state, plan) {
-    if (!state.allowLinear) return null
-    return linearSearch(plan, state, {
+function linearPlanIterator(state, plan, evaluate) {
+    const build = plan.specializedScoreKernel?.linearBound
+    if (!state.allowLinear || !build) return null
+    return linearSearch(plan.orderedSlots, build, {
+        size: state.statIds.length,
+        cache: state.linearSlotCache ??= new WeakMap(),
+        metrics: state.metrics,
+        atGlobalCutoff: () => Number.isFinite(state.globalCutoffScore) && state.globalCutoffScore >= pruningCutoffScore(state),
         cutoff: () => pruningCutoffScore(state),
-        // Sorting within slots leaves plan order intact. The original suffix
-        // maxima still cover the reduced domain and retain panel rounding.
+        // Reorder discs within a slot only. Depth indexes the original plan's
+        // suffix maxima. Minimum checks and scoring read the stack maintained by push/pop.
         canMeetMinimums: state.minimumPanelChecks.length
             ? next => canBranchMeetMinimums(state, plan, next)
             : null,
-        push: pushSelectedDiscFast,
-        pop: popSelectedDiscFast,
-        evaluate: () => evaluateSelected(catalog, input, state, plan),
+        push: (disc, vector, setIndex) => pushSelectedDiscFast(state, disc, vector, setIndex),
+        pop: (vector, setIndex) => popSelectedDiscFast(state, vector, setIndex),
+        evaluate: () => evaluateSelected(state, plan, evaluate),
     })
 }
 
@@ -5127,9 +4809,10 @@ function optimizeDriveDiscsSuperBoundExact(catalog, store, input = {}, details =
     const seedAttempts = resolveSeedAttempts(input.settings?.seedAttempts, DEFAULT_SEED_CUTOFF_ATTEMPTS)
     seedTopKCutoffForSuperBound(state, seedAttempts)
 
+    const evaluate = createBranchEvaluator(catalog, state)
     function walkPlan(superPlan, orderIndex, parentDiscBoundChecked = false, parentDiscBoundUpper = Number.POSITIVE_INFINITY) {
         if (orderIndex >= superPlan.orderedSlots.length) {
-            evaluateSelected(catalog, input, state, superPlan)
+            evaluateSelected(state, superPlan, evaluate)
             return
         }
 
@@ -5181,7 +4864,7 @@ function optimizeDriveDiscsSuperBoundExact(catalog, store, input = {}, details =
     }
 
     for (const superPlan of state.superBoundPlans ?? []) {
-        const search = linearPlanIterator(catalog, input, state, superPlan)
+        const search = linearPlanIterator(state, superPlan, evaluate)
         if (search) {
             for (const _ of search) { /* Synchronous API runs to completion. */ }
         } else {
@@ -5215,6 +4898,12 @@ function optimizerAgentForInput(catalog, input = {}) {
     return catalog.agentsMap?.get(input.agentId)
         ?? catalog.agents?.find(item => item.id === input.agentId)
         ?? null
+}
+
+function branchCutoff(merged, priority) {
+    const cutoff = topResultCutoff(merged)
+    if (!cutoff) return {}
+    return priority ? { globalCutoffRankingValues: cutoff.rankingValues } : { globalCutoffScore: Number(cutoff.score) }
 }
 
 function fourPieceBranchInput(input = {}, fourPieceSetId, fourPieceSetIds, globalCutoffScore = null, globalCutoffRankingValues = null) {
@@ -5364,10 +5053,7 @@ export function optimizeDriveDiscs(catalog, store, input = {}) {
     const normalizedCheck = normalizeSettings(input, agent)
     const disableCrossBranchScalarCutoff = hasActivePriorityObjectives(normalizedCheck.objectiveMode, normalizedCheck.optimizationPriorities)
     for (const fourPieceSetId of fourPieceSetIds) {
-        const globalCutoffScore = !disableCrossBranchScalarCutoff && merged.length >= RESULT_LIMIT ? Number(merged.at(-1)?.score) : null
-        const globalCutoffRankingValues = disableCrossBranchScalarCutoff && merged.length >= RESULT_LIMIT
-            ? merged.at(-1)?.rankingValues ?? null
-            : null
+        const { globalCutoffScore, globalCutoffRankingValues } = branchCutoff(merged, disableCrossBranchScalarCutoff)
         const result = optimizeDriveDiscsSingle(
             catalog,
             store,
@@ -5465,18 +5151,19 @@ async function optimizeDriveDiscsLegacyExactAsync(catalog, store, input = {}, op
 
     await maybeYield(true)
 
+    const evaluate = createBranchEvaluator(catalog, state)
+    const selected = []
     async function walkPlan(slotCandidates, index) {
         throwIfCancelled()
         if (index >= SLOT_NUMBERS.length) {
-            evaluateSelected(catalog, input, state)
+            evaluate(selected)
             await maybeYield()
             return
         }
 
         for (const disc of slotCandidates[index]) {
-            pushSelectedDisc(state, disc)
+            selected[index] = disc
             await walkPlan(slotCandidates, index + 1)
-            popSelectedDisc(state)
         }
     }
 
@@ -5551,6 +5238,7 @@ async function optimizeDriveDiscsSuperBoundExactAsync(catalog, store, input = {}
     }
     await maybeYield(true)
 
+    const evaluate = createBranchEvaluator(catalog, state)
     const plans = state.superBoundPlans ?? []
     const useDense = Boolean(state.useDenseSearchState)
     const maxDepth = SLOT_NUMBERS.length
@@ -5601,7 +5289,7 @@ async function optimizeDriveDiscsSuperBoundExactAsync(catalog, store, input = {}
 
     for (let planIndex = 0; planIndex < plans.length; planIndex += 1) {
         const superPlan = plans[planIndex]
-        const search = linearPlanIterator(catalog, input, state, superPlan)
+        const search = linearPlanIterator(state, superPlan, evaluate)
         if (search) {
             for (const _ of search) await maybeYield()
             await maybeYield()
@@ -5609,7 +5297,7 @@ async function optimizeDriveDiscsSuperBoundExactAsync(catalog, store, input = {}
         }
         const slotLen = superPlan.orderedSlots.length
         if (slotLen === 0) {
-            evaluateSelected(catalog, input, state, superPlan)
+            evaluateSelected(state, superPlan, evaluate)
             await maybeYield()
             continue
         }
@@ -5698,7 +5386,7 @@ async function optimizeDriveDiscsSuperBoundExactAsync(catalog, store, input = {}
                     const sIdx = useDense ? (frame.discSetIndexes ? frame.discSetIndexes[dIdx] : (state.setIndexById?.get(disc.setId) ?? -1)) : -1
                     pushSelectedDiscFast(state, disc, vec, sIdx)
                     if (depth + 1 >= slotLen) {
-                        evaluateSelected(catalog, input, state, superPlan)
+                        evaluateSelected(state, superPlan, evaluate)
                         popSelectedDiscFast(state, vec, sIdx)
                         frame.discIndex += 1
                     } else if (pruneSelectedDisc(state, superPlan, depth + 1, discs.length, frame.remainingProduct, frame.branchUpperBound)) {
@@ -5874,14 +5562,14 @@ function combineParallelMetrics(baseMetrics = {}, workerMetricsList = [], starte
 
 export function mergeCompletedTask(results, taskResult, globalCutoffScore = Number.NEGATIVE_INFINITY) {
     const cutoff = finiteScoreOrNegativeInfinity(globalCutoffScore)
-    const before = results.length >= RESULT_LIMIT ? Number(results.at(-1)?.score ?? -Infinity) : -Infinity
+    const before = Number(topResultCutoff(results)?.score ?? -Infinity)
     let hasPriorityVectors = results.some(item => Array.isArray(item?.rankingValues) && item.rankingValues.length > 0)
     for (const item of taskResult?.results ?? []) {
         if (Array.isArray(item?.rankingValues) && item.rankingValues.length > 0) hasPriorityVectors = true
         insertTopResult(results, item)
     }
     if (hasPriorityVectors) return null
-    const after = results.length >= RESULT_LIMIT ? Number(results.at(-1)?.score ?? -Infinity) : -Infinity
+    const after = Number(topResultCutoff(results)?.score ?? -Infinity)
     return Number.isFinite(after) && after > Math.max(before, cutoff) ? after : null
 }
 
@@ -6185,10 +5873,7 @@ function createDriveDiscOptimizationJobWithRuntime(runtime, catalog, store, inpu
                 if (combinedOptions.shouldCancel?.()) {
                     throw new OptimizerCancelledError()
                 }
-                const globalCutoffScore = !disableCrossBranchScalarCutoff && merged.length >= RESULT_LIMIT ? Number(merged.at(-1)?.score) : null
-                const globalCutoffRankingValues = disableCrossBranchScalarCutoff && merged.length >= RESULT_LIMIT
-                    ? merged.at(-1)?.rankingValues ?? null
-                    : null
+                const { globalCutoffScore, globalCutoffRankingValues } = branchCutoff(merged, disableCrossBranchScalarCutoff)
                 const result = await childJob.run({
                     ...combinedOptions,
                     ...(Number.isFinite(globalCutoffScore) ? { globalCutoffScore } : {}),

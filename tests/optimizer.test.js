@@ -29,6 +29,7 @@ import {
     upsertDriveDiscLoadout,
 } from "../backend/driveDiscInventory.js"
 import { migrateDriveDiscSetAliases } from "../core/inventory-model.js"
+import { applyPreferredMainStatLimits, buildEnumerationPlans, collectCandidates } from "../core/optimizer-candidates.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const catalog = await loadCalculatorContext(rootDir)
@@ -100,6 +101,34 @@ const store = {
             { stat: "atkPct", value: 9, mode: "pct" },
         ]),
     ],
+}
+
+// Compare the entire legal space, including copies below the top ten.
+// Ten identical slot-one discs may each complete a six-piece or a 4+2.
+{
+    const copies = Array.from({ length: 10 }, (_, i) => disc("copy" + i, fourSet, 1, slotMain[1]))
+    const driveDiscs = [
+        ...copies,
+        ...store.driveDiscs.filter(d => ["f2", "f3", "f4", "f5", "f6", "h5", "h6", "t5"].includes(d.id)),
+        { ...disc("other", thirdSet, 6, slotMain[6]), ownerId: "elsewhere" },
+        { ...disc("reserved", thirdSet, 6, slotMain[6]), reservedForAgentId: "other" },
+        { ...disc("excluded", thirdSet, 6, slotMain[6]), excludedForAgentIds: ["lucy"] },
+    ]
+    for (const twoPieceSetIds of [[], [twoSet], [fourSet], [twoSet, fourSet]]) {
+        const settings = applyPreferredMainStatLimits({
+            ownerId: "default", agentId: "lucy", fourPieceSetId: fourSet, twoPieceSetIds,
+        })
+        const { bySlot, possibleTwoPieceSetIds } = collectCandidates({ driveDiscs }, settings)
+        assert.deepEqual(possibleTwoPieceSetIds, twoPieceSetIds[0] === fourSet ? [fourSet] : [fourSet, twoSet])
+        const plans = buildEnumerationPlans(bySlot, settings)
+        const ids = plans.flatMap(({ slotCandidates }) =>
+            slotCandidates.reduce((rows, slot) => rows.flatMap(row => slot.map(d => row + "/" + d.id)), [""]))
+        const expected = copies.flatMap(d => [
+            ...(!twoPieceSetIds.length || twoPieceSetIds.includes(fourSet) ? ["/" + d.id + "/f2/f3/f4/f5/f6"] : []),
+            ...(!twoPieceSetIds.length || twoPieceSetIds.includes(twoSet) ? ["/" + d.id + "/f2/f3/f4/h5/h6"] : []),
+        ])
+        assert.deepEqual(ids.sort(), expected.sort())
+    }
 }
 
 function storeWithFourPieceSet(setId) {

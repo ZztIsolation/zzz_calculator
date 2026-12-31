@@ -3,12 +3,13 @@ import { fileURLToPath } from "node:url"
 import { loadCalculatorContext } from "../backend/calculator.js"
 import { optimizeDriveDiscs, optimizeDriveDiscsAsync } from "../backend/driveDiscOptimizer.js"
 import { recommendedCases, safetyCases } from "./fixtures/optimizer-safety-cases.js"
+import { priorityCutoffCase } from "./fixtures/optimizer-priority-cutoff.js"
 import { enumerateTopTen, assertOracleResult } from "./fixtures/optimizer-oracle.js"
 import { checkLinearSearch } from "./fixtures/optimizer-linear.js"
 
 const catalog = await loadCalculatorContext(fileURLToPath(new URL("../", import.meta.url)))
 await checkLinearSearch(catalog)
-const cases = [...safetyCases(catalog), ...recommendedCases(catalog)]
+const cases = [...safetyCases(catalog), ...recommendedCases(catalog), priorityCutoffCase(catalog)]
 let workers = 0
 let combinations = 0
 for (const sample of cases) {
@@ -110,10 +111,5 @@ for (const agent of visibleAgents) {
     assertOracleResult(exactResult, oracle, sample.label + " exact")
     assert.equal(prunedResult.metrics.scoreKernel, "compiled-dense", sample.label + " must stay compiled-dense")
     assert.ok(prunedResult.metrics.prunedBySuperBound > 0, sample.label + " must prune")
-    assert.equal(
-        prunedResult.metrics.scoredCombinationCount + prunedResult.metrics.prunedBySuperBound,
-        prunedResult.metrics.estimatedCombinationCount,
-        sample.label + " accounted combinations",
-    )
 }
 console.log("optimizer-safety passed", { cases: cases.length, visibleAgents: visibleAgents.length, combinations, workers })

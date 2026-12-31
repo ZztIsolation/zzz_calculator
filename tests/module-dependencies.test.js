@@ -24,3 +24,14 @@ for (const type of ["static", "type", "worker", "lazy"]) {
 }
 assert.deepEqual(forbidden, [])
 assert.deepEqual(cycles, [])
+
+// Follow re-exports and helpers, too. Loading a normal calculation must not
+// pull in a search implementation or its pruning policy.
+const calculation = new Set(["core/calculator-core.js"])
+for (const file of calculation) {
+    for (const edge of edges) {
+        if (edge.file !== file || edge.kind === "type") continue
+        assert.doesNotMatch(edge.target, /^core\/(?:driveDiscOptimizer|optimizer-|fixed-score-capabilities)/, file)
+        calculation.add(edge.target)
+    }
+}

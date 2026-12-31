@@ -19,7 +19,7 @@ import {
     attachDeterministicDamageDisplay,
 } from "./panelNumbers.js"
 export { ceilPanelStatInteger, floorPanelStatInteger, ceilDamageDisplayInteger } from "./panelNumbers.js"
-import { compileLinearBound } from "./optimizer-linear-bound.js"
+import { prepareFixedScoreParameters } from "./fixed-score-parameters.js"
 import { evaluateFormulaExpression } from "./formulaEvaluator.js"
 import { buildGameIdIndex, compactGameIdMapping } from "./game-id-mapping.js"
 import { anomalyCritMultiplierForMode, anomalyDamageVariants, normalizeAnomalyCritMode, resolveAnomalyCritState, supportsAnomalyCrit } from "./anomalyCrit.js"
@@ -10490,7 +10490,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
         return entries
     }
 
-    function optimizerStatMetadata({ minimums = {}, candidateSetIds = null } = {}) {
+    function analyzeScoreDependencies({ minimums = {}, candidateSetIds = null } = {}) {
         const SAFE_SUPER_BOUND_RULE_TYPES = new Set(["fixed", "stacked", "derived", "formula"])
         const SAFE_ALWAYS_ACTIVE_MODIFIER_OPS = new Set([
             "addValue",
@@ -11003,16 +11003,29 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
         }
         const hasReleaseFormula = (compiledDamageTarget.events ?? []).some(event => event.isRelease)
         return {
-            strictMonotonic: !hasReleaseFormula
-                && !hasAnyOutOfCombatRequirement
-                && !hasDynamicCombatFormula
-                && !hasUnsafeNegativeRule,
-            safeForSuperBound: !hasNonMonotonicOutOfCombatRequirement
-                && !hasUnprovenDynamicFormula
-                && !hasUnsafeNegativeRule,
-            requiresReleaseIntervalBound: hasReleaseFormula,
+            hasReleaseFormula,
+            hasAnyOutOfCombatRequirement,
+            hasNonMonotonicOutOfCombatRequirement,
+            hasDynamicCombatFormula,
+            hasUnprovenDynamicFormula,
+            hasUnsafeNegativeRule,
             panelStatIds: [...panelStats].sort(),
             relevantStatIds: [...relevantStatIds].sort(),
+        }
+    }
+
+    // Report what the formulas support. The caller decides whether to use a
+    // bound, depending on its algorithm, priorities and the search space.
+    function optimizerStatMetadata(options) {
+        const facts = analyzeScoreDependencies(options)
+        return {
+            strictMonotonic: !facts.hasReleaseFormula && !facts.hasAnyOutOfCombatRequirement
+                && !facts.hasDynamicCombatFormula && !facts.hasUnsafeNegativeRule,
+            safeForSuperBound: !facts.hasNonMonotonicOutOfCombatRequirement
+                && !facts.hasUnprovenDynamicFormula && !facts.hasUnsafeNegativeRule,
+            requiresReleaseIntervalBound: facts.hasReleaseFormula,
+            panelStatIds: facts.panelStatIds,
+            relevantStatIds: facts.relevantStatIds,
         }
     }
 
@@ -11631,69 +11644,87 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             return total
         }
 
-        function compileFixedDirectScoreKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedEntryFlags, conditionalStats = []) {
-            const events = compiledDamageTarget.events ?? []
-            const activeDynamicEntries = dynamicFormulaEntries.filter(entry => fixedEntryFlags[entry.entryIndex])
-            const dynamicPlan = compileInlineDynamicInCombatPlan(activeDynamicEntries, events)
-            if (!events.length
-                || !dynamicPlan
-                || events.some(event => event.kind !== "direct" || event.damageBasis === "anomalyProficiency")
-                || typeof fixedOutOfCombatTarget.panelValue !== "function") {
-                return null
-            }
-            const initialFormulas = initialFormulaEntries.filter(formula => fixedEntryFlags[formula.entryIndex])
-            if (initialFormulas.some(formula => !DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS.has(formula.stat))) {
-                return null
-            }
-            const activeInitialEventFormulas = initialEventFormulaEntries.filter(formula => fixedEntryFlags[formula.entryIndex])
+        function compileFixedEvents(fixedCombatValues, fixedEntryFlags, activeInitialEventFormulas, directOnly) {
             const target = compiledDamageTarget.target
-            const compiledEvents = events.map((event, eventIndex) => {
+            return compiledDamageTarget.events.map((event, eventIndex) => {
                 const sums = new Float64Array(DAMAGE_MODIFIER_SUM_KEYS.length)
                 fillDenseModifierSums(sums, eventModifierEntries[eventIndex], fixedEntryFlags)
+                if (event.isLuminescence) {
+                    const normLum = normalizeLuminescenceEvent(event.event ?? event)
+                    const lumDmgMult = Math.max(0, 1 + denseModifierSum(sums, "anomalyDamageBonus"))
+                    const teamAnomMult = Math.max(0, 1 + denseModifierSum(sums, TEAM_ANOMALY_DAMAGE_MODIFIER_SUM_KEY))
+                    return {
+                        kind: event.kind,
+                        isLuminescence: true,
+                        isRelease: false,
+                        isDisorder: false,
+                        isTurbulence: false,
+                        resistanceFixedOne: true,
+                        damageKey: null,
+                        resIgnoreKey: null,
+                        teammateAttack: normLum.teammateAttack,
+                        cinemaTwoBonus: normLum.cinemaLevel >= 2 ? 0.20 : 0,
+                        alpha: resolveLuminescenceAlpha(normLum.coreSkillLevel),
+                        luminescenceDamageShare: normLum.luminescenceDamageSharePct / 100,
+                        teamAnomalyDamageMultiplier: teamAnomMult,
+                        luminescenceRelativeDamageMultiplier: teamAnomMult > 0 ? lumDmgMult / teamAnomMult : 0,
+                    }
+                }
                 const rawTargetDefense = Number(target.defense ?? 0)
-                const staticDefReduction = fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.enemyDefReduction]
+                const staticDefReduction = denseCombatValue(fixedCombatValues, "enemyDefReduction")
                     + denseModifierSum(sums, "enemyDefReduction")
                     + denseModifierSum(sums, event.elementDefIgnoreKey)
-                const enemyDefFlatReduction = fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.enemyDefFlatReduction]
+                const enemyDefFlatReduction = denseCombatValue(fixedCombatValues, "enemyDefFlatReduction")
                 const targetDefenseAfterReduction = Math.max(
                     0,
                     rawTargetDefense * (1 - staticDefReduction) - enemyDefFlatReduction,
                 )
                 const initialDefIgnoreFormulas = matchingInitialDefenseFormulas(activeInitialEventFormulas, event)
-                const staticSkillMultiplierScaleBonus = denseModifierSum(sums, "skillMultiplierScaleBonus")
+                const skillDamageBonus = denseModifierSum(sums, "dmgBonus")
+                    + denseModifierSum(sums, event.elementDmgKey)
+                const staticSkillMultiplierScaleBonus = event.kind === "direct" ? denseModifierSum(sums, "skillMultiplierScaleBonus") : 0
                 const staticSkillMultiplierBonus = denseModifierSum(sums, "skillMultiplierBonus")
-                const fixedGuaranteedCritStates = hasGuaranteedCritEntries
+                const fixedGuaranteedCritStates = hasGuaranteedCritEntries && (event.kind === "direct" || event.kind === "sheer")
                     ? eventGuaranteedCritEntries[eventIndex].filter(state => fixedEntryFlags[state.entryIndex])
                     : null
-                return {
-                    count: event.count,
-                    damageScale: event.damageScale,
-                    critMode: event.critMode,
+                const damageKey = event.elementDmgKey
+                const damageIndex = PANEL_KEY_LOOKUP[damageKey]
+                const resIgnoreIndex = PANEL_KEY_LOOKUP[event.resIgnoreKey]
+                const directBonus = denseModifierSum(sums, "directDamageBonus")
+                const common = {
+                    kind: event.kind,
                     guaranteedCritStates: fixedGuaranteedCritStates && fixedGuaranteedCritStates.length > 0
                         ? fixedGuaranteedCritStates
                         : null,
+                    rawTargetDefense,
+                    staticDefReduction,
+                    enemyDefFlatReduction,
+                    initialDefIgnoreFormulas,
+                    count: event.count,
                     resistanceFixedOne: event.resistanceFixedOne,
-                    damageIndex: PANEL_KEY_LOOKUP[`${event.damageElement}Dmg`],
-                    resIgnoreIndex: PANEL_KEY_LOOKUP[event.resIgnoreKey],
+                    damageScale: event.damageScale,
+                    critMode: event.critMode,
+                    damageIndex,
+                    resIgnoreIndex,
+                    damageKey: directOnly ? OUTPUT_PANEL_KEYS[damageIndex] : damageKey,
+                    resIgnoreKey: directOnly ? OUTPUT_PANEL_KEYS[resIgnoreIndex] : event.resIgnoreKey,
                     rawSkillMultiplier: event.skillMultiplier,
                     staticSkillMultiplierScaleBonus,
                     staticSkillMultiplierBonus,
-                    hpDamageMultiplier: denseModifierSum(sums, "hpDamageMultiplier"),
+                    hpDamageMultiplier: event.kind === "direct" ? denseModifierSum(sums, "hpDamageMultiplier") : 0,
                     effectiveSkillMultiplier: Math.max(0, event.skillMultiplier * (1 + staticSkillMultiplierScaleBonus) + staticSkillMultiplierBonus),
                     imbuementMultiplier: 1 + denseModifierSum(sums, "imbuementDmgBonus"),
                     finalDamageMultiplier: Math.max(0, 1 + denseModifierSum(sums, "finalDmgBonus")),
-                    directDamageBonus: denseModifierSum(sums, "directDamageBonus")
-                        + denseModifierSum(sums, "dmgBonus")
-                        + denseModifierSum(sums, event.elementDmgKey),
+                    // The two scorers historically group these additions differently.
+                    // Keep both evaluation orders at rounding and tie boundaries.
+                    directDamageBonus: directOnly
+                        ? directBonus + denseModifierSum(sums, "dmgBonus") + denseModifierSum(sums, event.elementDmgKey)
+                        : directBonus + skillDamageBonus,
                     targetedCritDmgBonus: denseModifierSum(sums, "critDmg")
                         + denseModifierSum(sums, event.elementCritDmgKey),
                     targetedCritRateBonus: denseModifierSum(sums, "critRate"),
                     targetedPenRatio: denseModifierSum(sums, "penRatio"),
-                    rawTargetDefense,
-                    staticDefReduction,
-                    enemyDefFlatReduction,
                     targetDefenseAfterReduction,
-                    initialDefIgnoreFormulas,
                     levelCoefficient: Number(target.levelCoefficient ?? DEFAULT_DAMAGE_LEVEL_COEFFICIENT),
                     targetResistance: event.resistanceFixedOne
                         ? 0
@@ -11715,8 +11746,143 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                         stunDmgMultiplierBonusFloorAlways: denseModifierSum(sums, "stunDmgMultiplierBonusFloorAlways"),
                     }),
                 }
+                if (directOnly) return common
+                return {
+                    ...common,
+                    initialAnomalyDamageFormulas: matchingInitialAnomalyDamageFormulas(activeInitialEventFormulas, event),
+                    settlementType: event.settlementType,
+                    isLuminescence: false,
+                    isRelease: event.isRelease,
+                    isDisorder: event.isDisorder,
+                    isTurbulence: event.isTurbulence,
+                    anomalyVariant: event.anomalyVariant,
+                    baseMultiplier: event.baseMultiplier,
+                    baseMultiplierPerProc: event.baseMultiplierPerProc,
+                    procCount: event.procCount,
+                    usesDefaultProcCount: event.usesDefaultProcCount,
+                    baseDurationSeconds: event.baseDurationSeconds,
+                    tickIntervalSeconds: event.tickIntervalSeconds,
+                    fixedMultiplier: event.fixedMultiplier,
+                    tickMultiplier: event.tickMultiplier,
+                    elapsedSeconds: event.elapsedSeconds,
+                    releaseProfile: event.releaseProfile,
+                    cinemaLevel: event.cinemaLevel,
+                    releaseCoreScalingRow: event.releaseCoreScalingRow,
+                    releaseSkillMultiplier: event.releaseSkillMultiplier,
+                    releaseAnomalyCritDmgBonus: event.releaseAnomalyCritDmgBonus,
+                    triggerActorRef: event.triggerActorRef,
+                    anomalySource: event.anomalySource,
+                    stunned: event.stunned,
+                    damageElement: event.damageElement,
+                    damageBasis: event.damageBasis,
+                    sharpDamageKey: event.elementSharpDmgKey,
+                    skillDamageBonus,
+                    sheerDmgBonus: denseModifierSum(sums, "sheerDmgBonus")
+                        + denseModifierSum(sums, event.elementSheerDmgKey),
+                    sharpDmgBonus: denseModifierSum(sums, "sharpDmgBonus")
+                        + denseModifierSum(sums, event.elementSharpDmgKey),
+                    lacerationDmgBonus: denseModifierSum(sums, "lacerationDmg"),
+                    effectiveBaseMultiplier: event.isRelease
+                        ? 0
+                        : Math.max(
+                            0,
+                            compiledEventBaseMultiplier(
+                                event,
+                                denseModifierSum(sums, "anomalyDurationBonusSeconds"),
+                            ) + denseModifierSum(
+                                sums,
+                                event.isTurbulence
+                                    ? "turbulenceBaseMultiplierBonus"
+                                    : event.isDisorder ? "disorderBaseMultiplierBonus" : "baseMultiplierBonus",
+                            ),
+                        ) * event.baseMultiplierScale,
+                    baseMultiplierBonus: denseModifierSum(
+                        sums,
+                        event.isTurbulence
+                            ? "turbulenceBaseMultiplierBonus"
+                            : event.isDisorder ? "disorderBaseMultiplierBonus" : "baseMultiplierBonus",
+                    ),
+                    durationBonusSeconds: denseModifierSum(sums, "anomalyDurationBonusSeconds"),
+                    releaseProficiencyYieldBonus: denseModifierSum(
+                        sums,
+                        "releaseProficiencyYieldBonus",
+                    ),
+                    releaseMultiplierBonus: denseModifierSum(
+                        sums,
+                        "releaseMultiplierBonus",
+                    ),
+                    baseMultiplierScale: event.baseMultiplierScale,
+                    additionalProficiencyMultiplier: event.additionalProficiencyMultiplier,
+                    anomalyDamageBonus: 1
+                        + denseModifierSum(
+                            sums,
+                            event.isDisorder ? "disorderDamageBonus" : "anomalyDamageBonus",
+                        )
+                        + (event.isTurbulence ? denseModifierSum(sums, "turbulenceDamageBonus") : 0),
+                    alienationMultiplier: Math.max(
+                        0,
+                        1 + (event.isTurbulence ? 0 : denseModifierSum(sums, "alienationCoefficientBonus")),
+                    ),
+                    anomalyCritRate: denseModifierSum(sums, "anomalyCritRate"),
+                    anomalyCritDmg: Math.max(0, denseModifierSum(sums, "anomalyCritDmg") + releaseAnomalyCritDmgBonusForEvent(event)),
+                    anomalyCritRatePerInitialMasteryAbove100: denseModifierSum(
+                        sums,
+                        "anomalyCritRatePerInitialMasteryAbove100",
+                    ),
+                }
             })
+        }
 
+        function compileFixedObjectiveKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedEntryFlags, conditionalStats, activeDynamicFormulaEntries) {
+            const events = compiledDamageTarget.events ?? []
+            if (!events.length || typeof fixedOutOfCombatTarget.panelValue !== "function") return null
+            const dynamicPlan = compileInlineDynamicInCombatPlan(activeDynamicFormulaEntries, events)
+            if (!dynamicPlan) return null
+            const directOnly = events.every(event => event.kind === "direct")
+            if (directOnly) {
+                if (events.some(event => event.damageBasis === "anomalyProficiency")) return null
+            } else {
+                const hasRelease = events.some(event => event.isRelease)
+                if (hasRelease && conditionalStats.length > 0) return null
+                if (hasRelease && (dynamicPlan.atkFormulas.length || dynamicPlan.defaultDmgFormulas.length)
+                    && events.some(event => event.isRelease && releaseFormulaStatDependencies(event.releaseProfile).length > 0)) {
+                    return null
+                }
+                if (events.some(event => !["direct", "anomaly", "disorder", "sheer", "sharp"].includes(event.kind)
+                    || (event.isRelease && String(event.anomalySource?.actorRef?.agentId ?? agent.id) !== String(agent.id)))) {
+                    return null
+                }
+            }
+            const initialFormulas = initialFormulaEntries.filter(formula => fixedEntryFlags[formula.entryIndex])
+            if (initialFormulas.some(formula => !DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS.has(formula.stat))) {
+                return null
+            }
+            const activeInitialEventFormulas = initialEventFormulaEntries.filter(formula => fixedEntryFlags[formula.entryIndex])
+            const compiledEvents = compileFixedEvents(fixedCombatValues, fixedEntryFlags, activeInitialEventFormulas, directOnly)
+            const combat = prepareFixedScoreParameters(fixedOutOfCombatTarget, compiledEvents, key => denseCombatValue(fixedCombatValues, key))
+            const fixedScore = {
+                panel: fixedOutOfCombatTarget.linearPanel,
+                events: compiledEvents,
+                combat,
+                conditionalStats,
+                initialFormulas,
+                hasInitialEventFormulas: activeInitialEventFormulas.length > 0,
+                dynamicPlan,
+                dynamicFormulaCount: activeDynamicFormulaEntries.length,
+                anomalyLevelMultiplier: compiledDamageTarget.anomalyLevelMultiplier,
+                sharpCritRateCap: directOnly ? 2 : Math.max(0, Number(resolveSharpProfile(agent).critRateCapPct ?? 200)) / 100,
+            }
+            return directOnly
+                ? compileFixedDirectScoreKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedScore)
+                : compileFixedNonDirectObjectiveKernel(fixedOutOfCombatTarget, fixedCombatValues, activeDynamicFormulaEntries, fixedScore)
+        }
+
+        function compileFixedDirectScoreKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedScore) {
+            const { events: compiledEvents, conditionalStats, initialFormulas, dynamicPlan } = fixedScore
+            const {
+                cCritRate, cCritDmg, cAmPct, cAmFlat, cApFlat, cApPerAm140, cAtkStatic, cAtkPctOut,
+                cHpStatic, cHpPctOut, cPenFlat, cPenRatio, cDmgBonus, cAllResIgnore,
+            } = fixedScore.combat
             const hasCond = conditionalStats.length > 0
             const hasHpAdditional = compiledEvents.some(event => event.hpDamageMultiplier !== 0)
             const hasInitialFormulas = initialFormulas.length > 0
@@ -11725,39 +11891,8 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             const hasEventCritDmgFormulas = dynamicPlan.eventCritDmgFormulas.length > 0
             const hasEventSkillScaleFormulas = dynamicPlan.eventSkillScaleFormulas.length > 0
             const hasEventDmgFormulas = dynamicPlan.eventDmgFormulas.length > 0
-            const outBaseAtk = Number(fixedOutOfCombatTarget.base.atk ?? 0)
-            const outBaseHp = Number(fixedOutOfCombatTarget.base.hp ?? 0)
-            const cCritRate = denseCombatValue(fixedCombatValues, "critRate")
-            const cCritDmg = denseCombatValue(fixedCombatValues, "critDmg")
-            const cAmPct = denseCombatValue(fixedCombatValues, "anomalyMasteryPct")
-            const cAmFlat = denseCombatValue(fixedCombatValues, "anomalyMasteryFlat")
-            const cApFlat = denseCombatValue(fixedCombatValues, "anomalyProficiencyFlat")
-            const cApPerAm140 = denseCombatValue(fixedCombatValues, "anomalyProficiencyPerMasteryAbove140")
-            const cAtkStatic = denseCombatValue(fixedCombatValues, "atkFlat")
-                + outBaseAtk * (denseCombatValue(fixedCombatValues, "atkPct") + denseCombatValue(fixedCombatValues, "atkPctBase"))
-            const cAtkPctOut = denseCombatValue(fixedCombatValues, "atkPctOutOfCombat")
-            const cHpStatic = denseCombatValue(fixedCombatValues, "hpFlat")
-                + outBaseHp * (denseCombatValue(fixedCombatValues, "hpPct") + denseCombatValue(fixedCombatValues, "hpPctBase"))
-            const cHpPctOut = denseCombatValue(fixedCombatValues, "hpPctOutOfCombat")
-            const cPenFlat = denseCombatValue(fixedCombatValues, "penFlat")
-            const cPenRatio = denseCombatValue(fixedCombatValues, "penRatio")
-            const cDmgBonus = denseCombatValue(fixedCombatValues, "dmgBonus")
-            const cAllResIgnore = denseCombatValue(fixedCombatValues, ALL_RES_IGNORE_KEY)
             const readAllResIgnore = fixedOutOfCombatTarget.bonusReaderForKey(ALL_RES_IGNORE_KEY)
             const allResistanceFixedOne = compiledEvents.every(event => event.resistanceFixedOne)
-            for (let i = 0; i < compiledEvents.length; i += 1) {
-                const ev = compiledEvents[i]
-                const dmgKey = OUTPUT_PANEL_KEYS[ev.damageIndex]
-                const resKey = OUTPUT_PANEL_KEYS[ev.resIgnoreIndex]
-                ev.kind = "direct"
-                ev.damageKey = dmgKey
-                ev.resIgnoreKey = resKey
-                ev.elementBonusReader = dmgKey ? fixedOutOfCombatTarget.bonusReaderForKey(dmgKey) : null
-                ev.cElementDmg = dmgKey ? denseCombatValue(fixedCombatValues, dmgKey) : 0
-                ev.resIgnoreBonusReader = !ev.resistanceFixedOne && resKey ? fixedOutOfCombatTarget.bonusReaderForKey(resKey) : null
-                ev.cResIgnore = !ev.resistanceFixedOne && resKey ? denseCombatValue(fixedCombatValues, resKey) : 0
-                ev.staticPreFactor = ev.imbuementMultiplier * ev.finalDamageMultiplier * ev.stunMultiplier * ev.damageScale * ev.count
-            }
             const {
                 prepareCombinedStats,
                 readHp,
@@ -11950,12 +12085,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             }
 
             return {
-                createLinearBound: !activeDynamicEntries.length && !hasInitialFormulas && !activeInitialEventFormulas.length
-                    ? () => compileLinearBound(fixedOutOfCombatTarget.linearPanel, compiledEvents, {
-                            cCritRate, cCritDmg, cAtkStatic, cAtkPctOut, cHpStatic, cHpPctOut,
-                            cPenFlat, cPenRatio, cDmgBonus, cAllResIgnore,
-                        }, conditionalStats)
-                    : null,
+                fixedScore,
                 scoreObjectiveScalar,
                 scoreCombinedScalar(statValues = [], branchIndexedVector = null, suffixDenseVector = null, optimisticIndexedVector = null) {
                     return scoreObjectiveScalar(statValues, suffixDenseVector, branchIndexedVector, optimisticIndexedVector, false)
@@ -12094,205 +12224,17 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             }
         }
 
-        function compileFixedNonDirectObjectiveKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedEntryFlags, conditionalStats = []) {
-            const events = compiledDamageTarget.events ?? []
-            const hasRelease = events.some(event => event.isRelease)
-            const activeDynamicFormulaEntries = dynamicFormulaEntries.filter(entry => fixedEntryFlags[entry.entryIndex])
-            const dynamicPlan = compileInlineDynamicInCombatPlan(activeDynamicFormulaEntries, events)
-            const hasDynamicReleasePanelFormula = Boolean(dynamicPlan)
-                && hasRelease
-                && (dynamicPlan.atkFormulas.length > 0 || dynamicPlan.defaultDmgFormulas.length > 0)
-                && events.some(event => event.isRelease && releaseFormulaStatDependencies(event.releaseProfile).length > 0)
-            if (!events.length
-                || !dynamicPlan
-                || hasDynamicReleasePanelFormula
-                || (hasRelease && conditionalStats.length > 0)
-                || events.every(event => event.kind === "direct")
-                || events.some(event => !["direct", "anomaly", "disorder", "sheer", "sharp"].includes(event.kind))
-                || events.some(event => event.isRelease
-                    && String(event.anomalySource?.actorRef?.agentId ?? agent.id) !== String(agent.id))
-                || typeof fixedOutOfCombatTarget.panelValue !== "function") {
-                return null
-            }
-            const initialFormulas = initialFormulaEntries.filter(formula => fixedEntryFlags[formula.entryIndex])
-            if (initialFormulas.some(formula => !DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS.has(formula.stat))) {
-                return null
-            }
-            const activeInitialEventFormulas = initialEventFormulaEntries.filter(formula => fixedEntryFlags[formula.entryIndex])
-            const target = compiledDamageTarget.target
-            const sharpCritRateCap = Math.max(0, Number(resolveSharpProfile(agent).critRateCapPct ?? 200)) / 100
-            const compiledEvents = events.map((event, eventIndex) => {
-                const sums = new Float64Array(DAMAGE_MODIFIER_SUM_KEYS.length)
-                fillDenseModifierSums(sums, eventModifierEntries[eventIndex], fixedEntryFlags)
-                if (event.isLuminescence) {
-                    const normLum = normalizeLuminescenceEvent(event.event ?? event)
-                    const lumDmgMult = Math.max(0, 1 + denseModifierSum(sums, "anomalyDamageBonus"))
-                    const teamAnomMult = Math.max(0, 1 + denseModifierSum(sums, TEAM_ANOMALY_DAMAGE_MODIFIER_SUM_KEY))
-                    return {
-                        kind: event.kind,
-                        isLuminescence: true,
-                        isRelease: false,
-                        isDisorder: false,
-                        isTurbulence: false,
-                        resistanceFixedOne: true,
-                        damageKey: null,
-                        resIgnoreKey: null,
-                        teammateAttack: normLum.teammateAttack,
-                        cinemaTwoBonus: normLum.cinemaLevel >= 2 ? 0.20 : 0,
-                        alpha: resolveLuminescenceAlpha(normLum.coreSkillLevel),
-                        luminescenceDamageShare: normLum.luminescenceDamageSharePct / 100,
-                        teamAnomalyDamageMultiplier: teamAnomMult,
-                        luminescenceRelativeDamageMultiplier: teamAnomMult > 0 ? lumDmgMult / teamAnomMult : 0,
-                    }
-                }
-                const rawTargetDefense = Number(target.defense ?? 0)
-                const staticDefReduction = denseCombatValue(fixedCombatValues, "enemyDefReduction")
-                    + denseModifierSum(sums, "enemyDefReduction")
-                    + denseModifierSum(sums, event.elementDefIgnoreKey)
-                const enemyDefFlatReduction = denseCombatValue(fixedCombatValues, "enemyDefFlatReduction")
-                const targetDefenseAfterReduction = Math.max(
-                    0,
-                    rawTargetDefense * (1 - staticDefReduction) - enemyDefFlatReduction,
-                )
-                const initialDefIgnoreFormulas = matchingInitialDefenseFormulas(activeInitialEventFormulas, event)
-                const initialAnomalyDamageFormulas = matchingInitialAnomalyDamageFormulas(activeInitialEventFormulas, event)
-                const skillDamageBonus = denseModifierSum(sums, "dmgBonus")
-                    + denseModifierSum(sums, event.elementDmgKey)
-                const staticSkillMultiplierScaleBonus = event.kind === "direct" ? denseModifierSum(sums, "skillMultiplierScaleBonus") : 0
-                const staticSkillMultiplierBonus = denseModifierSum(sums, "skillMultiplierBonus")
-                const fixedGuaranteedCritStates = hasGuaranteedCritEntries && (event.kind === "direct" || event.kind === "sheer")
-                    ? eventGuaranteedCritEntries[eventIndex].filter(state => fixedEntryFlags[state.entryIndex])
-                    : null
-                return {
-                    kind: event.kind,
-                    guaranteedCritStates: fixedGuaranteedCritStates && fixedGuaranteedCritStates.length > 0
-                        ? fixedGuaranteedCritStates
-                        : null,
-                    rawTargetDefense,
-                    staticDefReduction,
-                    enemyDefFlatReduction,
-                    initialDefIgnoreFormulas,
-                    initialAnomalyDamageFormulas,
-                    settlementType: event.settlementType,
-                    isLuminescence: false,
-                    isRelease: event.isRelease,
-                    isDisorder: event.isDisorder,
-                    isTurbulence: event.isTurbulence,
-                    anomalyVariant: event.anomalyVariant,
-                    baseMultiplier: event.baseMultiplier,
-                    baseMultiplierPerProc: event.baseMultiplierPerProc,
-                    procCount: event.procCount,
-                    usesDefaultProcCount: event.usesDefaultProcCount,
-                    baseDurationSeconds: event.baseDurationSeconds,
-                    tickIntervalSeconds: event.tickIntervalSeconds,
-                    fixedMultiplier: event.fixedMultiplier,
-                    tickMultiplier: event.tickMultiplier,
-                    elapsedSeconds: event.elapsedSeconds,
-                    releaseProfile: event.releaseProfile,
-                    cinemaLevel: event.cinemaLevel,
-                    releaseCoreScalingRow: event.releaseCoreScalingRow,
-                    releaseSkillMultiplier: event.releaseSkillMultiplier,
-                    releaseAnomalyCritDmgBonus: event.releaseAnomalyCritDmgBonus,
-                    triggerActorRef: event.triggerActorRef,
-                    anomalySource: event.anomalySource,
-                    stunned: event.stunned,
-                    count: event.count,
-                    damageElement: event.damageElement,
-                    resistanceFixedOne: event.resistanceFixedOne,
-                    damageBasis: event.damageBasis,
-                    damageScale: event.damageScale,
-                    critMode: event.critMode,
-                    damageKey: `${event.damageElement}Dmg`,
-                    sharpDamageKey: event.elementSharpDmgKey,
-                    resIgnoreKey: event.resIgnoreKey,
-                    rawSkillMultiplier: event.skillMultiplier,
-                    staticSkillMultiplierScaleBonus,
-                    staticSkillMultiplierBonus,
-                    hpDamageMultiplier: event.kind === "direct" ? denseModifierSum(sums, "hpDamageMultiplier") : 0,
-                    effectiveSkillMultiplier: Math.max(0, event.skillMultiplier * (1 + staticSkillMultiplierScaleBonus) + staticSkillMultiplierBonus),
-                    imbuementMultiplier: 1 + denseModifierSum(sums, "imbuementDmgBonus"),
-                    finalDamageMultiplier: Math.max(0, 1 + denseModifierSum(sums, "finalDmgBonus")),
-                    directDamageBonus: denseModifierSum(sums, "directDamageBonus") + skillDamageBonus,
-                    skillDamageBonus,
-                    targetedCritDmgBonus: denseModifierSum(sums, "critDmg")
-                        + denseModifierSum(sums, event.elementCritDmgKey),
-                    targetedCritRateBonus: denseModifierSum(sums, "critRate"),
-                    targetedPenRatio: denseModifierSum(sums, "penRatio"),
-                    sheerDmgBonus: denseModifierSum(sums, "sheerDmgBonus")
-                        + denseModifierSum(sums, event.elementSheerDmgKey),
-                    sharpDmgBonus: denseModifierSum(sums, "sharpDmgBonus")
-                        + denseModifierSum(sums, event.elementSharpDmgKey),
-                    lacerationDmgBonus: denseModifierSum(sums, "lacerationDmg"),
-                    effectiveBaseMultiplier: event.isRelease
-                        ? 0
-                        : Math.max(
-                            0,
-                            compiledEventBaseMultiplier(
-                                event,
-                                denseModifierSum(sums, "anomalyDurationBonusSeconds"),
-                            ) + denseModifierSum(
-                                sums,
-                                event.isTurbulence
-                                    ? "turbulenceBaseMultiplierBonus"
-                                    : event.isDisorder ? "disorderBaseMultiplierBonus" : "baseMultiplierBonus",
-                            ),
-                        ) * event.baseMultiplierScale,
-                    baseMultiplierBonus: denseModifierSum(
-                        sums,
-                        event.isTurbulence
-                            ? "turbulenceBaseMultiplierBonus"
-                            : event.isDisorder ? "disorderBaseMultiplierBonus" : "baseMultiplierBonus",
-                    ),
-                    durationBonusSeconds: denseModifierSum(sums, "anomalyDurationBonusSeconds"),
-                    releaseProficiencyYieldBonus: denseModifierSum(
-                        sums,
-                        "releaseProficiencyYieldBonus",
-                    ),
-                    releaseMultiplierBonus: denseModifierSum(
-                        sums,
-                        "releaseMultiplierBonus",
-                    ),
-                    baseMultiplierScale: event.baseMultiplierScale,
-                    additionalProficiencyMultiplier: event.additionalProficiencyMultiplier,
-                    anomalyDamageBonus: 1
-                        + denseModifierSum(
-                            sums,
-                            event.isDisorder ? "disorderDamageBonus" : "anomalyDamageBonus",
-                        )
-                        + (event.isTurbulence ? denseModifierSum(sums, "turbulenceDamageBonus") : 0),
-                    alienationMultiplier: Math.max(
-                        0,
-                        1 + (event.isTurbulence ? 0 : denseModifierSum(sums, "alienationCoefficientBonus")),
-                    ),
-                    anomalyCritRate: denseModifierSum(sums, "anomalyCritRate"),
-                    anomalyCritDmg: Math.max(0, denseModifierSum(sums, "anomalyCritDmg") + releaseAnomalyCritDmgBonusForEvent(event)),
-                    anomalyCritRatePerInitialMasteryAbove100: denseModifierSum(
-                        sums,
-                        "anomalyCritRatePerInitialMasteryAbove100",
-                    ),
-                    targetDefenseAfterReduction,
-                    levelCoefficient: Number(target.levelCoefficient ?? DEFAULT_DAMAGE_LEVEL_COEFFICIENT),
-                    targetResistance: event.resistanceFixedOne
-                        ? 0
-                        : Number(target.resistanceByElement?.[event.damageElement] ?? 0),
-                    enemyResReduction: event.resistanceFixedOne
-                        ? 0
-                        : denseCombatValue(fixedCombatValues, "enemyResReduction")
-                            + denseCombatValue(fixedCombatValues, event.resReductionKey)
-                            + denseModifierSum(sums, "enemyResReduction")
-                            + denseModifierSum(sums, event.resReductionKey),
-                    modifierResIgnore: event.resistanceFixedOne
-                        ? 0
-                        : denseModifierSum(sums, ALL_RES_IGNORE_KEY)
-                            + denseModifierSum(sums, event.resIgnoreKey),
-                    stunMultiplier: targetActiveStunMultiplier(target, event.stunned, {
-                        stunDmgMultiplierBonus: denseModifierSum(sums, "stunDmgMultiplierBonus"),
-                        stunDmgMultiplierBonusAlways: denseModifierSum(sums, "stunDmgMultiplierBonusAlways"),
-                        stunDmgMultiplierBonusCapAlways: denseModifierSum(sums, "stunDmgMultiplierBonusCapAlways"),
-                        stunDmgMultiplierBonusFloorAlways: denseModifierSum(sums, "stunDmgMultiplierBonusFloorAlways"),
-                    }),
-                }
-            })
+        function compileFixedNonDirectObjectiveKernel(fixedOutOfCombatTarget, fixedCombatValues, activeDynamicFormulaEntries, fixedScore) {
+            const events = compiledDamageTarget.events
+            const {
+                events: compiledEvents, conditionalStats, initialFormulas, dynamicPlan,
+                sharpCritRateCap, anomalyLevelMultiplier,
+            } = fixedScore
+            const {
+                cCritRate, cCritDmg, cLacerationDmg, cAmPct, cAmFlat, cApFlat, cApPerAm140,
+                cAtkStatic, cAtkPctOut, cHpStatic, cHpPctOut, cDefStatic, cDefPctOut,
+                cPenFlat, cPenRatio, cDmgBonus, cSheerForceFlat, cAllResIgnore,
+            } = fixedScore.combat
             const dynamicCritSources = activeDynamicFormulaEntries
                 .filter(entry => entry.initialMasteryCrit)
                 .map(entry => {
@@ -12379,55 +12321,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             const hasEventDmgFormulas = dynamicPlan.eventDmgFormulas.length > 0
             const hasEventCritDmgFormulas = dynamicPlan.eventCritDmgFormulas.length > 0
             const hasEventSkillScaleFormulas = dynamicPlan.eventSkillScaleFormulas.length > 0
-            const outBaseAtk = Number(fixedOutOfCombatTarget.base.atk ?? 0)
-            const outBaseHp = Number(fixedOutOfCombatTarget.base.hp ?? 0)
-            const outBaseDef = Number(fixedOutOfCombatTarget.base.def ?? 0)
-            const cCritRate = denseCombatValue(fixedCombatValues, "critRate")
-            const cCritDmg = denseCombatValue(fixedCombatValues, "critDmg")
-            const cLacerationDmg = denseCombatValue(fixedCombatValues, "lacerationDmg")
-            const cAmPct = denseCombatValue(fixedCombatValues, "anomalyMasteryPct")
-            const cAmFlat = denseCombatValue(fixedCombatValues, "anomalyMasteryFlat")
-            const cApFlat = denseCombatValue(fixedCombatValues, "anomalyProficiencyFlat")
-            const cApPerAm140 = denseCombatValue(fixedCombatValues, "anomalyProficiencyPerMasteryAbove140")
-            const cAtkStatic = denseCombatValue(fixedCombatValues, "atkFlat")
-                + outBaseAtk * (denseCombatValue(fixedCombatValues, "atkPct") + denseCombatValue(fixedCombatValues, "atkPctBase"))
-            const cAtkPctOut = denseCombatValue(fixedCombatValues, "atkPctOutOfCombat")
-            const cHpStatic = denseCombatValue(fixedCombatValues, "hpFlat")
-                + outBaseHp * (denseCombatValue(fixedCombatValues, "hpPct") + denseCombatValue(fixedCombatValues, "hpPctBase"))
-            const cHpPctOut = denseCombatValue(fixedCombatValues, "hpPctOutOfCombat")
-            const cDefStatic = denseCombatValue(fixedCombatValues, "defFlat")
-                + outBaseDef * (denseCombatValue(fixedCombatValues, "defPct") + denseCombatValue(fixedCombatValues, "defPctBase"))
-            const cDefPctOut = denseCombatValue(fixedCombatValues, "defPctOutOfCombat")
-            const cPenFlat = denseCombatValue(fixedCombatValues, "penFlat")
-            const cPenRatio = denseCombatValue(fixedCombatValues, "penRatio")
-            const cDmgBonus = denseCombatValue(fixedCombatValues, "dmgBonus")
-            const cSheerForceFlat = denseCombatValue(fixedCombatValues, "sheerForceFlat")
-            const cAllResIgnore = denseCombatValue(fixedCombatValues, ALL_RES_IGNORE_KEY)
             const readAllResIgnore = bonusReaderForKey(ALL_RES_IGNORE_KEY)
-            for (let i = 0; i < compiledEvents.length; i += 1) {
-                const ev = compiledEvents[i]
-                ev.elementBonusReader = ev.damageKey ? bonusReaderForKey(ev.damageKey) : null
-                ev.cElementDmg = ev.damageKey ? denseCombatValue(fixedCombatValues, ev.damageKey) : 0
-                ev.resIgnoreBonusReader = !ev.resistanceFixedOne && ev.resIgnoreKey ? bonusReaderForKey(ev.resIgnoreKey) : null
-                ev.cResIgnore = !ev.resistanceFixedOne && ev.resIgnoreKey ? denseCombatValue(fixedCombatValues, ev.resIgnoreKey) : 0
-                if (ev.kind === "sharp") {
-                    ev.staticSharpFactor = ev.effectiveSkillMultiplier
-                        * ev.imbuementMultiplier
-                        * ev.finalDamageMultiplier
-                        * (1 + Number(ev.sharpDmgBonus ?? 0))
-                        * ev.stunMultiplier
-                        * ev.damageScale
-                        * ev.count
-                } else if (ev.kind === "sheer") {
-                    ev.staticSheerFactor = ev.effectiveSkillMultiplier
-                        * ev.imbuementMultiplier
-                        * ev.finalDamageMultiplier
-                        * (1 + ev.sheerDmgBonus)
-                        * ev.stunMultiplier
-                        * ev.damageScale
-                        * ev.count
-                }
-            }
             const eventCount = compiledEvents.length
 
             // Reusable release panel proxies avoid allocating 2-4 Proxy objects per score call.
@@ -12914,13 +12808,15 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     const baseDamage = event.additionalProficiencyMultiplier > 0
                         ? atk * effectiveBaseMultiplier + anomalyProficiencyValue * event.additionalProficiencyMultiplier
                         : atk * effectiveBaseMultiplier
+                    // Share the fixed event inputs with the bound, but keep per-build
+                    // bonuses, crit and this multiplication order in exact scoring.
                     total += baseDamage
                         * (1 + dmgBonus + elementDmg + event.skillDamageBonus + eventDynDmg)
                         * defenseMultiplier
                         * resistanceMultiplier
                         * event.stunMultiplier
                         * (anomalyProficiencyValue / 100)
-                        * compiledDamageTarget.anomalyLevelMultiplier
+                        * anomalyLevelMultiplier
                         * (event.anomalyDamageBonus + dynamicAnomalyDamageBonus)
                         * event.alienationMultiplier
                         * anomalyCritMultiplier
@@ -12933,39 +12829,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             }
 
             return {
-                // Bound dynamic anomaly crit by a full crit, and monotone
-                // proficiency-to-ATK conversions at the top of the stat box.
-                createLinearBound: activeDynamicFormulaEntries.length === dynamicPlan.eventAnomalyCritFormulas.length + dynamicPlan.atkFormulas.length
-                    && dynamicPlan.atkFormulas.every(f => f.sourceStat === "anomalyProficiency")
-                    && !hasInitialFormulas
-                    && !activeInitialEventFormulas.length && !needsRelease && !needsLuminescence
-                    && !dynamicCritSources.length && !dynamicReleaseDamageSources.length
-                    ? () => compileLinearBound(fixedOutOfCombatTarget.linearPanel, compiledEvents.map((event, index) => {
-                        if (event.kind === "direct") {
-                            return {
-                                ...event,
-                                staticPreFactor: event.imbuementMultiplier * event.finalDamageMultiplier
-                                    * event.stunMultiplier * event.damageScale * event.count,
-                            }
-                        }
-                        if (event.kind !== "anomaly" && event.kind !== "disorder") return event
-                        // The exact scorer keeps the true per-build conversion.
-                        const dynamicRate = dynamicPlan.eventAnomalyCritFormulas.some(f => f.hitByEvent[index])
-                        const crit = anomalyCritMultiplierForMode(
-                            dynamicRate ? 1 : event.anomalyCritRate, event.anomalyCritDmg, event.critMode, !event.isDisorder,
-                        )
-                        return {
-                            ...event,
-                            anomalyScale: event.effectiveBaseMultiplier * event.stunMultiplier
-                                * compiledDamageTarget.anomalyLevelMultiplier * event.anomalyDamageBonus
-                                * event.alienationMultiplier * crit * event.damageScale * event.count / 100,
-                        }
-                    }), {
-                            cCritRate, cCritDmg, cAtkStatic, cAtkPctOut, cHpStatic, cHpPctOut,
-                            cPenFlat, cPenRatio, cDmgBonus, cAllResIgnore,
-                            cDefStatic, cDefPctOut, cSheerForceFlat, cLacerationDmg, cApFlat, cApPerAm140,
-                        }, conditionalStats, sharpCritRateCap, dynamicPlan.atkFormulas)
-                    : null,
+                fixedScore,
                 releaseIntervalBound: compiledEvents.some(event => event.isRelease),
                 scoreObjectiveScalar,
                 scoreCombinedScalar(statValues = [], branchIndexedVector = null, suffixDenseVector = null, optimisticIndexedVector = null) {
@@ -13036,14 +12900,11 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 }
                 const allowObjectiveKernel = Boolean(fixedOutOfCombatTarget)
                     && (!hasDynamicOutOfCombatRequirements || (canInlineConditionalStats && !hasReleaseEvent))
-                const fixedDirectKernel = allowObjectiveKernel
-                    ? compileFixedDirectScoreKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedEntryFlags, conditionalStats)
-                    : null
-                const fixedObjectiveKernel = fixedDirectKernel ?? (allowObjectiveKernel
-                    ? compileFixedNonDirectObjectiveKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedEntryFlags, conditionalStats)
-                    : null)
                 const activeDynamicFormulaEntries = dynamicFormulaEntries
                     .filter(entry => fixedEntryFlags[entry.entryIndex])
+                const fixedObjectiveKernel = allowObjectiveKernel
+                    ? compileFixedObjectiveKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedEntryFlags, conditionalStats, activeDynamicFormulaEntries)
+                    : null
                 const releaseIntervalBoundReason = !hasReleaseEvent || fixedObjectiveKernel?.releaseIntervalBound === true
                     ? null
                     : fixedObjectiveKernel
@@ -13078,17 +12939,17 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                                 optimisticIndexedVector,
                             )
                         : null,
-                    createLinearBound: fixedObjectiveKernel?.createLinearBound,
+                    fixedScore: fixedObjectiveKernel?.fixedScore,
                     scoreObjectiveScalar: fixedObjectiveKernel?.scoreObjectiveScalar,
                     scoreCombinedScalar: fixedObjectiveKernel?.scoreCombinedScalar,
                     scoreUpperBoundScalar: fixedObjectiveKernel?.scoreUpperBoundScalar,
                     scoreScalar(statValues = [], upperBoundRounding = false) {
-                        if (fixedDirectKernel
+                        if (fixedObjectiveKernel?.scoreScalar
                             && !initialFormulaEntries.length
                             && !initialEventFormulaEntries.length
                             && !hasDynamicOutOfCombatRequirements
                             && !activeDynamicFormulaEntries.length) {
-                            return fixedDirectKernel.scoreScalar(statValues, upperBoundRounding)
+                            return fixedObjectiveKernel.scoreScalar(statValues, upperBoundRounding)
                         }
                         const summary = scoreDense(
                             statValues,
