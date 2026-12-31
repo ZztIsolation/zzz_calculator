@@ -119,6 +119,7 @@ import {
     runtimeParameterDefaults,
     runtimeParameterRequirementMatches,
     synchronizeSharedStackGroupRuntimeInputs,
+    teamRequirementMatches,
     materializeWEngineForModificationLevel,
 } from "./shared-combat.js"
 import {
@@ -2195,8 +2196,15 @@ function damageModifierAppliesToCompiledEvent(modifier, event) {
     return damageModifierAppliesTo(modifier, event)
 }
 
-function activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput) {
+function activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput, agent) {
     return (catalog.combatBuffs ?? []).filter(buff => activeBuffIds.has(buff.id)).map(buff => {
+        // Team composition is fixed across all drive-disc candidates. Resolve
+        // these rules once, before both panel calculation and score compilation.
+        if (buff.sourceType === "field" && buff.effects?.some(rule => rule.requirement?.team)) {
+            const effects = buff.effects.filter(rule => !rule.requirement?.team
+                || teamRequirementMatches(rule.requirement.team, catalog, agent, combatInput.teammateIds))
+            return { ...buff, effects }
+        }
         let expanded = buff
         if (usesSharedMechanism(buff) && !(buff.effects?.length || buff.buffModifiers?.length)) {
             const groups = catalog.teammateCombatBuffGroups ?? []
@@ -10269,7 +10277,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
         activeAgentBuffs,
         runtimeInputs,
     } = applySharedMechanismFormulaModifiers({
-        activeCatalogBuffs: activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput),
+        activeCatalogBuffs: activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput, agent),
         activeAgentBuffs: allAgentBuffEntries.filter(entry => activeBuffIds.has(entry.id)),
         runtimeInputs: synchronizeSharedStackGroupRuntimeInputs(
             allAgentBuffEntries,
@@ -10506,6 +10514,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             "addSkillTag",
         ])
         const SAFE_REQUIREMENT_KEYS = new Set([
+            "team",
             "outOfCombatStat",
             "agentIds",
             "excludedAgentIds",
@@ -13611,7 +13620,7 @@ export function calculateInCombatPanel(catalog, input) {
         activeAgentBuffs,
         runtimeInputs,
     } = applySharedMechanismFormulaModifiers({
-        activeCatalogBuffs: activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput),
+        activeCatalogBuffs: activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput, agent),
         activeAgentBuffs: allAgentBuffEntries.filter(entry => activeBuffIds.has(entry.id)),
         runtimeInputs: synchronizeSharedStackGroupRuntimeInputs(
             allAgentBuffEntries,

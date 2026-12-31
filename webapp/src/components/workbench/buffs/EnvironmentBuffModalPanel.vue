@@ -377,7 +377,14 @@ function handleConfirmSwitchEdit(saveCurrent: boolean) {
                       >{{ row.applicability.appliesToAgent === false && !env.envBuffApplicabilityFor(env.activePinnedEnvBuff.value)?.badgeText ? `${row.applicability.scopeLabel} · 当前角色不生效` : row.applicability.scopeLabel }}</span>
                     </div>
                     <div class="rule-runtime-controls">
+                      <span
+                        v-if="row.teamLabel"
+                        class="ta-rule-scope"
+                        :class="{ 'is-inapplicable': !row.teamMet }"
+                        data-testid="field-team-status"
+                      >{{ row.teamLabel }}</span>
                       <NCheckbox
+                        v-if="row.teamMet !== false"
                         class="rule-enabled-control"
                         :checked="row.enabled"
                         @update:checked="session.setRuleEnabled(env.activePinnedEnvBuff.value, row.rule, Boolean($event))"

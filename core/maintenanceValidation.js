@@ -633,6 +633,16 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
     if (rule.requirement?.specialty) {
         requireEnum(errors, rule.requirement.specialty, SPECIALTY_VALUES, `${path}.requirement.specialty`)
     }
+    const team = rule.requirement?.team
+    if (team !== undefined) {
+        if (sourceType !== "field") {
+            add(errors, `${path}.requirement.team`, "队伍特性要求仅用于场地增益。")
+        }
+        requireEnum(errors, team?.specialty, SPECIALTY_VALUES, `${path}.requirement.team.specialty`)
+        if (!Number.isInteger(team?.minimum) || team.minimum < 1 || team.minimum > 3) {
+            add(errors, `${path}.requirement.team.minimum`, "所需人数必须为 1 至 3 的整数。")
+        }
+    }
     if (rule.requirement?.attribute) {
         requireEnum(errors, rule.requirement.attribute, ATTRIBUTE_VALUES, `${path}.requirement.attribute`)
     }

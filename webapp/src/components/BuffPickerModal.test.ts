@@ -2639,44 +2639,57 @@ describe("BuffPickerModal", () => {
     expect(visibleRows.some(text => text.includes("湮亡"))).toBe(false)
   })
 
-  it("defaults the real catalog to Critical Assault 3.4 phase 2 and hides future 3.4 phases", async () => {
+  it("uses team status for the two defense effects and keeps sharp coverage independent", async () => {
+    const id = "field.critical_assault.v3_4.p3.jianfeng"
+    const wrapper = mountModal({
+      scope: "environment", buffs: combatBuffCatalog.fieldBuffs, agentId: "sunbringer", selectedIds: [id],
+      meta: { ...meta, agents: agentsData.agents },
+    })
+    await openFieldTab(wrapper)
+    const status = () => wrapper.findAll('[data-testid="field-team-status"]').map(tag => tag.text())
+    expect(status()).toEqual(["队伍缺少防护角色", "队伍缺少防护角色"])
+    expect(wrapper.findAll(".env-rule-row .rule-coverage-control")).toHaveLength(1)
+    await wrapper.setProps({ buffPickerState: teammateSlotState("lucy", "robin") })
+    expect(status()).toEqual(["已满足", "已满足"])
+    expect(wrapper.findAll(".env-rule-row .rule-coverage-control")).toHaveLength(1)
+    await wrapper.setProps({ buffPickerState: teammateSlotState("lucy") })
+    expect(status()).toEqual(["队伍缺少防护角色", "队伍缺少防护角色"])
+  })
+
+  it("defaults to Critical Assault 3.4 phase 3 and exposes Defense through 3.4 phase 2", async () => {
     const wrapper = mountModal({ scope: "environment", buffs: combatBuffCatalog.fieldBuffs })
     await openFieldTab(wrapper)
     const selects = envFilterSelects(wrapper)
     expect((selects[0].element as HTMLSelectElement).value).toBe("3.4")
-    expect((selects[1].element as HTMLSelectElement).value).toBe("critical_assault|3.4|2")
+    expect((selects[1].element as HTMLSelectElement).value).toBe("critical_assault|3.4|3")
     const versionValues = selects[0].findAll("option").map(option => (option.element as HTMLOptionElement).value)
     expect(versionValues[0]).toBe("3.4")
     const periodValues = selects[1].findAll("option").map(option => (option.element as HTMLOptionElement).value)
-    expect(periodValues).toEqual(["critical_assault|3.4|2", "defense_v5|3.4|1", "critical_assault|3.4|1"])
+    expect(periodValues).toEqual([
+      "critical_assault|3.4|3", "defense_v5|3.4|2", "critical_assault|3.4|2",
+      "defense_v5|3.4|1", "critical_assault|3.4|1",
+    ])
     const cardsText = () => wrapper.findAll('[data-testid="env-candidate-pane"] .env-option-card').map(row => row.text())
-    const rows = cardsText()
-    expect(rows).toHaveLength(3)
-    for (const [index, name] of ["攻砭", "墟湮", "逆涌"].entries()) {
-      expect(rows[index]).toContain(name)
+    const expectCards = (names: string[]) => {
+      expect(cardsText()).toEqual(names.map(name => expect.stringContaining(name)))
     }
-    expect(rows[0]).toContain("25%")
-    const allText = rows.join(" ")
-    for (const hiddenName of ["极炎烬狱", "尖峰", "长驱直入"]) {
-      expect(allText).not.toContain(hiddenName)
-    }
+    expectCards(["尖峰", "电离", "焰绽"])
+    expect(cardsText()[0]).toContain("15%")
+    await selects[1].setValue("defense_v5|3.4|2")
+    expectCards(["极炎烬狱", "雷殛崩序", "寂灭生息"])
+    await selects[1].setValue("critical_assault|3.4|2")
+    expectCards(["攻砭", "墟湮", "逆涌"])
+    expect(cardsText()[0]).toContain("25%")
     await selects[1].setValue("defense_v5|3.4|1")
-    await nextTick()
-    const defense34Rows = cardsText()
-    expect(defense34Rows).toHaveLength(3)
-    for (const [index, name] of ["熔锋焚胄", "燎火连环", "罡风破阵"].entries()) {
-      expect(defense34Rows[index]).toContain(name)
-    }
+    expectCards(["熔锋焚胄", "燎火连环", "罡风破阵"])
     await selects[1].setValue("critical_assault|3.4|1")
-    await nextTick()
-    const critical34Rows = cardsText()
-    expect(critical34Rows).toHaveLength(3)
-    for (const [index, name] of ["淬火", "环缭", "炽灭"].entries()) {
-      expect(critical34Rows[index]).toContain(name)
-    }
+    expectCards(["淬火", "环缭", "炽灭"])
     await selects[0].setValue("3.3")
     await nextTick()
-    expect((selects[1].element as HTMLSelectElement).value).toBe("critical_assault|3.3|3")
+    expect((selects[1].element as HTMLSelectElement).value).toBe("defense_v5|3.3|3")
+    expectCards(["瞬风裂界", "炎霆焚星", "灵域碎壁"])
+    await selects[1].setValue("critical_assault|3.3|3")
+    expectCards(["掠霜", "奔霆", "极魄"])
     await selects[1].setValue("defense_v5|3.3|2")
     await nextTick()
     expect(cardsText().join(" ")).toContain("岚火燎天")

@@ -787,6 +787,17 @@ function setRuleSpecialty(rule: any, value: string | null) {
   emit("change")
 }
 
+function setTeamSpecialty(rule: any, specialty: string | null) {
+  if (specialty) {
+    const minimum = rule.requirement?.team?.minimum ?? 1
+    rule.requirement = { ...rule.requirement, team: { specialty, minimum } }
+  } else if (rule.requirement) {
+    delete rule.requirement.team
+    if (!Object.keys(rule.requirement).length) delete rule.requirement
+  }
+  emit("change")
+}
+
 function setRuleAttribute(rule: any, value: string | null) {
   if (value) rule.requirement = { ...(rule.requirement ?? {}), attribute: value }
   else if (rule.requirement) {
@@ -1061,6 +1072,10 @@ function setFormulaSourceNumber(rule: any, key: "defaultValue" | "min" | "max" |
         <label class="maintenance-field"><span>持续时间（秒）</span><NInputNumber v-model:value="rule.durationSeconds" :disabled="disabled" :min="0" clearable @update:value="emit('change')" /></label>
         <label class="maintenance-field"><span>冷却时间（秒）</span><NInputNumber v-model:value="rule.cooldownSeconds" :disabled="disabled" :min="0" clearable @update:value="emit('change')" /></label>
         <label class="maintenance-field"><span>装备者特性要求</span><NSelect :value="rule.requirement?.specialty ?? null" :options="SPECIALTY_OPTIONS" :disabled="disabled" clearable @update:value="setRuleSpecialty(rule, $event ? String($event) : null)" /></label>
+        <template v-if="model.sourceType === 'field'">
+          <label class="maintenance-field"><span>队伍特性要求</span><NSelect :value="rule.requirement?.team?.specialty ?? null" :options="SPECIALTY_OPTIONS" :disabled="disabled" clearable placeholder="不限特性" @update:value="setTeamSpecialty(rule, $event ? String($event) : null)" /></label>
+          <label v-if="rule.requirement?.team" class="maintenance-field"><span>最少人数（含主控）</span><NInputNumber v-model:value="rule.requirement.team.minimum" :min="1" :max="3" :precision="0" :disabled="disabled" @update:value="emit('change')" /></label>
+        </template>
         <label class="maintenance-field"><span>限定角色</span><NSelect multiple filterable :value="rule.requirement?.agentIds ?? []" :options="agentRequirementOptions()" :disabled="disabled" clearable placeholder="不限角色" @update:value="setRuleAgentIds(rule, $event)" /></label>
         <label class="maintenance-field"><span>排除特性</span><NSelect multiple :value="rule.requirement?.excludedSpecialties ?? []" :options="SPECIALTY_OPTIONS" :disabled="disabled" clearable @update:value="setRuleExcludedSpecialties(rule, $event)" /></label>
         <label class="maintenance-field"><span>装备者属性要求</span><NSelect :value="rule.requirement?.attribute ?? null" :options="ATTRIBUTE_OPTIONS" :disabled="disabled" clearable @update:value="setRuleAttribute(rule, $event ? String($event) : null)" /></label>

@@ -198,6 +198,8 @@ const FIELD_LABELS: Record<string, string> = {
   maxLevel: "最高改装等级",
   defaultLevel: "默认改装等级",
   requirement: "生效要求",
+  team: "队伍要求",
+  minimum: "最少人数",
   runtimeParameters: "Buff 运行时参数",
   runtimeParameter: "运行时参数条件",
   defaultValue: "默认值",

@@ -41,6 +41,7 @@ import {
   inferBuffPickerState,
   isTeammatePotentialBuff,
   normalizeBuffPickerState,
+  selectedTeammateIds,
   selectedTeammateOwnerIds,
   shouldAutoSelectTeammateBuff,
   teammateCinemaLevel,
@@ -2117,6 +2118,13 @@ export const useBuildStore = defineStore("build", {
     teammateCinemaLevels(meta: any, activeIds?: string[]) {
       return activeTeammateCinemaLevels(teammateBuffCandidates(meta), activeIds ?? this.activeBuffIds(meta), this.buffPickerState)
     },
+    fieldTeammateIds(meta: any, activeIds?: string[]) {
+      const active = activeIds ?? this.selectedBuffIds
+      const needsTeam = meta?.fieldCombatBuffs?.some((buff: any) =>
+        active.includes(buff.id) && buff.effects?.some((rule: any) => rule.requirement?.team))
+      if (!needsTeam) return undefined
+      return selectedTeammateIds(this.buffPickerState ? [] : teammateBuffCandidates(meta), active, this.buffPickerState)
+    },
     setDiscMode(mode: DiscMode) {
       this.discMode = normalizeDiscMode(mode)
       this.persist()
@@ -2219,6 +2227,7 @@ export const useBuildStore = defineStore("build", {
         potentialLevel: this.potentialLevel,
       })
       const teammateCinemaLevels = this.teammateCinemaLevels(meta, activeBuffIds)
+      const teammateIds = this.fieldTeammateIds(meta, activeBuffIds)
       const synchronizedRuntimeInputs = synchronizeAgentSharedStackRuntimeInputs(
         damageAgent ?? agent,
         normalizedRuntimeInputs,
@@ -2238,6 +2247,7 @@ export const useBuildStore = defineStore("build", {
         combatBuffs: {
           activeBuffIds,
           ...(teammateCinemaLevels && { teammateCinemaLevels }),
+          ...(teammateIds && { teammateIds }),
           teammateDriveDiscSetIds: teammateDriveDiscSetIdsFromBuffIds(activeBuffIds),
           manualStats: customManual.manualStats,
           manualEffects: customManual.manualEffects,

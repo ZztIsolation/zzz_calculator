@@ -1,11 +1,14 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { buffApplicabilityForAgent, ruleApplicabilityForAgent } from "@/utils/buffApplicability"
+import { specialtyLabel } from "@/utils/format"
+import { selectedTeammateIds } from "@/utils/teammateBuffPicker"
 import {
   compareGameVersions,
   fieldBuffPeriod,
   fieldBuffPeriodKey,
   fieldBuffPeriodLabel,
   fieldBuffPhaseLabel,
+  teamRequirementMatches,
 } from "@core/shared-combat.js"
 import type { BuffDraftSession } from "./useBuffDraftSession"
 import { useCustomBuffPanel } from "./useCustomBuffPanel"
@@ -269,11 +272,22 @@ export function useEnvironmentBuffPanel(session: BuffDraftSession) {
     session.toggle(active.id, false)
   }
 
+  const teammateIds = computed(() => selectedTeammateIds(
+    session.groupedBuffs.value.teammate, session.props.selectedIds, session.props.buffPickerState,
+  ))
+
   function envEffectRowsFor(buff: any) {
-    return session.effectRowsFor(buff).map(row => ({
-      ...row,
-      applicability: ruleApplicabilityForAgent(row.rule, session.selectedAgent.value, session.props.meta),
-    }))
+    return session.effectRowsFor(buff).map(row => {
+      const team = row.rule.requirement?.team
+      const teamMet = team ? teamRequirementMatches(team, session.props.meta, session.selectedAgent.value, teammateIds.value) : undefined
+      const needed = team && team.minimum > 1 ? `队伍需要 ${team.minimum} 名` : "队伍缺少"
+      return {
+        ...row,
+        applicability: ruleApplicabilityForAgent(row.rule, session.selectedAgent.value, session.props.meta),
+        teamMet,
+        teamLabel: team && (teamMet ? "已满足" : `${needed}${specialtyLabel(team.specialty)}角色`),
+      }
+    })
   }
 
   function envBuffApplicabilityFor(buff: any) {

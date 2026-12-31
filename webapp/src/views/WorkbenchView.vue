@@ -1539,6 +1539,7 @@ const sharedCombatSignature = computed(() => JSON.stringify({
   wEngineModificationLevel: buildStore.wEngineModificationLevel,
   selectedBuffIds: buildStore.selectedBuffIds,
   teammateCinemaLevels: buildStore.teammateCinemaLevels(catalogStore.meta),
+  teammateIds: buildStore.fieldTeammateIds(catalogStore.meta),
   addedBuffs: buildStore.addedBuffs,
   runtimeInputs: buildStore.runtimeInputs,
   uncheckedDefaultBuffs: buildStore.manuallyUncheckedDefaultBuffIds,

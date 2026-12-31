@@ -11312,6 +11312,265 @@
       "buffModifiers": []
     },
     {
+      "id": "field.defense_v5.v3_3.p3.shunfeng_liejie",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.3",
+        "phaseNo": 3,
+        "phaseName": {
+          "zhCN": "第三期"
+        }
+      },
+      "name": {
+        "zhCN": "瞬风裂界"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第三期"
+      },
+      "description": {
+        "zhCN": "[强攻]特性的代理人的风属性伤害提升30%，暴击伤害提升40%。\n代理人发动[强化特殊技]后，攻击命中敌人时无视其20%的风属性伤害抗性，持续15秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_3_p3_shunfeng_liejie_wind_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "windDmg",
+          "mode": "flat",
+          "value": 30,
+          "requirement": {
+            "specialty": "attack"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p3_shunfeng_liejie_crit_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "critDmg",
+          "mode": "flat",
+          "value": 40,
+          "requirement": {
+            "specialty": "attack"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p3_shunfeng_liejie_wind_res_ignore",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "windResIgnore",
+          "mode": "flat",
+          "value": 20,
+          "condition": "代理人发动[强化特殊技]后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.defense_v5.v3_3.p3.yanting_fenxing",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.3",
+        "phaseNo": 3,
+        "phaseName": {
+          "zhCN": "第三期"
+        }
+      },
+      "name": {
+        "zhCN": "炎霆焚星"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第三期"
+      },
+      "description": {
+        "zhCN": "[锋御]特性的代理人防御力提升15%，代理人的锐化伤害提升15%。\n代理人攻击命中敌人时，无视其10%的火属性伤害抗性和电属性伤害抗性。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_3_p3_yanting_fenxing_def_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "defPct",
+          "mode": "pct",
+          "value": 15,
+          "basis": "outOfCombatDef",
+          "requirement": {
+            "specialty": "armorer"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p3_yanting_fenxing_sharp_dmg_bonus",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "sharpDmgBonus",
+          "mode": "flat",
+          "value": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p3_yanting_fenxing_fire_res_ignore",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "fireResIgnore",
+          "mode": "flat",
+          "value": 10,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p3_yanting_fenxing_electric_res_ignore",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "electricResIgnore",
+          "mode": "flat",
+          "value": 10,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.defense_v5.v3_3.p3.lingyu_suibi",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.3",
+        "phaseNo": 3,
+        "phaseName": {
+          "zhCN": "第三期"
+        }
+      },
+      "name": {
+        "zhCN": "灵域碎壁"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第三期"
+      },
+      "description": {
+        "zhCN": "代理人的异常精通提升30点，使敌人进入失衡状态后，其失衡恢复速度降低10%，持续15秒，重复触发时刷新持续时间。\n处于[以太帷幕]中的代理人攻击力提升15%，命中敌人时无视其20%的以太伤害抗性。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_3_p3_lingyu_suibi_anomaly_proficiency",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyProficiency",
+          "mode": "flat",
+          "value": 30,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p3_lingyu_suibi_atk_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "atkPct",
+          "mode": "pct",
+          "value": 15,
+          "basis": "outOfCombatAtk",
+          "condition": "代理人处于[以太帷幕]中",
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p3_lingyu_suibi_ether_res_ignore",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "etherResIgnore",
+          "mode": "flat",
+          "value": 20,
+          "condition": "代理人处于[以太帷幕]中",
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
       "id": "field.critical_assault.v3_4.p1.cuihuo",
       "sourceType": "field",
       "scope": "inCombat",
@@ -12132,8 +12391,7 @@
           }
         }
       ],
-      "buffModifiers": [],
-      "hidden": true
+      "buffModifiers": []
     },
     {
       "id": "field.defense_v5.v3_4.p2.leiji_bengxu",
@@ -12218,8 +12476,7 @@
           }
         }
       ],
-      "buffModifiers": [],
-      "hidden": true
+      "buffModifiers": []
     },
     {
       "id": "field.defense_v5.v3_4.p2.jimie_shengxi",
@@ -12301,8 +12558,7 @@
           }
         }
       ],
-      "buffModifiers": [],
-      "hidden": true
+      "buffModifiers": []
     },
     {
       "id": "field.critical_assault.v3_4.p3.jianfeng",
@@ -12340,11 +12596,11 @@
           "basis": "outOfCombatDef",
           "value": 15,
           "condition": "队伍内存在[防护]特性代理人时",
-          "coverage": {
-            "default": 1,
-            "min": 0,
-            "max": 1,
-            "step": 0.1
+          "requirement": {
+            "team": {
+              "specialty": "defense",
+              "minimum": 1
+            }
           }
         },
         {
@@ -12357,11 +12613,11 @@
           "mode": "flat",
           "value": 10,
           "condition": "队伍内存在[防护]特性代理人时",
-          "coverage": {
-            "default": 1,
-            "min": 0,
-            "max": 1,
-            "step": 0.1
+          "requirement": {
+            "team": {
+              "specialty": "defense",
+              "minimum": 1
+            }
           }
         },
         {
@@ -12386,8 +12642,7 @@
           }
         }
       ],
-      "buffModifiers": [],
-      "hidden": true
+      "buffModifiers": []
     },
     {
       "id": "field.critical_assault.v3_4.p3.dianli",
@@ -12490,8 +12745,7 @@
           }
         }
       ],
-      "buffModifiers": [],
-      "hidden": true
+      "buffModifiers": []
     },
     {
       "id": "field.critical_assault.v3_4.p3.yanzhan",
@@ -12537,8 +12791,7 @@
           }
         }
       ],
-      "buffModifiers": [],
-      "hidden": true
+      "buffModifiers": []
     },
     {
       "id": "field.defense_v5.v3_4.p3.changqu_zhiru",

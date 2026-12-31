@@ -15,7 +15,7 @@ const source = JSON.parse(await readFile(path.join(rootDir, "data", "bosses.json
 assert.equal(source.version, 2)
 assert.equal(source.bosses.length, 29)
 assert.equal(meta.bosses.length, 29)
-assert.equal(meta.bossCombatBuffs.length, 46)
+assert.equal(meta.bossCombatBuffs.length, 50)
 
 for (const boss of source.bosses) {
     assert.ok(boss.images.icon.startsWith("/assets/bosses/"))
@@ -750,16 +750,12 @@ for (const visibleId of [
     "boss_encounter.newborn_knot_nameless_vessel.v3_4.p2",
     "boss_encounter.dream_bound_ye_shiyuan.v3_4.p2",
     "boss_encounter.girtablullu.v3_4.p2",
-]) {
-    assert.equal(visibleBossEncounterIdSet.has(visibleId), true, `${visibleId} should be visible in meta`)
-}
-for (const hiddenId of [
     "boss_encounter.integrated_girtablullu_stagnant_aberrant.v3_4.p3",
     "boss_encounter.kusariku.v3_4.p3",
     "boss_encounter.typhon_destroyer.v3_4.p3",
     "boss_encounter.ether_mutant_trivia.v3_4.p3",
 ]) {
-    assert.equal(visibleBossEncounterIdSet.has(hiddenId), false, `${hiddenId} must stay hidden from meta`)
+    assert.equal(visibleBossEncounterIdSet.has(visibleId), true, `${visibleId} should be visible in meta`)
 }
 assert.equal(
     meta.bosses.some(boss => boss.id === "boss.integrated_girtablullu_stagnant_aberrant.v3_4"),
@@ -832,13 +828,15 @@ assert.equal(integratedKusarikuP1.inCombat.buffTotals.lacerationDmg, 0.2)
 assert.equal(integratedKusarikuP1Mods.find(effect => effect.stat === "sharpDmgBonus")?.value, 0.6)
 assert.equal(integratedKusarikuP1Mods.find(effect => effect.stat === "anomalyDamageBonus"), undefined)
 
-const integratedStagnantV34P2 = resultFor("boss_encounter.integrated_girtablullu_stagnant_aberrant.v3_4.p2")
-const integratedStagnantV34P2Mods = integratedStagnantV34P2.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
-assert.equal(integratedStagnantV34P2Mods.find(effect => effect.stat === "anomalyDamageBonus")?.value, 0.3)
-assert.equal(integratedStagnantV34P2Mods.find(effect => effect.stat === "sharpDmgBonus")?.value, 0.8)
-assert.equal(integratedStagnantV34P2.inCombat.buffTotals.lacerationDmg, 0.15)
-assert.equal(integratedStagnantV34P2.inCombat.buffTotals.anomalyProficiencyFlat, 40)
-assert.equal(integratedStagnantV34P2.inCombat.buffTotals.dmgBonus, withoutBoss.inCombat.buffTotals.dmgBonus)
+for (const phase of [2, 3]) {
+    const result = resultFor(`boss_encounter.integrated_girtablullu_stagnant_aberrant.v3_4.p${phase}`)
+    const modifiers = result.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
+    assert.equal(modifiers.find(effect => effect.stat === "anomalyDamageBonus")?.value, 0.3)
+    assert.equal(modifiers.find(effect => effect.stat === "sharpDmgBonus")?.value, 0.8)
+    assert.equal(result.inCombat.buffTotals.lacerationDmg, 0.15)
+    assert.equal(result.inCombat.buffTotals.anomalyProficiencyFlat, 40)
+    assert.equal(result.inCombat.buffTotals.dmgBonus, withoutBoss.inCombat.buffTotals.dmgBonus)
+}
 
 const girtablulluV34P2 = resultFor("boss_encounter.girtablullu.v3_4.p2")
 const girtablulluV34P2Mods = girtablulluV34P2.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
@@ -850,5 +848,27 @@ const kusarikuV34P3 = resultFor("boss_encounter.kusariku.v3_4.p3")
 const kusarikuV34P3Mods = kusarikuV34P3.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
 assert.equal(kusarikuV34P3.inCombat.buffTotals.lacerationDmg, 0.6)
 assert.equal(kusarikuV34P3Mods.find(effect => effect.stat === "anomalyDamageBonus")?.value, -0.4)
+
+const triviaV34P3 = resultFor("boss_encounter.ether_mutant_trivia.v3_4.p3")
+const waxWing = triviaV34P3.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
+assert.equal(waxWing.find(effect => effect.stat === "anomalyDamageBonus")?.value, 0.3)
+
+for (const [categoryId, moveId, rowId] of [
+    ["basic", "quick_sword", "hit_1"],
+    ["chain", "chain_cut_evil", "damage"],
+    ["chain", "ultimate_chase_cloud_thunder", "damage"],
+]) {
+    const events = [false, true].map(stunned => ({
+        id: `${moveId}-${stunned}`, kind: "direct", count: 1, stunned,
+        skillRef: { agentSkillId: "ye_shunguang", categoryId, moveId, rowId, level: 12 },
+    }))
+    const typhon = calculateInCombatPanel(catalog, {
+        ...exampleInput,
+        combatBuffs: { activeBuffIds: ["boss_encounter.typhon_destroyer.v3_4.p3"], runtimeInputs: {} },
+        damage: { events, selectedEventId: events[0].id, target: { defense: 952.8, levelCoefficient: 794 } },
+    })
+    assert.deepEqual(typhon.damage.events.map(event => event.multipliers.directDamageBonus),
+        [0, categoryId === "chain" ? 0.6 : 0], `提丰满层只加成失衡期的连携技与终结技：${moveId}`)
+}
 
 console.log('3.4 phases 1-3 boss checks passed')

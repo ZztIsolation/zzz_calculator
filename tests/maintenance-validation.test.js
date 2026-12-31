@@ -977,6 +977,19 @@ driveDiscWithImplicitInCombatFourPiece.fourPiece.teamBuff.buffModifiers = [
 assertValid("driveDiscSets", driveDiscWithImplicitInCombatFourPiece)
 assertValid("buffs", validBuff)
 assertValid("field-buffs", validFieldBuff)
+{
+    const field = clone(validFieldBuff)
+    const team = { specialty: "defense", minimum: 1 }
+    field.effects[0].requirement = { team }
+    assertValid("field-buffs", field)
+    assert.deepEqual(cleanMaintenanceItem("field-buffs", field).effects[0].requirement.team, team)
+    for (const minimum of [0, 1.5, 4, "2", undefined]) {
+        field.effects[0].requirement.team = { ...team, minimum }
+        assertInvalid("field-buffs", field, "requirement.team.minimum")
+    }
+    field.effects[0].requirement.team = { specialty: "missing", minimum: 1 }
+    assertInvalid("field-buffs", field, "requirement.team.specialty")
+}
 assertValid("boss-buffs", validBossBuff)
 assertValid("buffs", {
     ...validBuff,
