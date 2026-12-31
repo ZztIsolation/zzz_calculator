@@ -15319,7 +15319,7 @@
    "preferredDriveDiscs": {
     "defaultSetIds": ["chaos_jazz","freedom_blues","zzz_wiki_2116"],
     "defaultObjectiveMode": "damage",
-    "mainStatLimits": {"4":["anomalyProficiency","atkPct"],"5":["electricDmg","penRatio","atkPct"],"6":["energyRegen","anomalyMastery","atkPct"]},
+    "mainStatLimits": {"4":["anomalyProficiency","atkPct"],"5":["electricDmg","penRatio","atkPct"],"6":["energyRegen"]},
     "optimizationPriorities": [{"type":"reach","stat":"energyRegen","value":2.88},{"type":"output"}]
    },
    "importantSubStats": ["anomalyProficiency","atkPct"],
@@ -15327,15 +15327,15 @@
    "defaultCalculationConfig": {
     "mode": "custom",
     "cinemaLevel": 0,
-    "name": {"zhCN":"0影三轮宣叙＋失序回响"},
+    "name": {"zhCN":"0影两轮狩猎＋失序回响"},
     "selectedEventId": "kafka_default_discordant_echo_polarized",
     "events": [
-     {"id":"kafka_default_delirium_opening","kind":"direct","count":1,"stunned":false,"critMode":"expected","skillRef":{"agentSkillId":"kafka","categoryId":"special","moveId":"special_nocturne_hunt_delirium","rowId":"damage"}},
-     {"id":"kafka_default_recitative_normal","kind":"direct","count":2,"stunned":false,"critMode":"expected","skillRef":{"agentSkillId":"kafka","categoryId":"special","moveId":"ex_special_nocturne_hunt_recitative","rowId":"damage"}},
+     {"id":"kafka_default_delirium_opening","kind":"direct","count":2,"stunned":false,"critMode":"expected","skillRef":{"agentSkillId":"kafka","categoryId":"special","moveId":"special_nocturne_hunt_delirium","rowId":"damage"}},
+     {"id":"kafka_default_recitative_normal","kind":"direct","count":4,"stunned":false,"critMode":"expected","skillRef":{"agentSkillId":"kafka","categoryId":"special","moveId":"ex_special_nocturne_hunt_recitative","rowId":"damage"}},
      {
       "id": "kafka_default_recitative_final",
       "kind": "direct",
-      "count": 1,
+      "count": 2,
       "stunned": false,
       "critMode": "expected",
       "skillRef": {"agentSkillId":"kafka","categoryId":"special","moveId":"ex_special_nocturne_hunt_recitative","rowId":"final_round_damage"}
@@ -15349,9 +15349,35 @@
       "polarizedRatioPct": 15,
       "additionalProficiencySkillRef": {"agentSkillId":"kafka","categoryId":"special","moveId":"ex_special_nocturne_hunt_recitative","rowId":"discharge_ap_bonus"},
       "elapsedSeconds": 0,
-      "count": 3,
+      "count": 4,
       "stunned": false,
       "label": "宣叙·掣电（感电）"
+     },
+     {
+      "id": "kafka_default_recitative_discharge_corruption",
+      "kind": "anomaly",
+      "settlementType": "disorder",
+      "anomalyEffect": "corruption",
+      "disorderType": "polarized",
+      "polarizedRatioPct": 15,
+      "additionalProficiencySkillRef": {"agentSkillId":"kafka","categoryId":"special","moveId":"ex_special_nocturne_hunt_recitative","rowId":"discharge_ap_bonus"},
+      "elapsedSeconds": 0,
+      "count": 1,
+      "stunned": false,
+      "label": "宣叙·掣电（侵蚀）"
+     },
+     {
+      "id": "kafka_default_recitative_discharge_burn",
+      "kind": "anomaly",
+      "settlementType": "disorder",
+      "anomalyEffect": "burn",
+      "disorderType": "polarized",
+      "polarizedRatioPct": 15,
+      "additionalProficiencySkillRef": {"agentSkillId":"kafka","categoryId":"special","moveId":"ex_special_nocturne_hunt_recitative","rowId":"discharge_ap_bonus"},
+      "elapsedSeconds": 0,
+      "count": 1,
+      "stunned": false,
+      "label": "宣叙·掣电（灼烧）"
      },
      {"id":"kafka_default_discordant_echo","kind":"direct","count":1,"stunned":false,"critMode":"expected","skillRef":{"agentSkillId":"kafka","categoryId":"basic","moveId":"basic_discordant_echo","rowId":"damage"}},
      {
@@ -15366,7 +15392,8 @@
       "count": 1,
       "stunned": false,
       "label": "失序回响·极性紊乱（感电）"
-     }
+     },
+     {"id":"kafka_default_shock_disorder","kind":"anomaly","settlementType":"disorder","anomalyEffect":"shock","disorderType":"normal","elapsedSeconds":0,"count":1,"stunned":false,"label":"普通紊乱（感电）"}
     ]
    },
    "sources": [
@@ -15381,7 +15408,7 @@
     "nanokaVersion": "3.4",
     "nanokaSha256": "e6aa12deb1b8c97c21a5c1a64da60b35073fa843e75584ed0c514dfb249fdc84",
     "level60Stats": "Computed from Nanoka 3.4 (1651): HP 7788, ATK 797, DEF 612, Impact 86, AP 114, AM 112, CRIT 5%/50%, ER 120. Core A/C/E add +18 anomalyProficiency each (168); Core B/D/F add +25 atkBase each (872).",
-    "defaultObjective": "非失衡，目标已感电，按满时长结算。暮夜猎曲起手，宣叙普通两轮和末轮共消耗60点能量，触发三次掣电。接失序回响和一次极性紊乱，需预存至少45点即兴宣奏，非从零循环。",
+    "defaultObjective": "非失衡下两轮狩猎，每轮狂想起手接三次宣叙。六次宣叙攒满失序回响所需的90点即兴宣奏。掣电按感电4次、侵蚀和灼烧各1次估算。失序回响触发1次感电极性紊乱，另计队友引爆感电的普通紊乱1次。各异常均取满时长，统一使用卡芙卡面板。",
     "unsupportedMechanics": "4影连携触发的无倍率行[掣电]（手动60%极性紊乱）没有独立来源身份，不能单独识别一影15%全抗无视或六影宣叙[掣电]定向；[掣电]向周围弹射、10秒触发间隔与自动次数、即兴宣奏与能量循环、异常积蓄效率未建模；未绑定additionalProficiencySkillRef的手动极性紊乱不享受[掣电]定向无视。",
     "acquiredAt": "2026-12-19"
    }

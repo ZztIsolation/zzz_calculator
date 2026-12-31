@@ -191,7 +191,7 @@ for (const [erPct, mastery] of [[0, 60], [4, 60], [9, 60], [10, 70], [60, 120], 
     approx(result.inCombat.panel.anomalyMastery - 112, mastery, `ER +${60 + erPct}%`)
 }
 
-// 5. Hand-calculated default 6-event unstunned EAAA + echo rotation, plus preserved independent Ultimate oracle.
+// 5. Two Hunter's Overtures, six discharges, one Echo and one ordinary Shock Disorder.
 {
     const ultimateEvents = [
         direct("chain", "ultimate_requiem_for_yesterday"),
@@ -209,16 +209,19 @@ for (const [erPct, mastery] of [[0, 60], [4, 60], [9, 60], [10, 70], [60, 120], 
     approx(ultResult.damage.totalFinalDamage, ultimate.finalDamage + disorder.finalDamage)
 
     const expectedMoves = [
-        ["special", "special_nocturne_hunt_delirium", "damage", 1],
-        ["special", "ex_special_nocturne_hunt_recitative", "damage", 2],
-        ["special", "ex_special_nocturne_hunt_recitative", "final_round_damage", 1],
-        [null, null, null, 3],
+        ["special", "special_nocturne_hunt_delirium", "damage", 2],
+        ["special", "ex_special_nocturne_hunt_recitative", "damage", 4],
+        ["special", "ex_special_nocturne_hunt_recitative", "final_round_damage", 2],
+        [null, null, null, 4],
+        [null, null, null, 1],
+        [null, null, null, 1],
         ["basic", "basic_discordant_echo", "damage", 1],
+        [null, null, null, 1],
         [null, null, null, 1],
     ]
     for (let cinema = 0; cinema <= 6; cinema += 1) {
         const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
-        assert.equal(resolved.events.length, 6, `C${cinema} default has 6 events`)
+        assert.equal(resolved.events.length, expectedMoves.length, `C${cinema} default event count`)
         assert.ok(!agent.defaultCalculationConfig.variants, "one shared default rotation across 0-6")
         resolved.events.forEach((event, index) => {
             assert.equal(event.stunned, false, `event ${index} unstunned`)
@@ -229,29 +232,49 @@ for (const [erPct, mastery] of [[0, 60], [4, 60], [9, 60], [10, 70], [60, 120], 
         })
     }
     const defaultEvents = agent.defaultCalculationConfig.events
-    assert.equal(defaultEvents[3].polarizedRatioPct, 15)
-    assert.equal(defaultEvents[3].elapsedSeconds, 0)
-    assert.deepEqual(defaultEvents[3].additionalProficiencySkillRef, { agentSkillId: "kafka", categoryId: "special", moveId: "ex_special_nocturne_hunt_recitative", rowId: "discharge_ap_bonus" })
-    assert.equal(defaultEvents[5].polarizedRatioPct, 25)
-    assert.equal(defaultEvents[5].elapsedSeconds, 0)
-    assert.deepEqual(defaultEvents[5].additionalProficiencySkillRef, { agentSkillId: "kafka", categoryId: "basic", moveId: "basic_discordant_echo", rowId: "polarized_ap_bonus" })
-    assert.equal(agent.defaultCalculationConfig.name.zhCN, "0影三轮宣叙＋失序回响")
-    for (const constraint of [/感电/, /60点能量/, /预存.*45点/, /非从零循环/]) {
-        assert.match(agent.verification.defaultObjective, constraint)
+    assert.equal(agent.defaultCalculationConfig.name.zhCN, "0影两轮狩猎＋失序回响")
+    assert.equal(agent.defaultCalculationConfig.selectedEventId, defaultEvents[7].id)
+    assert.deepEqual(defaultEvents.filter(e => e.kind === "anomaly").map(e => [
+        e.settlementType, e.anomalyEffect, e.disorderType, e.polarizedRatioPct, e.elapsedSeconds,
+    ]), [
+        ["disorder", "shock", "polarized", 15, 0],
+        ["disorder", "corruption", "polarized", 15, 0],
+        ["disorder", "burn", "polarized", 15, 0],
+        ["disorder", "shock", "polarized", 25, 0],
+        ["disorder", "shock", "normal", undefined, 0],
+    ])
+    for (const event of defaultEvents.slice(3, 6)) {
+        assert.deepEqual(event.additionalProficiencySkillRef, { agentSkillId: "kafka", categoryId: "special", moveId: "ex_special_nocturne_hunt_recitative", rowId: "discharge_ap_bonus" })
     }
+    assert.deepEqual(defaultEvents[7].additionalProficiencySkillRef, { agentSkillId: "kafka", categoryId: "basic", moveId: "basic_discordant_echo", rowId: "polarized_ap_bonus" })
+    assert.equal(defaultEvents[8].additionalProficiencySkillRef, undefined)
 
     const result = calc()
-    assert.equal(result.damage.events.length, 6)
-    const [delirium, recNormal, recFinal, discharge, echo, echoPolarized] = result.damage.events
-    approx(delirium.finalDamage, atk * 2.061 * 1.35 * 1.025 * defense * 0.8 * 1, "default delirium opening")
-    approx(recNormal.finalDamage, atk * 8.381 * 1.35 * 1.025 * defense * 0.8 * 2, "default recitative normal x2")
-    approx(recFinal.finalDamage, atk * 11.24 * 1.35 * 1.025 * defense * 0.8 * 1, "default recitative final x1 (no repeat)")
-    const dischargeBase = atk * (4.5 + 13 * 1.25) * 0.15 + ap * 20
-    approx(discharge.finalDamage, dischargeBase * 1.35 * defense * 0.8 * 1.35 * (ap / 100) * 2 * 1.15 * 3, "default recitative discharge x3 full shock")
-    approx(echo.finalDamage, atk * 21.47 * 1.35 * 1.025 * defense * 0.8, "default echo direct x1")
-    const echoBase = atk * (4.5 + 13 * 1.25) * 0.25 + ap * 28
-    approx(echoPolarized.finalDamage, echoBase * 1.35 * defense * 0.8 * 1.35 * (ap / 100) * 2 * 1.15, "default echo polarized disorder x1")
-    approx(result.damage.totalFinalDamage, [delirium, recNormal, recFinal, discharge, echo, echoPolarized].reduce((sum, e) => sum + e.finalDamage, 0))
+    const directFactor = atk * 1.35 * 1.025 * defense * 0.8
+    const disorderFactor = 1.35 * defense * 1.35 * (ap / 100) * 2 * 1.15
+    const shock = 4.5 + 13 * 1.25
+    const expected = [
+        directFactor * 2.061 * 2,
+        directFactor * 8.381 * 4,
+        directFactor * 11.24 * 2,
+        (atk * shock * 0.15 + ap * 20) * disorderFactor * 0.8 * 4,
+        (atk * (4.5 + 20 * 0.625) * 0.15 + ap * 20) * disorderFactor,
+        (atk * (4.5 + 20 * 0.5) * 0.15 + ap * 20) * disorderFactor,
+        directFactor * 21.47,
+        (atk * shock * 0.25 + ap * 28) * disorderFactor * 0.8,
+        atk * shock * disorderFactor * 0.8,
+    ]
+    assert.equal(result.damage.events.length, expected.length)
+    result.damage.events.forEach((event, i) => approx(event.finalDamage, expected[i], event.id))
+    approx(result.damage.totalFinalDamage, expected.reduce((sum, value) => sum + value, 0))
+
+    const c6 = calc({ cinemaLevel: 6, ids: [...selfIds, "agent:kafka.cinema.1", "agent:kafka.cinema.6"] })
+    for (const i of [3, 4, 5, 7, 8]) {
+        const m = c6.damage.events[i].multipliers
+        approx(m.disorderDamage, 1.4)
+        approx(m.resistance, i < 6 ? (i === 3 ? 0.95 : 1.15) : 0.8)
+        approx(m.defense, i < 6 ? 794 / (794 + 952.8 * 0.7) : defense)
+    }
 }
 // The additional AP multiplier follows the level of the skill that triggers it.
 for (const [skillLevel, values] of [[12, [230, 2800, 2000, 2800]], [16, [270, 3260, 2320, 3260]]]) {
@@ -496,7 +519,7 @@ const request = {
     ...buildInput({ ids: [...selfIds, fourPieceId] }),
     settings: {
         algorithm: "exact-super-bound", enableUpperBoundPruning: true, fourPieceSetIds: [set4], twoPieceSetIds: [set2],
-        mainStatLimits: agent.preferredDriveDiscs.mainStatLimits, topN: 10,
+        mainStatLimits: { 4: mains[4], 5: mains[5], 6: [] }, topN: 10,
     },
 }
 const oracle = []
@@ -518,13 +541,18 @@ const matches = (result, expected, label) => {
         assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), expected[index].ids, `${label} rank ${index + 1}`)
     })
 }
+// Omitting slot 6 inherits ER. Explicitly clearing it keeps the full inventory eligible.
+const recommended = { ...request, settings: { ...request.settings, mainStatLimits: {} } }
+const erOnly = oracle.filter(entry => entry.ids[5] === "kafka_6_1")
+assert.ok(erOnly.length > 10 && erOnly.length < oracle.length)
+matches(optimizeDriveDiscs(catalog, store, recommended), erOnly, "recommended ER")
 matches(optimizeDriveDiscs(catalog, store, request), oracle, "sync")
 matches(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog, store, request), oracle, "browser runtime")
 matches(await optimizeDriveDiscsAsync(catalog, store, {
     ...request, settings: { ...request.settings, algorithm: "exact-super-bound-parallel", workerCount: 2 },
 }), oracle, "node workers")
 
-// C1 + C6 directional res/def ignore on the 6-event default rotation across every optimizer runtime.
+// C1 + C6 directional res/def ignore on the default rotation across every optimizer runtime.
 {
     const c6Request = {
         ...request,
@@ -778,4 +806,4 @@ for (const [minimums, passes] of [
     }
 }
 
-console.log("Kafka: source tables, core none-F, AM conversion, 6-event default rotation + independent Ultimate oracles, C1/C6 discharge-only res/def ignore, teammate exclusion, scoring paths and optimizer Top 10 passed")
+console.log("Kafka: source tables, core none-F, AM conversion, two-round default rotation + independent Ultimate oracles, C1/C6 discharge-only res/def ignore, teammate exclusion, scoring paths and optimizer Top 10 passed")
