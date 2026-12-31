@@ -490,6 +490,23 @@ export function safetyCases(catalog) {
             })
         }
     }
+    // Same field and enabled buffs, only the second teammate slot changes.
+    for (const teammateIds of [["lucy"], ["lucy", "robin"]]) {
+        const [four] = catalog.agentsMap.get("sunbringer").preferredDriveDiscs.defaultSetIds
+        cases.push({
+            label: `jianfeng ${teammateIds.join("+")}`, catalog, store: characterStore(2, four),
+            targets: {}, expectedCount: 10, expectedCombinations: 64,
+            input: {
+                agentId: "sunbringer", coreSkillLevel: "F", cinemaLevel: 0,
+                wEngineId: "zzz_wiki_2330", wEngineModificationLevel: 1,
+                combatBuffs: { activeBuffIds: ["field.critical_assault.v3_4.p3.jianfeng"], teammateIds },
+                damage: { selectedEventId: "sharp", events: [{
+                    id: "sharp", kind: "sharp", damageElement: "fire", skillMultiplier: 100, count: 1, critMode: "expected",
+                }] },
+                settings: settings(four, "hormone_punk"),
+            },
+        })
+    }
     const kafka = catalog.agentsMap.get("kafka")
     const [four] = kafka.preferredDriveDiscs.defaultSetIds
     cases.push({

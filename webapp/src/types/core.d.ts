@@ -588,6 +588,8 @@ declare module "@core/shared-combat.js" {
   export function nameOf(item: any): string
   export function localizedText(value: any): string
   export function compareGameVersions(left: string, right: string): number
+  export function teamSpecialtyCount(catalog: any, agent: any, teammateIds: string[], specialty: string): number
+  export function teamRequirementMatches(team: { specialty: string, minimum: number }, catalog: any, agent: any, teammateIds: string[]): boolean
   export function fieldBuffPeriod(buff?: any): { modeId: string, gameVersion: string, phaseNo: number, phaseName: any }
   export function fieldBuffPeriodKey(buff?: any): string
   export function fieldBuffPhaseLabel(buff?: any): string

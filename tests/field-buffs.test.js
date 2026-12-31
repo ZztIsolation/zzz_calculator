@@ -5,9 +5,11 @@ import { fileURLToPath } from "node:url"
 import {
     buildMeta,
     calculateInCombatPanel,
+    createInCombatPanelCalculator,
     loadCalculatorContext,
 } from "../backend/calculator.js"
 import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
+import { teamRequirementMatches } from "../core/shared-combat.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const catalog = await loadCalculatorContext(rootDir)
@@ -194,9 +196,9 @@ for (const id of Object.values(FIELD_BUFF_IDS)) {
 }
 
 const allFieldBuffs = catalog.combatBuffs.filter(buff => buff.sourceType === "field")
-assert.equal(allFieldBuffs.length, 78, "Field Buff catalog should keep all maintained entries")
+assert.equal(allFieldBuffs.length, 81, "Field Buff catalog should keep all maintained entries")
 const visibleFieldBuffs = buildMeta(catalog).fieldCombatBuffs
-assert.equal(visibleFieldBuffs.length, 69, "Visible Field Buffs should expose through 3.4 phase 2 Critical Assault and hide upcoming 3.4 phases")
+assert.equal(visibleFieldBuffs.length, 78, "Only 3.4 phase 3 Defense should remain hidden")
 assert.deepEqual(
     allFieldBuffs
         .filter(buff => buff.period?.modeId === "defense_v5" && buff.period?.gameVersion === "3.1" && buff.period?.phaseNo === 3)
@@ -207,6 +209,10 @@ assert.deepEqual(
 for (const buff of allFieldBuffs) {
     assert.ok(buff.effects.length > 0, `${buff.id} should expose structured effects`)
     for (const effect of buff.effects) {
+        if (effect.requirement?.team) {
+            assert.equal(effect.coverage, undefined)
+            continue
+        }
         assert.deepEqual(
             effect.coverage,
             { default: 1, min: 0, max: 1, step: 0.1 },
@@ -2121,26 +2127,38 @@ const CRITICAL_ASSAULT_3_4_PHASE_2_IDS = {
     xuyan: "field.critical_assault.v3_4.p2.xuyan",
     niyong: "field.critical_assault.v3_4.p2.niyong",
 }
+const DEFENSE_3_3_PHASE_3_IDS = {
+    shunfeng: "field.defense_v5.v3_3.p3.shunfeng_liejie",
+    yanting: "field.defense_v5.v3_3.p3.yanting_fenxing",
+    lingyu: "field.defense_v5.v3_3.p3.lingyu_suibi",
+}
+const DEFENSE_3_4_PHASE_2_IDS = {
+    jiyan: "field.defense_v5.v3_4.p2.jiyan_jinyu",
+    leiji: "field.defense_v5.v3_4.p2.leiji_bengxu",
+    jimie: "field.defense_v5.v3_4.p2.jimie_shengxi",
+}
+const CRITICAL_ASSAULT_3_4_PHASE_3_IDS = {
+    jianfeng: "field.critical_assault.v3_4.p3.jianfeng",
+    dianli: "field.critical_assault.v3_4.p3.dianli",
+    yanzhan: "field.critical_assault.v3_4.p3.yanzhan",
+}
 const HIDDEN_3_4_FIELD_BUFF_IDS = [
-    "field.defense_v5.v3_4.p2.jiyan_jinyu",
-    "field.defense_v5.v3_4.p2.leiji_bengxu",
-    "field.defense_v5.v3_4.p2.jimie_shengxi",
-    "field.critical_assault.v3_4.p3.jianfeng",
-    "field.critical_assault.v3_4.p3.dianli",
-    "field.critical_assault.v3_4.p3.yanzhan",
     "field.defense_v5.v3_4.p3.changqu_zhiru",
     "field.defense_v5.v3_4.p3.huanbian_guanghua",
     "field.defense_v5.v3_4.p3.lingfeng_zhengao",
 ]
 const visibleFieldBuffIdSet = new Set(visibleFieldBuffs.map(buff => buff.id))
 for (const id of [
+    ...Object.values(DEFENSE_3_3_PHASE_3_IDS),
     ...Object.values(CRITICAL_ASSAULT_3_4_PHASE_1_IDS),
     ...Object.values(DEFENSE_3_4_PHASE_1_IDS),
     ...Object.values(CRITICAL_ASSAULT_3_4_PHASE_2_IDS),
+    ...Object.values(DEFENSE_3_4_PHASE_2_IDS),
+    ...Object.values(CRITICAL_ASSAULT_3_4_PHASE_3_IDS),
 ]) {
     const buff = allFieldBuffs.find(item => item.id === id)
     assert.ok(buff, `${id} should exist in catalog`)
-    assert.notEqual(buff.hidden, true, `${id} should be visible for released 3.4 phases`)
+    assert.notEqual(buff.hidden, true, `${id} should be visible`)
     assert.equal(visibleFieldBuffIdSet.has(id), true, `${id} should be exposed in buildMeta`)
     const validation = validateMaintenanceItem("field-buffs", buff, {
         items: catalog.combatBuffs,
@@ -2313,34 +2331,68 @@ for (const [count, expectedPct] of [[1, 0], [2, 0.1], [3, 0.2]]) {
     )
 }
 
-// 3.4 p3 尖峰 (hidden, synced with Nanoka 3.5.2): Defense teammate DEF +15%, Fire RES ignore 10%; Armorer Sharp DMG +15%
-const jianfengArmorer = calculateInCombatPanel(catalog, {
-    agentId: "sunbringer",
-    wEngineId: "zzz_wiki_2330",
-    wEngineModificationLevel: 1,
-    coreSkillLevel: "F",
-    driveDiscs: [],
-    combatBuffs: { activeBuffIds: ["field.critical_assault.v3_4.p3.jianfeng"], runtimeInputs: {} },
-    damage: {
-        selectedEventId: "jianfeng-sharp",
-        events: [{
-            id: "jianfeng-sharp",
-            kind: "sharp",
-            damageElement: "fire",
-            skillMultiplier: 100,
-            critMode: "nonCrit",
-            count: 1,
-        }],
-        target: { defense: 952.8, levelCoefficient: 794, resistanceByElement: { fire: 20 } },
-    },
-})
-approx(
-    jianfengArmorer.inCombat.panel.def - jianfengArmorer.outOfCombat.panel.def,
-    jianfengArmorer.outOfCombat.panel.def * 0.15,
-    "尖峰 should grant 15% out-of-combat DEF",
-)
-approx(jianfengArmorer.damage.events[0].multipliers.sharpDmg, 1.15, "尖峰 should grant Armorer agents 15% Sharp DMG")
-approx(jianfengArmorer.damage.events[0].targetBreakdown.resIgnore, 0.1, "尖峰 should ignore 10% Fire RES")
+function fireSharpInput(fieldBuffId, teammateIds = []) {
+    return {
+        agentId: "sunbringer",
+        wEngineId: "zzz_wiki_2330",
+        wEngineModificationLevel: 1,
+        coreSkillLevel: "F",
+        driveDiscs: [],
+        combatBuffs: { activeBuffIds: [fieldBuffId], teammateIds, runtimeInputs: {} },
+        damage: {
+            selectedEventId: "fire-sharp",
+            events: [{
+                id: "fire-sharp", kind: "sharp", damageElement: "fire",
+                skillMultiplier: 100, critMode: "nonCrit", count: 1,
+            }],
+            target: { defense: 952.8, levelCoefficient: 794, resistanceByElement: { fire: 20 } },
+        },
+    }
+}
+
+function calculateFireSharp(fieldBuffId) {
+    return calculateInCombatPanel(catalog, fireSharpInput(fieldBuffId))
+}
+
+const { jianfeng } = CRITICAL_ASSAULT_3_4_PHASE_3_IDS
+const twoDefense = { specialty: "defense", minimum: 2 }
+const defenseMain = catalog.agentsMap.get("zhao")
+assert.ok(teamRequirementMatches(twoDefense, catalog, defenseMain, ["robin"]))
+assert.ok(!teamRequirementMatches(twoDefense, catalog, defenseMain, ["zhao", "unknown"]))
+assert.ok(!teamRequirementMatches(twoDefense, catalog, catalog.agentsMap.get("sunbringer"), ["robin", "robin"]))
+for (const [teammates, qualified] of [
+    [[], false], [["lucy"], false], [["zhao"], true], [["lucy", "pan_yinhu"], true],
+    [["robin", "caesar_king"], true], [[], false],
+]) {
+    const input = fireSharpInput(jianfeng, teammates)
+    input.combatBuffs.runtimeInputs[jianfeng] = { effects: {
+        field_critical_assault_v3_4_p3_jianfeng_def_pct: { coverage: qualified ? 0 : 1 },
+        field_critical_assault_v3_4_p3_jianfeng_fire_res_ignore: { coverage: 0.5 },
+        field_critical_assault_v3_4_p3_jianfeng_sharp_dmg: { coverage: 0.5 },
+    } }
+    const result = calculateInCombatPanel(catalog, { ...input, includeWhiteBox: true })
+    approx(result.inCombat.panel.def, result.outOfCombat.panel.def * (qualified ? 1.15 : 1), "尖峰 防护条件与旧覆盖率")
+    approx(result.damage.targetBreakdown.resIgnore, qualified ? 0.1 : 0, "尖峰 火抗无视不叠加")
+    approx(result.damage.multipliers.sharpDmg, 1.075, "尖峰 锋御暴击独立覆盖率")
+    for (const key of ["basis.def", "target.resistance", "bonus.sharp"]) {
+        const row = result.damage.whiteBoxRows.find(item => item.key === key)
+        assert.equal(JSON.stringify(row.sources).includes("尖峰"), qualified || key === "bonus.sharp", key)
+    }
+    const calc = createInCombatPanelCalculator(catalog, input)
+    const dense = calc.compileDensePanelScoreTarget({ statIds: ["defFlat", "defPct"], setIds: [] })
+    const stats = new Float64Array(2)
+    const sets = new Int16Array()
+    for (const score of [calc.scoreOnlyFromSummary(new Map(), new Map()), dense.scoreDense(stats, sets),
+        dense.compileForSetCounts(sets).scoreScalar(stats)]) {
+        approx(score.finalDamage, result.damage.finalDamage, "尖峰 各评分路径与面板一致")
+    }
+}
+const mainDefenseInput = fireSharpInput(jianfeng)
+mainDefenseInput.agentId = "zhao"
+const mainDefenseResult = calculateInCombatPanel(catalog, mainDefenseInput)
+approx(mainDefenseResult.inCombat.panel.def, mainDefenseResult.outOfCombat.panel.def * 1.15, "主控防护也满足条件")
+approx(mainDefenseResult.damage.targetBreakdown.resIgnore, 0.1, "主控防护满足无视火抗条件")
+approx(mainDefenseResult.damage.multipliers.sharpDmg, 1, "防护主控不获得锋御锐化加成")
 
 // 3.4 Defense p1 熔锋焚胄: DEF +15%, Sharp DMG +20%, Armorer Fire RES Ignore 20%
 const rongfengArmorer = calculateInCombatPanel(catalog, {
@@ -2410,5 +2462,76 @@ approx(
 const gangfengNonAttack = calculateSkill(DEFENSE_3_4_PHASE_1_IDS.gangfeng, miyabiSkillRefs.basic)
 approx(gangfengNonAttack.inCombat.panel.windDmg - gangfengNonAttack.outOfCombat.panel.windDmg, 0, "罡风破阵 Wind DMG should exclude non-Attack agents")
 approx(gangfengNonAttack.inCombat.panel.atk - gangfengNonAttack.outOfCombat.panel.atk, 0, "罡风破阵 ATK should exclude non-Attack agents")
+
+const { shunfeng, yanting, lingyu } = DEFENSE_3_3_PHASE_3_IDS
+const shunfengAttack = calculateAttackBasic(shunfeng, {}, "wind")
+approx(shunfengAttack.inCombat.buffTotals.windDmg, 0.3, "瞬风裂界 强攻风伤")
+approx(shunfengAttack.inCombat.buffTotals.critDmg, 0.4, "瞬风裂界 强攻暴伤")
+approx(shunfengAttack.damage.targetBreakdown.resIgnore, 0.2, "瞬风裂界 强化特殊技后无视风抗")
+const shunfengOther = calculateSkill(shunfeng, miyabiSkillRefs.basic)
+approx(shunfengOther.inCombat.panel.critDmg - shunfengOther.outOfCombat.panel.critDmg, 0, "瞬风裂界 非强攻不加暴伤")
+approx(shunfengOther.damage.targetBreakdown.resIgnore, 0, "瞬风裂界 不影响冰抗")
+assert.equal(fieldBuff(shunfeng).effects[2].durationSeconds, 15)
+
+const yantingArmorer = calculateFireSharp(yanting)
+approx(yantingArmorer.inCombat.panel.def, yantingArmorer.outOfCombat.panel.def * 1.15, "炎霆焚星 锋御防御力")
+approx(yantingArmorer.damage.multipliers.sharpDmg, 1.15, "炎霆焚星 锐化伤害")
+assert.equal(fieldBuff(yanting).effects.find(effect => effect.stat === "sharpDmgBonus").requirement, undefined)
+for (const [element, expected] of [["fire", 0.1], ["electric", 0.1], ["ether", 0]]) {
+    const result = calculateAttackBasic(yanting, {}, element)
+    approx(result.inCombat.panel.def, result.outOfCombat.panel.def, "炎霆焚星 非锋御不加防御力")
+    approx(result.damage.targetBreakdown.resIgnore, expected, `炎霆焚星 ${element} 抗性无视`)
+}
+
+for (const coverage of [0, 0.5, 1]) {
+    const result = calculateAttackBasic(lingyu, { effects: {
+        field_defense_v5_v3_3_p3_lingyu_suibi_atk_pct: { coverage },
+        field_defense_v5_v3_3_p3_lingyu_suibi_ether_res_ignore: { coverage },
+    } }, "ether")
+    approx(result.inCombat.buffTotals.anomalyProficiencyFlat, 30, "灵域碎壁 常驻精通")
+    approx(result.inCombat.panel.atk, result.outOfCombat.panel.atk * (1 + 0.15 * coverage), "灵域碎壁 帷幕内攻击力")
+    approx(result.damage.targetBreakdown.resIgnore, 0.2 * coverage, "灵域碎壁 帷幕内无视以太抗性")
+}
+
+const { jiyan, leiji, jimie } = DEFENSE_3_4_PHASE_2_IDS
+const jiyanArmorer = calculateFireSharp(jiyan)
+approx(jiyanArmorer.inCombat.panel.def, jiyanArmorer.outOfCombat.panel.def * 1.1, "极炎烬狱 锋御防御力")
+approx(jiyanArmorer.damage.multipliers.sharpDmg, 1.2, "极炎烬狱 锋御锐化伤害")
+const jiyanAttack = calculateAttackBasic(jiyan, {}, "fire")
+approx(jiyanAttack.inCombat.buffTotals.fireDmg, 0.3, "极炎烬狱 全队火伤")
+approx(jiyanAttack.inCombat.panel.def, jiyanAttack.outOfCombat.panel.def, "极炎烬狱 非锋御不加防御力")
+
+const burn = { id: "burn", kind: "anomaly", settlementType: "attribute", anomalyEffect: "burn", procCount: 1 }
+const disorder = { id: "disorder", kind: "disorder", anomalyEffect: "burn", elapsedSeconds: 0 }
+const leijiDisorder = calculateAnomaly(leiji, disorder)
+approx(leijiDisorder.inCombat.panel.atk, leijiDisorder.outOfCombat.panel.atk * 1.15, "雷殛崩序 异常攻击力")
+approx(leijiDisorder.damage.multipliers.disorderDamage, 1.4, "雷殛崩序 紊乱增伤")
+approx(calculateAnomaly(leiji, burn).damage.multipliers.attributeAnomalyDamage, 1, "雷殛崩序 不加成灼烧")
+const leijiAttack = calculateAttackBasic(leiji)
+approx(leijiAttack.inCombat.panel.atk, leijiAttack.outOfCombat.panel.atk, "雷殛崩序 非异常不加攻击力")
+approx(leijiAttack.inCombat.buffTotals.anomalyProficiencyFlat, 40, "雷殛崩序 全队精通")
+
+const jimieSheer = calculateInCombatPanel(catalog, {
+    agentId: "yixuan", wEngineId: "zzz_wiki_1342",
+    combatBuffs: { activeBuffIds: [jimie], runtimeInputs: {} },
+    damage: {
+        selectedEventId: "sheer",
+        events: [{ id: "sheer", kind: "sheer", damageElement: "ether", skillMultiplier: 100, critMode: "nonCrit" }],
+        target: { defense: 952.8, levelCoefficient: 794 },
+    },
+})
+approx(jimieSheer.inCombat.panel.hp, jimieSheer.outOfCombat.panel.hp * 1.15, "寂灭生息 生命上限")
+approx(jimieSheer.damage.multipliers.sheerDamage, 1.3, "寂灭生息 贯穿伤害")
+approx(jimieSheer.inCombat.buffTotals.critDmg, 0.3, "寂灭生息 命破暴伤")
+approx(calculateAttackBasic(jimie).inCombat.buffTotals.critDmg, 0, "寂灭生息 非命破不加暴伤")
+
+const { dianli, yanzhan } = CRITICAL_ASSAULT_3_4_PHASE_3_IDS
+approx(calculateAnomaly(dianli, burn).damage.multipliers.attributeAnomalyDamage, 1.1, "电离 属性异常增伤")
+approx(calculateAnomaly(dianli, disorder).damage.multipliers.disorderDamage, 1.3, "电离 紊乱增伤")
+const dianliAttack = calculateAttackBasic(dianli)
+approx(dianliAttack.damage.targetBreakdown.enemyDefReduction, 0.25, "电离 全队减防")
+approx(dianliAttack.damage.targetBreakdown.enemyResReduction, 0.1, "电离 全队减抗")
+approx(calculateAnomaly(yanzhan, burn).damage.multipliers.attributeAnomalyDamage, 1.15, "焰绽 属性异常增伤")
+approx(calculateAnomaly(yanzhan, disorder).damage.multipliers.disorderDamage, 1, "焰绽 不加成紊乱")
 
 console.log('3.4 Critical Assault and Defense field checks passed')

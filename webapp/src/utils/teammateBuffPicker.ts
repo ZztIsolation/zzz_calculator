@@ -192,6 +192,11 @@ export function activeTeammateCinemaLevels(buffs: any[], selectedIds: Iterable<s
   return levels
 }
 
+export function selectedTeammateIds(buffs: any[], selectedIds: Iterable<string>, picker?: BuffPickerState | null): string[] {
+  const slots = (picker ?? inferBuffPickerState(buffs, selectedIds)).teammateSlots
+  return slots.flatMap(slot => slot ? [slot.teammateId] : [])
+}
+
 export function inferBuffPickerState(buffs: any[], selectedIds: Iterable<string>): BuffPickerState {
   const selected = new Set(selectedIds)
   const owners = [...selectedTeammateOwnerIds(buffs, selected)].slice(0, 2)

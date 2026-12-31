@@ -216,6 +216,36 @@ describe("build store", () => {
     expect(restored.damageConfig.events.map((event: any) => event.settlementType)).toEqual(["attribute", "turbulence", "release"])
   })
 
+  it("resolves field requirements from saved slots even with all teammate buffs off", async () => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(catalog)
+    const store = useBuildStore()
+    const id = "field.critical_assault.v3_4.p3.jianfeng"
+    store.applyAgentConfig("sunbringer", meta, { wEngineId: "zzz_wiki_2330" })
+    await submitBuffDraft(store, {
+      selectedBuffIds: [id],
+      buffPickerState: { teammateSlots: [null, { teammateId: "robin", cinemaLevel: 0 }] },
+    }, meta)
+    setActivePinia(createPinia())
+    const restored = useBuildStore()
+    restored.initialize(catalog, meta, { preserveSavedSelection: true })
+    const input = restored.buildInput(catalog, meta, [])
+    expect(input.combatBuffs.teammateIds).toEqual(["robin"])
+    const panel = calculateInCombatPanel(catalog, input)
+    restored.buffPickerState = { teammateSlots: [null, null] }
+    const empty = restored.buildInput(catalog, meta, [])
+    expect(empty.combatBuffs.teammateIds).toEqual([])
+    expect(empty.combatBuffs.activeBuffIds).toEqual(input.combatBuffs.activeBuffIds)
+    const without = calculateInCombatPanel(catalog, empty)
+    expect(panel.inCombat.panel.def - without.inCombat.panel.def).toBeCloseTo(panel.outOfCombat.panel.def * 0.15)
+    restored.selectedBuffIds = [id, "robin.special.guardian_aria"]
+    expect(restored.fieldTeammateIds(meta)).toEqual([])
+    restored.buffPickerState = null
+    expect(restored.fieldTeammateIds(meta)).toEqual(["robin"])
+    restored.selectedBuffIds = ["robin.special.guardian_aria"]
+    expect(restored.buildInput(catalog, meta, []).combatBuffs.teammateIds).toBeUndefined()
+  })
+
   it("restores Robin's skill tier from the second slot, even with her C6 Buff unchecked", async () => {
     const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
     const meta = buildMeta(catalog)

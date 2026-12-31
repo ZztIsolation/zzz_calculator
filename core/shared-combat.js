@@ -626,6 +626,24 @@ export function compareGameVersions(left = "", right = "") {
     return 0
 }
 
+// A slot counts even when all of its buffs are off. Only the active agent
+// and the two distinct teammates participate in a field requirement.
+export function teamSpecialtyCount(catalog, agent, teammateIds, specialty) {
+    let count = agent?.specialty === specialty ? 1 : 0
+    const ids = Array.isArray(teammateIds) ? teammateIds.slice(0, 2) : []
+    for (const id of new Set(ids)) {
+        if (!id || id === agent?.id) continue
+        const group = catalog?.teammateCombatBuffGroups?.find(item => item.id === id)
+        const actual = group?.specialty ?? catalog?.agents?.find(item => item.id === id)?.specialty
+        if (actual === specialty) count++
+    }
+    return count
+}
+
+export function teamRequirementMatches(team, catalog, agent, teammateIds) {
+    return teamSpecialtyCount(catalog, agent, teammateIds, team.specialty) >= team.minimum
+}
+
 export function fieldBuffPeriod(buff = {}) {
     const period = buff?.period ?? {}
     const phaseNo = Number(period.phaseNo)

@@ -832,6 +832,8 @@ describe("MaintenanceView structured editor", () => {
     await field(wrapper, "模式").find("select").setValue("critical_assault")
     await field(wrapper, "版本").find("select").setValue("3.3")
     await field(wrapper, "第几期").find("select").setValue("4")
+    await field(wrapper, "队伍特性要求").find("select").setValue("defense")
+    await field(wrapper, "最少人数（含主控）").find("input").setValue(2)
     await button(wrapper, "保存").trigger("click")
     await vi.waitFor(() => expect(wrapper.text()).toContain("完整目录已刷新"))
 
@@ -839,6 +841,8 @@ describe("MaintenanceView structured editor", () => {
     const body = JSON.parse(String(call[1]?.body ?? "{}"))
     expect(body._maintenanceOriginalId).toBe("field.defense_v5.v3_0.p1.original")
     expect(body.period).toMatchObject({ modeId: "critical_assault", gameVersion: "3.3", phaseNo: 4 })
+    expect(body.effects[0].requirement.team).toEqual({ specialty: "defense", minimum: 2 })
+    expect(field(wrapper, "最少人数（含主控）").find("input").element.value).toBe("2")
     expect(wrapper.text()).not.toContain("field.defense_v5.v3_0.p1.original")
   })
 
