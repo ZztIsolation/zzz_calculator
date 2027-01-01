@@ -698,7 +698,7 @@ for (const id of [
 ]) {
     const agent = catalog.agentsMap.get(id)
     const expected = id === "kafka"
-        ? { 4: ["anomalyProficiency", "atkPct"], 5: ["electricDmg", "penRatio", "atkPct"], 6: ["energyRegen"] }
+        ? { 4: ["anomalyProficiency"], 5: ["electricDmg", "penRatio", "atkPct"], 6: ["energyRegen"] }
         : {
             rina: { 4: [], 5: ["penRatio"], 6: [] },
             youye: { 4: [], 5: [], 6: ["anomalyMastery"] },
@@ -792,7 +792,8 @@ assert.deepEqual(recommendedPrioritiesForAgent(nicole), [
 const kafka = catalog.agentsMap.get("kafka")
 assert.ok(kafka, "kafka exists in catalog")
 assert.equal(defaultObjectiveModeForAgent(kafka), "damage", "kafka decoupled to damage mode via defaultObjectiveMode")
-assert.deepEqual(kafka.preferredDriveDiscs?.defaultSetIds, ["chaos_jazz", "freedom_blues", "zzz_wiki_2116"])
+assert.deepEqual(kafka.preferredDriveDiscs?.defaultSetIds, ["freedom_blues"])
+assert.deepEqual(kafka.preferredDriveDiscs?.defaultTwoPieceSetIds, ["swing_jazz", "moonlight_lullaby", "bloodwing_nocturne"])
 const kafkaRec = recommendedPrioritiesForAgent(kafka)
 assert.deepEqual(kafkaRec, [
     { type: "reach", stat: "energyRegen", value: 2.88 },
@@ -1106,7 +1107,7 @@ assert.ok(caesarRes.results[1].driveDiscs.some(d => d.id === "ck6-imp-lo"), "cae
 assert.ok(caesarTop.objectiveValues.impact > caesarRes.results[2].objectiveValues.impact,
     `caesar top1 impact (${caesarTop.objectiveValues.impact}) beats non-max impact rank 3 (${caesarRes.results[2].objectiveValues.impact})`)
 
-// 11e. Kafka: default ER slot 6, preserved manual choices and optional ER 2.88 priority.
+// 11e. Kafka: Freedom Blues + ER, manual sets and optional ER 2.88 priority.
 const kafkaStore = makeStore([
     makeDisc("kf1", 1, "chaos_jazz", { stat: "hpFlat", value: 2200 }, [
         { stat: "atkPct", value: 6 }, { stat: "anomalyProficiency", value: 18 }, { stat: "critRate", value: 2.4 }, { stat: "defFlat", value: 15 },
@@ -1154,13 +1155,23 @@ const kafkaBaseInput = {
         mode: kafka.defaultCalculationConfig.mode,
         events: kafka.defaultCalculationConfig.events,
     },
-    settings: {
-        fourPieceSetIds: ["chaos_jazz", "freedom_blues", "zzz_wiki_2116"],
-        twoPieceSetIds: [],
-        minimums: {},
-    },
+    settings: { fourPieceSetIds: ["chaos_jazz", "freedom_blues", "zzz_wiki_2116"], twoPieceSetIds: [] },
 }
-const kafkaDefaultRes = assertExactLegacyParity("kafka default (damage)", kafkaStore, kafkaBaseInput)
+// The old set choices remain usable. Reuse their substats to test each recommended pair.
+for (const pair of ["swing_jazz", "moonlight_lullaby", "bloodwing_nocturne"]) {
+    const sets = { chaos_jazz: "freedom_blues", swing_jazz: pair, freedom_blues: "chaos_jazz" }
+    const recommendedStore = makeStore(kafkaStore.driveDiscs.map(disc => ({
+        ...disc, setId: sets[disc.setId],
+    })))
+    const result = assertExactLegacyParity("kafka defaults " + pair, recommendedStore, { ...kafkaBaseInput, settings: {} })
+    assert.equal(result.results.length, 2)
+    for (const build of result.results) {
+        assert.equal(build.driveDiscs.filter(d => d.setId === "freedom_blues").length, 4)
+        assert.equal(build.driveDiscs.filter(d => d.setId === pair).length, 2)
+        assert.ok(Math.abs(build.data.outOfCombat.panel.energyRegen - 2.88) < 1e-9)
+    }
+}
+const kafkaCustomSetsRes = assertExactLegacyParity("kafka manual sets (damage)", kafkaStore, kafkaBaseInput)
 const kafkaManualRes = assertExactLegacyParity("kafka saved slot 6 choices", kafkaStore, {
     ...kafkaBaseInput,
     settings: { ...kafkaBaseInput.settings, mainStatLimits: { 6: ["energyRegen", "anomalyMastery", "atkPct"] } },
@@ -1169,18 +1180,18 @@ const kafkaPriorityRes = assertExactLegacyParity("kafka priority (ER 2.88)", kaf
     ...kafkaBaseInput,
     settings: { ...kafkaBaseInput.settings, objectiveMode: "priority", optimizationPriorities: kafkaRec },
 })
-assert.ok(kafkaDefaultRes.results.every(r => r.driveDiscIdsBySlot[6].startsWith("kf6-er")),
+assert.ok(kafkaCustomSetsRes.results.every(r => r.driveDiscIdsBySlot[6].startsWith("kf6-er")),
     "kafka inherits only ER for slot 6")
 assert.equal(kafkaManualRes.results[0].driveDiscIdsBySlot[6], "kf6-atk")
-assert.ok(kafkaManualRes.results[0].score > kafkaDefaultRes.results[0].score,
+assert.ok(kafkaManualRes.results[0].score > kafkaCustomSetsRes.results[0].score,
     "manual slot 6 choices can favor ATK on a fixed rotation")
-assert.ok(kafkaDefaultRes.results[0].data.outOfCombat.panel.energyRegen < 2.88,
-    `kafka default top1 ER < 2.88 (got ${kafkaDefaultRes.results[0].data.outOfCombat.panel.energyRegen})`)
+assert.ok(kafkaCustomSetsRes.results[0].data.outOfCombat.panel.energyRegen < 2.88,
+    "kafka can select a non-ER pair when unrestricted")
 assert.ok(kafkaPriorityRes.results[0].objectiveValues.energyRegen >= 2.88 - 1e-9,
     `kafka priority top1 reaches ER >= 2.88 (got ${kafkaPriorityRes.results[0].objectiveValues.energyRegen})`)
 assert.ok(kafkaPriorityRes.results[0].driveDiscs.some(d => d.id === "kf6-er-hi"),
     "kafka priority top1 tie-breaks damage to higher-AP/ATK ER disc")
-assert.ok(kafkaDefaultRes.results[0].score > kafkaPriorityRes.results[0].score,
+assert.ok(kafkaCustomSetsRes.results[0].score > kafkaPriorityRes.results[0].score,
     "kafka damage top1 outdamages ER 2.88 priority top1")
 
 console.log("optimizer-objectives.test.js PASSED", {
@@ -1192,7 +1203,7 @@ console.log("optimizer-objectives.test.js PASSED", {
     panYinhu: { fAtk: panFRes.results[0].objectiveValues.atk, dAtk: panDRes.results[0].objectiveValues.atk },
     rina: { penRatio: rinaTop.objectiveValues.penRatio, er: rinaTop.objectiveValues.energyRegen },
     caesar: { impact: caesarTop.objectiveValues.impact },
-    kafka: { dmgEr: kafkaDefaultRes.results[0].data.outOfCombat.panel.energyRegen, prioEr: kafkaPriorityRes.results[0].objectiveValues.energyRegen },
+    kafka: { manualSetsEr: kafkaCustomSetsRes.results[0].data.outOfCombat.panel.energyRegen, prioEr: kafkaPriorityRes.results[0].objectiveValues.energyRegen },
 })
 
 // 12. Independent brute-force helper for strict Top-10 parity verification

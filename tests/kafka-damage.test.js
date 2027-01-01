@@ -541,11 +541,11 @@ const matches = (result, expected, label) => {
         assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), expected[index].ids, `${label} rank ${index + 1}`)
     })
 }
-// Omitting slot 6 inherits ER. Explicitly clearing it keeps the full inventory eligible.
+// Manual sets can inherit the recommended AP and ER main stats or override both.
 const recommended = { ...request, settings: { ...request.settings, mainStatLimits: {} } }
-const erOnly = oracle.filter(entry => entry.ids[5] === "kafka_6_1")
-assert.ok(erOnly.length > 10 && erOnly.length < oracle.length)
-matches(optimizeDriveDiscs(catalog, store, recommended), erOnly, "recommended ER")
+const apAndEr = oracle.filter(entry => entry.ids[3] === "kafka_4_1" && entry.ids[5] === "kafka_6_1")
+assert.equal(apAndEr.length, 12)
+matches(optimizeDriveDiscs(catalog, store, recommended), apAndEr, "recommended AP and ER")
 matches(optimizeDriveDiscs(catalog, store, request), oracle, "sync")
 matches(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog, store, request), oracle, "browser runtime")
 matches(await optimizeDriveDiscsAsync(catalog, store, {
