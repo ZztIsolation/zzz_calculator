@@ -15317,9 +15317,10 @@
     }
    ],
    "preferredDriveDiscs": {
-    "defaultSetIds": ["chaos_jazz","freedom_blues","zzz_wiki_2116"],
+    "defaultSetIds": ["freedom_blues"],
+    "defaultTwoPieceSetIds": ["swing_jazz","moonlight_lullaby","bloodwing_nocturne"],
     "defaultObjectiveMode": "damage",
-    "mainStatLimits": {"4":["anomalyProficiency","atkPct"],"5":["electricDmg","penRatio","atkPct"],"6":["energyRegen"]},
+    "mainStatLimits": {"4":["anomalyProficiency"],"5":["electricDmg","penRatio","atkPct"],"6":["energyRegen"]},
     "optimizationPriorities": [{"type":"reach","stat":"energyRegen","value":2.88},{"type":"output"}]
    },
    "importantSubStats": ["anomalyProficiency","atkPct"],
