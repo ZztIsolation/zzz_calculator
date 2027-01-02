@@ -679,6 +679,7 @@ test("optimizer, 4-step left cards, boss modal, and scoped buff pickers use prot
     await expect(helpBtn).toBeVisible()
     await helpBtn.click()
     await expect(page.locator(".disc-help-popover-body")).toContainText("锁定：")
+    await expect(page.locator(".disc-help-popover-body")).toContainText("批量管理或一键重置请前往「驱动盘」页。")
     await page.keyboard.press("Escape")
   }
 

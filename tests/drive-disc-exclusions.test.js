@@ -9,6 +9,7 @@ import {
     normalizeDriveDiscImport,
     normalizeExcludedForAgentIds,
     normalizeInventoryStore,
+    resetDriveDiscRestrictions,
     setDriveDiscExclusions,
     setDriveDiscReservations,
     upsertDriveDisc,
@@ -230,6 +231,105 @@ for (const removeMissing of [false, true]) {
         removeMissing,
     })
     assert.deepEqual(refreshed.nextStore.driveDiscs[0].excludedForAgentIds, ["agent-a"])
+}
+
+// Atomic restriction reset clears reservations and active/dormant exclusions for target owner only.
+{
+    const multiOwnerStore = normalizeInventoryStore({
+        version: 1,
+        currentOwnerId: "default",
+        owners: [
+            { id: "default", label: "默认用户" },
+            { id: "alt", label: "二号账号" },
+        ],
+        imports: [{ id: "imp-1", ownerId: "default", sourcePath: "scan.json" }],
+        driveDiscs: [
+            disc("d-locked-dormant", "default", 1, {
+                locked: true,
+                equippedBy: "agent-a",
+                reservedForAgentId: "agent-a",
+                excludedForAgentIds: ["agent-b"],
+            }),
+            disc("d-excluded-only", "default", 2, {
+                excludedForAgentIds: ["agent-a", "retired-agent"],
+            }),
+            disc("d-clean", "default", 3, { updatedAt: "2026-07-01T00:00:00.000Z" }),
+            disc("d-other-owner", "alt", 1, {
+                reservedForAgentId: "agent-a",
+                excludedForAgentIds: ["agent-b"],
+            }),
+        ],
+        driveDiscLoadouts: [{
+            id: "loadout-keep",
+            ownerId: "default",
+            name: "保留套装",
+            agentId: "agent-a",
+            driveDiscIdsBySlot: { "1": "d-locked-dormant", "2": "d-excluded-only" },
+        }],
+    })
+
+    // Reservation-only reset keeps hidden exclusions intact when exclusion UI is disabled.
+    const reservationOnly = resetDriveDiscRestrictions(multiOwnerStore, {
+        ownerId: "default",
+        clearReservations: true,
+        clearExclusions: false,
+    })
+    assert.equal(reservationOnly.applied, true)
+    assert.deepEqual(reservationOnly.changedIds, ["d-locked-dormant"])
+    assert.equal(reservationOnly.clearedReservationCount, 1)
+    assert.equal(reservationOnly.clearedExclusionCount, 0)
+    const partialDisc = reservationOnly.nextStore.driveDiscs.find(item => item.id === "d-locked-dormant")
+    assert.equal(partialDisc.reservedForAgentId, null)
+    assert.deepEqual(partialDisc.excludedForAgentIds, ["agent-b"])
+    assert.deepEqual(
+        reservationOnly.nextStore.driveDiscs.find(item => item.id === "d-excluded-only").excludedForAgentIds,
+        ["agent-a", "retired-agent"],
+    )
+
+    // Full reset atomically clears both reservations and dormant/active exclusions without touching other fields or owners.
+    const fpBeforeReset = driveDiscOptimizationInventoryFingerprint(multiOwnerStore, { ownerId: "default", agentId: "agent-a" })
+    const fullReset = resetDriveDiscRestrictions(multiOwnerStore, {
+        ownerId: "default",
+        clearReservations: true,
+        clearExclusions: true,
+    })
+    assert.equal(fullReset.applied, true)
+    assert.deepEqual(fullReset.changedIds, ["d-locked-dormant", "d-excluded-only"])
+    assert.equal(fullReset.clearedReservationCount, 1)
+    assert.equal(fullReset.clearedExclusionCount, 2)
+
+    const clearedLocked = fullReset.nextStore.driveDiscs.find(item => item.id === "d-locked-dormant")
+    assert.equal(clearedLocked.reservedForAgentId, null)
+    assert.deepEqual(clearedLocked.excludedForAgentIds, [])
+    assert.equal(clearedLocked.locked, true)
+    assert.equal(clearedLocked.equippedBy, "agent-a")
+    assert.equal(driveDiscUsageStateForAgent(clearedLocked, "agent-b").state, "available")
+
+    const clearedExcluded = fullReset.nextStore.driveDiscs.find(item => item.id === "d-excluded-only")
+    assert.equal(clearedExcluded.reservedForAgentId, null)
+    assert.deepEqual(clearedExcluded.excludedForAgentIds, [])
+
+    const untouchedClean = fullReset.nextStore.driveDiscs.find(item => item.id === "d-clean")
+    assert.equal(untouchedClean.updatedAt, "2026-07-01T00:00:00.000Z")
+
+    const untouchedAlt = fullReset.nextStore.driveDiscs.find(item => item.id === "d-other-owner")
+    assert.equal(untouchedAlt.reservedForAgentId, "agent-a")
+    assert.deepEqual(untouchedAlt.excludedForAgentIds, ["agent-b"])
+
+    assert.equal(fullReset.nextStore.driveDiscLoadouts.length, 1)
+    assert.equal(fullReset.nextStore.driveDiscLoadouts[0].id, "loadout-keep")
+    assert.notEqual(
+        driveDiscOptimizationInventoryFingerprint(fullReset.nextStore, { ownerId: "default", agentId: "agent-a" }),
+        fpBeforeReset,
+    )
+
+    // Repeating reset on an already clean owner is a no-op returning the exact store reference.
+    const noopReset = resetDriveDiscRestrictions(fullReset.nextStore, { ownerId: "default" })
+    assert.equal(noopReset.applied, true)
+    assert.deepEqual(noopReset.changedIds, [])
+    assert.equal(noopReset.clearedReservationCount, 0)
+    assert.equal(noopReset.clearedExclusionCount, 0)
+    assert.equal(noopReset.nextStore, fullReset.nextStore)
 }
 
 console.log("Drive Disc exclusion tests passed.")

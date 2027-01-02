@@ -100,6 +100,9 @@ function consumeOpenImportQuery() {
 
 watch(() => accountStore.currentOwnerId, () => {
   if (inv.showImport.value) inv.showImport.value = false
+  if (inv.confirmResetRestrictions.value && !inv.resetRestrictionsBusy.value) {
+    inv.confirmResetRestrictions.value = false
+  }
 }, { flush: "sync" })
 
 async function loadWarehouse() {
@@ -120,6 +123,7 @@ function hasOpenOverlay(): boolean {
     || inv.showDiscReservation.value
     || inv.showReservationConflict.value
     || inv.showDiscExclusions.value
+    || inv.confirmResetRestrictions.value
     || inv.showImport.value
     || inv.confirmRemoveMissingImport.value
     || inv.showAccountSnapshot.value
@@ -323,6 +327,8 @@ watch(showScan, visible => {
         :meta="catalogStore.meta"
         :reservation-ui-enabled="reservationUiEnabled"
         :exclusion-ui-enabled="exclusionUiEnabled"
+        :restricted-disc-count="inv.restrictionResetSummary.value.affectedCount"
+        :reset-restrictions-busy="inv.resetRestrictionsBusy.value"
         :packet-capture-ui-enabled="packetCaptureUiEnabled"
         :enka-import-enabled="appConfigStore.enkaImportEnabled"
         :capture-recommended="packetCaptureStore.captureRecommended"
@@ -339,6 +345,7 @@ watch(showScan, visible => {
         @edit-disc="inv.openEditDisc"
         @open-reservation="inv.openDiscReservation"
         @open-exclusions="inv.openDiscExclusions"
+        @request-reset-restrictions="inv.openResetRestrictionsConfirm"
       />
 
       <DiscLoadoutPresetsPanel
@@ -511,6 +518,17 @@ watch(showScan, visible => {
       :message="inv.removeMissingImportMessage.value"
       confirm-text="确认同步删除"
       @confirm="inv.confirmDangerImport"
+    />
+
+    <ConfirmDialog
+      v-model:show="inv.confirmResetRestrictions.value"
+      danger
+      :busy="inv.resetRestrictionsBusy.value"
+      :error="inv.resetRestrictionsError.value"
+      :title="inv.resetRestrictionsTitle.value"
+      :message="inv.resetRestrictionsMessage.value"
+      confirm-text="确认重置"
+      @confirm="inv.confirmResetAllRestrictions"
     />
   </template>
 </template>

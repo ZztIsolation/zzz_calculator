@@ -2983,6 +2983,9 @@ function formatPercentValue(value: any) {
                   </span>
                   <span><strong>排除：</strong>当前角色下次优化跳过此盘，不影响其他角色、手动方案或已有套装。</span>
                 </div>
+                <div class="disc-help-footer">
+                  批量管理或一键重置请前往「驱动盘」页。
+                </div>
               </div>
             </NPopover>
           </div>
@@ -3417,6 +3420,12 @@ function formatPercentValue(value: any) {
 
 .disc-help-row strong {
   color: var(--app-text);
+}
+
+.disc-help-footer {
+  padding-top: 6px;
+  border-top: 1px solid var(--app-border);
+  color: var(--app-muted);
 }
 
 .disc-help-popover-body .restriction-hint-button {

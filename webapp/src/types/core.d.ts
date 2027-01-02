@@ -529,6 +529,7 @@ declare module "@runtime/local-store.js" {
   export function deleteUserDriveDisc(id: string, options?: LocalStoreOperationOptions): Promise<any>
   export function setDriveDiscReservations(input: { ownerId?: string; discIds: string[]; reservedForAgentId: string | null; allowTransfer?: boolean; allowExclusionOverride?: boolean; expectedReservedForAgentId?: string }, options?: LocalStoreOperationOptions): Promise<any>
   export function setDriveDiscExclusions(input: { ownerId?: string; discIds: string[]; excludedForAgentId: string; excluded: boolean; allowReservationRelease?: boolean }, options?: LocalStoreOperationOptions): Promise<any>
+  export function resetDriveDiscRestrictions(input?: { ownerId?: string; clearReservations?: boolean; clearExclusions?: boolean }, options?: LocalStoreOperationOptions): Promise<any>
   export function upsertDriveDiscLoadout(loadout: any, options?: LocalStoreOperationOptions & { reserveDiscs?: boolean; allowTransfer?: boolean }): Promise<any>
   export function deleteDriveDiscLoadout(id: string, options?: LocalStoreOperationOptions): Promise<any>
 }
@@ -752,6 +753,7 @@ declare module "@core/inventory-model.js" {
   export function upsertDriveDisc(store: any, driveDisc: any, options?: any): any
   export function setDriveDiscReservations(store: any, input: { ownerId?: string; discIds: string[]; reservedForAgentId: string | null; allowTransfer?: boolean; allowExclusionOverride?: boolean; expectedReservedForAgentId?: string }): any
   export function setDriveDiscExclusions(store: any, input: { ownerId?: string; discIds: string[]; excludedForAgentId: string; excluded: boolean; allowReservationRelease?: boolean }): any
+  export function resetDriveDiscRestrictions(store: any, input?: { ownerId?: string; clearReservations?: boolean; clearExclusions?: boolean }): any
   export function driveDiscUsageStateForAgent(disc: any, agentId: string): any
   export function resolveDriveDiscDisplaySetName(disc: any, catalogSetLabel?: string): string
   export function driveDiscOptimizationInventoryFingerprint(store: any, input: { ownerId?: string; agentId?: string }): string

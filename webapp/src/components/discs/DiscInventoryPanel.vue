@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, type VNodeChild } from "vue"
 import { NButton, NInput, NInputNumber, NSelect, NTag } from "naive-ui"
-import { Ban, FileText, LockKeyhole, Pencil, Radar, Radio, SlidersHorizontal, X } from "lucide-vue-next"
+import { Ban, FileText, LockKeyhole, Pencil, Radar, Radio, RotateCcw, SlidersHorizontal, X } from "lucide-vue-next"
 import DriveDiscPagination from "@/components/DriveDiscPagination.vue"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import DriveDiscSubStatLine from "@/components/DriveDiscSubStatLine.vue"
@@ -53,6 +53,8 @@ const props = defineProps<{
   meta: any
   reservationUiEnabled: boolean
   exclusionUiEnabled: boolean
+  restrictedDiscCount?: number
+  resetRestrictionsBusy?: boolean
   packetCaptureUiEnabled: boolean
   enkaImportEnabled: boolean
   captureRecommended: boolean
@@ -83,6 +85,7 @@ const emit = defineEmits<{
   editDisc: [disc: any]
   openReservation: [disc: any]
   openExclusions: [disc: any]
+  requestResetRestrictions: []
 }>()
 
 function discSetIcon(disc: any) {
@@ -265,19 +268,34 @@ watch(hasActiveSubStatFilter, (active, prev) => {
         <button type="button" class="active-filter-clear" data-testid="clear-drive-disc-filters" @click="emit('clearAllFilters')">清除全部</button>
       </div>
 
-      <div class="slot-filter-scroll">
-        <div class="slot-filter-buttons" role="group" aria-label="驱动盘槽位筛选">
-          <button
-            v-for="slot in slotTabs"
-            :key="slot.value"
-            type="button"
-            :class="{ 'is-empty-slot': slot.count === 0 && slotFilter !== slot.value }"
-            :aria-pressed="slotFilter === slot.value"
-            @click="emit('update:slotFilter', slot.value)"
-          >
-            {{ slot.name }} {{ slot.count }}
-          </button>
+      <div class="slot-filter-bar">
+        <div class="slot-filter-scroll">
+          <div class="slot-filter-buttons" role="group" aria-label="驱动盘槽位筛选">
+            <button
+              v-for="slot in slotTabs"
+              :key="slot.value"
+              type="button"
+              :class="{ 'is-empty-slot': slot.count === 0 && slotFilter !== slot.value }"
+              :aria-pressed="slotFilter === slot.value"
+              @click="emit('update:slotFilter', slot.value)"
+            >
+              {{ slot.name }} {{ slot.count }}
+            </button>
+          </div>
         </div>
+        <NButton
+          v-if="reservationUiEnabled && (restrictedDiscCount ?? 0) > 0"
+          class="slot-bar-reset-btn"
+          size="small"
+          secondary
+          :disabled="resetRestrictionsBusy"
+          :loading="resetRestrictionsBusy"
+          data-testid="reset-disc-restrictions-btn"
+          @click="emit('requestResetRestrictions')"
+        >
+          <template #icon><RotateCcw :size="14" /></template>
+          {{ exclusionUiEnabled ? `重置使用限制（${restrictedDiscCount}）` : `重置专属锁定（${restrictedDiscCount}）` }}
+        </NButton>
       </div>
     </template>
 
@@ -631,12 +649,27 @@ watch(hasActiveSubStatFilter, (active, prev) => {
   justify-content: end;
 }
 
+.slot-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
 .slot-filter-scroll {
-  width: 100%;
+  flex: 0 1 auto;
   max-width: 100%;
   min-width: 0;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
+}
+
+.slot-bar-reset-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+  max-width: 100%;
 }
 
 .slot-filter-buttons {

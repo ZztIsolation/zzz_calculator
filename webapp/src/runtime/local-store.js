@@ -15,6 +15,7 @@ import {
     migrateDriveDiscStatUnits,
     normalizeInventoryStore,
     ownerScopedStore,
+    resetDriveDiscRestrictions as resetInventoryDriveDiscRestrictions,
     setDriveDiscExclusions as setInventoryDriveDiscExclusions,
     setDriveDiscReservations as setInventoryDriveDiscReservations,
     switchAccount as switchInventoryAccount,
@@ -829,6 +830,23 @@ export async function setDriveDiscExclusions(input = {}, operationOptions = {}) 
     return mutateUserDriveDiscStore(input.ownerId, async (store, options) => {
         const result = setInventoryDriveDiscExclusions(store, input)
         if (!result.applied) {
+            return {
+                ...result,
+                store: ownerScopedStore(store, result.ownerId),
+            }
+        }
+        const saved = await saveUserDriveDiscStoreUnlocked(result.nextStore, options)
+        return {
+            ...result,
+            store: ownerScopedStore(saved, result.ownerId),
+        }
+    }, operationOptions)
+}
+
+export async function resetDriveDiscRestrictions(input = {}, operationOptions = {}) {
+    return mutateUserDriveDiscStore(input.ownerId, async (store, options) => {
+        const result = resetInventoryDriveDiscRestrictions(store, input)
+        if (!result.applied || !result.changedIds.length) {
             return {
                 ...result,
                 store: ownerScopedStore(store, result.ownerId),
