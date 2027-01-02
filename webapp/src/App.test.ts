@@ -59,7 +59,7 @@ const accountFixture = vi.hoisted(() => ({
     { id: "alt-owner-id", label: "小号", driveDiscCount: 4 },
   ] as Array<{ id: string; label: string; driveDiscCount?: number }>,
   ensureLoaded: vi.fn(async () => null),
-  load: vi.fn(async () => null),
+  load: vi.fn(async (_options?: { canApply?: () => boolean }) => null),
   readFreshSummaryReadOnly: vi.fn(async () => null),
   switchTo: vi.fn(async () => {}),
   create: vi.fn(async () => {}),
@@ -520,50 +520,7 @@ describe("App-hosted GameImportModal persistence", () => {
 })
 
 describe("App cross-tab sync and same-account reload loop", () => {
-  it("reinitializes mounted buildStore and increments externalReloadVersion when clicking 重新加载最新数据 on same-account conflict", async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    const catalogStore = useCatalogStore(pinia)
-    const mockMeta = {
-      agents: [{ id: "agent_a", name: { zhCN: "角色 A" } }],
-      wEngines: [{ id: "engine_a", name: { zhCN: "音擎 A" } }],
-      combatBuffs: [],
-    }
-    catalogStore.$patch({ catalog: { agents: mockMeta.agents } as any, meta: mockMeta as any })
-    const buildStore = useBuildStore(pinia)
-    buildStore.initialize(catalogStore.catalog, catalogStore.meta, { ownerId: "internal-owner-id" })
-    const initSpy = vi.spyOn(buildStore, "initialize")
-    const clearSpy = vi.spyOn(buildStore, "clearExternalSyncConflict")
-    const inventoryStore = useInventoryStore(pinia)
-    const invLoadSpy = vi.spyOn(inventoryStore, "load").mockResolvedValue(undefined)
-
-    sharedExternalSyncConflict.value = "当前角色配置已被其他页面或导入更新，未保存修改已保留，请刷新后再试。"
-    const wrapper = mount(App, {
-      global: {
-        plugins: [pinia],
-        stubs: {
-          RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
-          RouterView: { template: '<div data-testid="router-view" />' },
-          GameImportModal: { template: "<div />" },
-        },
-      },
-    })
-    await wrapper.vm.$nextTick()
-    expect(wrapper.find('[data-testid="cross-tab-sync-banner"]').exists()).toBe(true)
-
-    await wrapper.get('[data-testid="cross-tab-sync-reload"]').trigger("click")
-    await vi.waitFor(() => expect(accountFixture.notifyExternalReload).toHaveBeenCalledOnce())
-
-    expect(clearSpy).toHaveBeenCalledOnce()
-    expect(accountFixture.load).toHaveBeenCalledOnce()
-    expect(invLoadSpy).toHaveBeenCalledOnce()
-    expect(initSpy).toHaveBeenCalledWith(catalogStore.catalog, catalogStore.meta, { ownerId: "internal-owner-id" })
-    expect(sharedExternalSyncConflict.value).toBe("")
-    expect(wrapper.find('[data-testid="cross-tab-sync-banner"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it("silently refreshes same-account import-committed broadcasts when idle and shows banner when modal is open", async () => {
+  async function mountSyncApp() {
     const pinia = createPinia()
     setActivePinia(pinia)
     const catalogStore = useCatalogStore(pinia)
@@ -596,47 +553,204 @@ describe("App cross-tab sync and same-account reload loop", () => {
     await wrapper.vm.$nextTick()
     expect(syncSubscribers.length).toBeGreaterThan(0)
 
-    // Broadcast for a different account is ignored
-    syncSubscribers[0]!({
-      kind: "import-committed",
-      ownerId: "alt-owner-id",
-      sourceTabId: "other-tab",
-      timestamp: Date.now(),
-    })
+    function notifyImport(ownerId = "internal-owner-id") {
+      syncSubscribers[0]!({ kind: "import-committed", ownerId, sourceTabId: "other-tab", timestamp: Date.now() })
+    }
+    return { wrapper, buildStore, catalogStore, invLoadSpy, initSpy, notifyImport }
+  }
+
+  it("reloads the current account when the user resolves a conflict", async () => {
+    sharedExternalSyncConflict.value = "当前角色配置已被其他页面或导入更新，未保存修改已保留，请刷新后再试。"
+    const { wrapper, buildStore, catalogStore, invLoadSpy, initSpy } = await mountSyncApp()
+    const clearSpy = vi.spyOn(buildStore, "discardForExternalReload")
+    expect(wrapper.find('[data-testid="cross-tab-sync-banner"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="cross-tab-sync-reload"]').trigger("click")
+    await vi.waitFor(() => expect(accountFixture.notifyExternalReload).toHaveBeenCalledOnce())
+
+    expect(clearSpy).toHaveBeenCalledOnce()
+    expect(accountFixture.load).toHaveBeenCalledOnce()
+    expect(invLoadSpy).toHaveBeenCalledOnce()
+    expect(initSpy).toHaveBeenCalledWith(catalogStore.catalog, catalogStore.meta, { ownerId: "internal-owner-id" })
+    expect(sharedExternalSyncConflict.value).toBe("")
+    expect(wrapper.find('[data-testid="cross-tab-sync-banner"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it.each([false, true])("blocks stale auto-saves until explicit reload has rebound the build (read failure %s)", async failed => {
+    const owner = "internal-owner-id"
+    const { wrapper, buildStore, invLoadSpy } = await mountSyncApp()
+    const accountKey = "zzz-calculator.currentAccount.v1"
+    const keys = ["zzz-calculator.webapp.build.v1", "zzz-calculator.homeSelection.v1"]
+    const records = () => keys.map(key => JSON.parse(localStorage.getItem(key)!).byOwner[owner].byAgent.agent_a.cinemaLevel)
+    const reload = () => wrapper.get('[data-testid="cross-tab-sync-reload"]').trigger("click")
+    try {
+      localStorage.setItem(accountKey, owner)
+      buildStore.cinemaLevel = 2
+      for (const key of keys) localStorage.setItem(key, JSON.stringify({
+        version: 2, currentOwnerId: owner, byOwner: { [owner]: { currentAgentId: "agent_a", byAgent: { agent_a: { cinemaLevel: 6 } } } },
+      }))
+      sharedExternalSyncConflict.value = "配装已变化"
+      await wrapper.vm.$nextTick()
+      invLoadSpy.mockImplementationOnce(async () => {
+        await buildStore.persist()
+        return failed ? "failed" : "loaded"
+      })
+      await reload()
+      if (failed) {
+        await vi.waitFor(() => expect(wrapper.text()).toContain("重试"))
+        expect(accountFixture.notifyExternalReload).not.toHaveBeenCalled()
+        expect(records()).toEqual([6, 6])
+        await reload()
+      }
+      await vi.waitFor(() => expect(accountFixture.notifyExternalReload).toHaveBeenCalledOnce())
+      expect(records()).toEqual([6, 6])
+      expect(buildStore.cinemaLevel).toBe(6)
+      buildStore.cinemaLevel = 3
+      await buildStore.persist()
+      expect(records()).toEqual([3, 3])
+    } finally {
+      for (const key of [accountKey, ...keys]) localStorage.removeItem(key)
+      wrapper.unmount()
+    }
+  })
+
+  it("silently refreshes an idle build only for imports to this account", async () => {
+    const { wrapper, catalogStore, invLoadSpy, initSpy, notifyImport } = await mountSyncApp()
+    notifyImport("alt-owner-id")
     await vi.waitFor(() => expect(accountFixture.readFreshSummaryReadOnly).toHaveBeenCalledTimes(1))
     expect(accountFixture.notifyExternalReload).not.toHaveBeenCalled()
-
-    // Broadcast for matching account silently refreshes account, inventory, buildStore, and notifies reload
-    syncSubscribers[0]!({
-      kind: "import-committed",
-      ownerId: "internal-owner-id",
-      sourceTabId: "other-tab",
-      timestamp: Date.now(),
-    })
+    notifyImport()
     await vi.waitFor(() => expect(accountFixture.notifyExternalReload).toHaveBeenCalledOnce())
     expect(invLoadSpy).toHaveBeenCalledOnce()
-    expect(initSpy).toHaveBeenCalledWith(
-      catalogStore.catalog,
-      catalogStore.meta,
-      expect.objectContaining({ preserveSavedSelection: true, ownerId: "internal-owner-id" }),
-    )
+    expect(initSpy).toHaveBeenCalledWith(catalogStore.catalog, catalogStore.meta, {
+      preserveSavedSelection: true, resumePending: true, ownerId: "internal-owner-id",
+    })
+    wrapper.unmount()
+  })
 
-    // When a modal is open, shows banner instead of silently clobbering drafts
+  it("defers same-account imports until a failed build save can be retried", async () => {
+    const { wrapper, buildStore, catalogStore, initSpy, notifyImport } = await mountSyncApp()
+    const accountKey = "zzz-calculator.currentAccount.v1"
+    localStorage.setItem(accountKey, "internal-owner-id")
+    const fail = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("quota") })
+    try {
+      buildStore.agentLevel = 48
+      await expect(buildStore.persist()).rejects.toThrow("quota")
+      notifyImport()
+      await vi.waitFor(() => expect(wrapper.find('[data-testid="cross-tab-sync-banner"]').exists()).toBe(true))
+      expect(initSpy).not.toHaveBeenCalled()
+      expect(accountFixture.notifyExternalReload).not.toHaveBeenCalled()
+      expect(buildStore.agentLevel).toBe(48)
+      buildStore.initialize(catalogStore.catalog, catalogStore.meta, {
+        ownerId: "internal-owner-id", preserveSavedSelection: true, resumePending: true,
+      })
+      expect(buildStore.agentLevel).toBe(48)
+      expect(buildStore.hasPendingSelections).toBe(true)
+      await buildStore.persist()
+      await wrapper.get('[data-testid="cross-tab-sync-reload"]').trigger("click")
+      await vi.waitFor(() => expect(accountFixture.notifyExternalReload).toHaveBeenCalledOnce())
+      expect(buildStore.agentLevel).toBe(48)
+    } finally {
+      fail.mockRestore()
+      localStorage.removeItem(accountKey)
+      wrapper.unmount()
+    }
+  })
+
+  it.each(["before", "account", "inventory"])("protects a modal opened during same-account import (%s)", async timing => {
+    const { wrapper, notifyImport, initSpy, invLoadSpy } = await mountSyncApp()
     const modalEl = document.createElement("div")
     modalEl.className = "n-modal-body-wrapper"
-    document.body.appendChild(modalEl)
+    const open = () => document.body.appendChild(modalEl)
+    if (timing === "before") open()
+    if (timing === "account") accountFixture.load.mockImplementationOnce(async () => { open(); return null })
+    if (timing === "inventory") invLoadSpy.mockImplementationOnce(async () => { open() })
     try {
-      accountFixture.notifyExternalReload.mockClear()
-      syncSubscribers[0]!({
-        kind: "import-committed",
-        ownerId: "internal-owner-id",
-        sourceTabId: "other-tab",
-        timestamp: Date.now(),
-      })
+      notifyImport()
       await vi.waitFor(() => expect(wrapper.find('[data-testid="cross-tab-sync-banner"]').exists()).toBe(true))
+      expect(initSpy).not.toHaveBeenCalled()
+      expect(modalEl.isConnected).toBe(true)
       expect(accountFixture.notifyExternalReload).not.toHaveBeenCalled()
     } finally {
       modalEl.remove()
+      wrapper.unmount()
+    }
+  })
+
+  it("keeps the current owner when a dialog opens before the new account summary is applied", async () => {
+    const { wrapper, initSpy, invLoadSpy } = await mountSyncApp()
+    const modal = document.createElement("div")
+    modal.className = "n-modal-body-wrapper"
+    accountFixture.readFreshSummaryReadOnly.mockResolvedValueOnce({ currentOwnerId: "alt-owner-id" })
+    accountFixture.load.mockImplementationOnce(async options => {
+      document.body.appendChild(modal)
+      if (options?.canApply?.() !== false) {
+        accountFixture.currentOwnerId = "alt-owner-id"
+        modal.remove()
+      }
+      return null
+    })
+    try {
+      syncSubscribers[0]!({ kind: "account-switched", sourceTabId: "other-tab", timestamp: Date.now() })
+      await vi.waitFor(() => expect(accountFixture.load).toHaveBeenCalledOnce())
+      expect(accountFixture.currentOwnerId).toBe("internal-owner-id")
+      expect(modal.isConnected).toBe(true)
+      expect(wrapper.get('[data-testid="cross-tab-sync-banner"]').text()).toContain("暂缓")
+      expect(invLoadSpy).not.toHaveBeenCalled()
+      expect(initSpy).not.toHaveBeenCalled()
+    } finally {
+      modal.remove()
+      wrapper.unmount()
+    }
+  })
+
+  it("completes an explicit reload clicked while automatic sync is awaiting account summary", async () => {
+    const { wrapper, catalogStore, initSpy, invLoadSpy } = await mountSyncApp()
+    accountFixture.readFreshSummaryReadOnly.mockResolvedValueOnce({ currentOwnerId: "alt-owner-id" })
+    let resolveLoad!: () => void
+    let inFlight: Promise<null> | null = null
+    let activeCanApply: (() => boolean) | undefined
+    accountFixture.load.mockImplementation((options?: { canApply?: () => boolean; forceApply?: boolean }) => {
+      if (inFlight) {
+        if (options?.forceApply) activeCanApply = undefined
+        else activeCanApply ??= options?.canApply
+        return inFlight
+      }
+      activeCanApply = options?.forceApply ? undefined : options?.canApply
+      inFlight = new Promise<null>(resolve => {
+        resolveLoad = () => {
+          if (activeCanApply?.() !== false) {
+            accountFixture.currentOwnerId = "alt-owner-id"
+          }
+          inFlight = null
+          resolve(null)
+        }
+      })
+      return inFlight
+    })
+    try {
+      syncSubscribers[0]!({ kind: "account-switched", sourceTabId: "other-tab", timestamp: Date.now() })
+      await vi.waitFor(() => expect(accountFixture.load).toHaveBeenCalledTimes(1))
+
+      // Conflict appears while automatic sync's account summary read is still in flight.
+      sharedExternalSyncConflict.value = "其他页面已切换当前账号，未保存修改已保留，请刷新或核对账号后再试。"
+      await wrapper.vm.$nextTick()
+      await wrapper.get('[data-testid="cross-tab-sync-reload"]').trigger("click")
+      await vi.waitFor(() => expect(accountFixture.load).toHaveBeenCalledTimes(2))
+
+      resolveLoad()
+      await vi.waitFor(() => expect(accountFixture.notifyExternalReload).toHaveBeenCalledOnce())
+      await new Promise(resolve => setTimeout(resolve, 0))
+
+      expect(accountFixture.currentOwnerId).toBe("alt-owner-id")
+      expect(accountFixture.load).toHaveBeenNthCalledWith(2, { forceApply: true })
+      expect(invLoadSpy).toHaveBeenCalledOnce()
+      expect(initSpy).toHaveBeenCalledWith(catalogStore.catalog, catalogStore.meta, { ownerId: "alt-owner-id" })
+      expect(accountFixture.notifyExternalReload).toHaveBeenCalledOnce()
+      expect(wrapper.find('[data-testid="cross-tab-sync-banner"]').exists()).toBe(false)
+    } finally {
+      accountFixture.currentOwnerId = "internal-owner-id"
       wrapper.unmount()
     }
   })

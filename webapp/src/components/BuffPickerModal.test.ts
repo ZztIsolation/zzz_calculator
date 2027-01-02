@@ -4,6 +4,7 @@ import { nextTick } from "vue"
 import BuffPickerModal from "@/components/BuffPickerModal.vue"
 import agentsData from "../../../data/agents.json"
 import agentSkillsData from "../../../data/agent_skills.json"
+import fieldPeriods from "../../../tests/fixtures/field-periods.json"
 import combatBuffCatalog from "../../../data/combat_buffs.json"
 import wEnginesData from "../../../data/w_engines.json"
 
@@ -2168,6 +2169,22 @@ describe("BuffPickerModal", () => {
     expect(payload.buffPickerState.manualKeys).not.toContain("enabled:nonstandard_beta")
   })
 
+  it("does not promote a newly picked teammate's default core to a manual choice", async () => {
+    const teammateSources = {
+      ownerId: "default", uid: "test", configs: {}, loadouts: [], discs: [],
+      history: { slot_a: { completeness: "full", uid: "test", snapshot: { coreSkillLevel: 5, cinemaLevel: 0 } } },
+    }
+    const wrapper = mountModal({ scope: "team", meta: cinemaTeammateMeta(), teammateSources })
+    await openTeammateTab(wrapper)
+    await pickTeammateInSlot(wrapper, 0, "slot_a")
+    expect(selectedRow(wrapper, "队友甲 | 核心被动")).toBe(false)
+    await buffRowByText(wrapper, "队友甲 | 核心被动").find(".buff-row-toggle").trigger("click")
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const saved = wrapper.emitted("apply")![0]![0] as any
+    expect(saved.selectedBuffIds).toContain("slot_a.core")
+    expect(saved.buffPickerState.manualKeys).toContain("enabled:slot_a.core")
+  })
+
   it('lets refresh remove automatic Buffs while keeping direct user choices after reopen', async () => {
     const sources = {
       ownerId: 'default', uid: 'current-uid', configs: {}, loadouts: [], discs: [],
@@ -2177,9 +2194,12 @@ describe("BuffPickerModal", () => {
     await openTeammateTab(wrapper)
     await pickTeammateInSlot(wrapper, 0, 'slot_a')
     expect(selectedRow(wrapper, '队友甲 | 核心被动')).toBe(true)
-    // Returning to the automatic value is still a deliberate choice.
-    await buffRowByText(wrapper, '队友甲 | 额外能力').find('.buff-row-toggle').trigger('click')
-    await buffRowByText(wrapper, '队友甲 | 额外能力').find('.buff-row-toggle').trigger('click')
+    // 导入仅能确认核心等级。额外能力由玩家确认，来回切换仍保留最后的手动选择。
+    expect(selectedRow(wrapper, '队友甲 | 额外能力')).toBe(false)
+    const additional = buffRowByText(wrapper, '队友甲 | 额外能力').find('.buff-row-toggle')
+    await additional.trigger('click')
+    await additional.trigger('click')
+    await additional.trigger('click')
     await buttonByText(wrapper, '应用选择').trigger('click')
     const first = wrapper.emitted('apply')![0]![0] as any
     expect(first.buffPickerState.manualKeys).toContain('enabled:slot_a.additional')
@@ -2230,18 +2250,20 @@ describe("BuffPickerModal", () => {
     wrapper.unmount()
   })
 
-  it('allows manual cinema changes when a complete record belongs to a different UID', async () => {
+  it.each(['old-uid', 'current-uid'])('applies manual cinema without adopting an unrelated or unused record from %s', async uid => {
+    const legacy = uid === 'current-uid'
     const wrapper = mountModal({ scope: 'team', meta: cinemaTeammateMeta(), teammateSources: {
       ownerId: 'default', uid: 'current-uid', configs: {}, loadouts: [], discs: [],
-      history: { slot_a: { completeness: 'full', uid: 'old-uid', snapshot: { cinemaLevel: 0 } } },
-    } })
+      history: { slot_a: { completeness: 'full', uid, snapshot: { cinemaLevel: 0 } } },
+    }, buffPickerState: legacy ? { ...teammateSlotState('slot_a'), origin: 'legacyUser' } : undefined })
     await openTeammateTab(wrapper)
-    await pickTeammateInSlot(wrapper, 0, 'slot_a')
+    if (!legacy) await pickTeammateInSlot(wrapper, 0, 'slot_a')
     await teammateCinema(wrapper, 0).setValue('1')
     expect(selectedRow(wrapper, '影画一：初阶增益')).toBe(true)
     await buttonByText(wrapper, '应用选择').trigger('click')
     const payload = wrapper.emitted('apply')?.[0]?.[0] as any
     expect(payload.selectedBuffIds).toContain('nonstandard_alpha')
+    expect(payload.buffPickerState.enka).toBeUndefined()
     expect(payload.buffPickerState.teammateSlots[0].cinemaLevel).toBe(1)
     wrapper.unmount()
   })
@@ -2656,51 +2678,27 @@ describe("BuffPickerModal", () => {
     expect(status()).toEqual(["队伍缺少防护角色", "队伍缺少防护角色"])
   })
 
-  it("defaults to Critical Assault 3.4 phase 3 and exposes Defense through 3.4 phase 2", async () => {
+  it("shows the released periods in order and defaults to the first visible period of each version", async () => {
     const wrapper = mountModal({ scope: "environment", buffs: combatBuffCatalog.fieldBuffs })
     await openFieldTab(wrapper)
-    const selects = envFilterSelects(wrapper)
-    expect((selects[0].element as HTMLSelectElement).value).toBe("3.4")
-    expect((selects[1].element as HTMLSelectElement).value).toBe("critical_assault|3.4|3")
-    const versionValues = selects[0].findAll("option").map(option => (option.element as HTMLOptionElement).value)
-    expect(versionValues[0]).toBe("3.4")
-    const periodValues = selects[1].findAll("option").map(option => (option.element as HTMLOptionElement).value)
-    expect(periodValues).toEqual([
-      "critical_assault|3.4|3", "defense_v5|3.4|2", "critical_assault|3.4|2",
-      "defense_v5|3.4|1", "critical_assault|3.4|1",
-    ])
-    const cardsText = () => wrapper.findAll('[data-testid="env-candidate-pane"] .env-option-card').map(row => row.text())
-    const expectCards = (names: string[]) => {
-      expect(cardsText()).toEqual(names.map(name => expect.stringContaining(name)))
+    const [versionSelect, periodSelect] = envFilterSelects(wrapper)
+    const entries = Object.entries(fieldPeriods.visible)
+    const versions = [...new Set(entries.map(([id]) => id.split("|")[1]))]
+    expect(versionSelect.findAll("option").map(option => option.element.value)).toEqual(versions)
+    for (const version of versions) {
+      if (version !== versions[0]) await versionSelect.setValue(version)
+      expect((versionSelect.element as HTMLSelectElement).value).toBe(version)
+      const periods = entries.filter(([id]) => id.split("|")[1] === version)
+      expect(periodSelect.findAll("option").map(option => option.element.value)).toEqual(periods.map(([id]) => id))
+      expect((periodSelect.element as HTMLSelectElement).value).toBe(periods[0][0])
+      for (const [id, names] of periods) {
+        if (id !== periods[0][0]) await periodSelect.setValue(id)
+        const cards = wrapper.findAll('[data-testid="env-candidate-pane"] .env-option-card').map(row => row.text())
+        expect(cards, id).toEqual(names.map(name => expect.stringContaining(name)))
+        if (id === "critical_assault|3.4|3") expect(cards[0]).toContain("15%")
+        if (id === "critical_assault|3.4|2") expect(cards[0]).toContain("25%")
+      }
     }
-    expectCards(["尖峰", "电离", "焰绽"])
-    expect(cardsText()[0]).toContain("15%")
-    await selects[1].setValue("defense_v5|3.4|2")
-    expectCards(["极炎烬狱", "雷殛崩序", "寂灭生息"])
-    await selects[1].setValue("critical_assault|3.4|2")
-    expectCards(["攻砭", "墟湮", "逆涌"])
-    expect(cardsText()[0]).toContain("25%")
-    await selects[1].setValue("defense_v5|3.4|1")
-    expectCards(["熔锋焚胄", "燎火连环", "罡风破阵"])
-    await selects[1].setValue("critical_assault|3.4|1")
-    expectCards(["淬火", "环缭", "炽灭"])
-    await selects[0].setValue("3.3")
-    await nextTick()
-    expect((selects[1].element as HTMLSelectElement).value).toBe("defense_v5|3.3|3")
-    expectCards(["瞬风裂界", "炎霆焚星", "灵域碎壁"])
-    await selects[1].setValue("critical_assault|3.3|3")
-    expectCards(["掠霜", "奔霆", "极魄"])
-    await selects[1].setValue("defense_v5|3.3|2")
-    await nextTick()
-    expect(cardsText().join(" ")).toContain("岚火燎天")
-    await selects[1].setValue("defense_v5|3.3|1")
-    await nextTick()
-    expect(cardsText().join(" ")).toContain("焚韵燃竭")
-    await selects[0].setValue("3.2")
-    await nextTick()
-    await selects[1].setValue("critical_assault|3.2|2")
-    await nextTick()
-    expect(cardsText().join(" ")).toContain("极锋")
   })
 
   it("defaults the field tab to Critical Assault 3.2 phase 2", async () => {
@@ -3989,6 +3987,34 @@ describe("Robin teammate skill scaling and imported equipment", () => {
     expect(payload.runtimeInputs["robin.special.guardian_aria"].effects.robin_special_guardian_aria_def)
       .toMatchObject({ sourceValue: 24500, coverage: 0.5 })
     expect(payload.buffPickerState.teammateSlots[0].cinemaLevel).toBe(0)
+    wrapper.unmount()
+  })
+
+  it("restores an explicitly removed team engine on the first legacy reset", async () => {
+    const id = "wEngine:zzz_wiki_2333.team"
+    const wrapper = mountModal({
+      scope: "team", meta: robinMeta, driveDiscSets: [teamDiscSet], teammateSources: robinSources,
+      buffPickerState: { ...teammateSlotState("robin"), origin: "legacyUser", manualKeys: ["enabled:" + id] },
+    })
+    await openTeammateTab(wrapper)
+    await openTeamSlotMore(wrapper, 0)
+    await wrapper.get('[data-testid="team-resync-import"]').trigger("click")
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const applied = wrapper.emitted("apply")![0]![0] as any
+    expect(applied.selectedBuffIds).toContain(id)
+    expect(applied.addedBuffs).toContainEqual(expect.objectContaining({ id, wEngineModificationLevel: 3 }))
+    expect(applied.buffPickerState.manualKeys ?? []).not.toContain("enabled:" + id)
+    wrapper.unmount()
+  })
+
+  it("records a cancelled team set as a manual choice", async () => {
+    const wrapper = mountModal({ scope: "team", meta: robinMeta, driveDiscSets: [teamDiscSet], teammateSources: robinSources })
+    await openTeammateTab(wrapper)
+    await pickTeammateInSlot(wrapper, 0, "robin")
+    await wrapper.get('[data-testid="team-selected-disc4-card"] .ta-icon-btn').trigger("click")
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const applied = wrapper.emitted("apply")![0]![0] as any
+    expect(applied.buffPickerState.manualKeys).toContain("enabled:teammateDriveDisc4pc:zzz_wiki_1001")
     wrapper.unmount()
   })
 
@@ -5653,8 +5679,8 @@ describe("Scoped isolation, transactional draft, relay and precision", () => {
     wrapper.unmount()
   })
 
-  it("keeps Zhao Additional Ability Cohesion unchecked when picked alone with Rupture Yixuan, allows independent opt-in, and auto-enables with eligible 3rd Support or Attack main DPS", async () => {
-    const zhaoTeamMeta = {
+  function zhaoTeamMeta() {
+    return {
       agents: [
         { id: "yixuan", name: { zhCN: "仪玄" }, attribute: "ether", specialty: "rupture", combatBuffs: {} },
         { id: "evelyn_chevalier", name: { zhCN: "伊芙琳" }, attribute: "fire", specialty: "attack", combatBuffs: {} },
@@ -5730,105 +5756,112 @@ describe("Scoped isolation, transactional draft, relay and precision", () => {
       ],
       combatBuffs: [],
     }
+  }
 
-    // 1. Yixuan (rupture) picks Zhao first -> Cohesion unchecked; then adds Support Nicole -> Cohesion auto-checked;
-    //    then swaps Nicole to Defense Pan Yinhu -> Cohesion auto-unchecked (order-independent, no free-gift DMG)
-    const yixuanWrapper = mountModal({
+  async function openZhaoTeam(overrides: Record<string, unknown> = {}) {
+    const wrapper = mountModal({
       scope: "team",
       agentId: "yixuan",
-      meta: zhaoTeamMeta,
+      meta: zhaoTeamMeta(),
       buffPickerState: { origin: "adminDefault", teammateSlots: [null, null] },
+      ...overrides,
     })
-    await openTeammateTab(yixuanWrapper)
-    await pickTeammateInSlot(yixuanWrapper, 0, "zhao")
-    expect(selectedRow(yixuanWrapper, "照 | 核心被动")).toBe(true)
-    expect(selectedRow(yixuanWrapper, "照 | 额外能力：凝聚力")).toBe(false)
+    await openTeammateTab(wrapper)
+    return wrapper
+  }
+
+  const importedZhaoSources = {
+    ownerId: "default",
+    uid: "10001",
+    configs: {},
+    loadouts: [],
+    discs: [],
+    history: {
+      zhao: { agentId: "zhao", uid: "10001", completeness: "full", snapshot: { coreSkillLevel: 6, cinemaLevel: 0 } },
+      nicole: { agentId: "nicole", uid: "10001", completeness: "full", snapshot: { coreSkillLevel: 6, cinemaLevel: 0 } },
+    },
+  }
+
+  it("updates Cohesion when a support joins or leaves and allows manual activation", async () => {
+    const wrapper = await openZhaoTeam()
+    await pickTeammateInSlot(wrapper, 0, "zhao")
+    expect(selectedRow(wrapper, "照 | 核心被动")).toBe(true)
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(false)
 
     // Add Support in slot 1 -> Cohesion auto-enables
-    await pickTeammateInSlot(yixuanWrapper, 1, "nicole")
-    expect(selectedRow(yixuanWrapper, "照 | 额外能力：凝聚力")).toBe(true)
+    await pickTeammateInSlot(wrapper, 1, "nicole")
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(true)
 
     // Swap Support in slot 1 to Defense -> condition no longer met, Cohesion auto-disables
-    await pickTeammateInSlot(yixuanWrapper, 1, "pan_yinhu")
-    expect(selectedRow(yixuanWrapper, "照 | 额外能力：凝聚力")).toBe(false)
+    await pickTeammateInSlot(wrapper, 1, "pan_yinhu")
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(false)
 
     // User can still toggle Cohesion on independently (snapshot interaction)
-    await buffRowByText(yixuanWrapper, "照 | 额外能力：凝聚力").find(".buff-row-toggle").trigger("click")
-    expect(selectedRow(yixuanWrapper, "照 | 额外能力：凝聚力")).toBe(true)
-    yixuanWrapper.unmount()
+    await buffRowByText(wrapper, "照 | 额外能力：凝聚力").find(".buff-row-toggle").trigger("click")
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(true)
+  })
 
-    // 2. Yixuan + Nicole (slot 0) -> pick Zhao (slot 1) -> Cohesion auto-checked;
-    //    then clear Nicole (slot 0) -> Cohesion auto-unchecked (no free-gift DMG)
-    const threePersonWrapper = mountModal({
-      scope: "team",
-      agentId: "yixuan",
-      meta: zhaoTeamMeta,
+  it("removes Cohesion but keeps the core when clearing the first slot", async () => {
+    const wrapper = await openZhaoTeam({
       selectedIds: ["nicole.core_def_reduction"],
       buffPickerState: { origin: "adminDefault", teammateSlots: [{ teammateId: "nicole", cinemaLevel: 0 }, null] },
     })
-    await openTeammateTab(threePersonWrapper)
-    await pickTeammateInSlot(threePersonWrapper, 1, "zhao")
-    expect(selectedRow(threePersonWrapper, "照 | 核心被动")).toBe(true)
-    expect(selectedRow(threePersonWrapper, "照 | 额外能力：凝聚力")).toBe(true)
+    await pickTeammateInSlot(wrapper, 1, "zhao")
+    expect(selectedRow(wrapper, "照 | 核心被动")).toBe(true)
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(true)
 
-    // Clear Nicole from slot 0 -> team becomes [Yixuan, Zhao] -> Cohesion must auto-uncheck
-    const clearBtn = threePersonWrapper.findAll("[data-testid='team-slot-clear']")[0]
-      ?? threePersonWrapper.findAll("button").find(btn => btn.text().trim() === "清空" || btn.attributes("aria-label")?.includes("清空"))
-    expect(clearBtn).toBeTruthy()
-    await clearBtn!.trigger("click")
-    await nextTick()
-    // Clearing slot 0 opens the inline picker for slot 0; dismiss it or apply to inspect slot 1 (Zhao)
-    const cancelPickerBtn = threePersonWrapper.findAll("button").find(btn => btn.text().trim() === "返回" || btn.attributes("aria-label")?.includes("返回"))
-    if (cancelPickerBtn) {
-      await cancelPickerBtn.trigger("click")
-      await nextTick()
-      expect(selectedRow(threePersonWrapper, "照 | 核心被动")).toBe(true)
-      expect(selectedRow(threePersonWrapper, "照 | 额外能力：凝聚力")).toBe(false)
-    }
-    await buttonByText(threePersonWrapper, "应用选择").trigger("click")
-    const afterClearApply = threePersonWrapper.emitted("apply")?.[0]?.[0] as any
+    await pickTeammateInSlot(wrapper, 0, null)
+    await wrapper.get('[data-testid="team-nav-slot-1"]').trigger("click")
+    expect(selectedRow(wrapper, "照 | 核心被动")).toBe(true)
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(false)
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const afterClearApply = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(afterClearApply.buffPickerState.teammateSlots[0]).toBeNull()
     expect(afterClearApply.selectedBuffIds).toContain("buff_7a09645b2f")
     expect(afterClearApply.selectedBuffIds).not.toContain("zhao.additional.cohesion")
-    threePersonWrapper.unmount()
+  })
 
-    // 3. Preserves explicit manual opt-out even when Support is later added/swapped
-    const manualOptOutWrapper = mountModal({
-      scope: "team",
-      agentId: "yixuan",
-      meta: zhaoTeamMeta,
+  it("keeps a manual Cohesion opt-out through teammate changes", async () => {
+    const wrapper = await openZhaoTeam({
       selectedIds: ["buff_7a09645b2f", "zhao.additional.cohesion", "nicole.core_def_reduction"],
       buffPickerState: {
         origin: "adminDefault",
         teammateSlots: [{ teammateId: "zhao", cinemaLevel: 0 }, { teammateId: "nicole", cinemaLevel: 0 }],
       },
     })
-    await openTeammateTab(manualOptOutWrapper)
-    await buffRowByText(manualOptOutWrapper, "照 | 额外能力：凝聚力").find(".buff-row-toggle").trigger("click")
-    expect(selectedRow(manualOptOutWrapper, "照 | 额外能力：凝聚力")).toBe(false)
+    await buffRowByText(wrapper, "照 | 额外能力：凝聚力").find(".buff-row-toggle").trigger("click")
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(false)
     // Swap slot 1 to Defense then back to Support -> manual opt-out stays respected
-    await pickTeammateInSlot(manualOptOutWrapper, 1, "pan_yinhu")
-    await pickTeammateInSlot(manualOptOutWrapper, 1, "nicole")
-    expect(selectedRow(manualOptOutWrapper, "照 | 额外能力：凝聚力")).toBe(false)
-    manualOptOutWrapper.unmount()
+    await pickTeammateInSlot(wrapper, 1, "pan_yinhu")
+    await pickTeammateInSlot(wrapper, 1, "nicole")
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(false)
+  })
 
-    // 4. Evelyn (attack) picks Zhao -> Cohesion auto-checked
-    const evelynWrapper = mountModal({
-      scope: "team",
-      agentId: "evelyn_chevalier",
-      meta: zhaoTeamMeta,
-      buffPickerState: { origin: "adminDefault", teammateSlots: [null, null] },
-    })
-    await openTeammateTab(evelynWrapper)
-    await pickTeammateInSlot(evelynWrapper, 0, "zhao")
-    expect(selectedRow(evelynWrapper, "照 | 核心被动")).toBe(true)
-    expect(selectedRow(evelynWrapper, "照 | 额外能力：凝聚力")).toBe(true)
-    evelynWrapper.unmount()
+  it("enables Cohesion for an attack main agent", async () => {
+    const wrapper = await openZhaoTeam({ agentId: "evelyn_chevalier" })
+    await pickTeammateInSlot(wrapper, 0, "zhao")
+    expect(selectedRow(wrapper, "照 | 核心被动")).toBe(true)
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(true)
+  })
 
-    // 5. Partial new runtime (coverage only) still inherits legacy HP input from buff_7a09645b2f in draft modal
-    const legacyMergeWrapper = mountModal({
-      scope: "team",
+  it("requires both the cinema tier and a qualifying teammate for Cohesion", async () => {
+    const gatedMeta = zhaoTeamMeta()
+    const group = gatedMeta.teammateCombatBuffGroups.find(group => group.id === "zhao")!
+    Object.assign(group.buffs.find(buff => buff.id === "zhao.additional.cohesion")!, { cinemaLevel: 2 })
+    const wrapper = await openZhaoTeam({ meta: gatedMeta })
+    await pickTeammateInSlot(wrapper, 0, "zhao")
+    await pickTeammateInSlot(wrapper, 1, "nicole")
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(false)
+    await teammateCinema(wrapper, 0).setValue("2")
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(true)
+    await pickTeammateInSlot(wrapper, 1, "pan_yinhu")
+    await teammateCinema(wrapper, 0).setValue("3")
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(false)
+  })
+
+  it("preserves legacy HP when the new Cohesion runtime only has coverage", async () => {
+    const wrapper = await openZhaoTeam({
       agentId: "evelyn_chevalier",
-      meta: zhaoTeamMeta,
       selectedIds: ["buff_7a09645b2f", "zhao.additional.cohesion"],
       buffPickerState: { origin: "legacyUser", teammateSlots: [{ teammateId: "zhao", cinemaLevel: 0 }, null] },
       runtimeInputs: {
@@ -5836,77 +5869,46 @@ describe("Scoped isolation, transactional draft, relay and precision", () => {
         "zhao.additional.cohesion": { effects: { effect_zhao_hp_to_dmg: { coverage: 0.6 } } },
       },
     })
-    await openTeammateTab(legacyMergeWrapper)
-    const cohesionRow = buffRowByText(legacyMergeWrapper, "照 | 额外能力：凝聚力")
+    const cohesionRow = buffRowByText(wrapper, "照 | 额外能力：凝聚力")
     const hpInput = cohesionRow.find("input[aria-label='照的初始最大生命值']")
     expect((hpInput.element as HTMLInputElement).value).toBe("24032")
-    legacyMergeWrapper.unmount()
+  })
 
-    // 6. Imported Zhao: both pick orders (Zhao->Nicole and Nicole->Zhao) consistently enable Cohesion and survive refresh,
-    //    while removing Nicole turns Cohesion off and manual opt-out stays respected
-    const importedZhaoSources = {
-      ownerId: "default",
-      uid: "10001",
-      configs: {},
-      loadouts: [],
-      discs: [],
-      history: {
-        zhao: { agentId: "zhao", uid: "10001", completeness: "full", snapshot: { coreSkillLevel: 6, cinemaLevel: 0 } },
-        nicole: { agentId: "nicole", uid: "10001", completeness: "full", snapshot: { coreSkillLevel: 6, cinemaLevel: 0 } },
-      },
-    }
-    const impOrderA = mountModal({
-      scope: "team",
-      agentId: "yixuan",
-      meta: zhaoTeamMeta,
-      teammateSources: importedZhaoSources,
-      buffPickerState: { origin: "adminDefault", teammateSlots: [null, null] },
-    })
-    await openTeammateTab(impOrderA)
-    await pickTeammateInSlot(impOrderA, 0, "zhao")
-    expect(selectedRow(impOrderA, "照 | 核心被动")).toBe(true)
-    expect(selectedRow(impOrderA, "照 | 额外能力：凝聚力")).toBe(false)
-    await pickTeammateInSlot(impOrderA, 1, "nicole")
-    expect(selectedRow(impOrderA, "照 | 额外能力：凝聚力")).toBe(true)
-    await buttonByText(impOrderA, "应用选择").trigger("click")
-    const appliedImpA = impOrderA.emitted("apply")?.[0]?.[0] as any
+  it("keeps imported Cohesion on reopen and honors a later manual opt-out", async () => {
+    const wrapper = await openZhaoTeam({ teammateSources: importedZhaoSources })
+    await pickTeammateInSlot(wrapper, 0, "zhao")
+    expect(selectedRow(wrapper, "照 | 核心被动")).toBe(true)
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(false)
+    await pickTeammateInSlot(wrapper, 1, "nicole")
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(true)
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const appliedImpA = wrapper.emitted("apply")?.[0]?.[0] as any
     expect(appliedImpA.selectedBuffIds).toContain("zhao.additional.cohesion")
-    impOrderA.unmount()
+    wrapper.unmount()
 
     // Reopen / refresh after Order A keeps Cohesion ON and preserves manual opt-out
-    const impReopened = mountModal({
-      scope: "team",
-      agentId: "yixuan",
-      meta: zhaoTeamMeta,
+    const impReopened = await openZhaoTeam({
       teammateSources: importedZhaoSources,
       selectedIds: appliedImpA.selectedBuffIds,
       addedBuffs: appliedImpA.addedBuffs,
       runtimeInputs: appliedImpA.runtimeInputs,
       buffPickerState: appliedImpA.buffPickerState,
     })
-    await openTeammateTab(impReopened)
     expect(selectedRow(impReopened, "照 | 额外能力：凝聚力")).toBe(true)
     await buffRowByText(impReopened, "照 | 额外能力：凝聚力").find(".buff-row-toggle").trigger("click")
     expect(selectedRow(impReopened, "照 | 额外能力：凝聚力")).toBe(false)
     await pickTeammateInSlot(impReopened, 1, "pan_yinhu")
     await pickTeammateInSlot(impReopened, 1, "nicole")
     expect(selectedRow(impReopened, "照 | 额外能力：凝聚力")).toBe(false)
-    impReopened.unmount()
+  })
 
-    const impOrderB = mountModal({
-      scope: "team",
-      agentId: "yixuan",
-      meta: zhaoTeamMeta,
-      teammateSources: importedZhaoSources,
-      buffPickerState: { origin: "adminDefault", teammateSlots: [null, null] },
-    })
-    await openTeammateTab(impOrderB)
-    await pickTeammateInSlot(impOrderB, 0, "nicole")
-    await pickTeammateInSlot(impOrderB, 1, "zhao")
-    expect(selectedRow(impOrderB, "照 | 额外能力：凝聚力")).toBe(true)
-    await pickTeammateInSlot(impOrderB, 0, "pan_yinhu")
-    expect(selectedRow(impOrderB, "照 | 额外能力：凝聚力")).toBe(false)
-    impOrderB.unmount()
+  it("removes imported Cohesion when the first support is replaced", async () => {
+    const wrapper = await openZhaoTeam({ teammateSources: importedZhaoSources })
+    await pickTeammateInSlot(wrapper, 0, "nicole")
+    await pickTeammateInSlot(wrapper, 1, "zhao")
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(true)
+    await pickTeammateInSlot(wrapper, 0, "pan_yinhu")
+    expect(selectedRow(wrapper, "照 | 额外能力：凝聚力")).toBe(false)
   })
 
   it("synchronizes Banyue's cross-source Wisdom King stacks between Additional Ability and C6 and renders C2 addValue modifiers", async () => {

@@ -17,13 +17,13 @@ import { damageElementForAgent } from "@core/shared-combat.js"
 import type { SkillCatalogPickPayload } from "@/components/SkillCatalogPanel.vue"
 import {
   defaultDamageConfig,
-  defaultTargetConfig,
   hasAdminDefaultCalculation,
   isArmorerAgent,
   isDamageModeAllowedForAgent,
   isRuptureAgent,
   normalizeDamageModeForAgent,
-} from "@/stores/build"
+} from "@/calculation/damageConfig"
+import { defaultTargetConfig } from "@/calculation/targetConfig"
 import { anomalyEffectLabel, damageEventKindLabel, labelOf } from "@/utils/format"
 import { resolveLuminescenceParameters } from "@/utils/luminescenceParameters"
 import { normalizeTurbulenceEditorEvent, turbulenceConfigurationWarning } from "@/utils/turbulence"
@@ -62,7 +62,7 @@ export interface CalculationDraftOptions {
   agent?: MaybeRefOrGetter<any>
   cinemaLevel?: MaybeRefOrGetter<number>
   potentialLevel?: MaybeRefOrGetter<number>
-  combatEffects?: MaybeRefOrGetter<any[]>
+  combatEffects?: MaybeRefOrGetter<readonly any[]>
   releaseContext?: MaybeRefOrGetter<ReleaseContext | undefined>
   sourceSnapshotProvider?: MaybeRefOrGetter<((agentId: string) => any) | undefined>
   targetConfig?: MaybeRefOrGetter<any>

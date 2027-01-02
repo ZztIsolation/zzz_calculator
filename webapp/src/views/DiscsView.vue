@@ -69,6 +69,23 @@ const renderAgentOptionLabel = createRenderAgentOptionLabel(() => catalogStore.k
 const inv = useDiscInventory({ reservationUiEnabled, exclusionUiEnabled, message })
 const presets = useDiscLoadoutPresets({ message })
 
+const deleting = ref(false)
+const deleteError = ref("")
+watch([inv.confirmDelete, presets.deleteLoadoutId], () => { deleteError.value = "" })
+
+async function confirmDeletion(remove: () => Promise<void>) {
+  if (deleting.value) return
+  deleting.value = true
+  deleteError.value = ""
+  try {
+    await remove()
+  } catch (error) {
+    deleteError.value = error instanceof Error ? error.message : "删除失败，请重试。"
+  } finally {
+    deleting.value = false
+  }
+}
+
 const loadoutEditorAgentOptions = computed(() => {
   const opts = [...inv.agentOptions.value]
   const current = String(presets.loadoutDraft.value?.agentId ?? "").trim()
@@ -498,7 +515,9 @@ watch(showScan, visible => {
       title="删除驱动盘"
       :message="`删除 ${inv.selectedDisc.value?.setName || inv.selectedDisc.value?.setId || inv.discDraft.value?.setId || ''} ${inv.selectedDisc.value?.partition || inv.discDraft.value?.partition || ''}号位？引用它的套装预设将空出对应槽位。`"
       confirm-text="删除"
-      @confirm="inv.deleteSelectedDisc"
+      :busy="deleting"
+      :error="deleteError"
+      @confirm="confirmDeletion(inv.deleteSelectedDisc)"
     />
 
     <ConfirmDialog
@@ -508,7 +527,9 @@ watch(showScan, visible => {
       :message="`将删除「${presets.loadoutDeleteTarget.value?.name || presets.deleteLoadoutId.value}」。`"
       confirm-text="删除"
       @update:show="value => { if (!value) presets.deleteLoadoutId.value = '' }"
-      @confirm="presets.confirmDeleteLoadout"
+      :busy="deleting"
+      :error="deleteError"
+      @confirm="confirmDeletion(presets.confirmDeleteLoadout)"
     />
 
     <ConfirmDialog

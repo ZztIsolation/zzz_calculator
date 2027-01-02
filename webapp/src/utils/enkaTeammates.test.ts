@@ -11,7 +11,7 @@ import {
   type TeammateSources,
 } from './enkaTeammates'
 import { mergeTeammateImportHistories } from '@runtime/enka-teammate-sources'
-import { activeTeammateCinemaLevels } from './teammateBuffPicker'
+import { activeTeammateCinemaLevels, normalizeBuffPickerState } from './teammateBuffPicker'
 import { teammateBuffCandidates, teamWEngineBuffCandidates } from './combatBuffs'
 
 let meta: any
@@ -22,15 +22,16 @@ beforeAll(async () => {
 })
 const copy = (value: any) => JSON.parse(JSON.stringify(value))
 function sources(): TeammateSources {
-  const source: TeammateSources = { ownerId: 'test-owner', uid: '123456789', history: {}, configs: {}, loadouts: [], discs: [] }
+  const loadouts: any[] = [], discs: any[] = []
+  const source: TeammateSources = { ownerId: 'test-owner', uid: '123456789', history: {}, configs: {}, loadouts, discs }
   for (const id of ['yaojiayin', 'zhao']) {
     source.history[id] = { agentId: id, agentName: id, uid: source.uid, completeness: 'full', snapshot: {
       agentLevel: 60, coreSkillLevel: 6, cinemaLevel: 0, skillLevels: { special: 12 },
       wEngine: id === 'yaojiayin' ? { id: 'zzz_wiki_486', name: '好斗的阿炮', modificationLevel: 5, level: 60 } : null,
       selectedLoadoutId: id,
     } }
-    source.discs.push(...[1, 2, 3, 4].map(partition => ({ id: `${id}-${partition}`, partition, setId: 'zzz_wiki_1001' })))
-    source.loadouts.push({ id, agentId: id, driveDiscIdsBySlot: Object.fromEntries([1, 2, 3, 4].map(partition => [partition, `${id}-${partition}`])) })
+    discs.push(...[1, 2, 3, 4].map(partition => ({ id: `${id}-${partition}`, partition, setId: 'zzz_wiki_1001' })))
+    loadouts.push({ id, agentId: id, driveDiscIdsBySlot: Object.fromEntries([1, 2, 3, 4].map(partition => [partition, `${id}-${partition}`])) })
   }
   return source
 }
@@ -61,6 +62,64 @@ describe('Enka teammate configuration using the authored catalog', () => {
     expect(teammateImportStatus(source, 'yaojiayin')).toBe('missing')
     expect(teammateImportStatus(undefined, 'yaojiayin')).toBe('missing')
   })
+  it.each([true, false])('preserves a legacy slot on first import, including staggered adoption (%s)', together => {
+    const id = 'caesar.additional_battle_spirit_dmg'
+    const source = sources()
+    const caesar = { ...source.history.zhao, agentId: 'caesar_king', agentName: '凯撒' }
+    if (together) source.history.caesar_king = caesar
+    const input = { ...draft(), selectedBuffIds: [id], buffPickerState: {
+      origin: 'legacyUser', manualKeys: ['slot:1:teammateId'],
+      teammateSlots: [{ teammateId: 'caesar_king', cinemaLevel: 0 }, { teammateId: 'zhao', cinemaLevel: 0 }],
+    } }
+    const added = syncEnkaTeammates(input, source, meta, 'ye_shunguang', { kind: 'select', slotIndex: 1 }).payload
+    source.history.caesar_king = caesar
+    const first = sync(added, source).payload
+    expect(first.selectedBuffIds).toContain(id)
+    expect(first.buffPickerState.enka.overrides['enabled:' + id]).toBe(true)
+    expect(sync(first, source).payload.selectedBuffIds).toEqual(first.selectedBuffIds)
+    expect(sync(first, source, true).payload.selectedBuffIds).not.toContain(id)
+  })
+
+  it.each([[0, 1], [1, 0]])('uses manual cinema %i from the first refresh with imported cinema %i', (manual, imported) => {
+    const source = sources()
+    source.history.yaojiayin.snapshot.cinemaLevel = imported
+    const input = draft()
+    const picker = normalizeBuffPickerState(input.buffPickerState)!
+    picker.teammateSlots[0]!.cinemaLevel = manual
+    recordEnkaTeammateEdit(picker, 'cinema:yaojiayin', manual)
+    const first = syncEnkaTeammates({ ...input, buffPickerState: picker }, source, meta, 'ye_shunguang').payload
+    const id = 'yaojiayin.cinema_1.enemy_res_reduction'
+    expect(first.buffPickerState.teammateSlots[0].cinemaLevel).toBe(manual)
+    expect(first.selectedBuffIds.includes(id)).toBe(Boolean(manual))
+    expect(sync(first, source).payload.selectedBuffIds).toEqual(first.selectedBuffIds)
+    expect(sync(first, source, true).payload.selectedBuffIds.includes(id)).toBe(Boolean(imported))
+  })
+
+  it.each(['missing', 'partial'])('resets only imported slots while the other record is %s', status => {
+    const source = sources()
+    const yao = source.history.yaojiayin
+    if (status === 'missing') delete source.history.yaojiayin
+    else source.history.yaojiayin = { ...yao, completeness: 'partial' }
+    source.history.zhao.snapshot.cinemaLevel = 1
+    const input = sync(draft(), source).payload
+    const picker = input.buffPickerState
+    for (const [index, manual] of [1, 0].entries()) {
+      const slot = picker.teammateSlots[index]
+      slot.cinemaLevel = manual
+      recordEnkaTeammateEdit(picker, 'cinema:' + slot.teammateId, manual)
+    }
+    recordEnkaTeammateEdit(picker, 'enabled:yaojiayin.special_aria_buff', false)
+    const reset = copy(sync(input, source, true).payload)
+    expect(reset.buffPickerState.manualKeys).toEqual(['cinema:yaojiayin', 'enabled:yaojiayin.special_aria_buff'])
+    expect(reset.buffPickerState.teammateSlots[1].cinemaLevel).toBe(1)
+    source.history.yaojiayin = yao
+    const refreshed = sync(reset, source).payload
+    expect(refreshed.buffPickerState.teammateSlots[0].cinemaLevel).toBe(1)
+    expect(refreshed.selectedBuffIds).not.toContain('yaojiayin.special_aria_buff')
+    expect(refreshed.selectedBuffIds).toContain('yaojiayin.cinema_1.enemy_res_reduction')
+    expect(sync(refreshed, source, true).payload.selectedBuffIds).not.toContain('yaojiayin.cinema_1.enemy_res_reduction')
+  })
+
   it('uses imported facts and keeps native Buff defaults enabled with a notice for missing attack', () => {
     const { payload, notices } = sync(draft())
     expect(payload.selectedBuffIds).toContain('yaojiayin.special_aria_buff')
@@ -175,6 +234,132 @@ describe('Enka teammate configuration using the authored catalog', () => {
     expect(result.selectedBuffIds).toEqual(['field.manual'])
   })
 
+  function handpickedSet(bound: boolean) {
+    const source = sources()
+    if (!bound) source.uid = ''
+    const yao = source.history.yaojiayin
+    Object.assign(yao, { sourceType: 'account-snapshot', sourceKind: 'packet-capture', ownerId: source.ownerId })
+    yao.snapshot.selectedLoadoutId = null
+    source.history.zhao.snapshot.selectedLoadoutId = null
+    const first = sync(draft(), source).payload
+    const set = 'teammateDriveDisc4pc:zzz_wiki_1001'
+    expect(first.selectedBuffIds).not.toContain(set)
+    first.buffPickerState.teammateSlots[0].loadoutId = 'yaojiayin'
+    recordEnkaTeammateEdit(first.buffPickerState, 'loadout:0', 'yaojiayin')
+    const saved = copy(sync(first, source).payload)
+    expect(saved.selectedBuffIds).toContain(set)
+    return { source, set, saved }
+  }
+
+  it('keeps the handpicked snapshot set when binding Enka only in the same account', () => {
+    const { source, set, saved } = handpickedSet(false)
+    // 旧存档只在 overrides 记录四件套开关及覆盖率，没有 manualKeys。
+    const edited = copy(saved)
+    edited.selectedBuffIds = edited.selectedBuffIds.filter((id: string) => id !== set)
+    const effects = edited.runtimeInputs[set].effects
+    const effectId = Object.keys(effects)[0]!
+    effects[effectId].coverage = 0.3
+    const disabled = copy(sync(edited, source).payload)
+    expect(disabled.buffPickerState.enka.overrides['enabled:' + set]).toBe(false)
+    source.uid = 'new-binding'
+    const rebound = sync(disabled, source).payload
+    expect(rebound.selectedBuffIds).not.toContain(set)
+    expect(rebound.runtimeInputs[set].effects[effectId].coverage).toBe(0.3)
+    expect(sync(copy(rebound), source).payload).toEqual(rebound)
+    const bound = sync(saved, source).payload
+    expect(bound.buffPickerState.teammateSlots[0].loadoutId).toBe('yaojiayin')
+    expect(bound.selectedBuffIds).toContain(set)
+    expect(sync(bound, source, true).payload.selectedBuffIds).not.toContain(set)
+    const other = sync(saved, { ...source, ownerId: 'another' }).payload
+    expect(other.buffPickerState.teammateSlots[0].loadoutId).toBeUndefined()
+    expect(other.selectedBuffIds).not.toContain(set)
+  })
+
+  it.each([
+    { legacy: false, provider: null },
+    { legacy: true, provider: null },
+    { legacy: false, provider: 'yaojiayin' },
+    { legacy: true, provider: 'zhao' },
+  ])('resets a re-enabled set with its provider ($provider, legacy $legacy)', ({ legacy, provider }) => {
+    const { source, set, saved: picked } = handpickedSet(true)
+    const independent = 'teammateDriveDisc4pc:manual'
+    const effects = picked.runtimeInputs[set].effects
+    const effectId = Object.keys(effects)[0]!
+    effects[effectId].coverage = 0.31
+    recordEnkaTeammateEdit(picked.buffPickerState, 'enabled:' + set, false)
+    recordEnkaTeammateEdit(picked.buffPickerState, 'enabled:' + set, true)
+    picked.selectedBuffIds.push(independent)
+    recordEnkaTeammateEdit(picked.buffPickerState, 'enabled:' + independent, true)
+    const saved = copy(sync(picked, source).payload)
+    expect(saved.buffPickerState.enka.overrides['enabled:' + set]).toBe(true)
+    if (legacy) delete saved.buffPickerState.manualKeys
+
+    const partial = copy(source)
+    partial.history.yaojiayin.completeness = 'partial'
+    expect(sync(saved, partial, true).payload.selectedBuffIds).toContain(set)
+    if (provider) source.history[provider].snapshot.selectedLoadoutId = provider
+    const reset = sync(saved, source, true).payload
+    expect(reset.buffPickerState.teammateSlots[0].loadoutId).toBeUndefined()
+    expect(reset.selectedBuffIds.filter((id: string) => id === set)).toHaveLength(provider ? 1 : 0)
+    expect(reset.buffPickerState.enka.owners['enabled:' + set]).toBe(provider ?? undefined)
+    expect(reset.runtimeInputs[set].effects[effectId].coverage).toBe(provider === 'zhao' ? 1 : 0.31)
+    expect(reset.selectedBuffIds).toContain(independent)
+    expect(reset.buffPickerState.enka.overrides['enabled:' + set]).toBeUndefined()
+    expect(sync(copy(reset), source).payload).toEqual(reset)
+  })
+
+  it.each(['refresh', 'resync'] as const)('does not transfer hand-edited coverage from slot two to slot one on %s', kind => {
+    const source = sources()
+    const set = 'teammateDriveDisc4pc:zzz_wiki_1001'
+    const key = 'runtime:' + set
+    const first = sync(draft(), source).payload
+    const slot = first.buffPickerState.teammateSlots[0]
+    source.loadouts = [...source.loadouts, { id: 'empty', agentId: 'yaojiayin', driveDiscIdsBySlot: {} }]
+    slot.loadoutId = 'empty'
+    recordEnkaTeammateEdit(first.buffPickerState, 'loadout:0', slot.loadoutId)
+    const second = sync(first, source).payload
+    expect(second.buffPickerState.enka.owners[key]).toBe('zhao')
+    const runtime = second.runtimeInputs[set]
+    const previous = copy(runtime)
+    const effect = Object.keys(runtime.effects)[0]!
+    runtime.effects[effect].coverage = 0.3
+    recordEnkaTeammateEdit(second.buffPickerState, key, runtime, previous)
+    const saved = copy(sync(second, source).payload)
+    expect(saved.runtimeInputs[set].effects[effect].coverage).toBe(0.3)
+    if (kind === 'refresh') delete saved.buffPickerState.teammateSlots[0].loadoutId
+    const restored = sync(saved, source, kind === 'resync').payload
+    expect(restored.buffPickerState.enka.owners[key]).toBe('yaojiayin')
+    expect(restored.runtimeInputs[set].effects[effect].coverage).toBe(1)
+    expect(restored.buffPickerState.manualKeys ?? []).not.toContain(key)
+    expect(sync(copy(restored), source).payload).toEqual(restored)
+  })
+
+  it('does not transfer the previous showcase set switch after a real UID rebind', () => {
+    const source = sources()
+    const id = 'teammateDriveDisc4pc:zzz_wiki_1001'
+    const first = sync(draft(), source).payload
+    first.selectedBuffIds = first.selectedBuffIds.filter((item: string) => item !== id)
+    recordEnkaTeammateEdit(first.buffPickerState, 'enabled:' + id, false)
+    const persisted = copy(sync(first, source).payload)
+    source.uid = 'replacement'
+    source.history.yaojiayin.uid = source.uid
+    const other = sync(persisted, source).payload
+    expect(other.selectedBuffIds).toContain(id)
+    expect(other.buffPickerState.manualKeys ?? []).not.toContain('enabled:' + id)
+  })
+
+  it('uses imported refinement on the first legacy reset and keeps it on a second reset', () => {
+    const id = 'wEngine:zzz_wiki_486.team'
+    const input = {
+      ...draft(), selectedBuffIds: [id],
+      addedBuffs: [{ id, sourceCategory: 'wEngine', sourceKind: 'wEngineTeam', wEngineModificationLevel: 2 }],
+      buffPickerState: { ...draft().buffPickerState, origin: 'legacyUser', manualKeys: ['engine:' + id] },
+    }
+    const first = sync(input).payload
+    expect(first.addedBuffs).toContainEqual(expect.objectContaining({ id, wEngineModificationLevel: 5 }))
+    expect(sync(copy(first), sources(), true).payload).toEqual(first)
+  })
+
   it('tracks the selected loadout and drops sets with fewer than four valid distinct slots', () => {
     const first = sync(draft()).payload
     const source = sources()
@@ -237,6 +422,77 @@ describe('Enka teammate configuration using the authored catalog', () => {
 })
 
 describe('Enka synchronization operations and calculation regressions', () => {
+  it('keeps the declared source type across renames, including ordinary and cinema buffs', () => {
+    const local = copy(meta)
+    const group = local.teammateCombatBuffGroups.find((g: any) => g.id === 'nangongyu')
+    const source = sources()
+    source.history.nangongyu = {
+      agentId: 'nangongyu', uid: source.uid, completeness: 'full',
+      snapshot: { cinemaLevel: 2, coreSkillLevel: 5, wEngine: null },
+    }
+    const input = { ...draft(), selectedBuffIds: [], buffPickerState: {
+      teammateSlots: [{ teammateId: 'nangongyu', cinemaLevel: 0 }, null],
+    } }
+    const selected = () => syncEnkaTeammates(input, source, local, 'hoshimi_miyabi', { kind: 'resync' }).payload.selectedBuffIds
+    const before = selected()
+    expect(before).toContain('buff_a9ab2c0d63')
+    expect(before).not.toContain('buff_1f08564414')
+    for (const buff of group.buffs) buff.sourceLabel = buff.source = { zhCN: '队伍强化' }
+    expect(selected()).toEqual(before)
+    for (const buff of group.buffs) buff.sourceLabel = buff.source = { zhCN: '额外能力与核心潜能' }
+    expect(selected()).toEqual(before)
+  })
+
+  it.each([undefined, 'corePassive'])('keeps a cinema gate independent of %s core eligibility', abilityType => {
+    const local = copy(meta)
+    const id = 'yaojiayin.core_andante_atk'
+    const group = local.teammateCombatBuffGroups.find((g: any) => g.id === 'yaojiayin')
+    Object.assign(group.buffs.find((b: any) => b.id === id), { cinemaLevel: 2, abilityType })
+    const source = sources()
+    const snapshot = source.history.yaojiayin.snapshot
+    const select = () => syncEnkaTeammates(draft(), source, local, 'ye_shunguang', { kind: 'resync' }).payload
+    snapshot.cinemaLevel = 2
+    expect(select().selectedBuffIds).toContain(id)
+    snapshot.coreSkillLevel = 5
+    expect(select().selectedBuffIds).not.toContain(id)
+    snapshot.cinemaLevel = 0
+    const changed = select()
+    changed.buffPickerState.teammateSlots[0].cinemaLevel = 2
+    const viaPicker = syncEnkaTeammates(changed, source, local, 'ye_shunguang', { kind: 'cinema', slotIndex: 0 }).payload
+    expect(viaPicker.selectedBuffIds).not.toContain(id)
+    snapshot.coreSkillLevel = 6
+    expect(syncEnkaTeammates(viaPicker, source, local, 'ye_shunguang').payload.selectedBuffIds).toContain(id)
+  })
+
+  it('requires the teammate and cinema conditions together on import and on cinema changes', () => {
+    const local = copy(meta)
+    const id = 'zhao.additional.cohesion'
+    const group = local.teammateCombatBuffGroups.find((g: any) => g.id === 'zhao')
+    group.buffs.find((b: any) => b.id === id).cinemaLevel = 2
+    const source = sources()
+    const input = { ...draft(), selectedBuffIds: [], buffPickerState: {
+      teammateSlots: [{ teammateId: 'zhao', cinemaLevel: 0 }, null],
+    } }
+    for (const main of ['yixuan', 'hoshimi_miyabi']) {
+      const { payload } = syncEnkaTeammates(input, source, local, main, { kind: 'resync' })
+      expect(payload.selectedBuffIds).not.toContain(id)
+      payload.buffPickerState.teammateSlots[0].cinemaLevel = 2
+      const changed = syncEnkaTeammates(payload, source, local, main, { kind: 'cinema', slotIndex: 0 }).payload
+      expect(changed.selectedBuffIds.includes(id)).toBe(main === 'hoshimi_miyabi')
+      if (main === 'yixuan') {
+        const withSupport = copy(changed)
+        withSupport.buffPickerState.teammateSlots[1] = { teammateId: 'yaojiayin', cinemaLevel: 0 }
+        const paired = syncEnkaTeammates(withSupport, source, local, main, { kind: 'select', slotIndex: 1 }).payload
+        expect(paired.selectedBuffIds).toContain(id)
+        paired.buffPickerState.teammateSlots[1] = null
+        expect(syncEnkaTeammates(paired, source, local, main).payload.selectedBuffIds).not.toContain(id)
+      }
+      recordEnkaTeammateEdit(changed.buffPickerState, 'enabled:' + id, true)
+      if (!changed.selectedBuffIds.includes(id)) changed.selectedBuffIds.push(id)
+      expect(syncEnkaTeammates(changed, source, local, main).payload.selectedBuffIds).toContain(id)
+    }
+  })
+
   it('follows a newly imported engine after adoption instead of treating its missing checkbox as a manual cancellation', () => {
     const first = sync(draft()).payload
     const source = sources()
@@ -275,6 +531,38 @@ describe('Enka synchronization operations and calculation regressions', () => {
     expect(fromTeammateSelection(result, 'yaojiayin.special_aria_buff')).toEqual([0.12, 0.31])
     expect(result.runtimeInputs['yaojiayin.core_andante_atk'].effects.yaojiayin_core_andante_atk_flat).toMatchObject({ sourceValue: 2900, coverage: 0.7 })
     expect(syncEnkaTeammates(result, sources(), meta, 'ye_shunguang').payload).toEqual(result)
+  })
+
+  it.each([5, 6])('keeps already applied Ellen teammate choices at core %i until explicit reset', coreSkillLevel => {
+    const source = sources()
+    const ids = ['liuyin', 'qianxia']
+    const extra = ['buff_6646686e01', 'buff_23620b7000']
+    const core = ['buff_81803b7f10', 'buff_j8kf2r9m4q']
+    for (const id of ids) source.history[id] = {
+      agentId: id, uid: source.uid, completeness: 'full', snapshot: { cinemaLevel: 0, coreSkillLevel },
+    }
+    const first = { selectedBuffIds: [...extra, ...core], runtimeInputs: {}, addedBuffs: [],
+      buffPickerState: { origin: 'adminDefault', teammateSlots: ids.map(teammateId => ({ teammateId, cinemaLevel: 0 })) } }
+    const refresh = (input: any) => syncEnkaTeammates(input, source, meta, 'ellen_joe').payload
+    const fresh = refresh(first)
+    const automatic = fresh.selectedBuffIds
+    for (const id of extra) expect(automatic).not.toContain(id)
+    for (const id of core) expect(automatic.includes(id)).toBe(coreSkillLevel === 6)
+    // 旧版把已勾选项写成上次应用值，没有创建手动覆盖。
+    const old = copy(fresh)
+    old.selectedBuffIds = [...new Set([...automatic, ...first.selectedBuffIds])]
+    for (const id of first.selectedBuffIds) old.buffPickerState.enka.applied['enabled:' + id] = true
+    const { payload: restored, syncSummary } = syncEnkaTeammates(old, source, meta, 'ellen_joe')
+    const review = Object.values(syncSummary.slotIssues).flat().filter(item => item.code === 'retained_buff')
+    expect(review.map(item => item.buffId).sort()).toEqual((coreSkillLevel === 6 ? [...extra] : [...extra, ...core]).sort())
+    expect(restored.selectedBuffIds).toEqual(old.selectedBuffIds)
+    expect(restored.buffPickerState.enka.overrides).toEqual(old.buffPickerState.enka.overrides)
+    expect(refresh(restored)).toEqual(restored)
+    const reset = syncEnkaTeammates(restored, source, meta, 'ellen_joe', { kind: 'resync' }).payload
+    expect(refresh(reset).selectedBuffIds).toEqual(automatic)
+    source.uid = 'other'
+    for (const id of ids) source.history[id].uid = source.uid
+    expect(refresh(restored).selectedBuffIds).toEqual(automatic)
   })
 
   it('adopts imported cinema and eligible Buffs from an authored default state without creating manual overrides', () => {

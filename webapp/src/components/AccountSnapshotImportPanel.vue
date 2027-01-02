@@ -75,7 +75,7 @@ async function reloadSnapshot(owner: string) {
   refreshing.value = true
   try {
     const result = await refreshCommittedImport(owner, inventoryStore, accountStore, catalogStore, () => {
-      buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true, ownerId: owner })
+      buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true, resumePending: true, ownerId: owner })
     }, () => generation === refreshGeneration)
     if (generation !== refreshGeneration || owner !== accountStore.currentOwnerId) {
       return "switched" as const

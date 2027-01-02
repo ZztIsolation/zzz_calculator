@@ -1,3 +1,12 @@
+import {
+    DAMAGE_ELEMENTS,
+    DIRECT_DAMAGE_ELEMENTS,
+    DAMAGE_EVENT_KINDS,
+    DISORDER_TYPES,
+    OUT_OF_COMBAT_REQUIREMENT_STAT_LABELS,
+    SPECIALTY_LABELS,
+    TEAMMATE_ABILITY_LABELS,
+} from "./combatDefinitions.js"
 import { AGENT_ATTRIBUTE_LABELS } from "./agentAttributes.js"
 import { evaluateFormulaExpression, validateFormulaExpression } from "./formulaEvaluator.js"
 import { isDefaultCalculationCinemaLevel } from "./defaultCalculationConfig.js"
@@ -21,6 +30,9 @@ import {
     ANOMALY_SETTLEMENT_TYPE_VALUES,
     anomalySettlementTypes,
     COMMON_ANOMALY_TARGET_STAT_VALUES,
+    ELEMENT_DAMAGE_STAT_BY_ELEMENT,
+    ELEMENT_RES_IGNORE_STAT_BY_ELEMENT,
+    ELEMENT_RES_REDUCTION_STAT_BY_ELEMENT,
     ELEMENT_CRIT_DMG_STATS,
     ELEMENT_DEF_IGNORE_STATS,
     ELEMENT_SHARP_DMG_STATS,
@@ -29,6 +41,7 @@ import {
     isSkillTargetStat,
 } from "./effectRuleTargets.js"
 import { minimumCinemaLevelForReleaseProfile, validateAnomalyReleaseProfile, VELINA_RELEASE_SOURCES } from "./anomalyRelease.js"
+import { turbulenceBaseEffects } from "./anomalySettlement.js"
 import { damageSkillRowsWithGeneratedTotals, skillEffectTargetRows, skillMoveMinimumCinemaLevel } from "./skillMultiplierCandidates.js"
 import {
     applyFormulaSourceBounds,
@@ -235,22 +248,11 @@ export function fieldBuffPhaseName(phaseNo) {
 }
 
 const ATTRIBUTE_VALUES = new Set(Object.keys(AGENT_ATTRIBUTE_LABELS))
-const DAMAGE_ELEMENT_VALUES = new Set(["physical", "fire", "ice", "electric", "ether", "wind"])
-const DIRECT_DAMAGE_ELEMENT_VALUES = new Set([...DAMAGE_ELEMENT_VALUES, "lumiflux"])
-const OUT_OF_COMBAT_REQUIREMENT_STAT_VALUES = new Set([
-    "hp",
-    "atk",
-    "def",
-    "critRate",
-    "critDmg",
-    "impact",
-    "anomalyMastery",
-    "anomalyProficiency",
-    "energyRegen",
-    "penFlat",
-    "penRatio",
-])
-const SPECIALTY_VALUES = new Set(["attack", "stun", "anomaly", "support", "defense", "rupture", "armorer"])
+const DAMAGE_ELEMENT_VALUES = new Set(DAMAGE_ELEMENTS)
+const DIRECT_DAMAGE_ELEMENT_VALUES = new Set(DIRECT_DAMAGE_ELEMENTS)
+const OUT_OF_COMBAT_REQUIREMENT_STAT_VALUES = new Set(Object.keys(OUT_OF_COMBAT_REQUIREMENT_STAT_LABELS))
+const SPECIALTY_VALUES = new Set(Object.keys(SPECIALTY_LABELS))
+const TEAMMATE_ABILITY_TYPES = new Set(Object.keys(TEAMMATE_ABILITY_LABELS))
 const RARITY_VALUES = new Set(["B", "A", "S"])
 const SOURCE_TYPE_VALUES = new Set(["teammate", "self", "boss", "field", "manual"])
 const EFFECT_SCOPE_VALUES = new Set(["outOfCombat", "inCombat"])
@@ -269,9 +271,9 @@ const SKILL_ROW_KIND_VALUES = new Set(["damageMultiplier", "releaseMultiplier", 
 const SKILL_ROW_DAMAGE_BASIS_VALUES = new Set(["atk", "def", "sheerForce", "anomalyProficiency"])
 const SKILL_LEVEL_SCALE_VALUES = new Set(["skill", "coreSkill"])
 const CORE_SKILL_LEVEL_VALUES = new Set(["0", "A", "B", "C", "D", "E", "F"])
-const DAMAGE_EVENT_KIND_VALUES = new Set(["direct", "anomaly", "disorder", "sheer", "sharp"])
+const DAMAGE_EVENT_KIND_VALUES = new Set(DAMAGE_EVENT_KINDS)
 const CALCULATION_EVENT_KIND_VALUES = new Set([...DAMAGE_EVENT_KIND_VALUES, "skillGroup"])
-const DISORDER_TYPE_VALUES = new Set(["normal", "polarized"])
+const DISORDER_TYPE_VALUES = new Set(DISORDER_TYPES)
 const ANOMALY_VARIANT_VALUES = new Set(["normal", "polarizedAssault"])
 const CALCULATION_MODE_VALUES = new Set(["single", "sheer", "sharp", "anomaly", "custom"])
 const DAMAGE_MODIFIER_KIND_VALUES = new Set(["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "stunDmgMultiplierBonusFloorAlways", "directDamageBonus", "skillMultiplierBonus", "skillMultiplierScaleBonus", "sharpDmgBonus", "lacerationDmg", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
@@ -281,28 +283,13 @@ const RULE_TARGET_KIND_VALUES = new Set(["default", "skill", "anomaly"])
 const DEFAULT_EVENT_MODIFIER_STAT_VALUES = new Set(["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "anomalyDurationBonusSeconds", "releaseProficiencyYieldBonus", "releaseMultiplierBonus", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "sharpDmgBonus", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
 const ANOMALY_TARGET_STAT_VALUES = new Set([
     "allResIgnore",
-    "physicalResIgnore",
-    "fireResIgnore",
-    "iceResIgnore",
-    "electricResIgnore",
-    "etherResIgnore",
-    "windResIgnore",
+    ...Object.values(ELEMENT_RES_IGNORE_STAT_BY_ELEMENT),
     "enemyDefReduction",
     "enemyDefIgnore",
     "enemyResReduction",
-    "enemyPhysicalResReduction",
-    "enemyFireResReduction",
-    "enemyIceResReduction",
-    "enemyElectricResReduction",
-    "enemyEtherResReduction",
-    "enemyWindResReduction",
+    ...Object.values(ELEMENT_RES_REDUCTION_STAT_BY_ELEMENT),
     "dmgBonus",
-    "physicalDmg",
-    "fireDmg",
-    "iceDmg",
-    "electricDmg",
-    "etherDmg",
-    "windDmg",
+    ...Object.values(ELEMENT_DAMAGE_STAT_BY_ELEMENT),
     "anomalyDamageBonus",
     "turbulenceDamageBonus",
     "disorderDamageBonus",
@@ -345,22 +332,12 @@ const STAT_VALUES = new Set([
     "penFlat",
     "penRatio",
     "allResIgnore",
-    "physicalResIgnore",
-    "fireResIgnore",
-    "iceResIgnore",
-    "electricResIgnore",
-    "etherResIgnore",
-    "windResIgnore",
+    ...Object.values(ELEMENT_RES_IGNORE_STAT_BY_ELEMENT),
     "dmgBonus",
     "hpBase",
     "atkBase",
     "defBase",
-    "physicalDmg",
-    "fireDmg",
-    "iceDmg",
-    "electricDmg",
-    "etherDmg",
-    "windDmg",
+    ...Object.values(ELEMENT_DAMAGE_STAT_BY_ELEMENT),
     "lacerationDmg",
     "sharpDmgBonus",
     ...ELEMENT_SHARP_DMG_STATS,
@@ -368,12 +345,7 @@ const STAT_VALUES = new Set([
     "enemyDefIgnore",
     "enemyDefFlatReduction",
     "enemyResReduction",
-    "enemyPhysicalResReduction",
-    "enemyFireResReduction",
-    "enemyIceResReduction",
-    "enemyElectricResReduction",
-    "enemyEtherResReduction",
-    "enemyWindResReduction",
+    ...Object.values(ELEMENT_RES_REDUCTION_STAT_BY_ELEMENT),
 ])
 const IMPORTANT_PANEL_STAT_VALUES = new Set([
     "hp",
@@ -397,12 +369,7 @@ const TARGET_STAT_VALUES = new Set([
     "enemyDefIgnore",
     "enemyDefFlatReduction",
     "enemyResReduction",
-    "enemyPhysicalResReduction",
-    "enemyFireResReduction",
-    "enemyIceResReduction",
-    "enemyElectricResReduction",
-    "enemyEtherResReduction",
-    "enemyWindResReduction",
+    ...Object.values(ELEMENT_RES_REDUCTION_STAT_BY_ELEMENT),
 ])
 const MODE_VALUES = new Set(["flat", "pct"])
 const BASIS_VALUES = new Set(["baseHp", "outOfCombatHp", "baseAtk", "outOfCombatAtk", "baseDef", "outOfCombatDef"])
@@ -880,7 +847,7 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
         } else if (settlementTypes.includes("luminescence") && target.anomalyEffects?.length) {
             add(errors, `${path}.target.anomalyEffects`, "耀变结算只能配置为整类目标，不能指定具体异常。")
         } else if (Array.isArray(target.anomalyEffects)) {
-            const validEffects = new Set(settlementTypes.flatMap(type => [...calculationAnomalyIds(context, type === "disorder" ? "disorder" : "anomaly")]))
+            const validEffects = anomalyTargetIds(context, settlementTypes)
             target.anomalyEffects.forEach((effectId, index) => {
                 if (!validEffects.has(effectId)) {
                     add(errors, `${path}.target.anomalyEffects[${index}]`, "异常效果不存在或不属于所选结算类型。")
@@ -2135,6 +2102,17 @@ function validateImportantPanelStats(errors, importantPanelStats) {
             add(errors, `importantPanelStats[${index}]`, "不是支持的面板属性。")
         }
     }
+}
+
+function anomalyTargetIds(context, settlementTypes) {
+    // 纯乱流只匹配已登记的非风基底。异放和混合结算仍按原异常筛选。
+    if (settlementTypes.length === 1 && settlementTypes[0] === "turbulence") {
+        if (!Array.isArray(context.effects) && !Array.isArray(context.turbulenceEffects)) {
+            return calculationAnomalyIds(context, "turbulence")
+        }
+        return new Set(turbulenceBaseEffects(context).map(effect => effect.id))
+    }
+    return new Set(settlementTypes.flatMap(type => [...calculationAnomalyIds(context, type === "disorder" ? "disorder" : "anomaly")]))
 }
 
 function calculationAnomalyIds(context = {}, maintenanceType) {
@@ -4025,6 +4003,13 @@ function validateTeammateBuff(item, context) {
     validateOptionalSources(errors, item?.teammate, item?.teammate?.images?.icon ?? item?.teammate?.images?.portrait)
     validateOptionalId(errors, item?.buff, "buff.id")
     requireName(errors, item?.buff?.source, "buff.source.zhCN")
+    if (item?.buff?.abilityType != null) {
+        requireEnum(errors, item.buff.abilityType, TEAMMATE_ABILITY_TYPES, "buff.abilityType")
+    }
+    const level = item?.buff?.cinemaLevel
+    if (level != null && (!Number.isInteger(level) || level < 0 || level > 6)) {
+        add(errors, "buff.cinemaLevel", "影画要求必须是 0 到 6 的整数。")
+    }
     requireEnum(errors, item?.buff?.scope, EFFECT_SCOPE_VALUES, "buff.scope")
     validateCoverage(errors, item?.buff?.coverage, "buff.coverage")
     validateRuntimeParameters(errors, item?.buff?.runtimeParameters, "buff.runtimeParameters")

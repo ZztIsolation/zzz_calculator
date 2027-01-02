@@ -23,6 +23,9 @@ async function setImportedLevel(page: Page, level: number, cinemaLevel = 2) {
       const get = state.get('userDriveDiscStore')
       get.onsuccess = () => {
         const store = get.result ?? value.emptyStore
+        store.driveDiscLoadouts = [{
+          id: 'manual-yao', name: '手选方案', agentId: 'yaojiayin', ownerId: 'default', driveDiscIdsBySlot: {},
+        }]
         store.enkaImportState ??= { version: 1, byOwner: {} }
         store.enkaImportState.byOwner.default = {
           binding: { uid: '123456789', boundAt: '2026-10-02T00:00:00Z', lastImportedAt: '2026-10-02T00:00:00Z' },
@@ -145,6 +148,11 @@ test('legacy teammate state keeps manual facts on refresh until explicit resync'
   if (!(await resyncBtn.isVisible())) {
     await page.getByTestId('team-more-trigger-0').click()
   }
+  // 下拉选项与重置按钮位置重叠时，鼠标必须能直接选中方案。
+  const loadout = page.getByTestId('teammate-loadout-0')
+  await loadout.click()
+  await page.locator('.n-base-select-option:visible').filter({ hasText: '手选方案' }).click()
+  await expect(loadout).toContainText('手选方案')
   await resyncBtn.click()
   await expect(page.getByTestId('buff-picker-resync-notice')).toContainText('已重置为导入配置')
   if (!(await resyncBtn.isVisible())) {

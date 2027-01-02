@@ -1,7 +1,32 @@
-export interface CalculationRequest {
+import type { OptimizationPriorityRule, OptimizerObjectiveMode } from "@core/optimizer-objectives.js"
+import type { CalculationInput, CombatInput, SkillLevels } from "@/types/calculation"
+
+// The receiver validates the envelope. Deeper legacy fields are normalized in core.
+export interface ReceivedCalculation {
   agentId?: string
-  settings?: { algorithm?: string; [key: string]: unknown } | null
+  settings?: Record<string, unknown> | null
   [key: string]: unknown
+}
+
+export interface OptimizationSettings {
+  algorithm?: string
+  ownerId?: string
+  objectiveMode?: OptimizerObjectiveMode
+  optimizationPriorities?: OptimizationPriorityRule[]
+  minimumPercentUnit?: string
+  mainStatLimits?: Record<string, string[]>
+  minimums?: Record<string, number | null>
+  fourPieceSetIds?: string[]
+  twoPieceSetIds?: string[]
+  enableUpperBoundPruning?: boolean
+  [key: string]: unknown
+}
+
+export interface CalculationRequest extends CalculationInput {
+  ownerId?: string
+  settings?: OptimizationSettings | null
+  combat?: CombatInput
+  skillLevelsByCategory?: SkillLevels
 }
 
 export interface WorkerRunSettings {
@@ -51,7 +76,7 @@ export interface WorkerResultError {
 
 export interface WorkerResult {
   results?: WorkerResultRow[]
-  settings?: object
+  settings?: OptimizationSettings
   metrics?: WorkerMetrics | null
   error?: string | WorkerResultError | null
   reason?: string
@@ -62,7 +87,7 @@ export interface WorkerResult {
 export interface WorkerJob {
   status?: string
   metrics?: WorkerMetrics | null
-  settings?: object | null
+  settings?: OptimizationSettings | null
   evaluated?: number | null
   estimatedCombinationCount?: number | null
   elapsedMs?: number | null
@@ -76,11 +101,22 @@ export interface WorkerJob {
   [key: string]: unknown
 }
 
-export type WorkerRequest =
+type WorkerControl =
   | { type: "init-catalog"; catalog: object; catalogKey?: string }
   | { type: "cancel"; runId: string }
-  | { type: "start"; runId: string; store?: object; input?: CalculationRequest; catalog?: object; catalogKey?: string; settings?: WorkerRunSettings }
-  | { type: "preview"; runId: string; store?: object; input?: CalculationRequest; catalog?: object; catalogKey?: string; settings?: WorkerRunSettings }
+
+interface WorkerCalculation {
+  type: "start" | "preview"
+  runId: string
+  store?: object
+  catalog?: object
+  catalogKey?: string
+  settings?: WorkerRunSettings
+}
+
+// 新请求必须带完整输入。旧客户端发来的消息在接收端另行校验和规范化。
+export type WorkerRequest = WorkerControl | (WorkerCalculation & { input: CalculationRequest })
+export type ReceivedWorkerRequest = WorkerControl | (WorkerCalculation & { input?: ReceivedCalculation })
 
 export type ResponseData = {
   started: { job: WorkerJob }

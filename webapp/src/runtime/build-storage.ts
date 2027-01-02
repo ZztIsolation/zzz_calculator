@@ -1,5 +1,8 @@
+import { selectionForOwner } from "./buildPersistence"
 import {
   HOME_SELECTION_STORAGE_KEY,
+  currentAccountId,
+  loadCurrentOwnerSelection,
   loadHomeSelection,
 } from "@runtime/selection-storage.js"
 import { readSafeJson } from "@runtime/storage-guard.js"
@@ -53,6 +56,61 @@ function readJson(key: string): any {
   return readSafeJson(key, null)
 }
 
+export function appliedDefaultAgentIdForOwner(ownerId = activeOwnerId()) {
+  return readAppliedDefaultAgents()[ownerId] ?? ""
+}
+
+export function markDefaultAgentApplied(agentId: string, ownerId = activeOwnerId()) {
+  const normalized = String(agentId ?? "").trim()
+  if (!normalized || !ownerId) return
+  const byOwner = readAppliedDefaultAgents()
+  if (byOwner[ownerId] === normalized) return
+  writeAppliedDefaultAgents({ ...byOwner, [ownerId]: normalized })
+}
+
+export function activeOwnerId() {
+  try {
+    return String(currentAccountId() || "default")
+  } catch {
+    return "default"
+  }
+}
+
+// 已分账号的网页存档优先，随后是首页存档，最后才用旧版的默认账号数据。
+function savedSelections(ownerId: string) {
+  const document = readJson(WEBAPP_BUILD_STORAGE_KEY)
+  const webapp = selectionForOwner(document, ownerId)
+  let legacy
+  try {
+    legacy = loadCurrentOwnerSelection(ownerId)
+  } catch {
+    legacy = selectionForOwner(readJson(HOME_SELECTION_STORAGE_KEY), ownerId)
+  }
+  const [first, second] = document?.byOwner && typeof document.byOwner === "object"
+    ? [webapp, legacy]
+    : [legacy, webapp]
+  return { first, second, webapp, legacy }
+}
+
+// 选中的配置和冲突检查的基线来自同一次读取，避免把后来的外部写入当作已读。
+export function readSavedAgent(agentId: string, ownerId: string) {
+  const { first, second, webapp, legacy } = savedSelections(ownerId)
+  return {
+    config: first?.byAgent?.[agentId] ?? second?.byAgent?.[agentId] ?? {},
+    build: webapp?.byAgent?.[agentId],
+    legacy: legacy?.byAgent?.[agentId],
+  }
+}
+
+export function savedConfigForAgent(agentId: string, ownerId = activeOwnerId()) {
+  return readSavedAgent(agentId, ownerId).config
+}
+
+export function savedCurrentAgentId(ownerId = activeOwnerId()) {
+  const { first, second } = savedSelections(ownerId)
+  return first?.currentAgentId ?? second?.currentAgentId ?? ""
+}
+
 function sameDocument(left: any, right: any): boolean {
   return JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
 }
@@ -76,21 +134,24 @@ export function writeLegacySelectionDocument(document: any): void {
 }
 
 export function writeSelectionDocuments(buildSelection: any, legacySelection: any): void {
-  // Restore the exact first value (including absence) if the second write fails.
-  // Both operations are synchronous; no new storage reads on ordinary loads.
-  const before = localStorage.getItem(WEBAPP_BUILD_STORAGE_KEY)
-  writeBuildSelectionDocument(buildSelection)
+  // 两份文档都成功后，调用方才可以更新读取基线。失败时恢复原文或原来的缺失状态。
+  const previous = [WEBAPP_BUILD_STORAGE_KEY, HOME_SELECTION_STORAGE_KEY]
+    .map(key => [key, localStorage.getItem(key)] as const)
   try {
+    writeBuildSelectionDocument(buildSelection)
     writeLegacySelectionDocument(legacySelection)
   } catch (error) {
-    try {
-      if (localStorage.getItem(WEBAPP_BUILD_STORAGE_KEY) !== before) {
-        if (before === null) localStorage.removeItem(WEBAPP_BUILD_STORAGE_KEY)
-        else localStorage.setItem(WEBAPP_BUILD_STORAGE_KEY, before)
+    const errors: unknown[] = [error]
+    for (const [key, value] of previous) {
+      try {
+        if (localStorage.getItem(key) === value) continue
+        if (value === null) localStorage.removeItem(key)
+        else localStorage.setItem(key, value)
+      } catch (restoreError) {
+        errors.push(restoreError)
       }
-    } catch (restoreError) {
-      throw new AggregateError([error, restoreError], "保存配装失败，恢复原配置时也失败。")
     }
+    if (errors.length > 1) throw new AggregateError(errors, "保存配装失败，恢复原配置时也失败。")
     throw error
   }
 }

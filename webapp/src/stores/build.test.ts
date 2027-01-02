@@ -94,6 +94,36 @@ function legacyBuffPickerBuild() {
   return { store, meta }
 }
 
+// 只暂停第一次写入。测试决定何时放行，失败时也要释放队列并恢复浏览器环境。
+async function withWriteLock(run: (lock: {
+  entered: Promise<void>
+  release: () => void
+  names: string[]
+}) => Promise<void>) {
+  const original = Object.getOwnPropertyDescriptor(navigator, "locks")
+  const names: string[] = []
+  let notify!: () => void
+  let release!: () => void
+  const entered = new Promise<void>(resolve => { notify = resolve })
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const request = async (name: string, options: unknown, callback?: () => unknown) => {
+    names.push(name)
+    if (names.length === 1) {
+      notify()
+      await gate
+    }
+    return typeof options === "function" ? options() : callback!()
+  }
+  Object.defineProperty(navigator, "locks", { configurable: true, value: { request } })
+  try {
+    await run({ entered, release, names })
+  } finally {
+    release()
+    if (original) Object.defineProperty(navigator, "locks", original)
+    else Reflect.deleteProperty(navigator, "locks")
+  }
+}
+
 describe("build store", () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -389,6 +419,26 @@ describe("build store", () => {
     expect(store.selectedBuffIds).not.toContain('field.buff')
   })
 
+  it("rejects a Buff draft when both documents were captured after a different tab saved", async () => {
+    const meta = buffPickerMeta()
+    const store = useBuildStore()
+    store.initialize({}, meta)
+    await store.persist()
+    const other = useBuildStore(createPinia())
+    other.initialize({}, meta)
+    other.cinemaLevel = 6
+    await other.persist()
+
+    // 打开弹窗等待库存期间，另页已提交。此时两份文档一致，但本页角色仍是旧版本。
+    await expect(store.saveBuffState({ selectedBuffIds: ["field.buff"] }, meta, {
+      expectedBuild: readBuildSelectionDocument(), expectedLegacy: readLegacySelectionDocument(), validate: async () => {},
+    })).rejects.toThrow("已被其他页面或导入更新")
+    for (const doc of [readBuildSelectionDocument(), readLegacySelectionDocument()]) {
+      expect(doc.byOwner.default.byAgent.agent_a.cinemaLevel).toBe(6)
+    }
+    expect(store.selectedBuffIds).not.toContain("field.buff")
+  })
+
   it("detects legacy three-owner selections read-only without mutating store or storage", () => {
     const { store, meta } = legacyBuffPickerBuild()
     const beforeBuild = localStorage.getItem("zzz-calculator.webapp.build.v1")
@@ -509,17 +559,7 @@ describe("build store", () => {
 
   it("does not overwrite a different agent while the reset save is pending", async () => {
     const { store, meta } = legacyBuffPickerBuild()
-    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
-    let release!: () => void
-    const gate = new Promise<void>(resolve => { release = resolve })
-    Object.defineProperty(navigator, "locks", {
-      configurable: true,
-      value: { request: async (_name: string, optionsOrCallback: any, maybeCallback?: () => unknown) => {
-        await gate
-        return (typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback!)()
-      } },
-    })
-    try {
+    await withWriteLock(async ({ release }) => {
       const pending = store.prepareBuffPicker(meta)
       expect(store.selectedBuffIds).toContain("teammate_c.cinema1")
       store.applyAgentConfig("agent_b", meta, {
@@ -533,26 +573,12 @@ describe("build store", () => {
       const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1")!)
       expect(saved.byOwner.default.byAgent.agent_a.buffPickerState).toEqual({ teammateSlots: [null, null] })
       expect(saved.byOwner.default.currentAgentId).toBe("agent_b")
-    } finally {
-      release()
-      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
-      else Reflect.deleteProperty(navigator, "locks")
-    }
+    })
   })
 
   it("rejects a queued reset or stale auto-save when another tab switches accounts or imports new config", async () => {
     const { store, meta } = legacyBuffPickerBuild()
-    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
-    let release!: () => void
-    const gate = new Promise<void>(resolve => { release = resolve })
-    Object.defineProperty(navigator, "locks", {
-      configurable: true,
-      value: { request: async (_name: string, optionsOrCallback: any, maybeCallback?: () => unknown) => {
-        await gate
-        return (typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback!)()
-      } },
-    })
-    try {
+    await withWriteLock(async ({ release }) => {
       const pending = store.prepareBuffPicker(meta)
       localStorage.setItem("zzz-calculator.currentAccount.v1", "other")
       const beforeState = JSON.parse(JSON.stringify(store.$state))
@@ -561,11 +587,7 @@ describe("build store", () => {
       expect(store.$state).toEqual(beforeState)
       expect(localStorage.getItem("zzz-calculator.webapp.build.v1")).toBeNull()
       expect(store.externalSyncConflict).toContain("已切换当前账号")
-    } finally {
-      release()
-      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
-      else Reflect.deleteProperty(navigator, "locks")
-    }
+    })
 
     // Same-account external import updates agent_a behind this tab's back -> blocks clobbering
     localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
@@ -2044,6 +2066,78 @@ describe("build store", () => {
     expect(store.activeBuffIds(meta)).toContain(`wEngine:${canonicalId}.team`)
   })
 
+  it("restores one engine record and preserves an explicit zero in either key order", async () => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(catalog)
+    const store = useBuildStore()
+    const legacy = "wEngine:neon_fantasies.team"
+    const current = "wEngine:zzz_wiki_1908.team"
+    const pair = [[legacy, { coverage: 1 }], [current, { coverage: 0 }]] as const
+    const restore = (entries: typeof pair[number][]) => {
+      store.applyAgentConfig("hoshimi_miyabi", meta, { combat: {
+        activeBuffIds: [legacy, current],
+        runtimeInputs: Object.fromEntries(entries),
+        manuallyUncheckedDefaultBuffIds: ["wEngine:neon_fantasies.self"],
+        addedBuffs: entries.map(([id]) => ({ id, sourceKind: "wEngineTeam", wEngineModificationLevel: id === current ? 5 : 2 })),
+      } })
+      return store.buildInput(catalog, meta, [])
+    }
+    const onlyLegacy = restore([pair[0]])
+    expect(onlyLegacy.combatBuffs.runtimeInputs[current].effects.effect_wiki_1908_team_dmg.coverage).toBe(1)
+    const forward = restore([...pair])
+    const reverse = restore([...pair].reverse())
+    expect(reverse).toEqual(forward)
+    expect(store.manuallyUncheckedDefaultBuffIds).toContain("wEngine:zzz_wiki_1908.self")
+    expect(store.addedBuffs).toHaveLength(1)
+    expect(reverse.combatBuffs.wEngineTeamModificationLevels[current]).toBe(5)
+    expect(reverse.combatBuffs.runtimeInputs).not.toHaveProperty([legacy])
+    expect(reverse.combatBuffs.runtimeInputs[current].effects.effect_wiki_1908_team_dmg.coverage).toBe(0)
+  })
+
+  it.each([
+    { engine: "1908", effects: ["effect_wiki_1908_team_dmg"], max: 2 },
+    { engine: "1826", effects: ["effect_wiki_1826_team_dmg", "effect_wiki_1826_team_atk"], max: 2 },
+    { engine: "951", effects: ["effect_wiki_951_team_crit_dmg_iceCritDmg", "effect_wiki_951_team_crit_dmg_fireCritDmg"], max: 20 },
+  ])("restores legacy team W-Engine $engine stacks from any effect and preserves coverage", async ({ engine, effects, max }) => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(catalog)
+    const store = useBuildStore()
+    const id = `wEngine:zzz_wiki_${engine}.team`
+    const restore = (runtime: object) => {
+      store.applyAgentConfig("hoshimi_miyabi", meta, { combat: {
+        activeBuffIds: [id], runtimeInputs: { [id]: runtime },
+        addedBuffs: [{ id, sourceKind: "wEngineTeam", wEngineModificationLevel: 1 }],
+      } })
+      return store.buildInput(catalog, meta, [])
+    }
+    const first = effects[0]!
+    const defaults = restore({ coverage: 1 }).combatBuffs.runtimeInputs[id].effects
+    for (const key of effects) expect(defaults[key].stacks).toBe(max)
+    for (const stacks of [0, 1, max]) {
+      for (const coverage of [0, 0.5, 1]) {
+        const current = restore({ effects: Object.fromEntries(effects.map(key => [key, { coverage, stacks }])) })
+        const expected = calculateInCombatPanel(catalog, current).damage.totalFinalDamage
+        for (const effect of effects) {
+          const legacy = restore({ coverage, [effect]: { stacks } })
+          for (const key of effects) {
+            expect(legacy.combatBuffs.runtimeInputs[id].effects[key]).toMatchObject({ coverage, stacks })
+          }
+          expect(calculateInCombatPanel(catalog, legacy).damage.totalFinalDamage).toBe(expected)
+          if (stacks === 0 && effect === effects.at(-1)) {
+            await store.persist()
+            store.selectAgent("hoshimi_miyabi", meta)
+            const reloaded = store.buildInput(catalog, meta, []).combatBuffs.runtimeInputs[id].effects
+            for (const key of effects) expect(reloaded[key]).toMatchObject({ stacks, coverage })
+          }
+        }
+      }
+    }
+    const last = effects.at(-1)!
+    const mixed = restore({ coverage: 1, [first]: { stacks: 1 }, effects: { [last]: { stacks: 0, coverage: 0 } } })
+    expect(mixed.combatBuffs.runtimeInputs[id].effects[first].stacks).toBe(0)
+    expect(mixed.combatBuffs.runtimeInputs[id].effects[last]).toMatchObject({ coverage: 0, stacks: 0 })
+  })
+
   it("normalizes missing and non-numeric teammate w-engine ranks to refinement 1", async () => {
     const meta = teammateWEngineMeta()
     const store = useBuildStore()
@@ -2242,7 +2336,7 @@ describe("build store", () => {
       selectedEventId: "direct-2",
       events: [{ id: "direct-2", kind: "direct", skillMultiplier: 250, count: 1 }],
     })
-    store.calculate({}, meta, [])
+    store.persist()
 
     const webappSaved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1") || "{}")
     expect(webappSaved.byOwner.alice.currentAgentId).toBe("agent_a")
@@ -2521,74 +2615,253 @@ describe("build store", () => {
     expect(store.damageConfig.events[0].kind).toBe("sheer")
   })
 
-  it("serializes ordinary build persistence with the drive disc import lock", async () => {
-    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
-    const requestedLocks: string[] = []
-    Object.defineProperty(navigator, "locks", {
-      configurable: true,
-      value: {
-        request: async (name: string, optionsOrCallback: any, maybeCallback?: () => unknown) => {
-          requestedLocks.push(name)
-          const callback = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback!
-          return callback()
-        },
+  it("retains manual coverage from Roxy's split buffs through calculation and reload", async () => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(catalog)
+    const store = useBuildStore()
+    const stun = "roxy.additional_stun"
+    const imbuement = "roxy.additional_imbuement"
+    const ability = "roxy.additional_ability"
+    const combat = {
+      activeBuffIds: [stun, imbuement],
+      runtimeInputs: {
+        [stun]: { effects: { roxy_additional_stun: { coverage: 0 } } },
+        [imbuement]: { effects: { roxy_additional_imbuement: { coverage: 0.3 } } },
       },
+    }
+    store.applyAgentConfig("hoshimi_miyabi", meta, { combat })
+    const effects = () => store.buildInput(catalog, meta, []).combatBuffs.runtimeInputs[ability].effects
+    const manual = { roxy_additional_stun: { coverage: 0 }, roxy_additional_imbuement: { coverage: 0.3 } }
+    expect(store.selectedBuffIds).toEqual([ability])
+    expect(effects()).toMatchObject(manual)
+    await store.persist()
+    store.initialize(catalog, meta, { preserveSavedSelection: true })
+    expect(effects()).toMatchObject(manual)
+    expect(store.runtimeInputs).not.toHaveProperty([stun])
+    expect(store.runtimeInputs).not.toHaveProperty([imbuement])
+
+    // 旧版本曾只替换选中编号，运行值仍留在两个旧编号上。已写入新版的字段优先。
+    store.applyAgentConfig("hoshimi_miyabi", meta, { combat: {
+      activeBuffIds: [ability],
+      runtimeInputs: { ...combat.runtimeInputs, [ability]: { effects: { roxy_additional_stun: { coverage: 0.6 } } } },
+    } })
+    expect(effects()).toMatchObject({ ...manual, roxy_additional_stun: { coverage: 0.6 } })
+  })
+
+  it("saves a queued draft for the previous agent without switching back or applying it to the current agent", async () => {
+    const meta = buffPickerMeta()
+    const store = useBuildStore()
+    store.applyAgentConfig("agent_a", meta)
+    const pending = submitBuffDraft(store, { selectedBuffIds: ["field.buff"] }, meta)
+    store.applyAgentConfig("agent_b", meta)
+    await pending
+
+    expect(store.agentId).toBe("agent_b")
+    expect(store.selectedBuffIds).not.toContain("field.buff")
+    for (const document of [readBuildSelectionDocument(), readLegacySelectionDocument()]) {
+      const saved = document.byOwner.default
+      expect(saved.currentAgentId).toBe("agent_b")
+      expect(saved.byAgent.agent_a.combat.activeBuffIds).toContain("field.buff")
+      expect(saved.byAgent.agent_b).toBeUndefined()
+    }
+  })
+
+  it.each([[], ["agent_b"], ["agent_b", "agent_a"]].map(via => ({ via })))(
+    "reports a failed automatic save only on the original selection (via $via)", async ({ via }) => {
+      const { store, meta } = legacyBuffPickerBuild()
+      const write = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("保存失败") })
+      try {
+        const pending = store.persist()
+        for (const id of via) store.applyAgentConfig(id, meta)
+        await expect(pending).rejects.toThrow("保存失败")
+        if (via.length) expect(store.saveError).toBe("")
+        else expect(store.saveError).toContain("保存失败")
+      } finally {
+        write.mockRestore()
+      }
+    },
+  )
+
+  it.each(["before", "after"])("keeps a failed edit when its write settles %s reopening", async timing => {
+    const store = useBuildStore()
+    const meta = buffPickerMeta()
+    store.initialize({}, meta)
+    await store.persist()
+    await withWriteLock(async ({ entered, release }) => {
+      store.cinemaLevel = 2
+      const pending = store.persist()
+      await entered
+      const reopen = () => store.initialize({}, meta, { resumePending: true })
+      expect(store.saveState).toEqual({ status: "saving", pendingOwnerId: "default" })
+      if (timing === "after") reopen()
+      const fail = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("quota") })
+      try {
+        release()
+        await expect(pending).rejects.toThrow("quota")
+      } finally {
+        fail.mockRestore()
+      }
+      if (timing === "before") reopen()
+      expect(store.cinemaLevel).toBe(2)
+      expect(store.saveError).toContain("quota")
+      expect(store.saveState.status).toBe("failed")
+      store.applyAgentConfig("agent_b", meta)
+      expect(store.saveState).toEqual({ status: "idle", pendingOwnerId: "default" })
+      store.discardForExternalReload()
+      expect(store.hasPendingSelections).toBe(false)
+      expect(store.saveError).toBe("")
+      expect(store.saveState).toEqual({ status: "idle", pendingOwnerId: null })
     })
-    try {
+  })
+
+  it("only moves the agent pointer when an expired preview overlaps a failed switch or draft", async () => {
+    const store = useBuildStore()
+    const meta = buffPickerMeta()
+    const saved = { discMode: "optimized", selectedOptimizedRank: 3 }
+    const raw = JSON.stringify({ version: 2, currentOwnerId: "default", byOwner: {
+      default: { currentAgentId: "agent_a", byAgent: { agent_b: saved } },
+    } })
+    for (const key of ["zzz-calculator.webapp.build.v1", "zzz-calculator.homeSelection.v1"]) localStorage.setItem(key, raw)
+    store.initialize({}, meta)
+    await withWriteLock(async ({ entered, release }) => {
+      store.selectAgent("agent_b", meta)
+      store.previewManualDiscs()
+      const pending = store.persist()
+      await entered
+      const fail = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("quota") })
+      try {
+        release()
+        await expect(pending).rejects.toThrow("quota")
+      } finally {
+        fail.mockRestore()
+      }
+      await store.persist()
+      expect(store.saveError).toBe("")
+      await expect(store.saveBuffState({ selectedBuffIds: [], runtimeInputs: {}, addedBuffs: [] }, meta, {
+        validate: async () => { throw new Error("资料已变化") },
+      })).rejects.toThrow("资料已变化")
+      await store.persist()
+      for (const doc of [readBuildSelectionDocument(), readLegacySelectionDocument()]) {
+        expect(doc.byOwner.default.currentAgentId).toBe("agent_b")
+        expect(doc.byOwner.default.byAgent.agent_b).toEqual(saved)
+      }
+      store.setDiscMode("manual")
+      await store.persist()
+      expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_b.discMode).toBe("manual")
+    })
+  })
+
+  it("restores the latest queued edit when switching away and back under a write lock", async () => {
+    const store = useBuildStore()
+    const meta = buffPickerMeta()
+    store.initialize({}, meta)
+    await store.persist()
+    await withWriteLock(async ({ entered, release }) => {
+      store.setCinemaLevel(1, meta)
+      await entered
+      store.setCinemaLevel(2, meta)
+      store.selectAgent("agent_b", meta)
+      store.setCinemaLevel(3, meta)
+      store.selectAgent("agent_a", meta)
+      const visible = store.cinemaLevel
+      release()
+      await store.persist()
+      expect(visible).toBe(2)
+      for (const doc of [readBuildSelectionDocument(), readLegacySelectionDocument()]) {
+        const owner = doc.byOwner.default
+        expect(owner.currentAgentId).toBe("agent_a")
+        expect(owner.byAgent.agent_a.cinemaLevel).toBe(2)
+        expect(owner.byAgent.agent_b.cinemaLevel).toBe(3)
+      }
+    })
+  })
+
+  it("does not adopt another tab's baseline when returning to an agent with a queued edit", async () => {
+    const store = useBuildStore()
+    const meta = buffPickerMeta()
+    store.initialize({}, meta)
+    await store.persist()
+    await withWriteLock(async ({ entered, release }) => {
+      store.cinemaLevel = 2
+      const pending = store.persist()
+      await entered
+      store.selectAgent("agent_b", meta)
+      const doc = readBuildSelectionDocument()
+      doc.byOwner.default.byAgent.agent_a.cinemaLevel = 6
+      localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify(doc))
+      store.initialize({}, meta, { ownerId: "default", resumePending: true })
+      store.selectAgent("agent_a", meta)
+      release()
+      await expect(pending).rejects.toThrow("已被其他页面或导入更新")
+      expect(store.cinemaLevel).toBe(2)
+      store.setCinemaLevel(3, meta)
+      store.selectAgent("agent_b", meta)
+      store.selectAgent("agent_a", meta)
+      expect(store.cinemaLevel).toBe(3)
+      expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_a.cinemaLevel).toBe(6)
+      store.initialize({}, meta)
+      expect(store.cinemaLevel).toBe(6)
+    })
+  })
+
+  it("does not expose a queued draft before validation or after rejection", async () => {
+    const store = useBuildStore()
+    const meta = buffPickerMeta()
+    store.initialize({}, meta)
+    await store.persist()
+    await withWriteLock(async ({ entered, release }) => {
+      const pending = store.saveBuffState({ selectedBuffIds: ["field.buff"], runtimeInputs: {}, addedBuffs: [] }, meta, {
+        validate: async () => { throw new Error("草稿校验失败") },
+      })
+      await entered
+      store.selectAgent("agent_b", meta)
+      store.selectAgent("agent_a", meta)
+      const visible = store.selectedBuffIds.includes("field.buff")
+      release()
+      await expect(pending).rejects.toThrow("草稿校验失败")
+      await store.persist()
+      expect(visible).toBe(false)
+      expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_a.combat.activeBuffIds).not.toContain("field.buff")
+    })
+  })
+
+  it("serializes ordinary build persistence with the drive disc import lock", async () => {
+    await withWriteLock(async ({ release, names }) => {
+      release()
       const store = useBuildStore()
       store.agentId = "agent_a"
       store.agentLevel = 60
 
       await store.persist()
 
-      expect(requestedLocks).toEqual([
+      expect(names).toEqual([
         "zzz-drive-disc-import:store",
       ])
       const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1") || "{}")
       expect(saved.byOwner.default.byAgent.agent_a.agentLevel).toBe(60)
-    } finally {
-      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
-      else Reflect.deleteProperty(navigator, "locks")
-    }
+    })
   })
 
   it("rejects a queued build save when an import changes the selection documents first", async () => {
-    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
-    let releaseGlobalLock!: () => void
-    const globalLockGate = new Promise<void>(resolve => {
-      releaseGlobalLock = resolve
-    })
-    Object.defineProperty(navigator, "locks", {
-      configurable: true,
-      value: {
-        request: async (name: string, optionsOrCallback: any, maybeCallback?: () => unknown) => {
-          const callback = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback!
-          if (name === "zzz-drive-disc-import:store") await globalLockGate
-          return callback()
-        },
-      },
-    })
-    try {
+    await withWriteLock(async ({ entered, release }) => {
       const store = useBuildStore()
       store.agentId = "agent_a"
       store.agentLevel = 50
       const save = store.persist()
-      await Promise.resolve()
+      await entered
       localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({
         version: 2,
         currentOwnerId: "default",
         byOwner: { default: { currentAgentId: "agent_a", byAgent: { agent_a: { agentLevel: 60 } } } },
       }))
-      releaseGlobalLock()
+      release()
 
       await expect(save).rejects.toThrow("配置在保存期间被导入或其他页面更新")
       const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1") || "{}")
       expect(saved.byOwner.default.byAgent.agent_a.agentLevel).toBe(60)
-      expect(store.error).toContain("配置在保存期间被导入或其他页面更新")
-    } finally {
-      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
-      else Reflect.deleteProperty(navigator, "locks")
-    }
+      expect(store.saveError).toContain("配置在保存期间被导入或其他页面更新")
+      expect(store.saveState).toEqual({ status: "conflict", pendingOwnerId: "default" })
+    })
   })
 
   it("defaults a release-profile agent to one self-sourced anomaly event without an administrator rotation", () => {
@@ -2901,12 +3174,17 @@ describe("build store", () => {
       vi.setSystemTime(new Date("2026-12-07T10:00:00.000Z"))
       const store = useBuildStore()
       store.initialize(catalog, meta)
-      store.calculate(catalog, meta, [])
+      const before = readBuildSelectionDocument()
+      store.calculate(catalog, store.buildInput(catalog, meta, []))
       const firstCapturedAt = store.lastAnomalySourceSnapshot?.capturedAt
       expect(firstCapturedAt).toBe("2026-12-07T10:00:00.000Z")
+      expect(readBuildSelectionDocument()).toEqual(before)
+      await store.persist()
+      const saved = readBuildSelectionDocument().byOwner.default.byAgent[store.agentId]
+      expect(saved.lastAnomalySourceSnapshot.capturedAt).toBe(firstCapturedAt)
 
       vi.setSystemTime(new Date("2026-12-07T10:05:00.000Z"))
-      store.calculate(catalog, meta, [])
+      store.calculate(catalog, store.buildInput(catalog, meta, []))
       expect(store.lastAnomalySourceSnapshot?.capturedAt).toBe("2026-12-07T10:00:00.000Z")
     } finally {
       vi.useRealTimers()
@@ -2919,31 +3197,10 @@ describe("build store", () => {
     const store = useBuildStore()
     store.initialize({}, meta)
 
-    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
-    let releaseLock!: () => void
-    const lockGate = new Promise<void>(resolve => { releaseLock = resolve })
-    let lockEntered!: () => void
-    const lockEnteredPromise = new Promise<void>(resolve => { lockEntered = resolve })
-    let holdFirstLock = true
-    Object.defineProperty(navigator, "locks", {
-      configurable: true,
-      value: {
-        request: async (_name: string, optionsOrCallback: any, maybeCallback?: () => unknown) => {
-          const cb = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback!
-          if (holdFirstLock) {
-            holdFirstLock = false
-            lockEntered()
-            await lockGate
-          }
-          return cb()
-        },
-      },
-    })
-
-    try {
+    await withWriteLock(async ({ entered, release }) => {
       store.agentLevel = 55
       const queuedSave = store.persist()
-      await lockEnteredPromise
+      await entered
 
       // Acquire persistence pause while queuedSave is still waiting in buildPersistQueue
       const suspendPromise = store.suspendPersistence()
@@ -2953,7 +3210,7 @@ describe("build store", () => {
       await store.persist()
 
       // Release the lock: already-queued save (agentLevel=55) MUST flush cleanly without being killed!
-      releaseLock()
+      release()
       await queuedSave
       const releasePause = await suspendPromise
 
@@ -2970,10 +3227,7 @@ describe("build store", () => {
       store.agentLevel = 58
       await store.persist()
       expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_a.agentLevel).toBe(58)
-    } finally {
-      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
-      else delete (navigator as any).locks
-    }
+    })
   })
 
   it("silently discards stale-generation queued writes after initialize without setting externalSyncConflict", async () => {
@@ -2982,42 +3236,18 @@ describe("build store", () => {
     const store = useBuildStore()
     store.initialize({}, meta)
 
-    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
-    let releaseLock!: () => void
-    const lockGate = new Promise<void>(resolve => { releaseLock = resolve })
-    let lockEntered!: () => void
-    const lockEnteredPromise = new Promise<void>(resolve => { lockEntered = resolve })
-    let holdFirstLock = true
-    Object.defineProperty(navigator, "locks", {
-      configurable: true,
-      value: {
-        request: async (_name: string, optionsOrCallback: any, maybeCallback?: () => unknown) => {
-          const cb = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback!
-          if (holdFirstLock) {
-            holdFirstLock = false
-            lockEntered()
-            await lockGate
-          }
-          return cb()
-        },
-      },
-    })
-
-    try {
+    await withWriteLock(async ({ entered, release }) => {
       store.agentLevel = 51
       const staleSave = store.persist()
-      await lockEnteredPromise
+      await entered
 
       // Re-initialize advances generation before the old queued save runs inside the lock
       store.initialize({}, meta)
-      releaseLock()
+      release()
       await expect(staleSave).resolves.toBeUndefined()
       expect(store.externalSyncConflict).toBe("")
       expect(readBuildSelectionDocument()?.byOwner?.default?.byAgent?.agent_a?.agentLevel).not.toBe(51)
-    } finally {
-      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
-      else delete (navigator as any).locks
-    }
+    })
   })
 
   it("rolls back the first document on ordinary persist() when the second localStorage write fails, then retries cleanly", async () => {
@@ -3049,13 +3279,18 @@ describe("build store", () => {
       spy.mockRestore()
     }
 
+    await expect(useAccountStore().switchTo("other")).rejects.toThrow("配装尚未保存")
+    // The failed ordinary edit belongs to this session, even after visiting another agent.
+    store.selectAgent("agent_b", meta)
+    store.selectAgent("agent_a", meta)
+    expect(store.agentLevel).toBe(59)
     // Retry must succeed without triggering a false baseline conflict
     await expect(store.persist()).resolves.toBeUndefined()
     expect(store.externalSyncConflict).toBe("")
     expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_a.agentLevel).toBe(59)
   })
 
-  it("refreshes mounted baselines for the matching owner after external in-tab document updates", async () => {
+  it("reloads imported values together with the matching baseline before saving", async () => {
     const meta = buffPickerMeta()
     localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
     const store = useBuildStore()
@@ -3070,10 +3305,8 @@ describe("build store", () => {
     localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify(buildDoc))
     localStorage.setItem("zzz-calculator.homeSelection.v1", JSON.stringify(legacyDoc))
 
-    // Refreshing another owner does not touch current owner's baseline
-    store.refreshMountedBaselines("other-owner")
-    // Refreshing matching owner syncs baselines so the next persist does not falsely conflict
-    store.refreshMountedBaselines("default")
+    store.initialize({}, meta, { ownerId: "default", preserveSavedSelection: true, resumePending: true })
+    expect(store.selectedLoadoutId).toBe("imported-loadout")
     store.agentLevel = 57
     await expect(store.persist()).resolves.toBeUndefined()
     expect(store.externalSyncConflict).toBe("")

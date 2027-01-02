@@ -5,14 +5,19 @@ import {
   materializeWEngineForModificationLevel,
   nameOf,
 } from "@core/shared-combat.js"
-import { materializeCorePassiveScalingEffect } from "@core/corePassiveScaling.js"
-import { materializePotentialVisionEffect } from "@core/potentialVision.js"
 import {
-  materializeSelfMechanismSkillBuff,
-  projectAgentSelfMechanismBuffs,
-  projectTeammateGroupMechanismBuffs,
-} from "@core/sharedMechanism.js"
+  currentAgentBuffCandidates as agentCandidates,
+  dedupeById,
+  equippedWEngineBuffs,
+  inCombatEffect,
+  teammateBuffCandidates,
+  wEngineEffectData,
+  wEngineTeamBuff,
+  withCatalogSelfBuffs,
+} from "@/calculation/combatBuffCandidates"
 import { buffDisplayName } from "@/utils/format"
+
+export { teammateBuffCandidates, teammateDriveDiscSetIdsFromBuffIds, wEngineIdFromTeamBuffId } from "@/calculation/combatBuffCandidates"
 
 export type BuffCategory = "self" | "selfWEngine" | "teammate" | "teammateWEngine" | "teammateDriveDisc" | "field" | "boss" | "custom"
 
@@ -29,8 +34,8 @@ export const BUFF_CATEGORY_TABS: Array<{ name: BuffCategory, label: string }> = 
 
 type CombatBuffContext = {
   meta?: any
-  catalogBuffs?: any[]
-  driveDiscSets?: any[]
+  catalogBuffs?: readonly any[]
+  driveDiscSets?: readonly any[]
   agentId?: string
   coreSkillLevel?: string
   cinemaLevel?: number
@@ -41,24 +46,8 @@ type CombatBuffContext = {
   skillLevels?: Record<string, number>
 }
 
-function dedupeById(items: any[]): any[] {
-  const seen = new Set<string>()
-  return items.filter(item => {
-    const id = String(item?.id ?? "")
-    if (!id || seen.has(id)) {
-      return false
-    }
-    seen.add(id)
-    return true
-  })
-}
-
-function combatBuffsFromContext(context: CombatBuffContext): any[] {
+function combatBuffsFromContext(context: CombatBuffContext): readonly any[] {
   return context.catalogBuffs ?? context.meta?.displayCombatBuffs ?? context.meta?.combatBuffs ?? []
-}
-
-function inCombatEffect(effect: any): boolean {
-  return Boolean(effect) && (!effect.scope || effect.scope === "inCombat")
 }
 
 function agentBuffSourceLabel(key: string, buff: any = {}) {
@@ -105,139 +94,23 @@ function skillBuffSourceLabel(meta: any, buff: any = {}) {
   return { zhCN: [sourceName, buffName].filter(Boolean).join("｜") }
 }
 
-export function currentAgentBuffCandidates(
-  meta: any,
-  agentId = "",
-  cinemaLevel = 0,
-  coreSkillLevel?: string,
-  potentialLevel = 0,
-  skillLevels?: Record<string, number>,
-): any[] {
-  const foundAgent = (meta?.agents ?? []).find((item: any) => item.id === agentId)
-  if (!foundAgent) {
-    return []
-  }
-  const agent = projectAgentSelfMechanismBuffs(foundAgent)
-  const combatBuffs = agent.combatBuffs ?? {}
-  const fixedBuffs = [
-    ["corePassive", combatBuffs.corePassive],
-    ["additionalAbility", combatBuffs.additionalAbility],
-  ]
-    .filter(([, buff]) => inCombatEffect(buff))
-    .map(([key, buff]) => {
-      const coreMaterializedBuff = key === "corePassive"
-        ? materializeCorePassiveScalingEffect(buff, agent, coreSkillLevel)
-        : buff
-      const potentialMaterializedBuff = materializePotentialVisionEffect(coreMaterializedBuff, agent, potentialLevel)
-      const materializedBuff = materializeSelfMechanismSkillBuff(potentialMaterializedBuff, skillLevels)
-      const source = agentBuffSourceLabel(String(key), materializedBuff)
-      return {
-        ...materializedBuff,
-        id: `agent:${agent.id}.${key}`,
-        sourceType: "self",
-        sourceCategory: "agent",
-        sourceKind: "self",
-        ownerId: agent.id,
-        ownerName: agent.name,
-        ownerImages: agent.images ?? null,
-        agentName: agent.name,
-        agentImages: agent.images ?? null,
-        source,
-        sourceLabel: source,
-        name: materializedBuff.name ?? source,
-        description: materializedBuff.description ?? null,
-        conditionLabel: materializedBuff.conditionLabel ?? materializedBuff.condition ?? null,
-      }
-    })
-
-  const skillBuffs = (combatBuffs.skillBuffs ?? [])
-    .filter((buff: any) => inCombatEffect(buff))
-    .map((buff: any) => materializeCorePassiveScalingEffect(buff, agent, coreSkillLevel))
-    .map((buff: any) => materializePotentialVisionEffect(buff, agent, potentialLevel))
-    .map((buff: any) => materializeSelfMechanismSkillBuff(buff, skillLevels))
-    .map((buff: any) => {
-      const source = skillBuffSourceLabel(meta, buff)
-      return {
-        ...buff,
-        id: `agent:${agent.id}.skill.${buff.id}`,
-        sourceType: "self",
-        sourceCategory: "agent",
-        sourceKind: "skill",
-        ownerId: agent.id,
-        ownerName: agent.name,
-        ownerImages: agent.images ?? null,
-        agentName: agent.name,
-        agentImages: agent.images ?? null,
-        source,
-        sourceLabel: source,
-        name: buff.name ?? source,
-        description: buff.description ?? null,
-        conditionLabel: buff.conditionLabel ?? buff.condition ?? null,
-      }
-    })
-
-  const cinemaBuffs = (combatBuffs.cinemaBuffs ?? [])
-    .filter((buff: any) => {
-      const level = Number(buff?.cinemaLevel)
-      return inCombatEffect(buff)
-        && Number.isInteger(level)
-        && level >= 1
-        && level <= Number(cinemaLevel ?? 0)
-    })
-    .map((buff: any) => materializeCorePassiveScalingEffect(buff, agent, coreSkillLevel))
-    .map((buff: any) => materializePotentialVisionEffect(buff, agent, potentialLevel))
-    .map((buff: any) => materializeSelfMechanismSkillBuff(buff, skillLevels))
-    .map((buff: any) => {
-      const source = cinemaBuffName(buff)
-      return {
-        ...buff,
-        id: `agent:${agent.id}.cinema.${buff.cinemaLevel}`,
-        sourceType: "self",
-        sourceCategory: "agent",
-        sourceKind: "cinema",
-        ownerId: agent.id,
-        ownerName: agent.name,
-        ownerImages: agent.images ?? null,
-        agentName: agent.name,
-        agentImages: agent.images ?? null,
-        source,
-        sourceLabel: source,
-        name: buff.name ?? source,
-        description: buff.description ?? null,
-        conditionLabel: buff.conditionLabel ?? buff.condition ?? null,
-      }
-    })
-
-  return [...fixedBuffs, ...skillBuffs, ...cinemaBuffs]
-}
-
-function wEngineEffectData(wEngine: any) {
-  if (wEngine?.effect) {
-    return wEngine.effect
-  }
-  if (wEngine?.passive) {
+export function currentAgentBuffCandidates(...args: Parameters<typeof agentCandidates>): any[] {
+  const [meta] = args
+  return agentCandidates(...args).map(({ sourceKey, ...buff }) => {
+    const source = buff.sourceKind === "skill" ? skillBuffSourceLabel(meta, buff)
+      : buff.sourceKind === "cinema" ? cinemaBuffName(buff)
+      : agentBuffSourceLabel(sourceKey, buff)
     return {
-      name: wEngine.passive.name,
-      description: null,
-      requirement: wEngine.specialty ? { specialty: wEngine.specialty } : null,
-      buff: wEngine.passive,
+      ...buff,
+      agentName: buff.ownerName,
+      agentImages: buff.ownerImages,
+      source,
+      sourceLabel: source,
+      name: buff.name ?? source,
+      description: buff.description ?? null,
+      conditionLabel: buff.conditionLabel ?? buff.condition ?? null,
     }
-  }
-  return null
-}
-
-function wEngineSelfBuff(wEngine: any) {
-  const effect = wEngineEffectData(wEngine)
-  return effect?.selfBuff ?? wEngine?.selfBuff ?? effect?.buff ?? wEngine?.passive ?? null
-}
-
-function wEngineTeamBuff(wEngine: any) {
-  const effect = wEngineEffectData(wEngine)
-  return effect?.teamBuff ?? wEngine?.teamBuff ?? null
-}
-
-export function wEngineIdFromTeamBuffId(id = ""): string {
-  return String(id ?? "").match(/^wEngine:(.+)\.team$/)?.[1] ?? ""
+  })
 }
 
 function wEngineTeamBuffReference(addedBuffs: any[] = [], id = "") {
@@ -252,86 +125,22 @@ function wEngineModificationRange(wEngine: any = {}) {
 }
 
 export function currentWEngineBuffCandidates(meta: any, wEngineId = "", modificationLevel = 1): any[] {
-  const rawWEngine = (meta?.wEngines ?? []).find((item: any) => item.id === wEngineId)
-  if (!rawWEngine) {
-    return []
-  }
-  const wEngine = materializeWEngineForModificationLevel(rawWEngine, modificationLevel)
-  const effect = wEngineEffectData(wEngine)
-  const entries = [
-    {
-      id: `wEngine:${wEngine.id}.self`,
-      sourceType: "wEngine",
+  return equippedWEngineBuffs(meta, wEngineId, modificationLevel).map(({ id, team, wEngine, buff }) => {
+    const effect = wEngineEffectData(wEngine)
+    const kind = team ? "wEngineTeam" : "wEngine"
+    return {
+      ...buff,
+      id,
+      sourceType: kind,
       sourceCategory: "wEngine",
-      sourceKind: "wEngine",
-      ownerImages: wEngine.images ?? null,
-      name: { zhCN: `${nameOf(effect) || nameOf(wEngine)}（限佩戴者）` },
-      description: effect?.description ?? wEngineSelfBuff(wEngine)?.description ?? null,
-      conditionLabel: localizedText(effect?.requirement?.label) || wEngineSelfBuff(wEngine)?.condition,
-      buff: wEngineSelfBuff(wEngine),
-    },
-    {
-      id: `wEngine:${wEngine.id}.team`,
-      sourceType: "wEngineTeam",
-      sourceCategory: "wEngine",
-      sourceKind: "wEngineTeam",
-      ownerImages: wEngine.images ?? null,
-      name: { zhCN: `${nameOf(effect) || nameOf(wEngine)}（团队）` },
-      description: effect?.description ?? wEngineTeamBuff(wEngine)?.description ?? null,
-      conditionLabel: localizedText(effect?.requirement?.label) || wEngineTeamBuff(wEngine)?.condition,
-      buff: wEngineTeamBuff(wEngine),
-    },
-  ]
-
-  return entries
-    .filter(item => inCombatEffect(item.buff))
-    .map(item => ({
-      ...item.buff,
-      id: item.id,
-      sourceType: item.sourceType,
-      sourceCategory: item.sourceCategory,
-      sourceKind: item.sourceKind,
+      sourceKind: kind,
       ownerName: wEngine.name,
       ownerImages: wEngine.images ?? null,
-      name: item.name,
-      description: item.description,
-      conditionLabel: item.conditionLabel,
-    }))
-}
-
-export function teammateBuffCandidates(meta: any): any[] {
-  const groupedIds = new Set<string>()
-  const groups = (meta?.displayTeammateCombatBuffGroups ?? meta?.teammateCombatBuffGroups ?? [])
-    .map((group: any) => {
-      try {
-        return projectTeammateGroupMechanismBuffs(group, meta?.agents ?? [])
-      } catch {
-        // Partial synthetic meta in callers may omit a linked mechanism's owner agent.
-        return group
-      }
-    })
-    .flatMap((group: any) => (group.buffs ?? []).map((buff: any) => {
-      groupedIds.add(buff.id)
-      return {
-        ...buff,
-        id: buff.id,
-        sourceType: "teammate",
-        sourceCategory: "agent",
-        sourceKind: "teammate",
-        ownerId: group.id,
-        ownerName: group.name,
-        ownerImages: group.images ?? buff.teammateImages ?? null,
-        teammateAttribute: group.attribute ?? null,
-        teammateSpecialty: group.specialty ?? null,
-        teammateImages: group.images ?? buff.teammateImages ?? null,
-        runtimeParameters: buff.runtimeParameters ?? [],
-        sourceLabel: buff.sourceLabel ?? buff.source,
-        source: buff.source,
-      }
-    }))
-  const fallback = (meta?.displayCombatBuffs ?? meta?.combatBuffs ?? [])
-    .filter((buff: any) => buff?.sourceType === "teammate" && !groupedIds.has(buff.id))
-  return dedupeById([...groups, ...fallback])
+      name: { zhCN: `${nameOf(effect) || nameOf(wEngine)}（${team ? "团队" : "限佩戴者"}）` },
+      description: effect?.description ?? buff.description ?? null,
+      conditionLabel: localizedText(effect?.requirement?.label) || buff.condition,
+    }
+  })
 }
 
 export function teamWEngineBuffCandidates(meta: any, currentWEngineId = "", addedBuffs: any[] = []): any[] {
@@ -375,7 +184,7 @@ function driveDiscFourPieceTeamBuff(set: any) {
   return effectRules(buff).length ? { ...buff, scope: "inCombat" } : null
 }
 
-export function teammateDriveDiscBuffCandidates(driveDiscSets: any[] = []): any[] {
+export function teammateDriveDiscBuffCandidates(driveDiscSets: readonly any[] = []): any[] {
   return driveDiscSets
     .filter(set => set?.fourPiece)
     .map(set => {
@@ -422,8 +231,8 @@ export function bossBuffCandidates(context: CombatBuffContext): any[] {
 export function buildCombatBuffGroups(context: CombatBuffContext): Record<BuffCategory, any[]> {
   const catalogBuffs = combatBuffsFromContext(context)
   return {
-    self: dedupeById([
-      ...currentAgentBuffCandidates(
+    self: withCatalogSelfBuffs(
+      currentAgentBuffCandidates(
         context.meta,
         context.agentId,
         context.cinemaLevel,
@@ -431,8 +240,8 @@ export function buildCombatBuffGroups(context: CombatBuffContext): Record<BuffCa
         context.potentialLevel,
         context.skillLevels,
       ),
-      ...catalogBuffs.filter((buff: any) => buff?.sourceType === "self"),
-    ]),
+      catalogBuffs,
+    ),
     selfWEngine: currentWEngineBuffCandidates(context.meta, context.wEngineId, context.wEngineModificationLevel),
     teammate: teammateBuffCandidates(context.meta),
     teammateWEngine: teamWEngineBuffCandidates(context.meta, context.wEngineId, context.addedBuffs),
@@ -467,16 +276,4 @@ export function buffLabelForId(id: string, context: CombatBuffContext): string {
     return `${nameOf(set) || driveDiscMatch[1]} 4 件套（${partLabel}）`
   }
   return id
-}
-
-export function teammateDriveDiscSetIdsFromBuffIds(ids: string[]): string[] {
-  return ids
-    .map(id => {
-      const parts = String(id ?? "").split(":")
-      if (parts[0] !== "teammateDriveDisc4pc") {
-        return ""
-      }
-      return parts.length >= 3 ? parts[2] : parts[1]
-    })
-    .filter(Boolean)
 }

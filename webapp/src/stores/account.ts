@@ -9,7 +9,8 @@ import {
   switchAccount,
   updateAccount,
 } from "@runtime/local-store.js"
-import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
+import { broadcastAppDataSync, sharedExternalSyncConflict } from "@runtime/cross-tab-sync"
+import { pendingBuildAction } from "@runtime/buildSync"
 import {
   clearAppliedDefaultAgentForOwner,
   readBuildSelectionDocument,
@@ -22,7 +23,8 @@ import { accountSelectionNeedsRepair, readExplicitCurrentAccountId } from "@runt
 
 export type AccountLoadState = "idle" | "loading" | "ready" | "error"
 
-const pendingLoads = new WeakMap<object, Promise<any>>()
+type SummaryLoadOptions = { canApply?: () => boolean; forceApply?: boolean }
+const pendingLoads = new WeakMap<object, SummaryLoadOptions & { request: Promise<any> }>()
 const summaryGenerations = new WeakMap<object, number>()
 
 class AccountSummaryApplyError extends Error {}
@@ -65,6 +67,13 @@ function applyAccountSummary(store: any, summary: any) {
     store.loadState = "error"
     store.error = failure.message
     throw failure
+  }
+  // 账号管理页也会主动读摘要。以返回时的待写状态为准，不能先换账号再拦截重载。
+  const build = (getActivePinia() as any)?._s?.get("build")
+  if (pendingBuildAction(build?.saveState, ownerId) === "defer") {
+    sharedExternalSyncConflict.value = "其他页面已切换账号，本页配装尚未保存。重新加载会丢弃未保存的修改。"
+    store.loadState = "ready"
+    return store.summary
   }
   summaryGenerations.set(store, (summaryGenerations.get(store) ?? 0) + 1)
   store.summary = summary
@@ -110,12 +119,21 @@ export const useAccountStore = defineStore("account", {
     },
   },
   actions: {
-    ensureLoaded(options: { force?: boolean } = {}) {
+    ensureLoaded(options: SummaryLoadOptions & { force?: boolean } = {}) {
       if (!options.force && !accountSelectionNeedsRepair() && this.loadState === "ready" && this.summary) {
         return Promise.resolve(this.summary)
       }
       const pending = pendingLoads.get(this)
-      if (pending) return pending
+      if (pending) {
+        // 主动重载覆盖暂缓守卫；跨页自动刷新则保留草稿复查。
+        if (options.forceApply) {
+          pending.forceApply = true
+          pending.canApply = undefined
+        } else if (!pending.forceApply) {
+          pending.canApply ??= options.canApply
+        }
+        return pending.request
+      }
 
       this.loadState = "loading"
       this.error = ""
@@ -127,15 +145,23 @@ export const useAccountStore = defineStore("account", {
           if (selected && selected !== summary?.currentOwnerId && (summaryGenerations.get(this) ?? 0) === generation) {
             summary = await accountSummaryFresh()
           }
-          if ((summaryGenerations.get(this) ?? 0) === generation) return applyAccountSummary(this, summary)
+          const current = pendingLoads.get(this)
+          if ((summaryGenerations.get(this) ?? 0) === generation) {
+            // summary 变化会同步关闭工作台弹窗，调用方在 await 返回后检查已经太晚。
+            if (current?.request === request && current.canApply?.() === false) {
+              this.loadState = this.summary ? "ready" : "idle"
+              return this.summary
+            }
+            return applyAccountSummary(this, summary)
+          }
           // A newer account mutation already settled the state; do not leave
           // the view stuck on "loading" just because this stale read returned.
-          if (pendingLoads.get(this) === request && this.loadState === "loading") this.loadState = "ready"
+          if (current?.request === request && this.loadState === "loading") this.loadState = "ready"
           return this.summary
         })
         .catch(error => {
           if ((summaryGenerations.get(this) ?? 0) !== generation && !(error instanceof AccountSummaryApplyError)) {
-            if (pendingLoads.get(this) === request && this.loadState === "loading") this.loadState = "ready"
+            if (pendingLoads.get(this)?.request === request && this.loadState === "loading") this.loadState = "ready"
             return this.summary
           }
           this.loadState = "error"
@@ -143,13 +169,17 @@ export const useAccountStore = defineStore("account", {
           throw error
         })
         .finally(() => {
-          if (pendingLoads.get(this) === request) pendingLoads.delete(this)
+          if (pendingLoads.get(this)?.request === request) pendingLoads.delete(this)
         })
-      pendingLoads.set(this, request)
+      pendingLoads.set(this, {
+        request,
+        forceApply: options.forceApply,
+        canApply: options.forceApply ? undefined : options.canApply,
+      })
       return request
     },
-    load() {
-      return this.ensureLoaded({ force: true })
+    load(options: SummaryLoadOptions = {}) {
+      return this.ensureLoaded({ force: true, canApply: options.canApply, forceApply: options.forceApply })
     },
     async readFreshSummaryReadOnly() {
       return await accountSummaryFresh()

@@ -8,6 +8,18 @@ import {
     SKILL_TARGET_STAT_KEYS,
 } from "../core/effectRuleTargets.js"
 import { COMBAT_BUFF_GOVERNED_STATS } from "../core/calculator-core.js"
+import { DAMAGE_ELEMENTS, DIRECT_DAMAGE_ELEMENTS } from "../core/combatDefinitions.js"
+
+assert.deepEqual(DAMAGE_ELEMENTS, ["physical", "fire", "ice", "electric", "ether", "wind"])
+assert.deepEqual(DIRECT_DAMAGE_ELEMENTS, [...DAMAGE_ELEMENTS, "lumiflux"])
+for (const element of DAMAGE_ELEMENTS) {
+    for (const suffix of ["ResIgnore", "DefIgnore", "Dmg", "CritDmg", "SheerDmg", "SharpDmg"]) {
+        const stat = element + suffix
+        assert.equal(isSkillTargetStat(stat), true, stat)
+    }
+}
+assert.equal(isSkillTargetStat("lumifluxResIgnore"), false)
+assert.equal(isSkillTargetStat("lumifluxDmg"), false)
 
 function clone(value) {
     return structuredClone(value)

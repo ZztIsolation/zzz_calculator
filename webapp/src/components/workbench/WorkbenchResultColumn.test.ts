@@ -1,42 +1,29 @@
 import { mount, flushPromises } from "@vue/test-utils"
-import { createPinia, setActivePinia } from "pinia"
-import { beforeEach, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import WorkbenchResultColumn from "@/components/workbench/WorkbenchResultColumn.vue"
-import { useBuildStore } from "@/stores/build"
-import { useCatalogStore } from "@/stores/catalog"
 
 function mountColumn(overrides: Record<string, any> = {}) {
-  const pinia = createPinia()
-  setActivePinia(pinia)
-  const buildStore = useBuildStore()
-  buildStore.$patch({
-    result: { inCombat: { panel: { hp: 1000, atk: 200, critRate: 0.5 } } },
-    outOfCombat: { panel: { hp: 900, atk: 180, critRate: 0.4 } },
-    error: "",
-    ...(overrides.build ?? {}),
-  })
-  useCatalogStore().$patch({ meta: null, loading: false })
   return mount(WorkbenchResultColumn, {
     props: {
+      meta: null,
+      catalogLoading: false,
       summaryContextKey: "context",
       calculationContext: {
-        result: buildStore.result, outOfCombat: buildStore.outOfCombat,
-        error: buildStore.error, whiteBoxContextKey: "owner|normal|agent",
+        result: { inCombat: { panel: { hp: 1000, atk: 200, critRate: 0.5 } } },
+        outOfCombat: { panel: { hp: 900, atk: 180, critRate: 0.4 } },
+        error: "",
+        whiteBoxContextKey: "owner|normal|agent",
+        ...overrides.build,
       },
       isLuminescenceScore: false,
       selectedAgent: { specialty: "attack", importantPanelStats: [] },
       selectedSkillCatalog: null,
       ...(overrides.props ?? {}),
     },
-    global: { plugins: [pinia] },
   })
 }
 
 describe("WorkbenchResultColumn", () => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-  })
-
   it("orders the right column as damage summary, panel, then white box", () => {
     const wrapper = mountColumn()
     const right = wrapper.find(".workbench-right")

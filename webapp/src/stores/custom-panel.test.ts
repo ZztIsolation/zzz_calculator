@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createPinia, setActivePinia } from "pinia"
-import { readFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { loadCalculatorContext } from "../../../backend/calculator.js"
@@ -28,7 +27,6 @@ import { WEBAPP_BUILD_STORAGE_KEY } from "@runtime/build-storage"
 import { savedCustomAnomalySourceSnapshotForAgent, useCustomPanelStore } from "@/stores/custom-panel"
 import { normalizeFourPieceRuntimeForBuff } from "@/utils/fourPieceRuntime"
 
-void readFileSync
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..")
 const catalog = await loadCalculatorContext(rootDir)
 void buildMeta(catalog)

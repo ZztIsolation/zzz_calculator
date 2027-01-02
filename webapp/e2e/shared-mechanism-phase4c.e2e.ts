@@ -354,11 +354,13 @@ test("4C maintenance sandbox edits Qianxia/Youye templates, saves/reloads raw li
     await page.locator(".record-option").filter({ hasText: "柚叶" }).first().click()
     await teamItem("影画一").locator("button.teammate-buff-select").click()
     await expect(page.locator(".linked-mechanism-preview")).toContainText("130%")
+    await expect(page.locator(".teammate-current-buff .maintenance-field").filter({ hasText: "影画要求" })).toContainText("1 影及以上")
     const saveTeam = page.waitForResponse(res => res.url().endsWith("/api/maintenance/teammate-buffs") && res.request().method() === "POST")
     await page.getByRole("button", { name: "保存", exact: true }).first().click()
     expect((await saveTeam).ok()).toBe(true)
     const rawYGroup = (await readCatalog()).combatBuffs.teammates.find((g: any) => g.id === "youye")
     const savedYC1 = rawYGroup.buffs.find((b: any) => b.id === "youye.cinema_1.amplify_additional_ability")
+    expect(savedYC1.cinemaLevel).toBe(1)
     expect(savedYC1.effects).toEqual([])
     expect(savedYC1.buffModifiers).toEqual([])
     expect(savedYC1.modifierIds).toEqual({

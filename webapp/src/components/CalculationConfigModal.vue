@@ -18,7 +18,7 @@ const props = defineProps<{
   agent?: any
   cinemaLevel?: number
   potentialLevel?: number
-  combatEffects?: any[]
+  combatEffects?: readonly any[]
   releaseContext?: ReleaseContext
   sourceSnapshotProvider?: (agentId: string) => any
   targetConfig?: any

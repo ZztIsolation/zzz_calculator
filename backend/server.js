@@ -18,6 +18,7 @@ import {
     validateScanTelemetryEvent,
 } from "./scanTelemetry.js"
 import { buildMeta, calculateInCombatPanel, calculateOutOfCombatPanel, isTurbulenceSettlement, loadCatalog } from "./calculator.js"
+import { DAMAGE_ELEMENTS, DAMAGE_EVENT_KINDS, DIRECT_DAMAGE_ELEMENTS, DISORDER_TYPES } from "../core/combatDefinitions.js"
 import { createEnkaProxy, EnkaProxyError } from "./enkaProxy.js"
 import { loadEnkaMappingSnapshot } from "./enkaMapping.js"
 import { parseEnkaShowcase } from "../core/enka-import/parse-enka.js"
@@ -75,8 +76,6 @@ const pagesDir = path.join(rootDir, "dist", "pages")
 const port = Number(process.env.PORT || 8787)
 const host = String(process.env.HOST || "127.0.0.1").trim() || "127.0.0.1"
 const nodeEnv = String(process.env.NODE_ENV ?? "development").toLowerCase()
-const DAMAGE_ELEMENTS = new Set(["physical", "fire", "ice", "electric", "ether", "wind"])
-const DIRECT_DAMAGE_ELEMENTS = new Set([...DAMAGE_ELEMENTS, "lumiflux"])
 const maintenanceAllowedOrigins = new Set(
     String(process.env.MAINTENANCE_ALLOWED_ORIGINS ?? "")
         .split(",")
@@ -1120,7 +1119,7 @@ function cleanCalculationEvent(event = {}, index = 0, options = {}) {
     if (event.kind === "skillGroup" && !options.allowSkillGroup) {
         return null
     }
-    const inputKind = ["direct", "sheer", "sharp", "anomaly", "disorder", ...(options.allowSkillGroup ? ["skillGroup"] : [])].includes(event.kind)
+    const inputKind = event.kind === "skillGroup" || DAMAGE_EVENT_KINDS.includes(event.kind)
         ? event.kind
         : "direct"
     if (inputKind === "skillGroup") {
@@ -1203,7 +1202,7 @@ function cleanCalculationEvent(event = {}, index = 0, options = {}) {
         result.skillMultiplier = Number.isFinite(skillMultiplier) ? Math.max(0, skillMultiplier) : 100
         const damageElement = String(event.damageElement ?? "").trim()
         const supportedElements = kind === "direct" ? DIRECT_DAMAGE_ELEMENTS : DAMAGE_ELEMENTS
-        if (supportedElements.has(damageElement)) {
+        if (supportedElements.includes(damageElement)) {
             result.damageElement = damageElement
         }
         return result
@@ -1222,13 +1221,13 @@ function cleanCalculationEvent(event = {}, index = 0, options = {}) {
             const skillMultiplier = Number(event.skillMultiplier ?? 100)
             result.skillMultiplier = Number.isFinite(skillMultiplier) ? Math.max(0, skillMultiplier) : 100
             const damageElement = String(event.damageElement ?? "").trim()
-            if (DAMAGE_ELEMENTS.has(damageElement)) result.damageElement = damageElement
+            if (DAMAGE_ELEMENTS.includes(damageElement)) result.damageElement = damageElement
         }
         return result
     }
     if (kind === "anomaly") {
         if (settlementType === "disorder") {
-            const disorderType = ["normal", "polarized"].includes(event.disorderType) ? event.disorderType : "normal"
+            const disorderType = DISORDER_TYPES.includes(event.disorderType) ? event.disorderType : "normal"
             const result = {
                 ...base,
                 settlementType: "disorder",
@@ -2200,9 +2199,10 @@ async function deleteMaintenanceItem(resource, id, headers = {}) {
 
 async function saveTeammateBuff(input) {
     input = normalizeSkillTargetsInValue(materializeTeammateBuffInput(input))
-    const [agentSkillsPayload, agentsPayload] = await Promise.all([
+    const [agentSkillsPayload, agentsPayload, anomalyPayload] = await Promise.all([
         readDataFile("agent_skills.json"),
         readDataFile("agents.json"),
+        readDataFile("anomaly_effects.json"),
     ])
     return mutateDataFile("combat_buffs.json", payload => {
         const teammate = cleanTeammate(input?.teammate ?? {})
@@ -2213,6 +2213,7 @@ async function saveTeammateBuff(input) {
             currentBuffId: buff.id,
             agentSkills: agentSkillsPayload.agentSkills ?? [],
             agents: agentsPayload.agents ?? [],
+            effects: rawAnomalyEffectsFromPayload(anomalyPayload),
         })
         delete buff.sourceLabel
         const teammateId = requireId(teammate, "teammate")

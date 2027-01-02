@@ -12,9 +12,9 @@ import { formatStoredStatValue, labelOf, statLabel as discStatLabel } from "@/ut
 const props = withDefaults(defineProps<{
   slot: number
   disc?: any | null
-  driveDiscSets?: any[]
+  driveDiscSets?: readonly any[]
   meta?: any
-  agents?: any[]
+  agents?: readonly any[]
   targetAgentId?: string
   interactive?: boolean
   statLayout?: "compact" | "vertical"

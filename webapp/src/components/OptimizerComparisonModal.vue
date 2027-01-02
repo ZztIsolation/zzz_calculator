@@ -30,16 +30,16 @@ import {
 
 const props = defineProps<{
   show: boolean
-  schemes: any[]
+  schemes: readonly any[]
   selectedRank: number
   discMode: string
   objectiveMode: OptimizerObjectiveMode
-  priorities: OptimizationPriorityRule[]
+  priorities: readonly OptimizationPriorityRule[]
   resultsStale?: boolean
   agent?: any
   meta?: any
   priorityContext?: PriorityResolutionContext
-  driveDiscSets?: any[]
+  driveDiscSets?: readonly any[]
   manualPanel?: Record<string, number> | null
   manualScore?: number | null
   manualSetText?: string

@@ -1,5 +1,5 @@
 import { CORE_SKILL_LEVELS } from "../enka-import/constants.js"
-import { cinemaSkillBonus } from "../skillLevels.js"
+import { cinemaSkillBonus, SKILL_CATEGORY_KEYS } from "../skillLevels.js"
 import {
   DRIVE_DISC_RARITY_BY_LABEL,
   parseDriveDiscEquipmentId,
@@ -10,7 +10,7 @@ import {
 export const ACCOUNT_SNAPSHOT_FORMAT = "zzz-calculator-account-snapshot"
 export const ACCOUNT_SNAPSHOT_VERSION = 1
 
-export const SKILL_CATEGORY_KEYS = Object.freeze(["basic", "dodge", "assist", "special", "chain"])
+export { SKILL_CATEGORY_KEYS }
 export const VALID_SKILL_LEVEL_MODES = Object.freeze(["base", "effective"])
 
 const DEFAULT_S_RANK_SUBSTAT_STEP = Object.freeze({

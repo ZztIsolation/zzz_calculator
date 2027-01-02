@@ -22,7 +22,7 @@ const fallback: Record<string, string[]> = {
   armorer: ["def", "critRate", "lacerationDmg", "critDmg"],
 }
 
-export function minimumChoices(agent?: { specialty?: string, importantPanelStats?: string[] }) {
+export function minimumChoices(agent?: { specialty?: string, importantPanelStats?: readonly string[] }) {
   const specialty = agent?.specialty ?? ""
   const available = minimumStats.filter(item => !item.specialty || item.specialty === specialty)
   const priority = fallback[specialty] ?? fallback.attack

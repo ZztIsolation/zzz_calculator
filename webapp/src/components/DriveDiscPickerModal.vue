@@ -25,11 +25,11 @@ import { driveDiscUsageStateForAgent, resolveDriveDiscDisplaySetName } from "@co
 const props = withDefaults(defineProps<{
   show: boolean
   slot: number
-  discs?: any[]
+  discs?: readonly any[]
   selectedId?: string
-  driveDiscSets?: any[]
+  driveDiscSets?: readonly any[]
   meta?: any
-  agents?: any[]
+  agents?: readonly any[]
   targetAgentId?: string
   showReservation?: boolean
   showExclusion?: boolean

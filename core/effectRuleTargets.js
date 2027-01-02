@@ -1,4 +1,6 @@
-export const DAMAGE_ELEMENTS = Object.freeze(["physical", "fire", "ice", "electric", "ether", "wind"])
+import { DAMAGE_ELEMENTS } from "./combatDefinitions.js"
+
+export { DAMAGE_ELEMENTS }
 
 export const ANOMALY_SETTLEMENT_TYPES = Object.freeze([
     "attribute",
@@ -11,14 +13,6 @@ export const ANOMALY_SETTLEMENT_TYPES = Object.freeze([
 export const ANOMALY_SETTLEMENT_TYPE_VALUES = new Set(ANOMALY_SETTLEMENT_TYPES)
 export const COMMON_ANOMALY_SETTLEMENT_TYPES = Object.freeze(["attribute", "turbulence", "release"])
 export const COMMON_ANOMALY_SETTLEMENT_TYPE_VALUES = new Set(COMMON_ANOMALY_SETTLEMENT_TYPES)
-export const COMMON_ANOMALY_TARGET_STATS = Object.freeze([
-    "anomalyDamageBonus", "baseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg",
-    "enemyDefReduction", "enemyDefIgnore", "enemyResReduction", "allResIgnore",
-    "physicalDefIgnore", "fireDefIgnore", "iceDefIgnore", "electricDefIgnore", "etherDefIgnore", "windDefIgnore",
-    "physicalResIgnore", "fireResIgnore", "iceResIgnore", "electricResIgnore", "etherResIgnore", "windResIgnore",
-])
-export const COMMON_ANOMALY_TARGET_STAT_VALUES = new Set(COMMON_ANOMALY_TARGET_STATS)
-
 export function anomalySettlementTypes(target = {}) {
     const values = Array.isArray(target?.settlementTypes)
         ? target.settlementTypes
@@ -67,35 +61,28 @@ export const ELEMENT_DEF_IGNORE_STATS = Object.freeze(Object.values(ELEMENT_DEF_
 export const ELEMENT_SHARP_DMG_STATS = Object.freeze(Object.values(ELEMENT_SHARP_DMG_STAT_BY_ELEMENT))
 export const SHEER_DAMAGE_MODIFIER_KIND_VALUES = Object.freeze(["sheerDmgBonus", ...Object.values(ELEMENT_SHEER_DMG_STAT_BY_ELEMENT)])
 
+export const COMMON_ANOMALY_TARGET_STATS = Object.freeze([
+    "anomalyDamageBonus", "baseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg",
+    "enemyDefReduction", "enemyDefIgnore", "enemyResReduction", "allResIgnore",
+    ...ELEMENT_DEF_IGNORE_STATS,
+    ...Object.values(ELEMENT_RES_IGNORE_STAT_BY_ELEMENT),
+])
+export const COMMON_ANOMALY_TARGET_STAT_VALUES = new Set(COMMON_ANOMALY_TARGET_STATS)
+
 // Keep the public maintenance order independent of runtime-only modifiers.
 const sharedSkillTargetPrefix = [
     "imbuementDmgBonus",
     "finalDmgBonus",
     "penRatio",
     "allResIgnore",
-    "physicalResIgnore",
-    "fireResIgnore",
-    "iceResIgnore",
-    "electricResIgnore",
-    "etherResIgnore",
-    "windResIgnore",
+    ...Object.values(ELEMENT_RES_IGNORE_STAT_BY_ELEMENT),
     "enemyDefReduction",
 ]
 const sharedSkillTargetSuffix = [
     "enemyResReduction",
-    "enemyPhysicalResReduction",
-    "enemyFireResReduction",
-    "enemyIceResReduction",
-    "enemyElectricResReduction",
-    "enemyEtherResReduction",
-    "enemyWindResReduction",
+    ...Object.values(ELEMENT_RES_REDUCTION_STAT_BY_ELEMENT),
     "dmgBonus",
-    "physicalDmg",
-    "fireDmg",
-    "iceDmg",
-    "electricDmg",
-    "etherDmg",
-    "windDmg",
+    ...Object.values(ELEMENT_DAMAGE_STAT_BY_ELEMENT),
     "sharpDmgBonus",
     "lacerationDmg",
     "critRate",

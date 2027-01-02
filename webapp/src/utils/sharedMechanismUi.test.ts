@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { resolveSharedMechanismRuntimeInputs as resolveRuntime } from "@/calculation/sharedMechanismRuntime"
 import {
   formatSharedMechanismPreview,
   formatSharedModifierText,
@@ -115,6 +116,12 @@ describe("sharedMechanismUi runtime migration and conflict reporting", () => {
     expect(resolved.conflicts[0].message).toContain("0")
     expect(resolved.conflicts[0].message).toContain("2963")
     expect(resolved.conflicts[0].message).not.toContain("yaojiayin_core_andante_atk_flat")
+    const calculation = resolveRuntime(rawArchive, buffs)
+    const { targetBuffName, modifierBuffName, message, ...decision } = resolved.conflicts[0]
+    expect(calculation.conflicts).toEqual([decision])
+    expect(calculation.runtimeInputs).toEqual(resolved.runtimeInputs)
+    expect(message).toContain(targetBuffName)
+    expect(message).toContain(modifierBuffName)
     expect(JSON.stringify(rawArchive)).toBe(snapshot)
   })
 

@@ -879,7 +879,12 @@ function validationContext(item: any) {
       statRules: catalog.value?.meta?.statRules,
     }
   }
-  if (resource.value === "teammate-buffs") return { ...skillContext, teammates: catalog.value?.combatBuffs?.teammates ?? [], currentBuffId: originalIdentity.value.id || undefined }
+  if (resource.value === "teammate-buffs") return {
+    ...skillContext,
+    teammates: catalog.value?.combatBuffs?.teammates ?? [],
+    currentBuffId: originalIdentity.value.id || undefined,
+    effects: anomalyRecords(),
+  }
   if (resource.value === "boss-buffs") return {
     ...skillContext,
     bosses: catalog.value?.bosses?.bosses ?? [],

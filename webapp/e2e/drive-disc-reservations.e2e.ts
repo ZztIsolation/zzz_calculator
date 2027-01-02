@@ -218,6 +218,12 @@ test("exclusion UI supports effective states and both confirmed conversions", as
   const publicDisc = preset.locator('.disc-slot-card[data-slot="3"]')
   const autoExcludedDisc = preset.locator('.disc-slot-card[data-slot="2"]')
 
+  const actions = publicDisc.locator(".disc-slot-card-actions button")
+  await expect(actions).toHaveCount(2)
+  for (const action of await actions.all()) {
+    await expect(action).toHaveCSS("width", "32px")
+    await expect(action).toHaveCSS("height", "32px")
+  }
   await expect(autoExcludedDisc).toHaveAttribute("data-usage-state", "excluded-by-reservation")
   await expect(autoExcludedDisc.locator(".disc-exclusion-button")).toBeDisabled()
 

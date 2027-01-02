@@ -1,4 +1,5 @@
-import { isValidWorkerRunId, isWorkerRequest, type CalculationRequest, type WorkerJob, type WorkerOutgoingMessage } from "./optimizerProtocol"
+import { isValidWorkerRunId, isWorkerRequest, type WorkerJob, type WorkerOutgoingMessage } from "./optimizerProtocol"
+import type { ReceivedCalculation } from "./optimizerProtocolTypes"
 import { createDriveDiscOptimizerRuntime } from "@core/driveDiscOptimizer-core.js"
 
 const browserOptimizerRuntime = createDriveDiscOptimizerRuntime({
@@ -18,7 +19,7 @@ function post<K extends WorkerOutgoingMessage["type"]>(type: K, payload: ReplyPa
   })
 }
 
-function normalizeWorkerInput(input: CalculationRequest = {}) {
+function normalizeWorkerInput(input: ReceivedCalculation = {}) {
   // Only the Node scheduler can restrict a search to an internal task or shard.
   const { _optimizerTask, _optimizerShard, _optimizerFourPieceBranch,
     _globalCutoffScore, _globalCutoffRankingValues, ...request } = input

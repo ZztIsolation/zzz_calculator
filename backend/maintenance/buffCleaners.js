@@ -1,3 +1,4 @@
+import { isLegacySharpOverflowRule } from "../../core/legacySharpOverflow.js"
 import { createHash } from "node:crypto"
 import { fieldBuffModeOption, fieldBuffPhaseName } from "../../core/maintenanceValidation.js"
 import { normalizeEffectRuleTarget } from "../../core/effectRuleTargets.js"
@@ -34,11 +35,7 @@ function cleanOptionalZh(value) {
 // ID allocation belongs to the caller. All cleaners can run against plain records.
 export function maintenanceBuffCleaners(randomId) {
     function cleanEffectRule(effect = {}) {
-        if (["sharpOverflowPerCritRate", "sharpOverflowCap"].includes(String(effect.stat ?? ""))
-            || ["sharpOverflowPerCritRate", "sharpOverflowCap"].includes(String(effect.kind ?? ""))
-            || ["marrow-overflow-rate", "marrow-overflow-cap"].includes(String(effect.id ?? ""))) {
-            return null
-        }
+        if (isLegacySharpOverflowRule(effect)) return null
         const { sourceStat, ...rest } = effect
         const trimmedSourceStat = String(sourceStat ?? "").trim()
         const next = normalizeEffectRuleTarget({

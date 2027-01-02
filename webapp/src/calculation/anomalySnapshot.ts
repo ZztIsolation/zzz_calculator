@@ -1,3 +1,4 @@
+// 已保存的异常快照和队友默认值沿用原来的短标识，不能改用优化榜单的比较格式。
 export function configFingerprint(value: unknown): string {
   const text = JSON.stringify(value ?? {})
   let hash = 2166136261

@@ -1,19 +1,10 @@
+import { DAMAGE_ELEMENT_SHORT_LABELS } from "./combatDefinitions.js"
 import {
     DAMAGE_ELEMENTS,
     ELEMENT_RES_IGNORE_STAT_BY_ELEMENT,
     ELEMENT_RES_REDUCTION_STAT_BY_ELEMENT,
 } from "./effectRuleTargets.js"
 import { skillTypeForMove } from "./skillTargets.js"
-
-const DAMAGE_ELEMENT_SHORT_LABELS = Object.freeze({
-    physical: "物理",
-    fire: "火",
-    ice: "冰",
-    electric: "电",
-    ether: "以太",
-    wind: "风",
-    lumiflux: "流明",
-})
 
 export const CUSTOM_BUFF_GROUPS = Object.freeze([
     Object.freeze({ key: "panel", label: "基础面板" }),

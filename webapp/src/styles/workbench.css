@@ -224,3 +224,17 @@
   font-size: 12px;
   line-height: 1.35;
 }
+
+.workbench-inline-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--app-red-line);
+  border-radius: 7px;
+  background: var(--app-red-soft);
+  color: var(--app-red-strong);
+  font-size: 12px;
+}

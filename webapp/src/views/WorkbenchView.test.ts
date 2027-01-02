@@ -1,12 +1,13 @@
-import { useCustomPanelStore } from "@/stores/custom-panel"
-import { setWorkbenchMode } from "@runtime/workbench-mode"
-import { existsSync, readFileSync, readdirSync } from "node:fs"
+import { cachedRanking, RESULTS_KEY, storeRankings } from "@/test/optimizerResults"
 import { fileURLToPath } from "node:url"
 import path from "node:path"
+import { buildMeta, loadCalculatorContext } from "../../../backend/calculator.js"
+import { useCustomPanelStore } from "@/stores/custom-panel"
+import { setWorkbenchMode } from "@runtime/workbench-mode"
 import { flushPromises, mount } from "@vue/test-utils"
 import { createPinia, setActivePinia } from "pinia"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { defineComponent, h, nextTick } from "vue"
+import { defineComponent, h, isReadonly, markRaw, nextTick } from "vue"
 import { readTeammateSources } from "@runtime/enka-teammate-sources"
 import { useAccountStore } from "@/stores/account"
 import { useBuildStore } from "@/stores/build"
@@ -65,6 +66,35 @@ vi.mock("@/components/CalculationConfigModal.vue", () => ({
   }),
 }))
 
+vi.mock("@/components/BuffPickerModal.vue", () => ({
+  __esModule: true,
+  default: defineComponent({
+    name: "BuffPickerModal",
+    props: ["show", "scope", "allowedCategories", "includeSkillsTab", "coreSkillLevel", "potentialLevel"],
+    emits: ["update:show"],
+    setup: () => () => null,
+  }),
+}))
+
+vi.mock("@/components/workbench/OptimizerSetChoiceModal.vue", () => ({
+  __esModule: true,
+  default: defineComponent({
+    name: "OptimizerSetChoiceModal",
+    props: { show: Boolean, initialIds: Array, requireSelection: Boolean },
+    emits: ["apply", "update:show"],
+    setup: () => () => null,
+  }),
+}))
+
+vi.mock("@/components/OptimizerComparisonModal.vue", () => ({
+  __esModule: true,
+  default: defineComponent({
+    name: "OptimizerComparisonModal",
+    props: ["show", "selectedRank", "schemes"],
+    setup: () => () => null,
+  }),
+}))
+
 vi.mock("@/components/OptimizerConfigModal.vue", () => {
   optimizerConfigImportState.attempts += 1
   if (optimizerConfigImportState.shouldFailNext) {
@@ -75,7 +105,7 @@ vi.mock("@/components/OptimizerConfigModal.vue", () => {
     __esModule: true,
     default: defineComponent({
       name: "OptimizerConfigModal",
-      props: ["show"],
+      props: ["show", "agent", "currentPanel", "minimumExtras"],
       emits: ["update:show", "save"],
       setup(props) {
         return () => (props.show ? h("div", { "data-testid": "stub-optimizer-config-modal" }) : null)
@@ -86,635 +116,6 @@ vi.mock("@/components/OptimizerConfigModal.vue", () => {
 
 import LuminescenceParameterFields from "@/components/LuminescenceParameterFields.vue"
 import WorkbenchView from "@/views/WorkbenchView.vue"
-
-const viewPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "WorkbenchView.vue")
-const viewDir = path.dirname(fileURLToPath(import.meta.url))
-const workbenchComponentDir = path.resolve(viewDir, "../components/workbench")
-const viewSource = readFileSync(viewPath, "utf8").replace(/\r\n/g, "\n")
-const source = [
-  viewSource,
-  ...readdirSync(workbenchComponentDir).filter(file => file.endsWith(".vue")).sort().map(file => readFileSync(path.join(workbenchComponentDir, file), "utf8")),
-  readFileSync(path.resolve(viewDir, "../styles/workbench.css"), "utf8"),
-  readFileSync(path.resolve(viewDir, "../styles/workbench-view.css"), "utf8"),
-].join("\n")
-const componentDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../components")
-const slotCardSource = readFileSync(path.join(componentDir, "DriveDiscSlotCard.vue"), "utf8")
-const pickerSource = readFileSync(path.join(componentDir, "DriveDiscPickerModal.vue"), "utf8")
-
-describe("WorkbenchView optimizer progress", () => {
-  it("uses the start button as the only optimizer entrypoint with precheck delegation", () => {
-    expect(source).not.toContain("任务规模预估")
-    expect(source).not.toContain("previewOptimization")
-    expect(source).toContain("@click=\"handleStartOptimizationClick\"")
-    expect(source).toContain("async function runOptimization")
-  })
-
-  it("renders optimizer progress inside the fixed-height status slot while busy", () => {
-    expect(source).toContain('data-testid="optimizer-status-slot"')
-    expect(source).toContain('v-if="optimizerStore.isBusy"')
-    expect(source).toContain("const optimizerProgressVisible = computed")
-    expect(source).not.toContain(':data-active="optimizerProgress ? \'true\' : \'false\'"')
-  })
-
-  it("keeps the optimizer progress summary focused on state, percent, and elapsed time", () => {
-    expect(source).toContain("optimizerProgressPercent")
-    expect(source).toContain("optimizerElapsed")
-    expect(source).toContain("optimizerUiStatus")
-    expect(source).toContain("optimizerStatusSummary")
-    expect(source).toContain("optimizerProgressPrimaryText")
-    expect(source).toContain("optimizerProgressIndeterminate")
-    expect(source).toContain("'is-indeterminate': optimizerProgressIndeterminate")
-    expect(source).toContain('role="progressbar"')
-    expect(source).toContain(':aria-valuenow="optimizerProgressIndeterminate ? undefined : Math.round(optimizerProgressPercent)"')
-  })
-
-  it("keeps internal algorithms and legacy trigger modes out of the workbench", () => {
-    expect(source).not.toContain("optimizerAlgorithmOptions")
-    expect(source).not.toContain("heuristic-potential")
-    expect(source).not.toContain("optimizerResultKindText")
-    expect(source).not.toContain("4件套 Buff：手动")
-  })
-
-  it("exposes a clickable summary and persistent condition entry beside the primary button", () => {
-    expect(source).toContain('data-testid="optimizer-condition-summary"')
-    expect(source).toContain("minimumSummary(optimizerStore.minimums)")
-    expect(source).toContain("optimizerConditions.title")
-    expect(source).not.toContain("主词条限制 $")
-    expect(source).not.toContain('`算法：${optimizerAlgorithmOptions.find')
-    expect(source).not.toContain('`4件套 Buff：${optimizerStore.fourPieceBuffMode')
-    expect(source).not.toContain('"未限定主词条"')
-    expect(source).not.toContain('"未限定最小值"')
-  })
-
-  it("does not expose optimizer implementation diagnostics in the workbench", () => {
-    for (const symbol of [
-      "optimizerRunMeta",
-      "optimizerRunNote",
-      "optimizerDetailChips",
-      "optimizerRate",
-      "optimizerHasFreeTwoPieceMetrics",
-      "optimizerSetMetricChips",
-      "candidateChipTexts",
-      "algorithmProgressText",
-      "candidateText",
-      "prunedBySuperBound",
-      "scoredCombinationCount",
-      "boundChecksPerSecond",
-      "freeTwoPieceAutoSetCount",
-      "freeFourTwoPlanCount",
-      "freeFourTwoCombinationCount",
-      "freeSixPiecePlanCount",
-      "freeSixPieceCombinationCount",
-      "candidateCountsBySlot",
-    ]) {
-      expect(source).not.toContain(symbol)
-    }
-    for (const text of [
-      "内核 dense",
-      "内核 map",
-      "真实评分",
-      "上界速度",
-      "自动套装",
-      "4+2 计划",
-      "4+2 组合",
-      "六件计划",
-      "六件组合",
-      "候选 1号位",
-    ]) {
-      expect(source).not.toContain(text)
-    }
-  })
-
-  it("places optimizer controls above the drive-disc scheme and keeps save actions in the scheme panel", () => {
-    const optimizerSectionStart = source.indexOf('class="workbench-card workbench-section optimizer-constraint-panel card-opt-top"')
-    const driveDiscSectionStart = source.indexOf('class="workbench-card workbench-section drive-disc-workbench-panel card-discs"')
-    expect(optimizerSectionStart).toBeGreaterThan(-1)
-    expect(driveDiscSectionStart).toBeGreaterThan(optimizerSectionStart)
-    const optimizerSection = source.slice(optimizerSectionStart, source.indexOf("</section>", optimizerSectionStart))
-    expect(optimizerSection).not.toContain("openSaveOptimizedLoadout")
-    expect(optimizerSection).not.toContain("存为套装")
-    expect(source).toContain('@click="openSaveCurrentLoadout"')
-    expect(source).toContain("存为套装")
-  })
-
-  it("offers only single-worker browser algorithms and hides pool metrics", () => {
-    expect(source).not.toContain("精确搜索（并行）")
-    expect(source).not.toContain('value: "exact-super-bound-parallel"')
-    expect(source).not.toContain("并行 x${optimizerMetrics.value.workerCount}")
-    expect(source).not.toContain("optimizerMetrics.value?.parallelTaskCount")
-  })
-
-  it("describes an empty two-piece restriction as automatic complete-set matching", () => {
-    expect(source).toContain('"自动匹配任意 2 件套"')
-    expect(source).not.toContain('"未选择额外 2 件套"')
-  })
-
-  it("keeps drive disc substat analysis on the calculation workbench", () => {
-    expect(source).toContain("DriveDiscAnalysisModal")
-    expect(source).toContain("showDriveDiscAnalysis")
-    expect(source).toContain("driveDiscAnalysisInput")
-    expect(source).toContain("词条分析")
-    expect(source).toContain('class="drive-disc-analysis-btn" size="small" data-testid="open-drive-disc-analysis"')
-    expect(source).not.toContain("driveDiscAnalysisSourceLabel")
-  })
-
-  it("uses the team anomaly score label while accepting legacy Luminescence results", () => {
-    expect(source).toContain('["luminescenceTeamScore", "luminescenceScore"]')
-    expect(source).toContain("队伍异常评分")
-    expect(source).not.toContain("耀变评分白盒")
-    expect(source).toContain("currentLuminescenceDamageMultiplier")
-    expect(source).toContain("currentTeamAnomalyDamageMultiplier")
-    expect(source).toContain("luminescenceDamageMultiplier: currentLuminescenceDamageMultiplier")
-    expect(source).toContain("teamAnomalyDamageMultiplier: currentTeamAnomalyDamageMultiplier")
-  })
-
-  it("edits Luminescence team parameters inline inside Step 4 while hiding the redundant default-scheme row and prioritizing missing params on optimize", () => {
-    expect(source).toContain('import LuminescenceParameterFields from "@/components/LuminescenceParameterFields.vue"')
-    expect(source).toContain('import { resolveLuminescenceParameters } from "@/utils/luminescenceParameters"')
-    expect(source).toContain("const activeLuminescenceEvent = computed")
-    expect(source).toContain("const isPureLuminescenceMode = computed")
-    expect(source).toContain("resolveLuminescenceParameters(activeLuminescenceEvent.value)")
-    expect(source).toContain('data-layout-surface="calculation-summary"')
-    expect(source).toContain('v-if="!isPureLuminescenceMode"')
-    expect(source).toContain('data-testid="luminescence-summary-row"')
-    expect(source).toContain('class="battle-row battle-row--luminescence"')
-    expect(source).toContain('data-testid="luminescence-param-modal"')
-    expect(source).toContain('variant="compact"')
-    expect(source).toContain("共 {{ damageEventSummary.length }} 项事件")
-    expect(source).not.toContain('data-testid="open-luminescence-modal"')
-  })
-
-  it("keeps Step 4 compact without inline expansion and locks calculation inputs while optimizing", () => {
-    expect(source).toContain('class="battle-row"')
-    expect(source).not.toContain("calculation-event-summary-toggle")
-    expect(source).toContain('data-testid="open-calculation-config"')
-    expect(source).toContain("请先填写有效的队友初始攻击力和耀变伤害占比。")
-  })
-
-  it("does not invent or persist a measured-reference build", () => {
-    expect(source).not.toContain('"referenceAnomalyProficiency"')
-    expect(source).not.toContain('"referenceLuminescenceDamageMultiplier"')
-    expect(source).not.toContain("patch.referenceAnomalyProficiency")
-    expect(source).not.toContain("patch.referenceLuminescenceDamageMultiplier")
-  })
-
-  it("splits buff counts across character, team, and environment cards without counting own W-Engine team buffs as teammates", () => {
-    expect(source).toContain("activeBuffIdsForPanel")
-    expect(source).toContain("buildCombatBuffGroups({")
-    expect(source).toContain("const characterBuffCount = computed")
-    expect(source).toContain("const teamTotalBuffCount = computed")
-    expect(source).toContain("const envTotalBuffCount = computed")
-    expect(source).toContain("const hasAnyTeammateConfig = computed")
-    expect(source).toContain("const customAddedBuffCount = computed")
-    expect(source).toContain('buff?.sourceKind === "custom"')
-  })
-
-  it("scopes BuffPickerModal to character, team, or environment and runs legacy teammate reset only after read-only pre-check confirmation on team scope", () => {
-    expect(source).toContain('buildStore.needsLegacyTeammateReset(catalogStore.meta)')
-    expect(source).toContain('data-testid="legacy-teammate-reset-modal"')
-    expect(source).toContain('scope === "team" && Boolean(options?.confirmedLegacyReset)\n      ? await buildStore.prepareBuffPicker(catalogStore.meta)\n      : false')
-    expect(source).toContain('data-testid="open-character-config"')
-    expect(source).toContain('data-testid="open-buff-picker"')
-    expect(source).toContain('data-testid="open-env-buff-picker"')
-    expect(source).toContain(':allowed-categories="buffPickerAllowedCategories"')
-    expect(source).toContain(':include-skills-tab="buffPickerIncludeSkillsTab"')
-    expect(source).toContain(':skill-level-controls="skillLevelControls"')
-    expect(source).toContain(':next-step-label="buffPickerNextStepLabel"')
-    expect(source).toContain(':advance-next="advanceFromBuffPicker"')
-    expect(source).toContain(':target-config="buildStore.targetConfig"')
-    expect(source).toContain(':save-handler="saveCalculationAndTargetConfig"')
-  })
-
-  it("merges damage and optimizer into one three-column modular card workbench", () => {
-    expect(source).not.toContain("<NTabs")
-    expect(source).not.toContain("NTabPane")
-    expect(source).toContain("workbench-merged-grid")
-    expect(source).toContain("workbench-left")
-    expect(source).toContain("workbench-center")
-    expect(source).toContain("workbench-right")
-    expect(source.match(/class="[^"]*workbench-column/g)).toHaveLength(3)
-    expect(source.match(/class="[^"]*workbench-card/g)?.length ?? 0).toBeGreaterThanOrEqual(8)
-    expect(source).toContain("workbench-section")
-    expect(source).toContain("DamageWhiteBox")
-    expect(source).toContain("PanelStatTable")
-    expect(source.match(/<PanelStatTable/g)).toHaveLength(1)
-    expect(source.match(/:important-stats="selectedAgent\?\.importantPanelStats"/g)).toHaveLength(1)
-    expect(source).toContain(':in-combat-panel="activeInCombatPanel"')
-    expect(source).toContain("damage-panel-compare")
-    expect(source).not.toContain("damage-panel-grid")
-  })
-
-  it("moves 5 skill levels and quick presets into the character configuration modal", () => {
-    const buffsSubdir = path.join(workbenchComponentDir, "buffs")
-    const buffPickerSource = [
-      readFileSync(path.join(componentDir, "BuffPickerModal.vue"), "utf8"),
-      ...(existsSync(buffsSubdir)
-        ? readdirSync(buffsSubdir).filter(file => file.endsWith(".vue")).sort().map(file => readFileSync(path.join(buffsSubdir, file), "utf8"))
-        : []),
-    ].join("\n")
-    expect(source).toContain("skillLevelsSummaryText")
-    expect(buffPickerSource).toContain('data-testid="skill-level-preset-12"')
-    expect(buffPickerSource).toContain('data-testid="skill-level-preset-max"')
-    expect(source).not.toContain('data-layout-surface="skill-level-fields"')
-  })
-
-  it("orders the right column as damage summary, panel, then white box", () => {
-    const summaryStart = source.indexOf("<DamageSummaryBar")
-    const panelStart = source.indexOf('<section class="workbench-section damage-panel-card">')
-    const whiteBoxStart = source.indexOf('<section class="workbench-card workbench-section workbench-whitebox-section">')
-
-    expect(summaryStart).toBeGreaterThan(-1)
-    expect(panelStart).toBeGreaterThan(summaryStart)
-    expect(whiteBoxStart).toBeGreaterThan(panelStart)
-    expect(source).toContain(".workbench-summary-section + .workbench-section")
-  })
-
-  it("prevents long calculation labels from widening the left workbench column", () => {
-    expect(source).toContain(".workbench-left .section-band {")
-    expect(source).toContain("grid-template-columns: minmax(0, 1fr);")
-    expect(source).toContain(".workbench-left > *,")
-    expect(source).toContain(".battle-row-copy strong {")
-    expect(source).toContain("text-overflow: ellipsis;")
-  })
-
-  it("passes the rupture sheer-force flag to the panel comparison table", () => {
-    expect(source.match(/:include-sheer-force=\"selectedAgent\?\.specialty === 'rupture'\"/g)).toHaveLength(1)
-  })
-
-  it("splits event management from optimizer configuration", () => {
-    expect(source).toContain("showCalculationConfig")
-    expect(source).toContain("showOptimizerConfig")
-    expect(source).toContain("OptimizerConfigModal")
-    expect(source).toContain("showOptimizerConfig = true")
-    expect(source).toContain("优化条件")
-    expect(source).toContain("@save=\"saveCalculationConfig\"")
-    expect(source).toContain("@save=\"saveOptimizerConfig\"")
-    expect(source).not.toContain("@save-optimizer")
-  })
-
-  it("passes role, saved extra fields and current panel to the optimizer editor", () => {
-    expect(source).toContain(':agent="selectedAgent"')
-    expect(source).toContain(':minimum-extras="optimizerStore.minimumExtras"')
-    expect(source).toContain(':current-panel="activeOutOfCombat?.panel"')
-  })
-
-  it("wires the 4-step left cards, empty-team one-time confirmation, and always-prominent start CTA", () => {
-    expect(source).not.toContain("<WorkbenchGuideBar")
-    expect(source).not.toContain("<WorkbenchPrecheckModal")
-    expect(source).toContain('data-testid="empty-team-confirm-modal"')
-    expect(source).not.toContain("workbench-agent-hero-frame")
-    expect(source).toContain(':imported-agent-ids="importedAgentIds"')
-    expect(source).toContain('data-testid="open-character-config"')
-    expect(source).toContain("技能与增益")
-    expect(source).toContain('data-testid="open-buff-picker"')
-    expect(source).toContain("配置队友与装备增益")
-    expect(source).toContain('data-testid="workbench-team-wengine-pill"')
-    expect(source).toContain('data-testid="workbench-team-disc-pill"')
-    expect(source).toContain('data-testid="open-env-buff-picker"')
-    expect(source).toContain('data-testid="open-calculation-config"')
-    expect(source).toContain("配置技能循环与目标")
-    expect(source).toContain('data-testid="open-enemy-target-modal"')
-    expect(source).toContain("Boss 设置")
-    expect(source).toContain('data-testid="open-optimizer-config"')
-    expect(source).toContain("优化条件")
-    expect(source).toContain('data-testid="disc-restriction-help"')
-  })
-
-  it("places the prominent optimization CTA beside conditions, swaps to high-contrast cancel, and decouples rerun label from dismissed notices", () => {
-    expect(source).toContain('class="opt-cta-cell"')
-    expect(source).toContain('class="optimizer-action-button optimizer-action-button--start"')
-    expect(source).toContain("optimizer-action-button--cancel")
-    expect(source).toContain("取消优化")
-    expect(source).toContain("重新优化")
-    expect(source).toContain("expiredNoticeDismissed")
-    expect(source).toContain("countVisibleSetChips")
-    expect(source).toContain("var(--app-cta-ready-bg)")
-    expect(source).toContain("var(--app-cta-ready-icon)")
-    expect(source).toContain("optimizer-cta-disc-icon")
-    expect(source).toContain("var(--app-red-soft)")
-    expect(source).toContain("var(--app-red-strong)")
-    expect(source).toContain("height: calc(40px + 0.125 * var(--wb-breath));")
-    expect(source).toContain("font-size: 14px;")
-    expect(source).toContain("font-weight: 600;")
-    expect(source).toContain("@media (prefers-reduced-motion: reduce)")
-  })
-
-  it("suppresses naive-ui border overlays on custom action buttons", () => {
-    for (const family of [".optimizer-action-button", ".workbench-action-button"]) {
-      for (const overlay of ["border", "state-border"]) {
-        const selector = `${family.replace(".", "\\.")} :deep\\(\\.n-button__${overlay}\\)`
-        expect(source).toMatch(new RegExp(`${selector}[^{}]*\\{[^}]*display: none;`))
-      }
-    }
-  })
-
-  it("uses one rich selector for each selected agent and w-engine", () => {
-    expect(source).not.toContain("selection-summary")
-    expect(source).toContain("<AgentSelect")
-    expect(source).toContain("<WEngineSelect")
-    expect(source).toContain(':items="catalogStore.displayAgents"')
-    expect(source).toContain(':items="catalogStore.displayWEngines"')
-    expect(source).toContain(':agent="selectedAgent"')
-    expect(source).toContain('aria-label="选择角色"')
-    expect(source).toContain('aria-label="选择音擎"')
-  })
-
-  it("packs the agent selector and level controls into a denser profile grid", () => {
-    expect(source).toContain("workbench-agent-hero")
-    expect(source).toContain(".workbench-left .build-profile-grid {")
-    expect(source).toContain("grid-template-columns: repeat(3, minmax(0, 1fr));")
-    expect(source).toContain(".workbench-left .build-profile-grid .compact-field-wide")
-    expect(source).toContain("min-height: 28px;")
-  })
-
-  it("keeps workbench borders scoped to modular cards across the three columns", () => {
-    expect(source).toContain(".workbench-column {")
-    expect(source).toContain(".workbench-card {")
-    expect(source).toContain(".workbench-section + .workbench-section")
-    expect(source).toContain(".workbench-card .metric:not(.layer-metric)")
-    expect(source).toContain(".workbench-summary-section")
-    expect(source).not.toContain('class="panel optimizer-constraint-panel"')
-    expect(source).not.toContain('class="panel drive-disc-workbench-panel"')
-  })
-
-  it("passes the selected core skill level into the Buff picker", () => {
-    expect(source).toContain(':core-skill-level="String(buildStore.coreSkillLevel)"')
-  })
-
-  it("shows the resolved admin default calculation name in the settings summary", () => {
-    expect(source).toContain("const calculationModeLabel = computed")
-    expect(source).toContain("selectedAgent.value?.defaultCalculationConfig,")
-    expect(source).toContain("buildStore.potentialLevel,")
-    expect(source).toContain("`默认方案 · ${name}`")
-    expect(source).toContain("<strong>{{ calculationModeLabel }}</strong>")
-    expect(source).not.toContain("<dd>{{ damageModeLabel(buildStore.damageConfig.mode) }}</dd>")
-  })
-
-  it("shows potential controls only for agents with a potential vision and wires the level everywhere", () => {
-    expect(source).toContain('v-if="selectedAgent?.potentialVision"')
-    expect(source).toContain('aria-label="潜能影像"')
-    expect(source).toContain('label: level === 0 ? "P0 · 关闭 / 未激发" : `P${level}`')
-    expect(source).toContain("buildStore.setPotentialLevel")
-    expect(source).toContain("potentialLevel: buildStore.potentialLevel")
-    expect(source.match(/:potential-level="buildStore\.potentialLevel"/g)).toHaveLength(2)
-    expect(source).toContain("build-profile-grid--potential")
-  })
-
-  it("loads optimizer constraints from the selected agent", () => {
-    expect(source).toContain("optimizerStore.initialize(")
-    expect(source).toContain("catalogStore.displayAgents.find((item: any) => item.id === buildStore.agentId)")
-    expect(source).toContain("optimizerStore.loadAgentSettings")
-    expect(source).not.toContain("optimizerStore.applyAgentPreferredDriveDiscSet")
-    expect(source).toContain("@update:value=\"value => selectAgent(String(value))\"")
-  })
-
-  it("uses display collections for every workbench catalog picker", () => {
-    expect(source).toContain(':items="catalogStore.displayAgents"')
-    expect(source).toContain("catalogStore.displayWEngines.find")
-    expect(source).toContain("[...catalogStore.displayDriveDiscSets]")
-    expect(source).toContain(':drive-disc-sets="catalogStore.displayDriveDiscSets"')
-    expect(source).toContain("catalogStore.displayAgentSkills.find")
-  })
-
-  it("prevents optimization when a required display collection is empty", () => {
-    expect(source).toContain("const canRunOptimization = computed")
-    expect(source).toContain("if (!canRunOptimization.value)")
-    expect(source).toContain(':disabled="!canTriggerOptimization"')
-    expect(source).toContain("当前没有可用于优化的可见角色、音擎或驱动盘套装")
-    expect(source).toContain("&& optimizerStore.fourPieceSetIds.length")
-    // 弹窗内部用 require-selection + 草稿是否变化控制“应用限制”，细节见 OptimizerSetChoiceModal.test.ts
-    expect(source).toContain("require-selection")
-    expect(source).toContain(':initial-ids="fourPieceSetModalInitialIds"')
-    expect(source).toContain('@apply="applyFourPieceSetModalSelection"')
-    expect(source).not.toContain('optimizerStore.setFourPieceSets([catalogStore.displayDriveDiscSets[0]?.id ?? ""].filter(Boolean))')
-  })
-
-  it("applies the currently saved matching four-piece runtime to every drive-disc mode", () => {
-    expect(source).toContain("selectedDriveDiscRuntimeInputs")
-    expect(source).toContain("activeDriveDisc4pcRuntimeInputs")
-    expect(source).toContain("optimizerStore.settings")
-    expect(source).not.toContain("selectedOptimizedRuntimeInputs")
-    expect(source).toContain("selectedBuildOptions.value")
-    expect(source).toContain("driveDiscRuntimeInputs: selectedDriveDiscRuntimeInputs.value")
-  })
-
-  it("keeps two-piece and four-piece limits in drafts until explicitly applied", () => {
-    expect(source).toContain("fourPieceSetModalInitialIds.value = [...optimizerStore.fourPieceSetIds]")
-    expect(source).toContain("optimizerStore.setFourPieceSets(ids, buildStore.agentId)")
-    expect(source).toContain("twoPieceSetModalInitialIds.value = [...optimizerStore.twoPieceSetIds]")
-    expect(source).toContain("optimizerStore.setTwoPieceSetIds(ids, buildStore.agentId)")
-    expect(source).toContain('@apply="applyFourPieceSetModalSelection"')
-    expect(source).toContain('@apply="applyTwoPieceSetModalSelection"')
-  })
-})
-
-describe("WorkbenchView drive disc loadout isolation", () => {
-  it("uses the current agent loadouts for options, selection, scoring, and calculation", () => {
-    expect(source).toContain("inventoryStore.loadoutsForAgent(buildStore.agentId)")
-    expect(source).toContain("currentAgentLoadouts.value")
-    expect(source).toContain("loadoutId: selectedLoadout.value?.id ?? \"\"")
-    expect(source).toContain("agentId: buildStore.agentId")
-    expect(source).toContain(":value=\"selectedLoadout?.id ?? ''\"")
-    expect(source).toContain("hasMismatchedLoadoutSelection")
-    expect(source).toContain("当前保存的套装不属于该角色，请重新选择该角色的套装。")
-    expect(source).not.toContain("inventoryStore.loadouts.find((item: any) => item.id === buildStore.selectedLoadoutId)")
-    expect(source).not.toContain("...inventoryStore.loadouts.map((item: any)")
-  })
-})
-
-describe("WorkbenchView optimizer result details", () => {
-  it("uses an immediate top-ten slider selector instead of a rank dropdown", () => {
-    expect(source).toContain("OPTIMIZED_RESULT_LIMIT = 10")
-    expect(source).toContain("topOptimizedResultSchemes")
-    expect(source).toContain("OptimizerResultSelector")
-    expect(source).toContain(':model-value="buildStore.selectedOptimizedRank"')
-    expect(source).toContain('@update:model-value="buildStore.selectOptimizedRank"')
-    expect(source).toContain("buildStore.selectedOptimizedRank")
-    expect(source).not.toContain("optimizer-result-rank-select")
-    expect(source).not.toContain("showOptimizedApplyConfirm")
-    expect(source).not.toContain("applySelectedOptimizerResult")
-    expect(source).not.toContain("optimizerStore.results.slice(0, 10)")
-  })
-
-  it("renders every optimizer result slot with full drive disc attributes", () => {
-    const saveDraft = readFileSync(path.join(workbenchComponentDir, "useSaveLoadout.ts"), "utf8")
-    expect(saveDraft).toContain("OPTIMIZER_RESULT_SLOTS = [1, 2, 3, 4, 5, 6]")
-    expect(source).toContain("selectedDriveDiscRows")
-    expect(source).toContain("<DriveDiscSlotCard")
-    expect(source).toContain('stat-layout="vertical"')
-    expect(source).toContain(':show-reservation="reservationUiEnabled"')
-    expect(source).toContain(':reservation-action="reservationUiEnabled && inventoryReady && !provisionalScheme"')
-    expect(source).toContain(':differs-from-manual="row.differsFromManual"')
-    expect(source).toContain(':manual-difference-label="row.manualDifferenceLabel"')
-    expect(source).toContain('const compareManual = buildStore.discMode !== "manual" && resolvedManualIdBySlot.size > 0')
-    expect(source).toContain('manualId ? "与当前自选不一致" : "当前自选此号位为空"')
-    expect(source).not.toContain('<template v-if="reservationUiEnabled">')
-  })
-
-  it("uses the substat-first 4A inline strip with optimal ratio and no duplicated raw score", () => {
-    expect(source).toContain("const currentDriveDiscScore = computed<number | null>")
-    expect(source).toContain("const optimizerReferenceScore = computed<number | null>")
-    expect(source).toContain(':reference-score="optimizerReferenceScore"')
-    expect(source).toContain("const showDriveDiscComparisonPercentage = computed")
-    expect(source).toContain("countEffectiveDriveDiscSubstats")
-    expect(source).toContain("const selectedAgentImportantSubStats = computed")
-    expect(source).toContain("const effectiveDriveDiscSubstats = computed")
-    expect(source).toContain(':effective-substat-counts="effectiveDriveDiscSubstats"')
-    expect(source).toContain(':show-rank="false"')
-    expect(source).toContain(':show-controls="false"')
-    expect(source).toContain(':show-score="false"')
-    expect(source).toContain(':show-percentage="showDriveDiscComparisonPercentage"')
-    expect(source).not.toContain("panelSummaryText")
-  })
-
-  it("labels optimized results with the actual set composition summary", () => {
-    expect(source).toContain("selectedOptimizedScheme.value?.fourPieceSetId")
-    expect(source).toContain("equippedSetCompositionText")
-    expect(source).toContain('class="actual-4pc-pill actual-set-composition-pill"')
-  })
-
-  it("gates one-disc reservation controls without exposing batch reservation actions", () => {
-    expect(source).toContain("reservationUiEnabled")
-    expect(source).toContain("toggleSchemeDiscReservation")
-    expect(source).toContain("applySchemeDiscReservation")
-    expect(source).toContain("schemeReservationConflicts")
-    expect(source).toContain('target-agent-id="buildStore.agentId"')
-    expect(source).toContain("reservation-action")
-    expect(source).toContain('@toggle-reservation="toggleSchemeDiscReservation"')
-    expect(source).toContain("转移并锁定")
-    expect(source).toContain("inventoryById.get(String(disc.id))")
-    expect(slotCardSource).toContain("disc-reservation-button")
-    expect(slotCardSource).toContain("toggleReservation")
-    expect(pickerSource).toContain("showReservation")
-    expect(source).not.toContain("保存并锁定")
-    expect(source).not.toContain("转移并锁定整套")
-  })
-
-  it("gates role exclusions separately and keeps results visible when restrictions change", () => {
-    expect(source).toContain("driveDiscExclusionsUiEnabled")
-    expect(source).toContain("toggleSchemeDiscExclusion")
-    expect(source).toContain('@toggle-exclusion="toggleSchemeDiscExclusion"')
-    expect(source).toContain("解除锁定并排除")
-    expect(source).toContain("取消排除并锁定")
-    expect(source).toContain("驱动盘使用限制已更新，需重新优化")
-    expect(source).toContain("当前结果仍可查看和计算")
-    expect(source).toContain("锁定：")
-    expect(source).toContain("排除：")
-    expect(source).toContain("restriction-hint-button-lock")
-    expect(source).toContain("restriction-hint-button-exclusion")
-    expect(source).toContain("<LockKeyhole")
-    expect(source).toContain("<Ban")
-    expect(slotCardSource).toContain("disc-exclusion-button")
-    expect(pickerSource).toContain("excluded-explicit")
-  })
-
-  it("uses a modal picker and current-scheme save for manual drive discs", () => {
-    expect(source).toContain("showManualDiscPicker")
-    expect(viewSource).toContain("<DriveDiscPickerModal")
-    expect(viewSource).toContain(':show-reservation="reservationUiEnabled"')
-    expect(viewSource).not.toMatch(/<DriveDiscPickerModal[\s\S]*?v-if="reservationUiEnabled"/)
-    expect(pickerSource).toContain("manual-disc-option-list")
-    expect(pickerSource).toContain("setFilterOptions")
-    expect(pickerSource).toContain("mainStatOptions")
-    expect(pickerSource).toContain("search")
-    expect(source).toContain("clearManualDriveDiscSlot")
-    expect(source).not.toContain("disc-slot-picker")
-    expect(source).not.toContain("discOptions(row.slot)")
-  })
-
-  it("uses an icon-rich multi-select for manual drive disc sets", () => {
-    expect(pickerSource).toContain("const setFilterIds = ref<string[]>([])")
-    expect(pickerSource).toContain("for (const disc of props.discs)")
-    expect(pickerSource).toContain(':render-label="renderSetLabel"')
-    expect(pickerSource).toContain('max-tag-count="responsive"')
-    expect(pickerSource).toContain("multiple")
-    expect(pickerSource).toContain('placeholder="请选择套装"')
-    expect(pickerSource).toContain("thumbnailForDriveDiscSet(set)")
-    expect(pickerSource).not.toContain('{ label: "全部套装", value: "" }')
-  })
-
-  it("shares set filters across slots while resetting slot-specific filters", () => {
-    expect(pickerSource).toContain("!setFilterIds.value.length || setFilterIds.value.includes(discSetId)")
-    expect(pickerSource).toContain("setFilterIds.value.filter(id => validIds.has(id))")
-    expect(pickerSource).toMatch(/watch\(\(\) => props\.slot, \(\) => \{\s+mainStatFilter\.value = ""\s+search\.value = ""/)
-  })
-
-  it("formats stored drive disc stats through the shared combat formatter", () => {
-    expect(pickerSource).toContain("storedStatLabel")
-    expect(source).toContain("formatDriveDiscStat")
-  })
-})
-
-describe("WorkbenchView first-screen dedup", () => {
-  it("keeps the drive disc panel subtitle free of the duplicated scheme score line", () => {
-    expect(source).not.toContain("driveDiscAnalysisSourceLabel")
-    expect(source).not.toContain("currentSchemeScoreLabel")
-    expect(source).not.toContain('{{ selectedDriveDiscs.length }} / 6')
-  })
-
-  it("keeps the total score tag out of the panel card header", () => {
-    expect(source).not.toContain("totalDamageLabel")
-  })
-
-  it("renders real equipped set composition cleanly beside the capped result slider", () => {
-    expect(source).toContain("equippedSetCompositionText")
-    expect(source).toContain("actual-set-composition-text")
-    expect(source).toContain("actual-set-composition-pill")
-  })
-})
-
-describe("WorkbenchView drive disc scheme source", () => {
-  it("separates the scheme source segmented control from the action buttons", () => {
-    expect(source).toContain("const driveDiscModeOptions = [")
-    expect(source).toContain('class="drive-disc-source-row"')
-    expect(source).toContain('class="mode-control-slot"')
-    expect(source).toContain("<WorkbenchSegmentedControl")
-    expect(source).toContain(':model-value="buildStore.discMode"')
-    expect(source).toContain('role="radiogroup"')
-    expect(source).toContain('role="radio"')
-    expect(source).toContain("@update:model-value=\"value => inventoryReady && buildStore.setDiscMode(value as any)\"")
-    expect(source).not.toContain("drive-disc-mode-toolbar")
-    expect(source).not.toContain("drive-disc-mode-row")
-  })
-
-  it("keeps the optimized mode disabled until results exist", () => {
-    expect(source).toContain("option.value === 'optimized' && !optimizerStore.resultSchemes.length")
-  })
-
-  it("emphasizes drive disc analysis over save loadout and uses 5A default loadout naming", () => {
-    expect(source).toContain('class="toolbar drive-disc-action-toolbar"')
-    expect(source).toContain("openSaveCurrentLoadout")
-    expect(source).toContain('class="drive-disc-save-btn"')
-    expect(source).toContain('class="drive-disc-analysis-btn" size="small" data-testid="open-drive-disc-analysis"')
-    expect(source).toContain("buildDefaultLoadoutName")
-    expect(source).not.toContain("六槽完整")
-  })
-})
-
-describe("WorkbenchView default drive disc picker", () => {
-  it("delegates manual drive disc picking uniformly to DriveDiscPickerModal with 20 rows and effective-substat sorting", () => {
-    expect(pickerSource).toContain("useDriveDiscPagination(filteredDiscs, 20)")
-    expect(pickerSource).toContain("driveDiscEffectiveRollsById")
-    expect(pickerSource).toContain("sortMode")
-    expect(pickerSource).toContain("canSortByEffective")
-    expect(pickerSource).toContain('aria-label="驱动盘排序方式"')
-    expect(pickerSource).toContain("effectiveRolls")
-    expect(pickerSource).toContain('surface: "manual-drive-disc-picker"')
-  })
-})
-
-describe("WorkbenchView 0-disc warehouse guidance and cross-account guards", () => {
-  it("routes 0-disc guidance directly to /discs and binds explicit ownerId and optimizer context", () => {
-    expect(source).toContain('buildStore.initialize(catalogStore.catalog, catalogStore.meta, { ownerId })')
-    expect(source).toContain('optimizerStore.ensureResultContext(ownerId, buildStore.agentId, catalogFingerprint.value)')
-    expect(source).toContain('data-testid="workbench-goto-discs-btn"')
-    expect(source).toContain("仓库暂无驱动盘 · 前往驱动盘仓库 →")
-    expect(source).toContain('data-testid="workbench-opt-error-goto-discs-btn"')
-    expect(source).toContain('router.push("/discs")')
-    expect(source).not.toContain('router.push("/import")')
-    expect(source).not.toContain('to="/import"')
-  })
-})
 
 describe("WorkbenchView runtime state & persistence guards", () => {
   const dan = (agentsData as any).agents.find((agent: any) => agent.id === "remielle_dan")
@@ -793,7 +194,7 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     })
     vi.spyOn(buildStore, "calculate").mockImplementation(() => {
       buildStore.result = {
-        damage: agent.id === "remielle_dan"
+        damage: buildStore.agentId === "remielle_dan"
           ? { objectiveKind: "luminescenceTeamScore", scoreSuffix: "× k", score: 1234.5, finalDamage: 1234.5, totalFinalDamage: 1234.5, events: [{}] }
           : { totalFinalDamage: 50000, finalDamage: 50000, events: [{}] },
         inCombat: { panel: { atk: 3000 }, activeEffects: [] },
@@ -809,15 +210,12 @@ describe("WorkbenchView runtime state & persistence guards", () => {
         id: "mine", ownerId: "default", agentId: agent.id,
         driveDiscIdsBySlot: Object.fromEntries(discs.map(disc => [disc.partition, disc.id])),
       }]
-      const entry = {
-        calculationSemanticsVersion: 9, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
-        completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
-        catalogFingerprint: catalogStore.optimizerFingerprint,
-        resultSchemes: [{ rank: 1, score: 200, driveDiscs: sampleDiscs("deleted") }, { rank: 2, score: 100, driveDiscs: discs }],
-      }
-      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
-        version: 2, entries: { ["default::" + agent.id]: entry },
-      }))
+      storeRankings({
+        ["default::" + agent.id]: cachedRanking([
+          { rank: 1, score: 200, driveDiscs: sampleDiscs("deleted") },
+          { rank: 2, score: 100, driveDiscs: discs },
+        ], catalogStore.optimizerFingerprint),
+      })
     } else {
       vi.spyOn(optimizerStore, "initialize").mockImplementation(() => { optimizerStore.activeAgentId = buildStore.agentId })
       vi.spyOn(optimizerStore, "loadAgentSettings").mockImplementation(() => { optimizerStore.activeAgentId = buildStore.agentId })
@@ -847,6 +245,33 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     return { wrapper, buildStore, accountStore, catalogStore, inventoryStore, optimizerStore }
   }
 
+  it("prevents profile edits while a local account switch waits for storage", async () => {
+    const { wrapper, accountStore } = await mountWorkbenchWithStores(miyabi)
+    try {
+      const workbench = wrapper.get(".workbench-page-shell")
+      accountStore.operation = "switch"
+      await nextTick()
+      expect(workbench.attributes()).toHaveProperty("inert")
+      accountStore.operation = ""
+      await nextTick()
+      expect(workbench.attributes()).not.toHaveProperty("inert")
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it("passes read-only catalog and calculation data to the result column", async () => {
+    const { wrapper } = await mountWorkbenchWithStores(miyabi)
+    try {
+      const props = wrapper.getComponent({ name: "WorkbenchResultColumn" }).props()
+      expect(isReadonly(props.meta.agents[0])).toBe(true)
+      expect(isReadonly(props.selectedAgent)).toBe(true)
+      expect(isReadonly(props.calculationContext.result.damage)).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it.each([false, true])("loads teammate sources only when needed (default team: %s)", async hasTeam => {
     vi.mocked(readTeammateSources).mockClear()
     const defaultTeammates = hasTeam ? [{ teammateId: "robin", cinemaLevel: 0 }] : []
@@ -871,7 +296,7 @@ describe("WorkbenchView runtime state & persistence guards", () => {
       expect(buildStore.discMode).toBe(mode)
     } finally {
       wrapper.unmount()
-      localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+      localStorage.removeItem(RESULTS_KEY)
     }
   })
 
@@ -904,16 +329,41 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     wrapper.unmount()
   })
 
-  it("returns to manual when no optimized ranks survive", async () => {
+  it("does not reopen a previous agent's exclusion conflict on a late response", async () => {
+    const { wrapper, inventoryStore, buildStore } = await mountWorkbenchWithStores()
+    const { useAppConfigStore } = await import("@/stores/app-config")
+    useAppConfigStore().$patch({ config: { driveDiscReservationsUiEnabled: true, driveDiscExclusionsUiEnabled: true } })
+    try {
+      const disc = { ...sampleDiscs("earlier")[0], reservedForAgentId: buildStore.agentId }
+      inventoryStore.store.driveDiscs = [disc]
+      buildStore.manualDriveDiscIdsBySlot = { "1": disc.id }
+      await nextTick()
+      const exclude = vi.spyOn(inventoryStore, "excludeDiscs").mockResolvedValue({
+        applied: false, conflicts: [{ discId: disc.id, kind: "reserved-current" }],
+      })
+      wrapper.getComponent({ name: "DriveDiscSlotCard" }).vm.$emit("toggle-exclusion", disc)
+      expect(exclude).toHaveBeenCalledOnce()
+      buildStore.agentId = dan.id
+      await flushPromises()
+      expect(wrapper.getComponent({ name: "SchemeReservationConflictModal" }).props("show")).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it("silently previews manual discs when no optimized ranks survive", async () => {
     const { wrapper, buildStore, optimizerStore } = await mountWorkbenchWithStores(miyabi, {
       mode: "optimized", rank: 1, empty: true,
     })
     try {
       expect(optimizerStore.resultSchemes).toEqual([])
       expect(buildStore.discMode).toBe("manual")
+      expect(wrapper.get('[data-testid="optimizer-status-slot"]').text()).not.toContain("上次优化结果已失效")
+      expect(wrapper.find('[data-testid="optimizer-results-expired-notice"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="start-optimization-btn"]').text()).toContain("重新优化")
     } finally {
       wrapper.unmount()
-      localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+      localStorage.removeItem(RESULTS_KEY)
     }
   })
 
@@ -1186,6 +636,9 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     await flushPromises()
     await nextTick()
     expect(optimizerConfigImportState.attempts).toBe(2)
+    expect(wrapper.getComponent({ name: "OptimizerConfigModal" }).props()).toMatchObject({
+      agent: { id: miyabi.id }, currentPanel: { atk: 2500 }, minimumExtras: useOptimizerStore().minimumExtras,
+    })
     expect(wrapper.find('[data-testid="stub-optimizer-config-modal"]').exists()).toBe(true)
     wrapper.unmount()
   })
@@ -1385,25 +838,347 @@ describe("WorkbenchView runtime state & persistence guards", () => {
       expect(selector.props("sameAsReference")).toBe(true)
       expect(selector.props("showPercentage")).toBe(true)
       expect(selector.props("referenceScore")).toBe(24472789.602230452)
+
+      // 同一套盘和分数不能掩盖战斗条件的变化。还原后无需重新优化即可再次比较。
+      const resistance = buildStore.targetConfig.resistanceByElement
+      const original = resistance.ice
+      resistance.ice += 10
+      await nextTick()
+      expect(selector.props("referenceScore")).toBeNull()
+      expect(selector.props("showPercentage")).toBe(false)
+      resistance.ice = original
+      await nextTick()
+      expect(selector.props("referenceScore")).toBe(24472789.602230452)
+      expect(selector.props("showPercentage")).toBe(true)
     } finally {
       wrapper.unmount()
       vi.unstubAllGlobals()
     }
   })
 
-  it("closes the optimizer comparison modal when switching to custom panel mode", () => {
-    const customPanelWatchStart = viewSource.indexOf("watch(isCustomPanelMode,")
-    expect(customPanelWatchStart).toBeGreaterThan(-1)
-    const customPanelWatchBlock = viewSource.slice(customPanelWatchStart, customPanelWatchStart + 450)
-    expect(customPanelWatchBlock).toContain("showOptimizerComparison.value = false")
+  it("recalculates a field bonus when only the last defense slot changes, even with every teammate buff off", async () => {
+    const { wrapper, buildStore, catalogStore } = await mountWorkbenchWithStores()
+    try {
+      const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+      const meta = buildMeta(catalog)
+      catalogStore.catalog = markRaw(catalog)
+      catalogStore.meta = markRaw(meta)
+      vi.mocked(buildStore.calculate).mockRestore()
+      buildStore.applyAgentConfig("sunbringer", meta, { wEngineId: "zzz_wiki_2330" })
+      const field = "field.critical_assault.v3_4.p3.jianfeng"
+      buildStore.selectedBuffIds = [field]
+      buildStore.buffPickerState = { teammateSlots: [null, null] }
+      await nextTick()
+      const defense = () => buildStore.result.inCombat.panel.def
+      const base = defense()
+      const gains = buildStore.result.outOfCombat.panel.def * 0.15
+      expect(gains).toBeGreaterThan(0)
+      buildStore.buffPickerState.teammateSlots[1] = { teammateId: "robin", cinemaLevel: 0 }
+      await nextTick()
+      expect(defense() - base).toBeCloseTo(gains)
+      buildStore.buffPickerState.teammateSlots[1] = null
+      await nextTick()
+      expect(defense()).toBeCloseTo(base)
+      expect(buildStore.selectedBuffIds).toEqual([field])
+      expect(buildStore.error).toBe("")
+    } finally {
+      wrapper.unmount()
+    }
   })
 
-  it("clears unresolved priority errors via structured store action without string matching", () => {
-    const switchFnStart = viewSource.indexOf("function switchWorkbenchObjectiveMode")
-    expect(switchFnStart).toBeGreaterThan(-1)
-    const switchFnBlock = viewSource.slice(switchFnStart, switchFnStart + 650)
-    expect(switchFnBlock).toContain("optimizerStore.clearUnresolvedPriorityError()")
-    expect(switchFnBlock).not.toContain('includes("动态优化目标")')
+  it("drops a pending legacy team reset on account data reload", async () => {
+    const { wrapper, buildStore, accountStore } = await mountWorkbenchWithStores()
+    vi.spyOn(buildStore, "needsLegacyTeammateReset").mockReturnValue(true)
+    const reset = vi.spyOn(buildStore, "prepareBuffPicker").mockResolvedValue(true)
+    const quick = wrapper.getComponent({ name: "WorkbenchQuickModals" })
+    try {
+      await wrapper.get('[data-testid="open-buff-picker"]').trigger("click")
+      expect(quick.props("legacyTeammateReset").show).toBe(true)
+      accountStore.externalReloadVersion++
+      await flushPromises()
+      quick.vm.$emit("confirm-legacy-teammate-reset")
+      await flushPromises()
+      expect(reset).not.toHaveBeenCalled()
+      expect(quick.props("legacyTeammateReset").show).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it("opens each buff scope with its own categories and resets a legacy team only after confirmation", async () => {
+    const { wrapper, buildStore } = await mountWorkbenchWithStores()
+    const check = vi.spyOn(buildStore, "needsLegacyTeammateReset").mockReturnValue(true)
+    const reset = vi.spyOn(buildStore, "prepareBuffPicker").mockResolvedValue(true)
+    const quick = wrapper.getComponent({ name: "WorkbenchQuickModals" })
+    const picker = () => wrapper.getComponent({ name: "BuffPickerModal" })
+    try {
+      for (const [button, scope, categories] of [
+        ["open-character-config", "character", ["self", "selfWEngine"]],
+        ["open-env-buff-picker", "environment", ["field", "boss", "custom"]],
+      ] as const) {
+        await wrapper.get(`[data-testid="${button}"]`).trigger("click")
+        await flushPromises()
+        expect(picker().props()).toMatchObject({
+          show: true, scope, allowedCategories: categories, includeSkillsTab: scope === "character",
+          coreSkillLevel: String(buildStore.coreSkillLevel), potentialLevel: buildStore.potentialLevel,
+        })
+        picker().vm.$emit("update:show", false)
+        await nextTick()
+      }
+      expect(check).not.toHaveBeenCalled()
+      const openTeam = () => wrapper.get('[data-testid="open-buff-picker"]').trigger("click")
+      await openTeam()
+      expect(quick.props("legacyTeammateReset").show).toBe(true)
+      quick.vm.$emit("cancel-legacy-teammate-reset")
+      await nextTick()
+      expect(reset).not.toHaveBeenCalled()
+      await openTeam()
+      quick.vm.$emit("confirm-legacy-teammate-reset")
+      await flushPromises()
+      expect(reset).toHaveBeenCalledOnce()
+      expect(picker().props()).toMatchObject({
+        show: true, scope: "team", allowedCategories: ["teammate", "teammateWEngine", "teammateDriveDisc"],
+      })
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it("changes agent and constraint context together and only offers displayable agents and engines", async () => {
+    const { wrapper, buildStore, catalogStore, optimizerStore } = await mountWorkbenchWithStores()
+    try {
+      const select = wrapper.getComponent({ name: "AgentSelect" })
+      expect(select.props("items")).toEqual(catalogStore.displayAgents)
+      expect(wrapper.getComponent({ name: "WEngineSelect" }).props("items")).toEqual(catalogStore.displayWEngines)
+      select.vm.$emit("update:value", dan.id)
+      await flushPromises()
+      expect(buildStore.agentId).toBe(dan.id)
+      expect(optimizerStore.activeAgentId).toBe(dan.id)
+      expect(wrapper.getComponent({ name: "WEngineSelect" }).props("agent").id).toBe(dan.id)
+      expect(wrapper.text()).toContain("队伍异常评分")
+      expect(wrapper.find('[data-testid="luminescence-summary-row"]').exists()).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it("keeps set changes in the picker until applied and submits limits for the current agent", async () => {
+    const { wrapper, buildStore, optimizerStore } = await mountWorkbenchWithStores()
+    const applyFour = vi.spyOn(optimizerStore, "setFourPieceSets")
+    const applyTwo = vi.spyOn(optimizerStore, "setTwoPieceSetIds")
+    try {
+      optimizerStore.fourPieceSetIds = [firstSet.id]
+      optimizerStore.twoPieceSetIds = []
+      const buttons = wrapper.findAll("button").filter(button => button.text() === "选择")
+      expect(buttons).toHaveLength(2)
+      for (const [index, apply] of [applyFour, applyTwo].entries()) {
+        await buttons[index].trigger("click")
+        await flushPromises()
+        const picker = wrapper.findAllComponents({ name: "OptimizerSetChoiceModal" }).find(c => c.props("show"))!
+        expect(picker.props("initialIds")).toEqual(index === 0 ? [firstSet.id] : [])
+        expect(Boolean(picker.props("requireSelection"))).toBe(index === 0)
+        expect(apply).not.toHaveBeenCalled()
+        picker.vm.$emit("apply", ["next"])
+        await nextTick()
+        expect(apply).toHaveBeenCalledWith(["next"], buildStore.agentId)
+      }
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it("shows preparation and measured progress, hides search internals, and cancels the running job", async () => {
+    const { wrapper, optimizerStore } = await mountWorkbenchWithStores()
+    const cancel = vi.spyOn(optimizerStore, "cancel")
+    try {
+      const status = wrapper.get('[data-testid="optimizer-status-slot"]')
+      optimizerStore.$patch({ status: "preparing", progress: { status: "preparing", elapsedMs: 100 } })
+      await nextTick()
+      expect(status.get('[role="progressbar"]').attributes("aria-valuenow")).toBeUndefined()
+      expect(status.get('[role="progressbar"]').attributes("aria-valuetext")).toContain("正在准备")
+      expect(wrapper.find('[data-testid="start-optimization-btn"]').exists()).toBe(false)
+      optimizerStore.$patch({
+        status: "running",
+        progress: { status: "running", percent: 48.7, elapsedMs: 65_300, metrics: { prunedBySuperBound: 987654 } },
+      })
+      await nextTick()
+      expect(status.text()).toContain("正在优化")
+      expect(status.text()).toContain("49%")
+      expect(status.text()).toContain("01:05")
+      expect(status.get('[role="progressbar"]').attributes("aria-valuenow")).toBe("49")
+      expect(wrapper.text()).not.toMatch(/987654|剪枝|真实评分|exact-super-bound|任务规模预估/)
+      await wrapper.get('[data-testid="cancel-optimization-btn"]').trigger("click")
+      expect(cancel).toHaveBeenCalledOnce()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it("requires a set, confirms a solo run once, and reloads the active inventory before starting", async () => {
+    const { wrapper, optimizerStore, inventoryStore, buildStore } = await mountWorkbenchWithStores()
+    const start = () => wrapper.get('[data-testid="start-optimization-btn"]')
+    const quick = wrapper.getComponent({ name: "WorkbenchQuickModals" })
+    const run = vi.spyOn(optimizerStore, "run").mockResolvedValue(undefined)
+    try {
+      optimizerStore.fourPieceSetIds = []
+      await nextTick()
+      expect(start().attributes("disabled")).toBeDefined()
+      expect(wrapper.get('[data-testid="optimizer-blocked-notice"]').text()).toContain("4 件套")
+      optimizerStore.fourPieceSetIds = [firstSet.id]
+      buildStore.buffPickerState = { teammateSlots: [null, null] }
+      inventoryStore.store.driveDiscs = sampleDiscs("new")
+      await nextTick()
+      vi.mocked(inventoryStore.load).mockClear()
+      await start().trigger("click")
+      expect(quick.props("showEmptyTeamModal")).toBe(true)
+      expect(run).not.toHaveBeenCalled()
+      quick.vm.$emit("empty-team-continue")
+      await flushPromises()
+      expect(quick.props("showEmptyTeamModal")).toBe(false)
+      expect(inventoryStore.load).toHaveBeenCalledOnce()
+      expect(run).toHaveBeenCalledOnce()
+      expect(run.mock.calls[0][2]).toMatchObject({ ownerId: "default", agentId: miyabi.id, driveDiscs: [] })
+      await start().trigger("click")
+      await flushPromises()
+      expect(run).toHaveBeenCalledTimes(2)
+      expect(quick.props("showEmptyTeamModal")).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it("does not start an old request if the agent changes while inventory is loading", async () => {
+    const { wrapper, optimizerStore, inventoryStore, buildStore } = await mountWorkbenchWithStores()
+    const run = vi.spyOn(optimizerStore, "run").mockResolvedValue(undefined)
+    let finish!: () => void
+    try {
+      optimizerStore.fourPieceSetIds = [firstSet.id]
+      inventoryStore.store.driveDiscs = sampleDiscs("late")
+      buildStore.buffPickerState = { teammateSlots: [null, null] }
+      await nextTick()
+      vi.mocked(inventoryStore.load).mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve(undefined)
+      }))
+      await wrapper.get('[data-testid="start-optimization-btn"]').trigger("click")
+      wrapper.getComponent({ name: "WorkbenchQuickModals" }).vm.$emit("empty-team-continue")
+      await nextTick()
+      buildStore.agentId = dan.id
+      finish()
+      await flushPromises()
+      expect(run).not.toHaveBeenCalled()
+      expect(optimizerStore.error).toBeFalsy()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it("ignores resistance key order but recalculates when a resistance changes", async () => {
+    const { wrapper, buildStore } = await mountWorkbenchWithStores()
+    try {
+      const calculate = vi.mocked(buildStore.calculate)
+      const target = buildStore.targetConfig
+      const resistances = Object.entries(target.resistanceByElement)
+      expect(resistances.length).toBeGreaterThan(1)
+      calculate.mockClear()
+      target.resistanceByElement = Object.fromEntries(resistances.reverse())
+      await nextTick()
+      expect(calculate).not.toHaveBeenCalled()
+      target.resistanceByElement.ice += 10
+      await nextTick()
+      expect(calculate).toHaveBeenCalledTimes(1)
+      expect(calculate.mock.calls[0][1].damage.target.resistanceByElement.ice).toBe(target.resistanceByElement.ice)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it("recalculates when an equipped disc changes stats under the same id, ignoring warehouse labels", async () => {
+    const { wrapper, buildStore, inventoryStore } = await mountWorkbenchWithStores(miyabi, { mode: "loadout", rank: 1 })
+    try {
+      const calculate = vi.mocked(buildStore.calculate)
+      const disc = inventoryStore.store.driveDiscs[0]
+      expect(calculate.mock.calls.at(-1)?.[1].driveDiscs[0]?.mainStat?.value).toBe(10)
+      calculate.mockClear()
+      disc.note = "仅供仓库查看"
+      await nextTick()
+      expect(calculate).not.toHaveBeenCalled()
+      disc.mainStat.value = 25
+      await nextTick()
+      expect(calculate).toHaveBeenCalledTimes(1)
+      expect(calculate.mock.calls[0][1].driveDiscs[0]).toMatchObject({ id: disc.id, mainStat: { value: 25 } })
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it("does not equip a saved loadout from a different agent", async () => {
+    const { wrapper, buildStore, inventoryStore } = await mountWorkbenchWithStores(miyabi, { mode: "loadout", rank: 1 })
+    try {
+      const getDiscs = () => wrapper.findAllComponents({ name: "DriveDiscSlotCard" }).map(card => card.props("disc")?.id)
+      expect(getDiscs().filter(Boolean).sort()).toEqual(sampleDiscs("ok").map(disc => disc.id))
+      inventoryStore.store.driveDiscLoadouts[0].agentId = dan.id
+      await nextTick()
+      expect(wrapper.text()).toContain("当前保存的套装不属于该角色")
+      expect(getDiscs().filter(Boolean)).toEqual([])
+      expect(buildStore.discMode).toBe("loadout")
+      expect(vi.mocked(buildStore.calculate).mock.calls.at(-1)?.[1].driveDiscs).toEqual([])
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it("offers the warehouse for an empty account and disables selection of a missing optimizer result", async () => {
+    const { wrapper, buildStore } = await mountWorkbenchWithStores()
+    try {
+      expect(wrapper.get('[data-testid="workbench-goto-discs-btn"]').text()).toContain("前往驱动盘仓库")
+      const modes = wrapper.get('[role="radiogroup"][aria-label="驱动盘方案来源"]').findAll('[role="radio"]')
+      const optimized = modes.find(option => option.text().includes("优化结果"))!
+      expect(optimized.attributes("disabled")).toBeDefined()
+      expect(buildStore.discMode).toBe("manual")
+      expect(wrapper.get('[data-testid="open-drive-disc-analysis"]').attributes("disabled")).toBeDefined()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it("opens comparison at the selected rank and closes it when changing to a custom panel", async () => {
+    const { wrapper, buildStore } = await mountWorkbenchWithStores(miyabi, { mode: "optimized", rank: 2 })
+    try {
+      await wrapper.get('[data-testid="open-optimizer-comparison"]').trigger("click")
+      await flushPromises()
+      const comparison = wrapper.getComponent({ name: "OptimizerComparisonModal" })
+      expect(comparison.props()).toMatchObject({ show: true, selectedRank: 2 })
+      expect(comparison.props("schemes").map((item: any) => item.rank)).toEqual([2])
+      expect(buildStore.discMode).toBe("optimized")
+      setWorkbenchMode("customPanel", { broadcast: false })
+      await nextTick()
+      const visibleComparisons = () => wrapper.findAllComponents({ name: "OptimizerComparisonModal" })
+        .filter(modal => modal.props("show"))
+      expect(visibleComparisons()).toHaveLength(0)
+      setWorkbenchMode("driveDisc", { broadcast: false })
+      await flushPromises()
+      expect(wrapper.find('[data-testid="open-optimizer-comparison"]').exists()).toBe(true)
+      expect(visibleComparisons()).toHaveLength(0)
+    } finally {
+      wrapper.unmount()
+      setWorkbenchMode("driveDisc", { broadcast: false })
+    }
+  })
+
+  it.each([
+    ["unresolved-priority", "请检查属性", ""],
+    [null, "动态优化目标之外的错误", "动态优化目标之外的错误"],
+  ] as const)("returns to damage mode and only clears the priority error code %s", async (errorCode, error, remaining) => {
+    const { wrapper, optimizerStore } = await mountWorkbenchWithStores()
+    try {
+      optimizerStore.$patch({ objectiveMode: "priority", status: "error", errorCode, error })
+      await nextTick()
+      await wrapper.get('[data-testid="workbench-objective-mode-damage"]').trigger("click")
+      expect(optimizerStore.objectiveMode).toBe("damage")
+      expect(optimizerStore.error).toBe(remaining)
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it("switches driveDisc and customPanel directly from workbench mode bar and forwards 4pc trigger runtime on import", async () => {
@@ -1425,11 +1200,12 @@ describe("WorkbenchView runtime state & persistence guards", () => {
       await nextTick()
       expect(wrapper.find('[data-testid="workbench-mode-bar"]').exists()).toBe(true)
 
-      const vm = wrapper.vm as any
-      vm.handleImportEquippedToCustomPanel()
+      const importButton = '[data-testid="custom-panel-import-equipped"]'
+      await vi.waitFor(() => expect(wrapper.find(importButton).exists()).toBe(true), { timeout: 5000 })
+      await wrapper.get(importButton).trigger("click")
       expect(importSpy).toHaveBeenCalledTimes(1)
       expect(importSpy.mock.calls[0][1]).toHaveLength(6)
-      expect(importSpy.mock.calls[0][2]).toEqual(vm.selectedDriveDiscRuntimeInputs)
+      expect(importSpy.mock.calls[0][2]).toEqual({ [fourPcId]: { effects: { rule1: { coverage: 0.5 } } } })
 
       await modeBar.findAll('[role="radio"]')[0].trigger("click")
       await flushPromises()
@@ -1462,6 +1238,8 @@ describe("WorkbenchView runtime state & persistence guards", () => {
       const driveDiscBadges = wrapper.getComponent({ name: "WorkbenchResultColumn" }).props("objectiveBadges")
       expect(driveDiscBadges).toBeTruthy()
       expect(driveDiscBadges).toHaveProperty("atk")
+      expect(isReadonly(driveDiscBadges)).toBe(true)
+      expect(isReadonly(driveDiscBadges.atk)).toBe(true)
       expect(driveDiscBadges).toHaveProperty("energyRegen")
 
       // Switching to customPanel mode hides optimizer objective badges immediately
@@ -1497,23 +1275,9 @@ describe("WorkbenchView runtime state & persistence guards", () => {
         },
       }))
       // Persist miyabi's saved optimized results while optimizerStore in memory has no schemes and belongs to robin
-      const settingsFingerprint = JSON.stringify({
-        constraintSemanticsVersion: 4,
-        algorithm: "exact-super-bound",
-        enableUpperBoundPruning: true,
+      storeRankings({
+        ["default::" + miyabi.id]: cachedRanking([{ rank: 1, score: 123456, driveDiscs: discs }], catalogStore.optimizerFingerprint),
       })
-      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
-        version: 2,
-        entries: {
-          [`default::${miyabi.id}`]: {
-            calculationSemanticsVersion: 9,
-            catalogFingerprint: catalogStore.optimizerFingerprint,
-            completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
-            completedSettingsFingerprint: settingsFingerprint,
-            resultSchemes: [{ rank: 1, score: 123456, driveDiscs: discs }],
-          },
-        },
-      }))
 
       optimizerStore.$patch({
         activeAgentId: "robin",
@@ -1528,9 +1292,9 @@ describe("WorkbenchView runtime state & persistence guards", () => {
       await flushPromises()
       await nextTick()
 
-      const vm = wrapper.vm as any
-      expect(vm.equippedDiscsForCustomImport).toHaveLength(6)
-      vm.handleImportEquippedToCustomPanel()
+      const importButton = '[data-testid="custom-panel-import-equipped"]'
+      await vi.waitFor(() => expect(wrapper.find(importButton).exists()).toBe(true), { timeout: 5000 })
+      await wrapper.get(importButton).trigger("click")
       expect(importSpy).toHaveBeenCalledTimes(1)
       expect(importSpy.mock.calls[0][1]).toHaveLength(6)
       expect(importSpy.mock.calls[0][2]).toEqual({
@@ -1538,14 +1302,15 @@ describe("WorkbenchView runtime state & persistence guards", () => {
       })
 
       // If saved optimized results expire, falls back to manual discs instead of hiding import button
-      localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+      localStorage.removeItem(RESULTS_KEY)
       buildStore.manualDriveDiscIdsBySlot = { "1": discs[0].id }
       await nextTick()
-      expect(vm.equippedDiscsForCustomImport).toHaveLength(1)
+      await wrapper.get(importButton).trigger("click")
+      expect(importSpy.mock.calls[1][1].map(disc => disc.id)).toEqual([discs[0].id])
     } finally {
       wrapper.unmount()
       localStorage.removeItem("zzz-calculator.webapp.optimizer.v1")
-      localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+      localStorage.removeItem(RESULTS_KEY)
       setWorkbenchMode("driveDisc", { broadcast: false })
     }
   })

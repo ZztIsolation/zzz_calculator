@@ -1,3 +1,5 @@
+import type { DeepReadonly } from "vue"
+import { RESISTANCE_ELEMENT_LABELS } from "@core/combatDefinitions.js"
 import {
   coverageMaxPercent,
   coverageMinPercent,
@@ -53,15 +55,15 @@ export interface BuffPickerApplyPayload {
 
 export interface BuffPickerModalProps {
   show: boolean
-  buffs: any[]
+  buffs: readonly any[]
   selectedIds: string[]
   defaultIds?: string[]
-  addedBuffs?: any[]
+  addedBuffs?: readonly any[]
   runtimeInputs?: Record<string, any>
-  buffPickerState?: BuffPickerState | null
+  buffPickerState?: DeepReadonly<BuffPickerState> | null
   resetNotice?: string
   meta?: any
-  driveDiscSets?: any[]
+  driveDiscSets?: readonly any[]
   agentId?: string
   coreSkillLevel?: string
   cinemaLevel?: number
@@ -141,14 +143,7 @@ export const bossModeLabels: Record<string, string> = {
   defense_v5: "式舆防卫战",
 }
 
-export const bossElementLabels: Record<string, string> = {
-  physical: "物理",
-  fire: "火",
-  ice: "冰",
-  electric: "电",
-  ether: "以太",
-  wind: "风",
-}
+export const bossElementLabels: Readonly<Record<string, string>> = RESISTANCE_ELEMENT_LABELS
 
 export const imbuementBuffIds = ["system.imbuement", "roxy.additional_ability"]
 
@@ -366,5 +361,6 @@ export function modifierLinesFor(buff: any) {
 }
 
 export function isTeammateOwnedBuff(buff: any): boolean {
-  return Boolean(buff?.isTeammateWEngine || buff?.sourceType === "teammate" || teammateOwnerId(buff))
+  return Boolean(buff?.isTeammateWEngine || buff?.sourceType === "driveDisc4pcTeam"
+    || buff?.sourceType === "teammate" || teammateOwnerId(buff))
 }

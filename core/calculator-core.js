@@ -1,3 +1,9 @@
+import { normalizeWEngineBuffKey, normalizeWEngineKeyedRecord } from "./wEngineBuffKeys.js"
+import {
+    DAMAGE_TARGET_PRESETS, DEFAULT_DAMAGE_TARGET_PRESET_ID, DEFAULT_TARGET_DEFENSE,
+    DEFAULT_DAMAGE_LEVEL_COEFFICIENT, DEFAULT_DAMAGE_STUN_MULTIPLIER_PERCENT,
+} from "./damageTargetPresets.js"
+import { DAMAGE_ELEMENTS, DAMAGE_EVENT_KINDS, DIRECT_DAMAGE_ELEMENTS, DISORDER_TYPES, LUMIFLUX_DAMAGE_ELEMENT } from "./combatDefinitions.js"
 import { critDmgBonusWhiteBoxText, critRateBonusWhiteBoxText, damageElementLabel, directDamageWhiteBoxRows } from "./directDamageWhiteBox.js"
 import {
     GUARANTEED_CRIT_MODIFIER_KIND,
@@ -61,6 +67,9 @@ import {
 import {
     ANOMALY_SETTLEMENT_TYPE_VALUES,
     anomalySettlementTypes,
+    ELEMENT_RES_IGNORE_STAT_BY_ELEMENT as RES_IGNORE_KEY_BY_ELEMENT,
+    ELEMENT_RES_REDUCTION_STAT_BY_ELEMENT as RES_REDUCTION_KEY_BY_ELEMENT,
+    ELEMENT_SHEER_DMG_STAT_BY_ELEMENT as SHEER_DMG_KEY_BY_ELEMENT,
     ELEMENT_CRIT_DMG_STAT_BY_ELEMENT,
     ELEMENT_CRIT_DMG_STATS,
     ELEMENT_DEF_IGNORE_STAT_BY_ELEMENT,
@@ -355,44 +364,16 @@ const BONUS_KEY_LOOKUP = Object.freeze(Object.fromEntries(BONUS_KEY_INDEX))
 const COMBAT_BONUS_KEY_LOOKUP = Object.freeze(Object.fromEntries(COMBAT_BONUS_KEY_INDEX))
 const PANEL_KEY_LOOKUP = Object.freeze(Object.fromEntries(PANEL_KEY_INDEX))
 
-const DAMAGE_ELEMENTS = ["physical", "fire", "ice", "electric", "ether", "wind"]
-const LUMIFLUX_DAMAGE_ELEMENT = "lumiflux"
-const DIRECT_DAMAGE_ELEMENTS = new Set([...DAMAGE_ELEMENTS, LUMIFLUX_DAMAGE_ELEMENT])
-const RES_IGNORE_KEY_BY_ELEMENT = {
-    physical: "physicalResIgnore",
-    fire: "fireResIgnore",
-    ice: "iceResIgnore",
-    electric: "electricResIgnore",
-    ether: "etherResIgnore",
-    wind: "windResIgnore",
-}
-const RES_REDUCTION_KEY_BY_ELEMENT = {
-    physical: "enemyPhysicalResReduction",
-    fire: "enemyFireResReduction",
-    ice: "enemyIceResReduction",
-    electric: "enemyElectricResReduction",
-    ether: "enemyEtherResReduction",
-    wind: "enemyWindResReduction",
-}
+const directDamageElements = new Set(DIRECT_DAMAGE_ELEMENTS)
 const ALL_RES_IGNORE_KEY = "allResIgnore"
 const RES_IGNORE_KEYS = [ALL_RES_IGNORE_KEY, ...Object.values(RES_IGNORE_KEY_BY_ELEMENT)]
-
-const SHEER_DMG_KEY_BY_ELEMENT = {
-    physical: "physicalSheerDmg",
-    fire: "fireSheerDmg",
-    ice: "iceSheerDmg",
-    electric: "electricSheerDmg",
-    ether: "etherSheerDmg",
-    wind: "windSheerDmg",
-}
 
 const SHARP_DMG_KEY_BY_ELEMENT = ELEMENT_SHARP_DMG_STAT_BY_ELEMENT
 
 const CRIT_DMG_KEY_BY_ELEMENT = ELEMENT_CRIT_DMG_STAT_BY_ELEMENT
 const DEF_IGNORE_KEY_BY_ELEMENT = ELEMENT_DEF_IGNORE_STAT_BY_ELEMENT
 
-const DAMAGE_EVENT_KINDS = ["direct", "anomaly", "disorder", "sheer", "sharp"]
-const DISORDER_TYPE_VALUES = new Set(["normal", "polarized"])
+const DISORDER_TYPE_VALUES = new Set(DISORDER_TYPES)
 // Kept in the accepted data vocabulary for old saved effects, but this legacy
 // modifier is intentionally ignored by every calculation path.
 const IGNORED_DAMAGE_MODIFIER_KINDS = new Set(["enemyDamageTakenBonus"])
@@ -458,37 +439,6 @@ const POLARIZED_SOURCE_SKILL_TARGET_KINDS = new Set(["allResIgnore", "enemyDefRe
 const DAMAGE_MODIFIER_SUM_KEYS = [...EVENT_MODIFIER_KIND_VALUES, TEAM_ANOMALY_DAMAGE_MODIFIER_SUM_KEY]
 const DAMAGE_MODIFIER_SUM_KEY_INDEX = new Map(DAMAGE_MODIFIER_SUM_KEYS.map((key, index) => [key, index]))
 const DAMAGE_MODIFIER_SUM_KEY_LOOKUP = Object.freeze(Object.fromEntries(DAMAGE_MODIFIER_SUM_KEY_INDEX))
-
-const DAMAGE_TARGET_PRESETS = [
-    {
-        id: "wandering-hunter",
-        name: {
-            zhCN: "彷徨猎手",
-            en: "Wandering Hunter",
-        },
-        defense: 1588,
-    },
-    {
-        id: "taichu-nightmare",
-        name: {
-            zhCN: "低防怪如太初梦魇",
-            en: "Low DEF Enemy such as Taichu Nightmare",
-        },
-        defense: 476.4,
-    },
-    {
-        id: "normal-boss",
-        name: {
-            zhCN: "正常boss",
-            en: "Normal Boss",
-        },
-        defense: 952.8,
-    },
-]
-
-const DEFAULT_DAMAGE_TARGET_PRESET_ID = "normal-boss"
-const DEFAULT_DAMAGE_LEVEL_COEFFICIENT = 794
-const DEFAULT_DAMAGE_STUN_MULTIPLIER_PERCENT = 150
 
 const OUT_OF_COMBAT_BASIS_SOURCE_TYPES = new Set(["teammate", "wEngineTeam", "driveDisc4pcTeam", "field", "boss", "manual"])
 const REQUIRED_ATK_PCT_BASIS_SOURCE_TYPES = new Set(["self", "wEngine", "driveDisc4pc"])
@@ -809,23 +759,6 @@ function strictWEngineModificationLevel(value, wEngine = {}) {
         return defaultLevel
     }
     return numeric
-}
-
-function normalizeWEngineBuffKey(catalog, key) {
-    const match = /^wEngine:([^.]+)\.(self|team)$/.exec(String(key ?? ""))
-    if (!match) {
-        return key
-    }
-    const wEngine = catalog.wEnginesMap?.get(match[1])
-        ?? catalog.wEngines?.find(item => item.id === match[1] || (item.legacyIds ?? []).includes(match[1]))
-    return wEngine ? `wEngine:${wEngine.id}.${match[2]}` : key
-}
-
-function normalizeWEngineKeyedRecord(catalog, value) {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-        return {}
-    }
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [normalizeWEngineBuffKey(catalog, key), entry]))
 }
 
 function wEngineTeamModificationLevelMap(catalog, combatInput = {}) {
@@ -3519,7 +3452,7 @@ function resolveDamageSkillRef(catalog, agent, skillRef = null, options = {}) {
             levelLabel: skillLevelLabel(category, requestedLevel),
             damageBasis: damageKind === "sharp" ? "def" : resolvedRow.damageBasis ?? "atk",
             damageKind,
-            damageElement: DIRECT_DAMAGE_ELEMENTS.has(move.damageElement) ? move.damageElement : null,
+            damageElement: directDamageElements.has(move.damageElement) ? move.damageElement : null,
             ...(factor !== 1 && Number.isFinite(resolvedRowValue)
                 ? {
                     baseSkillMultiplier: Math.max(0, resolvedRowValue / 100),
@@ -3567,14 +3500,14 @@ function resolveDamageSkillRef(catalog, agent, skillRef = null, options = {}) {
 function normalizeDamageTarget(input = {}, damageElement) {
     const targetInput = input.target ?? {}
     const preset = damageTargetPreset(targetInput.presetId ?? DEFAULT_DAMAGE_TARGET_PRESET_ID)
-    const defense = Number(targetInput.defense ?? preset?.defense ?? 952.8)
+    const defense = Number(targetInput.defense ?? preset?.defense ?? DEFAULT_TARGET_DEFENSE)
     const levelCoefficient = DEFAULT_DAMAGE_LEVEL_COEFFICIENT
     const stunMultiplierPercent = normalizeStunMultiplierPercent(targetInput)
     const stunMultiplier = stunMultiplierPercent / 100
 
     return {
         presetId: targetInput.presetId ?? preset?.id ?? DEFAULT_DAMAGE_TARGET_PRESET_ID,
-        defense: Number.isFinite(defense) ? Math.max(0, defense) : Number(preset?.defense ?? 952.8),
+        defense: Number.isFinite(defense) ? Math.max(0, defense) : Number(preset?.defense ?? DEFAULT_TARGET_DEFENSE),
         levelCoefficient,
         resistanceByElement: normalizeResistanceByElement(targetInput, damageElement),
         stunMultiplier,
@@ -3785,9 +3718,9 @@ function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index 
             event.eventCountRange ?? event.skillSource?.eventCountRange,
             { label: event.skillSource?.label ?? event.id ?? `direct-${index + 1}` },
         )
-        const damageElement = DIRECT_DAMAGE_ELEMENTS.has(event.damageElement)
+        const damageElement = directDamageElements.has(event.damageElement)
             ? event.damageElement
-            : DIRECT_DAMAGE_ELEMENTS.has(event.skillSource?.damageElement)
+            : directDamageElements.has(event.skillSource?.damageElement)
                 ? event.skillSource.damageElement
                 : resolveDirectDamageElement(agent)
         const countData = normalizeSkillEventCountData(
@@ -3824,7 +3757,7 @@ function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index 
     const critMode = ["expected", "crit", "nonCrit"].includes(event.critMode)
         ? event.critMode
         : "expected"
-    const damageElement = DIRECT_DAMAGE_ELEMENTS.has(event.damageElement)
+    const damageElement = directDamageElements.has(event.damageElement)
         ? event.damageElement
         : skillRefResult?.skillSource?.damageElement ?? resolveDirectDamageElement(agent)
     const countData = normalizeSkillEventCountData(
@@ -8757,7 +8690,7 @@ function resolveDamageElement(agent = {}) {
 
 function resolveDirectDamageElement(agent = {}) {
     const damageElement = agent.damageElement ?? agent.attribute
-    return DIRECT_DAMAGE_ELEMENTS.has(damageElement) ? damageElement : resolveDamageElement(agent)
+    return directDamageElements.has(damageElement) ? damageElement : resolveDamageElement(agent)
 }
 
 function resolveAttributeBonusKey(agent) {
@@ -10138,6 +10071,8 @@ export function buildMeta(catalog) {
                     teammateId: normalizedBuff.teammateId,
                     teammateName: normalizedBuff.teammateName,
                     teammateImages: normalizedBuff.teammateImages,
+                    ...(buff.cinemaLevel != null && { cinemaLevel: buff.cinemaLevel }),
+                    ...(buff.abilityType != null && { abilityType: buff.abilityType }),
                     runtimeParameters: normalizedBuff.runtimeParameters,
                     source: normalizedBuff.source,
                     sourceLabel: normalizedBuff.sourceLabel,
@@ -11857,6 +11792,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     && events.some(event => event.isRelease && releaseFormulaStatDependencies(event.releaseProfile).length > 0)) {
                     return null
                 }
+                // Kernel support must be verified separately when adding a new event kind.
                 if (events.some(event => !["direct", "anomaly", "disorder", "sheer", "sharp"].includes(event.kind)
                     || (event.isRelease && String(event.anomalySource?.actorRef?.agentId ?? agent.id) !== String(agent.id)))) {
                     return null

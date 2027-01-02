@@ -6,25 +6,28 @@ import { damageElementForAgent } from "@core/shared-combat.js"
 import DamageSummaryBar from "@/components/DamageSummaryBar.vue"
 import DamageWhiteBox from "@/components/DamageWhiteBox.vue"
 import PanelStatTable from "@/components/PanelStatTable.vue"
-import { useCatalogStore } from "@/stores/catalog"
+import type { DeepReadonly } from "vue"
+import type { CatalogAgent, CatalogMeta, CalculationResult, OutOfCombatResult } from "@/types/calculation"
 import type { PriorityPanelBadge } from "@/utils/optimizerObjectives"
 
 export interface WorkbenchResultCalculationContext {
-  result: any
-  outOfCombat: any
+  result: DeepReadonly<CalculationResult> | null
+  outOfCombat: DeepReadonly<OutOfCombatResult> | null
   error?: string
   whiteBoxContextKey: string
 }
 
 /** 计算页右栏：独立分卡「总伤害 + 紧致面板」→ 独立分卡「伤害白盒」 */
 const props = withDefaults(defineProps<{
+  meta: DeepReadonly<CatalogMeta> | null
+  catalogLoading: boolean
   summaryContextKey: string
   isLuminescenceScore: boolean
   luminescenceParametersValid?: boolean
-  selectedAgent: any
-  selectedSkillCatalog: any
-  calculationContext: WorkbenchResultCalculationContext
-  objectiveBadges?: Record<string, PriorityPanelBadge> | null
+  selectedAgent: DeepReadonly<CatalogAgent> | undefined
+  selectedSkillCatalog: DeepReadonly<CatalogMeta["agentSkills"][number]> | null | undefined
+  calculationContext: Readonly<WorkbenchResultCalculationContext>
+  objectiveBadges?: Readonly<Record<string, Readonly<PriorityPanelBadge>>> | null
 }>(), {
   luminescenceParametersValid: true,
   objectiveBadges: null,
@@ -34,7 +37,6 @@ const emit = defineEmits<{
   openLuminescence: []
 }>()
 
-const catalogStore = useCatalogStore()
 const focusImportantStats = ref(false)
 const activeResult = computed(() => props.calculationContext.result)
 const activeOutOfCombatPanel = computed(() => props.calculationContext.outOfCombat?.panel)
@@ -67,7 +69,7 @@ const displayError = computed(() => formatDamageError(calculationError.value))
           class="workbench-summary-section"
           :result="activeResult"
           :error="calculationError"
-          :loading="catalogStore.loading"
+          :loading="catalogLoading"
           :context-key="summaryContextKey"
           :can-configure-blocked="isLuminescenceScore"
           @configure-blocked="emit('openLuminescence')"
@@ -91,7 +93,7 @@ const displayError = computed(() => formatDamageError(calculationError.value))
             <PanelStatTable
               :panel="activeOutOfCombatPanel"
               :in-combat-panel="activeInCombatPanel"
-              :meta="catalogStore.meta"
+              :meta="meta"
               :include-sheer-force="selectedAgent?.specialty === 'rupture'"
               :damage-element="activeDamageElement"
               :important-stats="selectedAgent?.importantPanelStats"
@@ -114,7 +116,7 @@ const displayError = computed(() => formatDamageError(calculationError.value))
           <DamageWhiteBox
             v-else
             :damage="activeDamage"
-            :meta="catalogStore.meta"
+            :meta="meta"
             :skill-catalog="selectedSkillCatalog"
             :context-key="activeWhiteBoxContextKey"
           />

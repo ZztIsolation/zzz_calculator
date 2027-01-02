@@ -671,6 +671,26 @@ const neonLegacyBuffs = createInCombatPanelCalculator(catalog, {
 approx(neonLegacyBuffs.inCombat.buffTotals.anomalyProficiencyFlat, 150, "Legacy self Buff ids should activate the canonical W-Engine effects")
 approx(neonLegacyBuffs.inCombat.buffTotals.dmgBonus, 0.3, "Legacy team Buff ids and runtime inputs should activate canonical stacked effects")
 
+// Both calculation paths must use the same value regardless of key order in a mixed save.
+for (const reverse of [false, true]) {
+    const oldKey = "wEngine:neon_fantasies.team"
+    const currentKey = "wEngine:zzz_wiki_1908.team"
+    const mixed = (old, current) => reverse
+        ? { [currentKey]: current, [oldKey]: old }
+        : { [oldKey]: old, [currentKey]: current }
+    const config = {
+        agentId: "anby_demara", coreSkillLevel: "none", driveDiscs: [], wEngineId: "zzz_wiki_494",
+        combatBuffs: {
+            activeBuffIds: [oldKey],
+            runtimeInputs: mixed({ coverage: 0 }, { effects: { effect_wiki_1908_team_dmg: { stacks: 2 } } }),
+            wEngineTeamModificationLevels: mixed(1, 5),
+        },
+    }
+    const prepared = createInCombatPanelCalculator(catalog, config).calculate([], { round: false })
+    approx(prepared.inCombat.buffTotals.dmgBonus, 0.48, "Canonical coverage and rank override legacy keys")
+    approx(calculateInCombatPanel(catalog, config).inCombat.buffTotals.dmgBonus, 0.48, "Normal calculation agrees")
+}
+
 const roaringRideMastery = createInCombatPanelCalculator(catalog, {
     agentId: "alice_thymefield",
     coreSkillLevel: "F",

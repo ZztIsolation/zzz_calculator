@@ -2,17 +2,11 @@
 import { computed } from "vue"
 import { NButton, NInputNumber, NSelect, NTag } from "naive-ui"
 import ImageAvatar from "@/components/ImageAvatar.vue"
-import { ELEMENTS, defaultTargetConfig } from "@/stores/build"
+import { DAMAGE_ELEMENTS as ELEMENTS, DAMAGE_ELEMENT_SHORT_LABELS } from "@core/combatDefinitions.js"
+import { defaultTargetConfig } from "@/calculation/targetConfig"
 import { labelOf } from "@/utils/format"
 
-const resistanceElementLabels: Record<string, string> = {
-  physical: "物理",
-  fire: "火",
-  ice: "冰",
-  electric: "电",
-  ether: "以太",
-  wind: "风",
-}
+const resistanceElementLabels: Record<string, string> = DAMAGE_ELEMENT_SHORT_LABELS
 
 const props = defineProps<{
   targetConfig: any

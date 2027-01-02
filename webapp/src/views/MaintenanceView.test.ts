@@ -846,6 +846,64 @@ describe("MaintenanceView structured editor", () => {
     expect(wrapper.text()).not.toContain("field.defense_v5.v3_0.p1.original")
   })
 
+  it.each(["attribute", "disorder", "turbulence"])("validates a teammate's catalog-only anomaly against its settlement type (%s)", async settlementType => {
+    const { wrapper, fetchMock } = await mountView({
+      transformCatalog(catalog) {
+        catalog.anomalyEffects.effects.push({ id: "wind_corrosion", settlementType: "attribute", label: { zhCN: "风化" } })
+        const rule = catalog.combatBuffs.teammates[0].buffs[0].effects[0]
+        rule.stat = "enemyDefIgnore"
+        rule.target = { kind: "anomaly", settlementType, anomalyEffects: ["wind_corrosion"] }
+      },
+    })
+    await switchResource(wrapper, "teammate-buffs")
+    await field(wrapper.find(".teammate-current-buff"), "来源中文名").find("input").setValue("核心被动·测试")
+    await button(wrapper, "保存").trigger("click")
+    await flushPromises()
+    const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")
+    if (settlementType !== "attribute") {
+      expect(posts).toHaveLength(0)
+      expect(wrapper.text()).toContain("异常效果不存在或不属于所选结算类型")
+      return
+    }
+    expect(wrapper.find(".validation-summary").exists()).toBe(false)
+    expect(posts).toHaveLength(1)
+    expect(JSON.parse(String(posts[0]![1]?.body)).buff.effects[0].target).toMatchObject({
+      kind: "anomaly", settlementType, anomalyEffects: ["wind_corrosion"],
+    })
+  })
+
+  it.each(["unified", "legacy"])("offers only registered non-wind bases when switching a teammate to turbulence (%s)", async format => {
+    const { wrapper, fetchMock } = await mountView({
+      transformCatalog(catalog) {
+        const attribute = [{ id: "wind_corrosion", label: { zhCN: "风化" }, element: "wind" }]
+        const turbulence = [
+          { id: "frost_frozen", element: "ice" }, { id: "burn", element: "fire" },
+          { id: "other_wind", element: "wind" }, { id: "custom_ice", element: "ice", label: { zhCN: "测试冰乱流" } },
+        ]
+        catalog.anomalyEffects = format === "legacy"
+          ? { anomalyEffects: attribute, turbulenceEffects: turbulence }
+          : { effects: [...attribute.map(row => ({ ...row, settlementType: "attribute" })),
+              ...turbulence.map(row => ({ ...row, settlementType: "turbulence" }))] }
+        Object.assign(catalog.combatBuffs.teammates[0].buffs[0].effects[0], {
+          stat: "enemyDefIgnore", target: { kind: "anomaly", settlementType: "attribute", anomalyEffects: ["wind_corrosion"] },
+        })
+      },
+    })
+    await switchResource(wrapper, "teammate-buffs")
+    const rule = wrapper.get(".teammate-current-buff .maintenance-rule-card")
+    await field(rule, "结算类型").find("select").setValue(["turbulence"])
+    const picker = field(rule, "异常类型 / 原异常（留空为全部）").find("select")
+    expect(picker.findAll("option").map((item: any) => item.element.value)).toEqual(["frost_frozen", "burn", "custom_ice"])
+    expect(picker.element.selectedOptions).toHaveLength(0)
+    await picker.setValue(["frost_frozen"])
+    await button(wrapper, "保存").trigger("click")
+    await flushPromises()
+    const post = fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")
+    expect(JSON.parse(String(post?.[1]?.body)).buff.effects[0].target).toMatchObject({
+      settlementType: "turbulence", anomalyEffects: ["frost_frozen"],
+    })
+  })
+
   it("keeps teammate roles grouped and saves only the selected buff", async () => {
     const { wrapper, fetchMock } = await mountView()
     await switchResource(wrapper, "teammate-buffs")

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from "vue"
+import { computed, watch, type DeepReadonly } from "vue"
 import { NInputNumber, NSlider } from "naive-ui"
 import { formatNumber } from "@/utils/format"
 import type { EffectiveDriveDiscSubstatCounts } from "@/utils/driveDiscSubstats"
@@ -13,12 +13,12 @@ interface OptimizerResultOption {
 
 const props = withDefaults(defineProps<{
   modelValue: number
-  results: OptimizerResultOption[]
+  results: readonly OptimizerResultOption[]
   currentScore?: number | null
   referenceScore?: number | null
   sameAsReference?: boolean
   effectiveSubstatCounts?: EffectiveDriveDiscSubstatCounts | null
-  objectiveDisplay?: WorkbenchObjectiveDisplay | null
+  objectiveDisplay?: DeepReadonly<WorkbenchObjectiveDisplay> | null
   canOpenComparison?: boolean
   stale?: boolean
   showRank?: boolean

@@ -13,7 +13,7 @@ const props = withDefaults(defineProps<{
   /** 打开时的草稿初始值 */
   initialIds: string[]
   /** 当前已生效的选择，用于判断草稿是否有改动 */
-  committedIds: string[]
+  committedIds: readonly string[]
   /** 是否至少需要选一项 */
   requireSelection?: boolean
   /** 每个套装下方的说明文字（如 2 件套效果） */

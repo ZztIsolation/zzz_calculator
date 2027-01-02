@@ -161,7 +161,7 @@ async function performReloadUndo(owner: string, isRetry: boolean) {
   busy.value = true
   try {
     const result = await refreshCommittedImport(owner, inventory, accounts, catalogStore, () => {
-      buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true, ownerId: owner })
+      buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true, resumePending: true, ownerId: owner })
     }, () => attempt === generation)
     if (attempt !== generation) return
     refreshOwner.value = result === "failed" ? owner : ""

@@ -4,6 +4,7 @@ import { getActivePinia } from "pinia"
 import { NAlert, NButton, NConfigProvider, NMessageProvider } from "naive-ui"
 import { storageIssues, exportUnreadableData } from "@runtime/storage-guard.js"
 import { sharedExternalSyncConflict, subscribeAppDataSync, type AppDataSyncEvent } from "@runtime/cross-tab-sync"
+import { deferExternalChange, externalReloadPlan } from "@runtime/buildSync"
 import { Calculator, Database, Download, HardDrive, Settings2, UserRound, Monitor, Sun, Moon, Star, RefreshCw } from "lucide-vue-next"
 import { useRoute, useRouter } from "vue-router"
 import { useAccountStore } from "@/stores/account"
@@ -110,49 +111,36 @@ function prefersReducedMotion() {
     && window.matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
-async function refreshAccountStoreSilently() {
+async function refreshAccountStoreSilently(canApply?: () => boolean) {
   try {
-    if (typeof accountStore.load === "function") {
-      await accountStore.load()
-    } else if (typeof accountStore.ensureLoaded === "function") {
-      await accountStore.ensureLoaded({ force: true })
-    }
+    await accountStore.load({ canApply })
   } catch {
     // Store error state is presented by account-aware UI.
   }
 }
 
-async function syncBuildAndCatalogAfterExternalChange(options: {
-  ownerId?: string
-  preserveSavedSelection?: boolean
-  reinitializeIfMounted?: boolean
-} = {}) {
-  const pinia = getActivePinia() as any
-  if (!pinia) return
-  const mountedBuild = pinia._s?.get?.("build") ?? null
-  if (!mountedBuild) return
-  const mountedCatalog = pinia._s?.get?.("catalog") ?? null
-  if (
-    options.reinitializeIfMounted !== false
-    && mountedCatalog?.catalog
-    && mountedCatalog?.meta
-    && typeof mountedBuild.initialize === "function"
-  ) {
-    mountedBuild.initialize(mountedCatalog.catalog, mountedCatalog.meta, {
-      ...(options.preserveSavedSelection ? { preserveSavedSelection: true } : {}),
-      ownerId: options.ownerId,
-    })
-  } else {
-    mountedBuild.refreshMountedBaselines?.(options.ownerId)
+function syncBuildAndCatalogAfterExternalChange(options: { ownerId?: string; preserveSavedSelection?: boolean }) {
+  const stores = (getActivePinia() as any)?._s
+  const catalog = stores?.get("catalog")
+  if (catalog?.catalog && catalog.meta) {
+    stores.get("build")?.initialize?.(catalog.catalog, catalog.meta, { ...options, resumePending: true })
   }
 }
 
 let pendingExternalSyncEvent: AppDataSyncEvent | null = null
 let pendingMajorExternalReload = false
+let explicitReloadGeneration = 0
+
+function resumeExternalSync() {
+  if (syncCheckInFlight || syncReloading.value) return
+  const queued = pendingExternalSyncEvent
+  pendingExternalSyncEvent = null
+  if (queued) void checkExternalSync(queued)
+}
 
 async function checkExternalSync(event?: AppDataSyncEvent) {
   if (props.startupError) return
-  if (syncCheckInFlight) {
+  if (syncCheckInFlight || syncReloading.value) {
     pendingExternalSyncEvent = event ?? pendingExternalSyncEvent ?? {
       kind: "storage-changed",
       sourceTabId: "queued",
@@ -161,18 +149,28 @@ async function checkExternalSync(event?: AppDataSyncEvent) {
     return
   }
   if (typeof accountStore.readFreshSummaryReadOnly !== "function") return
+  const reloadGeneration = explicitReloadGeneration
   syncCheckInFlight = true
   try {
     const pinia = getActivePinia() as any
-    const mountedCustomPanel = pinia?._s?.get?.("custom-panel") ?? null
-    const mountedOptimizer = pinia?._s?.get?.("optimizer") ?? null
-    const hasOpenModal = typeof document !== "undefined"
-      && Boolean(document.querySelector(".n-modal-body-wrapper, .n-drawer-body-content-wrapper"))
-    const hasCustomDraft = Boolean(mountedCustomPanel?.ready && (mountedCustomPanel.isEditing || mountedCustomPanel.dirty))
-    const hasRunningOptimization = Boolean(mountedOptimizer?.isBusy)
+    const customPanel = () => pinia?._s?.get?.("custom-panel")
+    const hasRunningOptimization = Boolean(pinia?._s?.get?.("optimizer")?.isBusy)
+    // 读取账号与库存期间也可能出现新的编辑，每次决定是否继续时都取当前值。
+    const shouldDefer = (kind: "mode" | "data") => {
+      if (syncReloading.value) return true
+      const panel = customPanel()
+      const hasModal = typeof document !== "undefined"
+        && Boolean(document.querySelector(".n-modal-body-wrapper, .n-drawer-body-content-wrapper"))
+      return deferExternalChange(kind, {
+        hasDraft: hasModal || Boolean(panel?.ready && (panel.isEditing || panel.dirty)),
+        hasConflict: Boolean(sharedExternalSyncConflict.value),
+        optimizing: hasRunningOptimization,
+        build: pinia?._s?.get?.("build")?.saveState,
+      })
+    }
 
     if (event?.kind === "workbench-mode-changed") {
-      if (!hasOpenModal && !hasCustomDraft && !hasRunningOptimization && !sharedExternalSyncConflict.value) {
+      if (!shouldDefer("mode")) {
         externalSyncNotice.value = ""
         reloadWorkbenchModeFromStorage()
       } else {
@@ -184,58 +182,56 @@ async function checkExternalSync(event?: AppDataSyncEvent) {
     }
 
     if (event?.kind === "custom-panel-changed") {
-      if (mountedCustomPanel && typeof mountedCustomPanel.reloadFromExternalChange === "function") {
-        await mountedCustomPanel.reloadFromExternalChange(event.ownerId)
-      }
+      await customPanel()?.reloadFromExternalChange?.(event.ownerId)
       return
     }
 
     const fresh = await accountStore.readFreshSummaryReadOnly()
+    if (reloadGeneration !== explicitReloadGeneration) return
     const freshOwnerId = String(fresh?.currentOwnerId ?? "").trim()
     const currentOwnerId = String(accountStore.currentOwnerId ?? "").trim()
-    const ownerChanged = Boolean(freshOwnerId && freshOwnerId !== currentOwnerId)
-    const majorExternalChange = event?.kind === "personal-restore" || event?.kind === "browser-cleared"
-    const eventOwnerId = String(event?.ownerId ?? "").trim()
-    const sameAccountImportCommitted = event?.kind === "import-committed"
-      && (!eventOwnerId || !currentOwnerId || eventOwnerId === currentOwnerId)
-    if (!ownerChanged && !majorExternalChange && !sameAccountImportCommitted) return
-
-    const hasConflict = Boolean(sharedExternalSyncConflict.value)
-    if (majorExternalChange) {
+    const plan = externalReloadPlan(event, currentOwnerId, freshOwnerId)
+    if (!plan) return
+    if (plan.resetDrafts) {
       pendingMajorExternalReload = true
       clearRoleTabDraft()
       clearAllCustomPanelSessionDrafts()
     }
-    if (!hasOpenModal && !hasConflict && !hasCustomDraft) {
-      externalSyncNotice.value = ""
-      if (majorExternalChange) {
-        reloadWorkbenchModeFromStorage()
-        mountedCustomPanel?.resetMemoryState?.()
-      }
-      await refreshAccountStoreSilently()
-      if (typeof inventoryStore.value?.load === "function") {
-        await inventoryStore.value.load()
-      }
-      const nextOwnerId = String(accountStore.currentOwnerId ?? freshOwnerId ?? "").trim() || undefined
-      await syncBuildAndCatalogAfterExternalChange({
-        ownerId: nextOwnerId,
-        preserveSavedSelection: sameAccountImportCommitted && !ownerChanged,
-      })
-      accountStore.notifyExternalReload?.()
-    } else {
-      externalSyncNotice.value = ownerChanged
+    const deferReload = () => {
+      externalSyncNotice.value = plan.ownerChanged
         ? "其他标签页已切换当前账号，已暂缓自动刷新以保护当前页面草稿。"
         : "其他标签页已更新本地数据，请确认后重新加载最新数据。"
     }
+    if (shouldDefer("data")) return deferReload()
+
+    externalSyncNotice.value = ""
+    if (plan.resetDrafts) {
+      reloadWorkbenchModeFromStorage()
+      customPanel()?.resetMemoryState?.()
+    }
+    let deferred = false
+    await refreshAccountStoreSilently(() => {
+      deferred = shouldDefer("data")
+      return !deferred
+    })
+    if (reloadGeneration !== explicitReloadGeneration) return
+    if (deferred || shouldDefer("data")) return deferReload()
+    if (typeof inventoryStore.value?.load === "function") {
+      await inventoryStore.value.load()
+    }
+    if (reloadGeneration !== explicitReloadGeneration) return
+    if (shouldDefer("data")) return deferReload()
+    const nextOwnerId = String(accountStore.currentOwnerId ?? freshOwnerId ?? "").trim() || undefined
+    syncBuildAndCatalogAfterExternalChange({
+      ownerId: nextOwnerId,
+      preserveSavedSelection: plan.preserveSavedSelection,
+    })
+    accountStore.notifyExternalReload?.()
   } catch {
     // Best-effort cross-tab check; active views retain their own error handling.
   } finally {
     syncCheckInFlight = false
-    const queued = pendingExternalSyncEvent
-    pendingExternalSyncEvent = null
-    if (queued) {
-      void checkExternalSync(queued)
-    }
+    resumeExternalSync()
   }
 }
 
@@ -247,18 +243,13 @@ function handleVisibilityChange() {
 
 async function reloadLatestData() {
   if (syncReloading.value) return
+  explicitReloadGeneration += 1
   syncReloading.value = true
+  const pinia = getActivePinia() as any
+  const finishReload = pinia?._s?.get?.("build")?.discardForExternalReload?.()
+  let failure = ""
   try {
     sharedExternalSyncConflict.value = ""
-    reloadWorkbenchModeFromStorage()
-    const pinia = getActivePinia() as any
-    const mountedBuild = pinia?._s?.get?.("build") ?? null
-    if (mountedBuild) {
-      mountedBuild.clearExternalSyncConflict?.()
-    } else if (pinia) {
-      const { useBuildStore } = await import("@/stores/build")
-      useBuildStore().clearExternalSyncConflict?.()
-    }
     const mountedCustomPanel = pinia?._s?.get?.("custom-panel") ?? null
     if (pendingMajorExternalReload) {
       clearAllCustomPanelSessionDrafts()
@@ -267,10 +258,10 @@ async function reloadLatestData() {
       clearCustomPanelSessionDraft(mountedCustomPanel.ownerId, mountedCustomPanel.agentId)
     }
     mountedCustomPanel?.resetMemoryState?.()
-    externalSyncNotice.value = ""
-    await refreshAccountStoreSilently()
+    await accountStore.load({ forceApply: true })
     if (typeof inventoryStore.value?.load === "function") {
-      await inventoryStore.value.load()
+      const result = await inventoryStore.value.load()
+      if (result === "failed" || result === "superseded") throw new Error("库存未完成加载")
     }
     if (pinia) {
       const targetBuild = pinia._s?.get?.("build") ?? null
@@ -281,9 +272,16 @@ async function reloadLatestData() {
         })
       }
     }
+    reloadWorkbenchModeFromStorage()
+    externalSyncNotice.value = ""
     accountStore.notifyExternalReload?.()
+  } catch {
+    failure = "最新数据加载失败，请重试。"
+    externalSyncNotice.value = failure
   } finally {
+    finishReload?.(failure)
     syncReloading.value = false
+    resumeExternalSync()
   }
 }
 
@@ -342,7 +340,7 @@ onBeforeUnmount(() => {
   <NConfigProvider :theme="naiveTheme" :theme-overrides="themeOverrides">
     <NMessageProvider>
       <div class="app-shell">
-        <header class="app-topbar">
+        <header :inert="syncReloading || undefined" class="app-topbar">
           <div class="brand">
             <img class="brand-mark" src="/zzz-mark.svg" alt="">
             <span>ZZZ Calculator</span>
@@ -413,7 +411,7 @@ onBeforeUnmount(() => {
             <TopbarAccountMenu />
           </div>
         </header>
-        <main class="app-main" :class="{ 'app-main--workbench': route.path === '/' }">
+        <main :inert="syncReloading || undefined" class="app-main" :class="{ 'app-main--workbench': route.path === '/' }">
           <NAlert v-if="storageIssues.length" type="error" title="本地数据读取失败，原始内容已保留">
             已阻止相关数据保存。请先下载原始内容，再使用备份恢复；不要清空浏览器数据。
             <NButton @click="exportUnreadableData">导出原始内容</NButton>

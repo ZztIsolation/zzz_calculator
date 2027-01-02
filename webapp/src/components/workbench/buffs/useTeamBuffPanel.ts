@@ -12,17 +12,18 @@ import {
   type TeammateSyncOperation,
   type TeammateSyncSummary,
 } from "@/utils/enkaTeammates"
+import { clearTeammateChoice, followsTeammateImports, hasManualTeammateChoice } from "@/calculation/teammateState"
 import { thumbnailForBuff } from "@/utils/assets"
 import {
   clearManualTeammateKeys,
-  hasManualTeammateKey,
   inferBuffPickerState,
   normalizeBuffPickerState,
   shouldAutoSelectTeammateBuff,
   teammateCinemaLevel,
   teammateOwnerId,
   ZHAO_ADDITIONAL_BUFF_ID,
-  zhaoAdditionalAbilityConditionMet,
+  teammateRequirementsMet,
+  teamSpecialtiesForSlots,
   type BuffPickerState,
 } from "@/utils/teammateBuffPicker"
 import { teammateBuffCandidates, teamWEngineBuffCandidates } from "@/utils/combatBuffs"
@@ -229,26 +230,18 @@ export function useTeamBuffPanel(
       }))
   }
 
+  function fieldSource(owner: string, key: string): string {
+    const source = teammateRecordSourceLabel(session.props.teammateSources, owner)
+    return source && hasManualTeammateChoice(session.draftBuffPickerState.value, key) ? "用户修改" : source
+  }
+
   function teammateCinemaSource(index: number): string {
     const slot = session.draftBuffPickerState.value.teammateSlots[index]
-    if (!slot) return ""
-    if (teammateImportStatus(session.props.teammateSources, slot.teammateId) !== "imported") return ""
-    if (hasManualTeammateKey(session.draftBuffPickerState.value, `cinema:${slot.teammateId}`)
-      || Object.prototype.hasOwnProperty.call(session.draftBuffPickerState.value.enka?.overrides ?? {}, `cinema:${slot.teammateId}`)) {
-      return "用户修改"
-    }
-    return teammateRecordSourceLabel(session.props.teammateSources, slot.teammateId)
+    return slot ? fieldSource(slot.teammateId, `cinema:${slot.teammateId}`) : ""
   }
 
   function teammateSourceLabel(buff: any): string {
-    const owner = teammateOwnerId(buff)
-    if (teammateImportStatus(session.props.teammateSources, owner) !== "imported") return ""
-    const enabledKey = `enabled:${buff.id}`
-    if (hasManualTeammateKey(session.draftBuffPickerState.value, enabledKey)
-      || Object.prototype.hasOwnProperty.call(session.draftBuffPickerState.value.enka?.overrides ?? {}, enabledKey)) {
-      return "用户修改"
-    }
-    return teammateRecordSourceLabel(session.props.teammateSources, owner)
+    return fieldSource(teammateOwnerId(buff), `enabled:${buff.id}`)
   }
 
   const teamRailSlots = computed(() => session.draftBuffPickerState.value.teammateSlots.map((slot, index) => {
@@ -510,47 +503,34 @@ export function useTeamBuffPanel(
       session.draftRuntimeInputs.value = Object.fromEntries(Object.entries(session.draftRuntimeInputs.value)
         .filter(([id]) => !ids.has(id) && id !== `teammate:${previousId}`))
     }
-    const specialtiesForSlots = (targetSlots: BuffPickerState["teammateSlots"]) => [
-      session.selectedAgent.value?.specialty,
-      ...targetSlots.map(slot => {
-        if (!slot) return ""
-        const owner = teammateOwners.value.find(item => item.value === slot.teammateId)
-        const agent = session.displayAgents.value.find((item: any) => item?.id === slot.teammateId)
-        return owner?.buff?.teammateSpecialty ?? agent?.specialty ?? ""
-      }),
-    ]
-    const previousTeamSpecialties = specialtiesForSlots(slots)
+    const specialtiesForSlots = (targetSlots: BuffPickerState["teammateSlots"]) => teamSpecialtiesForSlots(
+      session.selectedAgent.value?.specialty, targetSlots, session.props.meta, session.groupedBuffs.value.teammate,
+    )
     const nextSlots = [...slots] as BuffPickerState["teammateSlots"]
     nextSlots[index] = teammateId ? { teammateId, cinemaLevel: 0 } : null
     session.draftBuffPickerState.value = { ...session.draftBuffPickerState.value, teammateSlots: nextSlots }
     const nextTeamSpecialties = specialtiesForSlots(nextSlots)
-    if (teammateId) {
+    if (teammateId && teammateImportStatus(session.props.teammateSources, teammateId) !== "imported") {
       for (const buff of session.groupedBuffs.value.teammate ?? []) {
         if (teammateOwnerId(buff) === teammateId && shouldAutoSelectTeammateBuff(buff, nextTeamSpecialties)) {
           session.toggle(buff.id, true, false)
         }
       }
     }
-    const zhaoInOtherSlot = nextSlots.some((slot, slotIdx) => slotIdx !== index && slot?.teammateId === "zhao")
-    if (zhaoInOtherSlot) {
-      const hasZhaoCohesion = (session.groupedBuffs.value.teammate ?? []).some(
-        buff => buff?.id === ZHAO_ADDITIONAL_BUFF_ID,
-      )
-      if (hasZhaoCohesion) {
+    const zhao = nextSlots.find((slot, position) => position !== index && slot?.teammateId === "zhao")
+    if (zhao) {
+      const cohesion = (session.groupedBuffs.value.teammate ?? []).find(buff => buff.id === ZHAO_ADDITIONAL_BUFF_ID)
+      if (cohesion) {
         const manualKey = `enabled:${ZHAO_ADDITIONAL_BUFF_ID}`
-        const isManualChoice = hasManualTeammateKey(session.draftBuffPickerState.value, manualKey)
-          || Object.prototype.hasOwnProperty.call(session.draftBuffPickerState.value.enka?.overrides ?? {}, manualKey)
+        const isManualChoice = hasManualTeammateChoice(session.draftBuffPickerState.value, manualKey)
         const isImportedZhao = teammateImportStatus(session.props.teammateSources, "zhao") === "imported"
-        const prevConditionMet = zhaoAdditionalAbilityConditionMet(previousTeamSpecialties)
-        const nextConditionMet = zhaoAdditionalAbilityConditionMet(nextTeamSpecialties)
+        const prevConditionMet = teammateRequirementsMet(cohesion, specialtiesForSlots(slots), zhao.cinemaLevel)
+        const nextConditionMet = teammateRequirementsMet(cohesion, nextTeamSpecialties, zhao.cinemaLevel)
         if (isImportedZhao) {
           // Imported Zhao baseline is computed directly inside syncTeammates() below;
           // only clear a prior manual ON override if the qualifying 3rd teammate was just removed.
           if (prevConditionMet && !nextConditionMet && session.draft.value.has(ZHAO_ADDITIONAL_BUFF_ID)) {
-            clearManualTeammateKeys(session.draftBuffPickerState.value, key => key === manualKey)
-            if (session.draftBuffPickerState.value.enka?.overrides) {
-              delete session.draftBuffPickerState.value.enka.overrides[manualKey]
-            }
+            clearTeammateChoice(session.draftBuffPickerState.value, manualKey)
           }
         } else if (!nextConditionMet) {
           const currentlySelected = session.draft.value.has(ZHAO_ADDITIONAL_BUFF_ID)
@@ -604,14 +584,16 @@ export function useTeamBuffPanel(
     const slots = [...session.draftBuffPickerState.value.teammateSlots] as BuffPickerState["teammateSlots"]
     slots[index] = { ...slot, cinemaLevel }
     session.draftBuffPickerState.value = { ...session.draftBuffPickerState.value, teammateSlots: slots }
-    if (teammateImportStatus(session.props.teammateSources, slot.teammateId) === "imported") {
+    if (followsTeammateImports(session.draftBuffPickerState.value)
+      && teammateImportStatus(session.props.teammateSources, slot.teammateId) === "imported") {
       syncTeammates({ kind: "cinema", slotIndex: index })
       return
     }
-    for (const buff of session.groupedBuffs.value.teammate ?? []) {
-      const level = teammateCinemaLevel(buff)
-      if (teammateOwnerId(buff) === slot.teammateId && level !== null) {
-        session.toggle(buff.id, level <= cinemaLevel, false)
+    const candidates = session.groupedBuffs.value.teammate ?? []
+    const specialties = teamSpecialtiesForSlots(session.selectedAgent.value?.specialty, slots, session.props.meta, candidates)
+    for (const buff of candidates) {
+      if (teammateOwnerId(buff) === slot.teammateId && teammateCinemaLevel(buff) !== null) {
+        session.toggle(buff.id, teammateRequirementsMet(buff, specialties, cinemaLevel), false)
       }
     }
   }
@@ -724,7 +706,11 @@ export function useTeamBuffPanel(
   }
 
   function teamSlotIssues(index: 0 | 1) {
-    return teamSyncSummary.value.slotIssues[index] ?? []
+    const issues = teamSyncSummary.value.slotIssues[index] ?? []
+    // 同一队友可能有多个额外能力。先排除已手选的项，再合并相同提示。
+    const visible = issues.filter(issue => !issue.buffId || (session.draft.value.has(issue.buffId)
+      && !hasManualTeammateChoice(session.draftBuffPickerState.value, `enabled:${issue.buffId}`)))
+    return visible.filter((issue, i) => visible.findIndex(item => item.text === issue.text) === i)
   }
 
   function teamSlotLoadoutOptions(index: 0 | 1) {

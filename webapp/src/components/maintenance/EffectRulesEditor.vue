@@ -9,7 +9,7 @@ import SkillTargetEditor from "./SkillTargetEditor.vue"
 import TeammateSkillFields from "./TeammateSkillFields.vue"
 import {
   ANOMALY_SETTLEMENT_OPTIONS, ANOMALY_VARIANT_OPTIONS, ATTRIBUTE_OPTIONS, BASIS_OPTIONS, DERIVED_SOURCE_KIND_OPTIONS, EFFECT_MODE_OPTIONS, EFFECT_TYPE_OPTIONS, EVENT_STAT_KEYS, FORMULA_SOURCE_KIND_OPTIONS, FORMULA_VALUE_UNIT_OPTIONS, IN_COMBAT_FORMULA_SOURCE_STAT_OPTIONS, OUT_OF_COMBAT_EFFECT_SOURCE_STAT_OPTIONS, SCOPE_OPTIONS,
-  OUT_OF_COMBAT_REQUIREMENT_STAT_OPTIONS, SPECIALTY_OPTIONS, TARGET_KIND_OPTIONS, anomalyOptions, defaultEffectRule, defaultGeneralSkillTargets, defaultMixedSkillTargets, defaultModeForStat, defaultSkillTarget, option, statOptions,
+  OUT_OF_COMBAT_REQUIREMENT_STAT_OPTIONS, SPECIALTY_OPTIONS, TARGET_KIND_OPTIONS, anomalyOptions, defaultEffectRule, defaultGeneralSkillTargets, defaultMixedSkillTargets, defaultModeForStat, defaultSkillTarget, option, statOptions, turbulenceSecondaryOptions,
 } from "./maintenance-options"
 import { internalId, textOf } from "./maintenance-model"
 
@@ -255,7 +255,9 @@ function syncMode(rule: any) {
 }
 
 function anomalyTargetOptions(rule: any) {
-  return anomalyOptions(props.catalog, settlementTypesForRule(rule).includes("disorder"))
+  const types = settlementTypesForRule(rule)
+  if (types.length === 1 && types[0] === "turbulence") return turbulenceSecondaryOptions(props.catalog)
+  return anomalyOptions(props.catalog, types.includes("disorder"))
 }
 
 function settlementTypesForRule(rule: any): string[] {

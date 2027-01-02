@@ -276,6 +276,26 @@ describe("DiscsView", () => {
     vi.restoreAllMocks()
   })
 
+  it("shows a rejected cross-tab deletion in the confirmation and leaves the disc untouched", async () => {
+    seedInventory([driveDisc(1)])
+    const wrapper = await mountView()
+    try {
+      await wrapper.get(".inventory-table tbody tr").trigger("click")
+      await button(wrapper, "删除").trigger("click")
+      localStorage.setItem("zzz-calculator.currentAccount.v1", "other")
+      const dialog = wrapper.get(".test-confirm-dialog")
+      await button(dialog, "删除").trigger("click")
+      await flushPromises()
+      expect(dialog.get('[role="alert"]').text()).toContain("账号")
+      expect(useInventoryStore().driveDiscs).toHaveLength(1)
+      expect(JSON.parse(localStorage.getItem("zzz-calculator.userStore.v1")!).driveDiscs).toHaveLength(1)
+      await button(dialog, "取消").trigger("click")
+      expect(wrapper.find(".test-confirm-dialog").exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it("paginates warehouse rows by a remembered page size while searching the full inventory", async () => {
     seedInventory(Array.from({ length: 45 }, (_, i) => driveDisc(1, {
       id: `page-disc-${i}`, setName: i === 44 ? "末页测试盘" : "啄木鸟电音",

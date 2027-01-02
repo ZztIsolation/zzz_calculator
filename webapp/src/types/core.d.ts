@@ -1,19 +1,23 @@
 declare module "@runtime/catalog-loader.js" {
-  export function loadCatalog(): Promise<any>
-  export function loadMeta(): Promise<any>
+  export function loadCatalog(): Promise<import("@/types/calculation").Catalog>
+  export function loadMeta(): Promise<import("@/types/calculation").CatalogMeta>
   export function invalidateCatalogCache(): void
 }
 
 declare module "@core/calculator-core.js" {
-  export function resolveAnomalyCritForEvent(event: any, bonusTotals?: any, panel?: any, outOfCombatPanel?: any): any
-  export function buildMeta(catalog: any): any
-  export function normalizeCatalog(catalog: any): any
-  export function normalizeCatalogPayload(payload?: any): any
-  export function toWireCatalog(catalog: any): any
-  export function calculateOutOfCombatPanel(catalog: any, input: any): any
-  export function calculateInCombatPanel(catalog: any, input: any): any
-  export function createInCombatPanelCalculator(catalog: any, input: any, options?: any): any
-  export function resolvePreparedPanelBaseContext(catalog: any, input: any): any
+  import type { CalculationInput, CalculationResult, Catalog, CatalogMeta, OutOfCombatResult, Panel } from "@/types/calculation"
+  export function resolveAnomalyCritForEvent(event: object, bonusTotals?: object, panel?: Panel, outOfCombatPanel?: Panel, upperBoundRounding?: boolean): { available: boolean; multiplier: number }
+  export function buildMeta(catalog: Catalog): CatalogMeta
+  export function normalizeCatalog(catalog: object): Catalog
+  export function normalizeCatalogPayload(payload?: object): Catalog
+  export function toWireCatalog(catalog: Catalog): Record<string, unknown>
+  export function calculateOutOfCombatPanel(catalog: Catalog, input: CalculationInput): OutOfCombatResult
+  export function calculateInCombatPanel(catalog: Catalog, input: CalculationInput): CalculationResult
+  export function createInCombatPanelCalculator(catalog: Catalog, input: CalculationInput, options?: object): {
+    calculate(driveDiscs?: CalculationInput["driveDiscs"], options?: { round?: boolean }): CalculationResult
+    scoreOnlyFromDiscs(driveDiscs: CalculationInput["driveDiscs"]): { finalDamage: number; outOfCombatPanel: Panel }
+  }
+  export function resolvePreparedPanelBaseContext(catalog: Catalog, input: CalculationInput): object
   export function ceilPanelStatInteger(value: unknown): number
   export function floorPanelStatInteger(value: unknown): number
   export function ceilDamageDisplayInteger(value: unknown): number | null
@@ -137,8 +141,17 @@ declare module "@core/anomalyRelease.js" {
   export function evaluateAnomalyReleaseProfileInterval(profile?: any, context?: any): any
   export function releaseFormulaStatDependencies(profile?: any): string[]
   export function validateAnomalyReleaseProfile(profile?: any): string[]
-  export function normalizeAnomalySourceSnapshot(snapshot?: any): any
-  export function createAnomalySourceSnapshot(input?: any): any
+  import type { AnomalySourceSnapshot, Panel } from "@/types/calculation"
+  export function normalizeAnomalySourceSnapshot(snapshot?: unknown): AnomalySourceSnapshot | null
+  export function createAnomalySourceSnapshot(input: {
+    agentId: string
+    agentLevel: number
+    outOfCombatPanel: Panel
+    inCombatPanel: Panel
+    buffTotals: Record<string, unknown>
+    sourceConfigHash: string
+    capturedAt?: string
+  }): AnomalySourceSnapshot | null
 }
 
 declare module "@core/luminescence.js" {
@@ -450,13 +463,16 @@ declare module "@core/calculationSkillGroups.js" {
   export function hasCalculationSkillGroups(source?: any, options?: { potentialLevel?: number }): boolean
   export function skillGroupById(source?: any, groupId?: string, options?: { potentialLevel?: number }): any
   export function skillGroupCountLimits(group?: any): { min: number, step: number }
-  export function normalizeSkillGroupCounts(source?: any, inputCounts?: Record<string, any>): Record<string, number>
+  export function normalizeSkillGroupCounts(source?: object, inputCounts?: Record<string, unknown>, options?: { potentialLevel?: number }): Record<string, number>
   export function isSkillGroupReferenceEvent(event?: any): boolean
   export function normalizeSkillGroupReferenceEvent(event?: any, source?: any, index?: number, options?: any): any
-  export function defaultSkillGroupReferenceEvent(source?: any, groupId?: string, index?: number): any
+  export function defaultSkillGroupReferenceEvent(source?: object, groupId?: string, index?: number, options?: { potentialLevel?: number; strict?: boolean; defaultStunned?: boolean }): import("@/types/calculation").SkillGroupRef | null
   export function normalizeCalculationEventsWithSkillGroups(events?: any[], source?: any, options?: any): any[]
   export function expandCalculationEvents(events?: any[], source?: any, options?: any): any
-  export function expandCalculationConfigSkillGroups(config?: any, source?: any, options?: any): any
+  import type { DamageConfig, DamageEvent } from "@/types/calculation"
+  export function expandCalculationConfigSkillGroups(config: DamageConfig, source: object | null, options: {
+    strict: true; potentialLevel?: number
+  }): Omit<DamageConfig, "events" | "selectedEventId"> & { events: DamageEvent[]; selectedEventId: string | null }
   export function expandCalculationSkillGroups(config?: any, options?: any): any
 }
 
@@ -589,8 +605,9 @@ declare module "@core/shared-combat.js" {
   export function nameOf(item: any): string
   export function localizedText(value: any): string
   export function compareGameVersions(left: string, right: string): number
-  export function teamSpecialtyCount(catalog: any, agent: any, teammateIds: string[], specialty: string): number
-  export function teamRequirementMatches(team: { specialty: string, minimum: number }, catalog: any, agent: any, teammateIds: string[]): boolean
+  import type { Catalog, CatalogAgent, CatalogMeta, Specialty } from "@/types/calculation"
+  export function teamSpecialtyCount(catalog: Catalog | CatalogMeta, agent: CatalogAgent, teammateIds: string[], specialty: Specialty): number
+  export function teamRequirementMatches(team: { specialty: Specialty; minimum: number }, catalog: Catalog | CatalogMeta, agent: CatalogAgent, teammateIds: string[]): boolean
   export function fieldBuffPeriod(buff?: any): { modeId: string, gameVersion: string, phaseNo: number, phaseName: any }
   export function fieldBuffPeriodKey(buff?: any): string
   export function fieldBuffPhaseLabel(buff?: any): string
@@ -756,7 +773,7 @@ declare module "@core/inventory-model.js" {
   export function resetDriveDiscRestrictions(store: any, input?: { ownerId?: string; clearReservations?: boolean; clearExclusions?: boolean }): any
   export function driveDiscUsageStateForAgent(disc: any, agentId: string): any
   export function resolveDriveDiscDisplaySetName(disc: any, catalogSetLabel?: string): string
-  export function driveDiscOptimizationInventoryFingerprint(store: any, input: { ownerId?: string; agentId?: string }): string
+  export function driveDiscOptimizationInventoryFingerprint(store: object, input?: { ownerId?: string; agentId?: string }, options?: object): string
   export function driveDiscReservationStateForLoadout(store: any, loadout: any): any
   export function deleteDriveDisc(store: any, id: string): any
   export function upsertDriveDiscLoadout(store: any, loadout: any, options?: { reserveDiscs?: boolean; allowTransfer?: boolean }): any
@@ -868,6 +885,7 @@ declare module "@runtime/scanner-bridge.js" {
 }
 
 declare module "@core/anomalySettlement.js" {
+  export function turbulenceBaseEffects(catalog: { effects?: any[], turbulenceEffects?: any[] }): any[]
   export const WIND_TURBULENCE_NOTICE: string
   export const LEGACY_TURBULENCE_FIELDS: readonly string[]
   export function isWindAgent(agent?: any): boolean
@@ -927,11 +945,11 @@ declare module "@core/optimizer-objectives.js" {
     projectedAgent?: any
     percentUnit?: string
     keepUnresolved?: boolean
-    coreSkillLevel?: string | null
+    coreSkillLevel?: string | number | null
     cinemaLevel?: number | null
     potentialLevel?: number | null
     skillLevelsByCategory?: Record<string, number> | null
-    activeBuffIds?: string[] | Set<string> | null
+    activeBuffIds?: readonly string[] | ReadonlySet<string> | null
     runtimeInputs?: Record<string, any> | null
   }
   export interface ResolvedMechanismCapTarget {

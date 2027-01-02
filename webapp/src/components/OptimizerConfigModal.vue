@@ -25,10 +25,10 @@ const props = defineProps<{
   initialObjectiveMode?: OptimizerObjectiveMode | null
   mainStatOptionsBySlot?: Record<string, Array<{ label: string, value: string }>>
   availableMainStats?: Record<string, Set<string>> | null
-  agent?: { specialty?: string, importantPanelStats?: string[], preferredDriveDiscs?: any }
+  agent?: { specialty?: string, importantPanelStats?: readonly string[], preferredDriveDiscs?: any }
   meta?: any
   priorityContext?: PriorityResolutionContext
-  minimumExtras?: string[]
+  minimumExtras?: readonly string[]
   currentPanel?: Record<string, number> | null
   recommendations?: { mainStatLimits: Record<string, string[]>, fourPieceBuffRuntimeInputs: Record<string, any> }
   fourPieceRuntimeBuffs?: any[]

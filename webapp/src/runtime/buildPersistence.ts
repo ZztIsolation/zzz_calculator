@@ -1,49 +1,14 @@
+import { normalizePersistedBuffPickerState } from "@/calculation/teammateState"
+import { clone, damageConfigFields } from "@/calculation/configValues"
+import type { BuildSnapshot } from "@/types/calculation"
 import { upgradeSelection, type OwnerSelection } from "@core/ownerSelection.js"
 
-interface SelectionDocument extends OwnerSelection {
+export interface SelectionDocument extends OwnerSelection {
   currentOwnerId?: string
   byOwner?: Record<string, OwnerSelection>
 }
 
-interface BuildSnapshot {
-  ownerId: string
-  agentId: string
-  agentLevel: number
-  coreSkillLevel: number
-  cinemaLevel: number
-  potentialLevel: number
-  skillLevels: Record<string, number>
-  wEngineId: string | null
-  wEngineLevel: number
-  wEngineModificationLevel: number
-  selectedLoadoutId: string | null
-  selectedOptimizedRank: number
-  lastAnomalySourceSnapshot?: object | null
-  discMode: string
-  manualDriveDiscIdsBySlot: Record<string, string | null>
-  targetConfig: object
-  buffPickerState: object
-  damageConfig: Record<string, unknown> & { skillLevelsByCategory?: Record<string, number> }
-  selectedBuffIds: string[]
-  addedBuffs: unknown[]
-  runtimeInputs: Record<string, unknown>
-  manuallyUncheckedDefaultBuffIds: string[]
-  janeFrenzySplitVersion: number
-  zhaoAdditionalSplitVersion: number
-}
-
-function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value ?? null))
-}
-
-export function damageConfigFields(value: Record<string, unknown> = {}) {
-  const cloned = clone(value ?? {})
-  if (!cloned || typeof cloned !== "object" || Array.isArray(cloned)) {
-    return {}
-  }
-  const { target: _target, targetConfig: _targetConfig, ...damage } = cloned
-  return damage
-}
+export { damageConfigFields }
 
 export function selectionForOwner(document: SelectionDocument | null | undefined, ownerId: string) {
   if (document?.byOwner && typeof document.byOwner === "object") {
@@ -55,18 +20,40 @@ export function selectionForOwner(document: SelectionDocument | null | undefined
   return { currentAgentId: null, byAgent: {} }
 }
 
-export function buildPersistenceDocuments(
-  snapshot: BuildSnapshot, buildSelection: SelectionDocument | null, legacySelection: SelectionDocument | null,
-  explicitOwner: string | null, activeAgentForOwner: string,
-) {
-  const { ownerId, agentId } = snapshot
-  buildSelection = upgradeSelection(buildSelection, ownerId)
-  legacySelection = upgradeSelection(legacySelection, ownerId)
-  const buildOwner = selectionForOwner(buildSelection, ownerId)
-  const buildByAgent = { ...(buildOwner.byAgent ?? {}) }
-  const previousConfig = buildByAgent[agentId] ?? {}
+export function captureBuild(state: Omit<BuildSnapshot, "ownerId">, ownerId: string): BuildSnapshot {
+  return {
+    ownerId,
+    agentId: state.agentId,
+    agentLevel: state.agentLevel,
+    coreSkillLevel: state.coreSkillLevel,
+    cinemaLevel: state.cinemaLevel,
+    potentialLevel: state.potentialLevel,
+    skillLevels: clone(state.skillLevels),
+    wEngineId: state.wEngineId,
+    wEngineLevel: state.wEngineLevel,
+    wEngineModificationLevel: state.wEngineModificationLevel,
+    selectedLoadoutId: state.selectedLoadoutId,
+    selectedOptimizedRank: state.selectedOptimizedRank,
+    lastAnomalySourceSnapshot: clone(state.lastAnomalySourceSnapshot),
+    discMode: state.discMode,
+    manualDriveDiscIdsBySlot: clone(state.manualDriveDiscIdsBySlot),
+    targetConfig: clone(state.targetConfig),
+    damageConfig: clone(state.damageConfig),
+    selectedBuffIds: clone(state.selectedBuffIds),
+    addedBuffs: clone(state.addedBuffs),
+    runtimeInputs: clone(state.runtimeInputs),
+    manuallyUncheckedDefaultBuffIds: clone(state.manuallyUncheckedDefaultBuffIds),
+    janeFrenzySplitVersion: state.janeFrenzySplitVersion,
+    zhaoAdditionalSplitVersion: state.zhaoAdditionalSplitVersion,
+    buffPickerState: normalizePersistedBuffPickerState(state.buffPickerState),
+  }
+}
+
+// 回读排队中的角色与写入两份文档共用同一种配装格式。
+export function persistedBuildConfig(snapshot: BuildSnapshot, previousConfig: Record<string, any> = {}) {
+  const { agentId } = snapshot
   const previousSnapshot = previousConfig.lastAnomalySourceSnapshot
-  const persistedConfig = {
+  return {
     ...previousConfig,
     agentLevel: snapshot.agentLevel,
     coreSkillLevel: snapshot.coreSkillLevel,
@@ -104,7 +91,32 @@ export function buildPersistenceDocuments(
         ? { zhaoAdditionalSplitVersion: snapshot.zhaoAdditionalSplitVersion } : {}),
     },
   }
-  buildByAgent[agentId] = persistedConfig
+}
+
+export function buildPersistenceDocuments(
+  snapshot: BuildSnapshot, buildSelection: SelectionDocument | null, legacySelection: SelectionDocument | null,
+  explicitOwner: string | null, activeAgentForOwner: string, currentAgentOnly = false,
+) {
+  const { ownerId, agentId } = snapshot
+  buildSelection = upgradeSelection(buildSelection, ownerId)
+  legacySelection = upgradeSelection(legacySelection, ownerId)
+  const buildOwner = selectionForOwner(buildSelection, ownerId)
+  const buildByAgent = { ...(buildOwner.byAgent ?? {}) }
+  const legacyOwner = selectionForOwner(legacySelection, ownerId)
+  const legacyByAgent = { ...(legacyOwner.byAgent ?? {}) }
+  // 换人时榜单可能还在等待验证。仅切换角色指针，不补写或迁移该角色的配装。
+  if (!currentAgentOnly) {
+    const persistedConfig = persistedBuildConfig(snapshot, buildByAgent[agentId] ?? {})
+    buildByAgent[agentId] = persistedConfig
+    legacyByAgent[agentId] = {
+      ...(legacyByAgent[agentId] ?? {}),
+      ...persistedConfig,
+      damage: {
+        ...(persistedConfig.damage ?? {}),
+        target: clone(snapshot.targetConfig),
+      },
+    }
+  }
   const nextBuildSelection = {
     ...buildSelection,
     version: 2,
@@ -115,16 +127,6 @@ export function buildPersistenceDocuments(
     },
   }
 
-  const legacyOwner = selectionForOwner(legacySelection, ownerId)
-  const legacyByAgent = { ...(legacyOwner.byAgent ?? {}) }
-  legacyByAgent[agentId] = {
-    ...(legacyByAgent[agentId] ?? {}),
-    ...persistedConfig,
-    damage: {
-      ...(persistedConfig.damage ?? {}),
-      target: clone(snapshot.targetConfig),
-    },
-  }
   const nextLegacySelection = {
     ...legacySelection,
     version: 2,
@@ -136,6 +138,6 @@ export function buildPersistenceDocuments(
   }
   return {
     nextBuildSelection, nextLegacySelection,
-    baseline: { build: JSON.stringify(persistedConfig), legacy: JSON.stringify(legacyByAgent[agentId]) },
+    baseline: { build: JSON.stringify(buildByAgent[agentId] ?? null), legacy: JSON.stringify(legacyByAgent[agentId] ?? null) },
   }
 }

@@ -1,3 +1,4 @@
+import type { Catalog, CatalogMeta } from "@/types/calculation"
 import { defineStore } from "pinia"
 import { markRaw } from "vue"
 import { toWireCatalog } from "@core/calculator-core.js"
@@ -7,8 +8,8 @@ import { auditIconCoverage } from "@/utils/assets"
 
 export const useCatalogStore = defineStore("catalog", {
   state: () => ({
-    catalog: null as any,
-    meta: null as any,
+    catalog: null as Catalog | null,
+    meta: null as CatalogMeta | null,
     loading: false,
     generation: 0,
     error: "",
