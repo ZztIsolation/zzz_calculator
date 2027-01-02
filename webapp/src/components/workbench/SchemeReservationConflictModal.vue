@@ -11,7 +11,7 @@ defineProps<{
   enabled: boolean
   show: boolean
   mode: SchemeRestrictionConfirmMode
-  conflicts: any[]
+  conflicts: readonly any[]
   busy: boolean
   resolveDisc: (conflict: any) => any
   formatSetName: (disc: any) => string

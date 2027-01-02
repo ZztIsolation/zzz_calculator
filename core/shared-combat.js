@@ -1,3 +1,14 @@
+import { isLegacySharpOverflowKey, LEGACY_SHARP_OVERFLOW_RULE_IDS, LEGACY_SHARP_OVERFLOW_STATS } from "./legacySharpOverflow.js"
+import {
+    DAMAGE_ELEMENT_SHORT_LABELS,
+    DAMAGE_KIND_LABELS,
+    DIRECT_DAMAGE_ELEMENTS,
+    OUT_OF_COMBAT_REQUIREMENT_STAT_LABELS,
+    SPECIALTY_LABELS,
+} from "./combatDefinitions.js"
+export { DAMAGE_ELEMENT_SHORT_LABELS, DAMAGE_KIND_LABELS, DIRECT_DAMAGE_ELEMENTS }
+export { DAMAGE_ELEMENTS } from "./combatDefinitions.js"
+export { ELEMENT_RES_IGNORE_STAT_BY_ELEMENT as RES_IGNORE_STAT_BY_ELEMENT } from "./effectRuleTargets.js"
 import { AGENT_ATTRIBUTE_LABELS } from "./agentAttributes.js"
 import { evaluateFormulaExpression } from "./formulaEvaluator.js"
 import { isGuaranteedCritRule } from "./guaranteedCrit.js"
@@ -98,14 +109,7 @@ export {
     unclassifiedCustomBuffCombatStats,
 }
 
-export const DEFAULT_DAMAGE_TARGET_PRESET_ID = "normal-boss"
-export const DEFAULT_DAMAGE_LEVEL_COEFFICIENT = 794
-export const DAMAGE_ELEMENTS = ["physical", "fire", "ice", "electric", "ether", "wind"]
-export const DIRECT_DAMAGE_ELEMENTS = [...DAMAGE_ELEMENTS, "lumiflux"]
-const LEGACY_SHARP_OVERFLOW_RULE_IDS = new Set([
-    "marrow-overflow-rate",
-    "marrow-overflow-cap",
-])
+export { DEFAULT_DAMAGE_TARGET_PRESET_ID, DEFAULT_DAMAGE_LEVEL_COEFFICIENT } from "./damageTargetPresets.js"
 
 function stripLegacySharpOverflowRuntime(value) {
     if (Array.isArray(value)) {
@@ -115,25 +119,8 @@ function stripLegacySharpOverflowRuntime(value) {
         return value
     }
     return Object.fromEntries(Object.entries(value)
-        .filter(([key]) => !LEGACY_SHARP_OVERFLOW_RULE_IDS.has(key)
-            && !["sharpOverflowPerCritRate", "sharpOverflowCap"].includes(key))
+        .filter(([key]) => !isLegacySharpOverflowKey(key))
         .map(([key, child]) => [key, stripLegacySharpOverflowRuntime(child)]))
-}
-export const DAMAGE_ELEMENT_SHORT_LABELS = {
-    physical: "物理",
-    fire: "火",
-    ice: "冰",
-    electric: "电",
-    ether: "以太",
-    wind: "风",
-    lumiflux: "流明",
-}
-export const DAMAGE_KIND_LABELS = {
-    direct: "直伤",
-    anomaly: "异常",
-    disorder: "紊乱",
-    sheer: "贯穿",
-    sharp: "锐化",
 }
 export const DAMAGE_MODIFIER_KIND_LABELS = {
     imbuementDmgBonus: "浸染增伤",
@@ -205,14 +192,6 @@ export const DISORDER_EFFECT_LABELS = {
     frozen: "霜寒紊乱",
     frost_frozen: "烈霜霜寒紊乱（星见雅）",
     flinch: "畏缩紊乱",
-}
-export const RES_IGNORE_STAT_BY_ELEMENT = {
-    physical: "physicalResIgnore",
-    fire: "fireResIgnore",
-    ice: "iceResIgnore",
-    electric: "electricResIgnore",
-    ether: "etherResIgnore",
-    wind: "windResIgnore",
 }
 export const RESISTANCE_PRESET_VALUES = new Set(["-20", "0", "20"])
 export const TEAMMATE_DRIVE_DISC_LIMIT = 2
@@ -333,15 +312,7 @@ export const FALLBACK_LABELS = {
 
 export const ENUM_LABELS = {
     attribute: AGENT_ATTRIBUTE_LABELS,
-    specialty: {
-        attack: "强攻",
-        stun: "击破",
-        anomaly: "异常",
-        support: "支援",
-        defense: "防护",
-        rupture: "命破",
-        armorer: "锋御",
-    },
+    specialty: SPECIALTY_LABELS,
     faction: {
         cunning_hares: "狡兔屋",
         yunkui_summit: "云岿山",
@@ -1449,7 +1420,7 @@ export function normalizeRuntimeForBuff(buff = {}, runtime = {}) {
     }
     const sanitizedInputEffects = inputEffects && typeof inputEffects === "object"
         ? Object.fromEntries(Object.entries(inputEffects)
-            .filter(([id]) => !LEGACY_SHARP_OVERFLOW_RULE_IDS.has(id)))
+            .filter(([id]) => !LEGACY_SHARP_OVERFLOW_RULE_IDS.includes(id)))
         : {}
     const next = {
         ...defaults,
@@ -1476,7 +1447,8 @@ export function normalizeRuntimeForBuff(buff = {}, runtime = {}) {
         next.effects[id] = {
             ...(defaults.effects[id] ?? { enabled: true }),
             ...legacyRuleRuntime,
-            ...(next.effects[id] ?? {}),
+            // next.effects 已经填入默认层数，只有显式嵌套值可以覆盖旧档的手填值。
+            ...(sanitizedInputEffects[id] ?? {}),
             enabled: preservesRuleEnabled ? configuredEnabled !== false : true,
         }
         if (rule.source?.kind === "outOfCombatStat" || rule.valueSource?.kind === "teammateSkillScaling") {
@@ -1520,17 +1492,11 @@ export function normalizeRuntimeForBuff(buff = {}, runtime = {}) {
         }
     }
     for (const group of runtimeStackGroups(buff)) {
-        const primaryId = group.ruleIds[0]
-        let stacks = undefined
-        for (const id of group.ruleIds) {
-            if (sanitizedInputEffects[id]?.stacks !== undefined) {
-                stacks = sanitizedInputEffects[id].stacks
-                break
-            }
-        }
-        if (stacks === undefined) {
-            stacks = next.effects?.[primaryId]?.stacks ?? group.defaultStacks ?? group.maxStacks ?? 1
-        }
+        // 共享层数可能只写在组内任一效果上。先找显式嵌套值，再查旧档，最后使用组默认值。
+        const explicitId = group.ruleIds.find(id => sanitizedInputEffects[id]?.stacks != null)
+        const legacyId = group.ruleIds.find(id => input[id]?.stacks != null)
+        const stacks = explicitId ? sanitizedInputEffects[explicitId].stacks
+            : legacyId ? input[legacyId].stacks : group.defaultStacks
         for (const id of group.ruleIds) {
             next.effects[id] = {
                 ...(next.effects[id] ?? {}),
@@ -1598,20 +1564,6 @@ function storedRuleStatLabel(rule = {}, meta) {
         return "指定异常增伤%"
     }
     return storedStatLabel(rule.stat, rule.mode, meta)
-}
-
-const OUT_OF_COMBAT_REQUIREMENT_STAT_LABELS = {
-    hp: "初始生命值",
-    atk: "初始攻击力",
-    def: "初始防御力",
-    critRate: "初始暴击率",
-    critDmg: "初始暴击伤害",
-    impact: "初始冲击力",
-    anomalyMastery: "初始异常掌控",
-    anomalyProficiency: "初始异常精通",
-    energyRegen: "初始能量自动回复",
-    penFlat: "初始穿透值",
-    penRatio: "初始穿透率",
 }
 
 function storedRuleRequirementText(rule = {}, meta = {}) {
@@ -1919,7 +1871,7 @@ export function normalizeCustomBuffStat(stat, meta) {
     if (!stat?.stat) {
         return null
     }
-    if (["sharpOverflowPerCritRate", "sharpOverflowCap"].includes(stat.stat)) {
+    if (LEGACY_SHARP_OVERFLOW_STATS.includes(stat.stat)) {
         return null
     }
     const value = Number(stat.value ?? 0)
@@ -1948,8 +1900,8 @@ export function normalizeCustomBuffEffect(effect) {
     if (!Number.isFinite(value) || value === 0) {
         return null
     }
-    if (["sharpOverflowPerCritRate", "sharpOverflowCap"].includes(effect.stat)
-        || ["sharpOverflowPerCritRate", "sharpOverflowCap"].includes(effect.kind)) {
+    if (LEGACY_SHARP_OVERFLOW_STATS.includes(effect.stat)
+        || LEGACY_SHARP_OVERFLOW_STATS.includes(effect.kind)) {
         return null
     }
     const coverage = normalizeCustomBuffCoverageConfig(effect.coverage)

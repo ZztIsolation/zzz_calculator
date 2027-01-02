@@ -18,7 +18,7 @@ export type {
   WorkerOutgoingMessage,
 } from "./optimizerProtocolTypes"
 
-import type { WorkerReply, WorkerRequest } from "./optimizerProtocolTypes"
+import type { ReceivedWorkerRequest, WorkerReply } from "./optimizerProtocolTypes"
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value)
@@ -72,7 +72,7 @@ function validJobProgress(job: Record<string, unknown>): boolean {
   return true
 }
 
-export function isWorkerRequest(value: unknown): value is WorkerRequest {
+export function isWorkerRequest(value: unknown): value is ReceivedWorkerRequest {
   if (!record(value)) return false
   if (value.type === "init-catalog") {
     return record(value.catalog)

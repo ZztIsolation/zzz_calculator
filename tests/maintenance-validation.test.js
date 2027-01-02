@@ -1643,6 +1643,41 @@ const validTeammateBuff = {
     },
 }
 assertValid("teammate-buffs", validTeammateBuff)
+{
+    const target = (anomalyEffects, settlementTypes = ["turbulence"]) => {
+        const item = structuredClone(validTeammateBuff)
+        Object.assign(item.buff.effects[0], {
+            stat: "enemyDefIgnore",
+            target: { kind: "anomaly", settlementTypes, anomalyEffects },
+        })
+        return item
+    }
+    const attribute = [{ id: "wind_corrosion", settlementType: "attribute", element: "wind" }]
+    const turbulence = ["burn", "frost_frozen", "custom_ice"].map(id => ({ id, settlementType: "turbulence" }))
+    turbulence.push({ id: "bad_wind", settlementType: "turbulence", element: "wind" })
+    for (const context of [
+        { effects: [...attribute, ...turbulence] },
+        { anomalyEffects: attribute, turbulenceEffects: turbulence.map(({ settlementType, ...item }) => item) },
+    ]) {
+        assertInvalid("teammate-buffs", target(["wind_corrosion"]), "target.anomalyEffects", context)
+        assertInvalid("teammate-buffs", target(["burn", "bad_wind"]), "target.anomalyEffects[1]", context)
+        assertInvalid("teammate-buffs", target(["shock"]), "target.anomalyEffects", context)
+        assertValid("teammate-buffs", target(["burn", "frost_frozen", "custom_ice"]), context)
+        assertValid("teammate-buffs", target([]), context)
+        for (const types of [["attribute"], ["release"], ["attribute", "turbulence"]]) {
+            assertValid("teammate-buffs", target(["wind_corrosion"], types), context)
+        }
+    }
+    assertValid("teammate-buffs", target(["frost_frozen"]))
+}
+assertValid("teammate-buffs", { ...validTeammateBuff, buff: { ...validTeammateBuff.buff, abilityType: "corePassive" } })
+assertInvalid("teammate-buffs", { ...validTeammateBuff, buff: { ...validTeammateBuff.buff, abilityType: "unknown" } }, "buff.abilityType")
+for (const cinemaLevel of [0, 1, 6]) {
+    assertValid("teammate-buffs", { ...validTeammateBuff, buff: { ...validTeammateBuff.buff, cinemaLevel } })
+}
+for (const cinemaLevel of [-1, 1.5, 7, "二"]) {
+    assertInvalid("teammate-buffs", { ...validTeammateBuff, buff: { ...validTeammateBuff.buff, cinemaLevel } }, "buff.cinemaLevel")
+}
 assertInvalid("teammate-buffs", {
     ...validTeammateBuff,
     teammate: { ...validTeammateBuff.teammate, attribute: "" },

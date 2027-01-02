@@ -1,3 +1,4 @@
+import { cachedRanking, RESULTS_KEY, storeRankings } from "@/test/optimizerResults"
 import { createPinia, setActivePinia } from "pinia"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { reactive } from "vue"
@@ -128,9 +129,8 @@ describe("optimizer store", () => {
 
   it("fails fast on malformed terminal replies without overwriting cached ranks, ignores malformed progress, and accepts valid 6-slot replies", async () => {
     const store = useOptimizerStore()
-    const key = "zzz-calculator.webapp.optimizer-results.v1"
     const cached = JSON.stringify({ version: 2, entries: {} })
-    localStorage.setItem(key, cached)
+    localStorage.setItem(RESULTS_KEY, cached)
 
     // 1. Malformed complete replies fail immediately (never hang 45s) and never overwrite cache
     for (const row of [
@@ -152,7 +152,7 @@ describe("optimizer store", () => {
       expect(store.isBusy).toBe(false)
       expect(store.status).toBe("error")
       expect(worker.terminated).toBe(true)
-      expect(localStorage.getItem(key)).toEqual(cached)
+      expect(localStorage.getItem(RESULTS_KEY)).toEqual(cached)
     }
 
     // 2. Malformed progress is ignored while the run stays alive and completes on a valid 6-slot reply
@@ -169,9 +169,8 @@ describe("optimizer store", () => {
 
   it("drops provisional rows immediately when completion settings cannot be normalized", async () => {
     const store = useOptimizerStore()
-    const key = "zzz-calculator.webapp.optimizer-results.v1"
     const cached = JSON.stringify({ version: 2, entries: {} })
-    localStorage.setItem(key, cached)
+    localStorage.setItem(RESULTS_KEY, cached)
     for (const settings of [{ minimums: { atk: { toString: null } } }, { mainStatLimits: { 4: [{ toString: null }] } }]) {
       const run = store.run(catalog, inventoryStore(), optimizerInput())
       const worker = MockWorker.instances.at(-1)!
@@ -183,7 +182,7 @@ describe("optimizer store", () => {
       expect(store.status).toBe("error")
       expect(store.resultSchemes).toEqual([])
       expect(worker.terminated).toBe(true)
-      expect(localStorage.getItem(key)).toBe(cached)
+      expect(localStorage.getItem(RESULTS_KEY)).toBe(cached)
       await run
     }
   })
@@ -1382,7 +1381,31 @@ describe("optimizer store", () => {
       await runPromise
     }
 
-    beforeEach(() => { localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1") })
+    beforeEach(() => { localStorage.removeItem(RESULTS_KEY) })
+
+    it("restores a v9 custom rotation focused on another event and still detects edits", async () => {
+      const store = useOptimizerStore()
+      store.initialize(catalog)
+      const discs = sixSlots(disc("one", 1))
+      const input = optimizerInput({ damage: {
+        mode: "custom", selectedEventId: "first",
+        events: [{ id: "first", count: 1 }, { id: "second", count: 2 }],
+      } })
+      await completeRun(store, input, [{ rank: 1, score: 300, driveDiscs: discs }])
+      const old = JSON.parse(localStorage.getItem(RESULTS_KEY)!)
+      const entry = old.entries["default::agent_a"]
+      const saved = JSON.parse(entry.completedCalculationInputFingerprint)
+      saved.damage.selectedEventId = "second"
+      entry.completedCalculationInputFingerprint = JSON.stringify(saved)
+      localStorage.setItem(RESULTS_KEY, JSON.stringify(old))
+
+      const viewer = useOptimizerStore(createPinia())
+      expect(viewer.restoreSavedResults("default", "agent_a", discs)).toBe(true)
+      expect(viewer.calculationInputChanged(input)).toBe(false)
+      input.damage.events[0].count = 3
+      expect(viewer.calculationInputChanged(input)).toBe(true)
+      expect(JSON.parse(localStorage.getItem(RESULTS_KEY)!)).toEqual(old)
+    })
 
     it("expires both cached rankings when only base attack changes", async () => {
       const data = useCatalogStore()
@@ -1409,12 +1432,11 @@ describe("optimizer store", () => {
       store.initialize(catalog)
       const discs = sixSlots(disc("a", 1))
       await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: discs }])
-      const key = "zzz-calculator.webapp.optimizer-results.v1"
-      const original = localStorage.getItem(key)!
+      const original = localStorage.getItem(RESULTS_KEY)!
       for (const settings of [{ minimums: { critRate: { toString: null } } }, { mainStatLimits: { 4: [{ toString: null }] } }]) {
         const cache = JSON.parse(original)
         Object.assign(cache.entries["default::agent_a"].completedSettings, settings)
-        localStorage.setItem(key, JSON.stringify(cache))
+        localStorage.setItem(RESULTS_KEY, JSON.stringify(cache))
         const fresh = useOptimizerStore(createPinia())
         expect(fresh.restoreSavedResults("default", "agent_a", discs)).toBe(false)
         expect(fresh.resultSchemes).toEqual([])
@@ -1432,19 +1454,18 @@ describe("optimizer store", () => {
       ["disabled completed flag", {}, { enableUpperBoundPruning: false }],
       ["string completed flag", {}, { enableUpperBoundPruning: "true" }],
     ] as const)("rejects an incompatible v9 cache before normalization: %s", async (_, fingerprintChange, completedChange) => {
-      const key = "zzz-calculator.webapp.optimizer-results.v1"
       const store = useOptimizerStore()
       store.initialize(catalog)
       const discs = sixSlots(disc("a", 1))
       await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: discs }])
-      const cache = JSON.parse(localStorage.getItem(key)!)
+      const cache = JSON.parse(localStorage.getItem(RESULTS_KEY)!)
       const entry = cache.entries["default::agent_a"]
       expect(entry.calculationSemanticsVersion).toBe(9)
       entry.completedSettingsFingerprint = JSON.stringify({
         ...JSON.parse(entry.completedSettingsFingerprint), ...fingerprintChange,
       })
       Object.assign(entry.completedSettings, completedChange)
-      localStorage.setItem(key, JSON.stringify(cache))
+      localStorage.setItem(RESULTS_KEY, JSON.stringify(cache))
       const reloaded = useOptimizerStore(createPinia())
       expect(reloaded.restoreSavedResults("default", "agent_a", discs)).toBe(false)
       expect(reloaded.resultSchemes).toEqual([])
@@ -1460,12 +1481,11 @@ describe("optimizer store", () => {
       { algorithm: "exact-super-bound" },
       undefined,
     ])("rejects a final reply that disagrees with the submitted settings: %j", async settings => {
-      const key = "zzz-calculator.webapp.optimizer-results.v1"
       const store = useOptimizerStore()
       store.initialize(catalog)
       const discs = sampleWorkerDiscs()
       await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: discs }])
-      const saved = localStorage.getItem(key)
+      const saved = localStorage.getItem(RESULTS_KEY)
       expect(saved).toBeTruthy()
       const pending = store.run(catalog, inventoryStore(), optimizerInput())
       const worker = MockWorker.instances.at(-1)!
@@ -1474,24 +1494,23 @@ describe("optimizer store", () => {
       await pending
       expect(store.status).toBe("error")
       expect(store.resultSchemes).toEqual([])
-      expect(localStorage.getItem(key)).toBe(saved)
+      expect(localStorage.getItem(RESULTS_KEY)).toBe(saved)
     })
 
     it.each(["cancelled", "error", "complete"])("preserves the previous cache after %s without final rows", async type => {
       const store = useOptimizerStore()
-      const key = "zzz-calculator.webapp.optimizer-results.v1"
       await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: sixSlots(disc("a", 1)) }])
-      const saved = localStorage.getItem(key)
+      const saved = localStorage.getItem(RESULTS_KEY)
       expect(saved).toBeTruthy()
       const pending = store.run(catalog, inventoryStore(), optimizerInput())
       const worker = MockWorker.instances.at(-1)!
       const { runId } = worker.messages.at(-1)
       worker.emit({ type: "progress", runId, job: { currentResults: [{ rank: 1, score: 999, driveDiscs: [{ id: "in-progress" }] }] } })
       expect(store.resultsAreProvisional).toBe(true)
-      expect(localStorage.getItem(key)).toBe(saved)
+      expect(localStorage.getItem(RESULTS_KEY)).toBe(saved)
       worker.emit({ type, runId, result: { results: [] }, error: "stopped" })
       await pending
-      expect(localStorage.getItem(key)).toBe(saved)
+      expect(localStorage.getItem(RESULTS_KEY)).toBe(saved)
     })
 
     it("restores the last completed results for the same account and agent after a reload", async () => {
@@ -1551,7 +1570,7 @@ describe("optimizer store", () => {
         completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm, enableUpperBoundPruning: true }),
         resultSchemes: [{ rank: 1, score: 100, driveDiscs: sixSlots(disc("ok", 1)) }],
       }
-      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
+      localStorage.setItem(RESULTS_KEY, JSON.stringify({
         version: 2, entries: { "default::agent_a": entry },
       }))
       expect(useOptimizerStore().restoreSavedResults("default", "agent_a", sixSlots(disc("ok", 1))))
@@ -1560,17 +1579,11 @@ describe("optimizer store", () => {
 
     it.each(["savedAt", "completedSettingsFingerprint", "completedInventoryFingerprint",
       "completedCalculationInputFingerprint", "catalogFingerprint"])("rejects corrupted %s before applying a cached result", field => {
-      const valid = {
-        calculationSemanticsVersion: 9, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
-        completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
-        resultSchemes: [{ rank: 1, score: 100, driveDiscs: sixSlots(disc("ok", 1)) }],
-      }
-      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
-        version: 2, entries: {
-          "default::agent_a": { ...valid, [field]: { toString: null } },
-          "default::agent_b": valid,
-        },
-      }))
+      const valid = cachedRanking([{ rank: 1, score: 100, driveDiscs: sixSlots(disc("ok", 1)) }])
+      storeRankings({
+        "default::agent_a": { ...valid, [field]: { toString: null } },
+        "default::agent_b": valid,
+      })
       const store = useOptimizerStore()
       const previousOwner = store.completedOwnerId
       expect(store.restoreSavedResults("default", "agent_a", sixSlots(disc("ok", 1)))).toBe(false)
@@ -1594,10 +1607,9 @@ describe("optimizer store", () => {
       await completeRun(store, optimizerInput(), [{ ...valid, rank: 1 }])
       if (path === "memory") store.resultSchemes = rows
       else {
-        const key = "zzz-calculator.webapp.optimizer-results.v1"
-        const cache = JSON.parse(localStorage.getItem(key)!)
+        const cache = JSON.parse(localStorage.getItem(RESULTS_KEY)!)
         cache.entries["default::agent_a"].resultSchemes = rows
-        localStorage.setItem(key, JSON.stringify(cache))
+        localStorage.setItem(RESULTS_KEY, JSON.stringify(cache))
         setActivePinia(createPinia())
       }
       const target = useOptimizerStore()
@@ -1607,24 +1619,18 @@ describe("optimizer store", () => {
 
     it("drops malformed cached discs without losing valid ranks", () => {
       const good = disc("ok", 1)
-      const entry = {
-        calculationSemanticsVersion: 9, completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
-        completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
-        resultSchemes: [
-          { rank: 1, score: 1, driveDiscs: [null, ...sixSlots(good).slice(1)] },
-          { rank: 2, score: 1, driveDiscs: [{ ...good, subStats: [null] }, ...sixSlots(good).slice(1)] },
-          { rank: 3, score: 1, driveDiscs: [{ ...good, subStats: {} }, ...sixSlots(good).slice(1)] },
-          { rank: 4, score: 80, driveDiscs: sixSlots(good) },
-          ...[null, undefined, "bad", -1, 0, 1.5].map(rank => ({ rank, score: 50, driveDiscs: sixSlots(good) })),
-          ...["id", "level", "setId", "partition"].map((key, i) => ({
-            rank: i + 5, score: 50, driveDiscs: [{ ...good, [key]: { toString: null } }, ...sixSlots(good).slice(1)],
-          })),
-          { rank: 9, score: 30, driveDiscs: sixSlots(good) },
-        ],
-      }
-      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
-        version: 2, entries: { "default::agent_a": entry },
-      }))
+      const entry = cachedRanking([
+        { rank: 1, score: 1, driveDiscs: [null, ...sixSlots(good).slice(1)] },
+        { rank: 2, score: 1, driveDiscs: [{ ...good, subStats: [null] }, ...sixSlots(good).slice(1)] },
+        { rank: 3, score: 1, driveDiscs: [{ ...good, subStats: {} }, ...sixSlots(good).slice(1)] },
+        { rank: 4, score: 80, driveDiscs: sixSlots(good) },
+        ...[null, undefined, "bad", -1, 0, 1.5].map(rank => ({ rank, score: 50, driveDiscs: sixSlots(good) })),
+        ...["id", "level", "setId", "partition"].map((key, i) => ({
+          rank: i + 5, score: 50, driveDiscs: [{ ...good, [key]: { toString: null } }, ...sixSlots(good).slice(1)],
+        })),
+        { rank: 9, score: 30, driveDiscs: sixSlots(good) },
+      ])
+      storeRankings({ "default::agent_a": entry })
       const store = useOptimizerStore()
       expect(store.restoreSavedResults("default", "agent_a", sixSlots(good))).toBe(true)
       expect(store.resultSchemes.map(row => row.rank)).toEqual([4, 9])
@@ -1640,10 +1646,9 @@ describe("optimizer store", () => {
       ])
       // Exercise a corrupted stored row independently from the Worker protocol.
       if (path === "reload") {
-        const key = "zzz-calculator.webapp.optimizer-results.v1"
-        const value = JSON.parse(localStorage.getItem(key)!)
+        const value = JSON.parse(localStorage.getItem(RESULTS_KEY)!)
         value.entries["default::agent_a"].resultSchemes[2].driveDiscs = []
-        localStorage.setItem(key, JSON.stringify(value))
+        localStorage.setItem(RESULTS_KEY, JSON.stringify(value))
         setActivePinia(createPinia())
       } else store.resultSchemes[2].driveDiscs = []
       const current = useOptimizerStore()
@@ -1690,7 +1695,7 @@ describe("optimizer store", () => {
         await completeRun(store, optimizerInput({ agentId: `agent_${index}` }), [{ rank: 1, score: 100 + index, driveDiscs: sixSlots(disc("a", 1)) }])
       }
       vi.useRealTimers()
-      const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1") ?? "{}")
+      const saved = JSON.parse(localStorage.getItem(RESULTS_KEY) ?? "{}")
       expect(saved.version).toBe(2)
       expect(Object.keys(saved.entries).sort()).toEqual(["default::agent_2", "default::agent_3", "default::agent_4", "default::agent_5", "default::agent_6", "default::agent_7"])
     })
@@ -1703,7 +1708,7 @@ describe("optimizer store", () => {
       const persistedSettingsBefore = localStorage.getItem("zzz-calculator.webapp.optimizer.v1")
 
       // Simulate pre-Plan-C v1 cache envelope
-      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
+      localStorage.setItem(RESULTS_KEY, JSON.stringify({
         version: 1,
         entries: {
           "default::agent_a": {
@@ -1721,7 +1726,7 @@ describe("optimizer store", () => {
 
       // Simulate v2 envelope with outdated calculationSemanticsVersion
       for (const oldSemanticsVersion of [1, 2, 3, 4, 5, 6, 7, 8]) {
-        localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
+        localStorage.setItem(RESULTS_KEY, JSON.stringify({
           version: 2,
           entries: {
             "default::agent_a": {
@@ -1743,10 +1748,9 @@ describe("optimizer store", () => {
       const parsedInputFp = JSON.parse(fresh.completedCalculationInputFingerprint)
       expect(parsedInputFp.calculationSemanticsVersion).toBe(9)
       // A v8 result can have valid settings but predate negative-debuff coverage/critDmg lower-bound and leaf guard fixes.
-      const key = "zzz-calculator.webapp.optimizer-results.v1"
-      const old = JSON.parse(localStorage.getItem(key)!)
+      const old = JSON.parse(localStorage.getItem(RESULTS_KEY)!)
       old.entries["default::agent_a"].calculationSemanticsVersion = 8
-      localStorage.setItem(key, JSON.stringify(old))
+      localStorage.setItem(RESULTS_KEY, JSON.stringify(old))
       expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "agent_a", sixSlots(disc("a", 1)))).toBe(false)
       expect(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")).toBe(persistedSettingsBefore)
       delete parsedInputFp.calculationSemanticsVersion
@@ -1755,7 +1759,6 @@ describe("optimizer store", () => {
     })
 
     it("invalidates v8 cached rankings across accounts while preserving fallback localStorage user data, allowing v9 rerun restore with strict account isolation", async () => {
-      const resultsKey = "zzz-calculator.webapp.optimizer-results.v1"
       const optimizerKey = "zzz-calculator.webapp.optimizer.v1"
       const accountKey = "zzz-calculator.currentAccount.v1"
       const userStoreKey = "zzz-calculator.userStore.v1"
@@ -1822,7 +1825,7 @@ describe("optimizer store", () => {
       expect(useOptimizerStore().restoreSavedResults("account_b", "agent_a", discsB, "cat-v1")).toBe(true)
 
       // Downgrade ONLY calculationSemanticsVersion (8) on both accounts
-      const rawCache = JSON.parse(localStorage.getItem(resultsKey)!)
+      const rawCache = JSON.parse(localStorage.getItem(RESULTS_KEY)!)
       for (const entryKey of ["account_a::agent_a", "account_b::agent_a"]) {
         const entry = rawCache.entries[entryKey]
         expect(entry.calculationSemanticsVersion).toBe(9)
@@ -1833,7 +1836,7 @@ describe("optimizer store", () => {
         inputFp.calculationSemanticsVersion = 8
         entry.completedCalculationInputFingerprint = JSON.stringify(inputFp)
       }
-      localStorage.setItem(resultsKey, JSON.stringify(rawCache))
+      localStorage.setItem(RESULTS_KEY, JSON.stringify(rawCache))
 
       // Neither account restores stale v8 rankings, and all user data/settings remain intact
       setActivePinia(createPinia())
@@ -1857,12 +1860,17 @@ describe("optimizer store", () => {
       const rerunA = useOptimizerStore()
       rerunA.setCatalogFingerprint("cat-v1")
       rerunA.initialize(preferredCatalog, preferredAgentA)
+      const scoredInput = optimizerInput({
+        ownerId: "account_a",
+        skillLevelsByCategory: { special: 12, basic: 9 },
+        combat: { activeBuffIds: ["team"] },
+      })
       await completeRun(
         rerunA,
-        optimizerInput({ ownerId: "account_a", agentId: "agent_a" }),
+        scoredInput,
         [{ rank: 1, score: 255, driveDiscs: discsA }],
       )
-      const cacheAfterA = JSON.parse(localStorage.getItem(resultsKey)!)
+      const cacheAfterA = JSON.parse(localStorage.getItem(RESULTS_KEY)!)
       expect(cacheAfterA.entries["account_a::agent_a"].calculationSemanticsVersion).toBe(9)
       expect(cacheAfterA.entries["account_b::agent_a"].calculationSemanticsVersion).toBe(8)
 
@@ -1872,6 +1880,11 @@ describe("optimizer store", () => {
       expect(reloadedA.resultSchemes).toHaveLength(1)
       expect(reloadedA.resultSchemes[0].score).toBe(255)
       expect(reloadedA.completedOwnerId).toBe("account_a")
+      expect(reloadedA.completedCalculationInputFingerprint).toBe(
+        '{"agentId":"agent_a","calculationSemanticsVersion":9,"combat":{"activeBuffIds":["team"]},"skillLevelsByCategory":{"basic":9,"special":12}}',
+      )
+      expect(reloadedA.calculationInputChanged(scoredInput)).toBe(false)
+      expect(reloadedA.calculationInputChanged({ ...scoredInput, combat: { activeBuffIds: [] } })).toBe(true)
 
       // Cross-account isolation: Account B still cannot restore its v8 entry and cannot read Account A's v9 entry
       expect(reloadedA.restoreSavedResults("account_b", "agent_a", discsB, "cat-v1")).toBe(false)
@@ -1893,23 +1906,15 @@ describe("optimizer store", () => {
       const liveDiscs = sixSlots(disc("s1", 1))
       const stringSlotDiscs = liveDiscs.map(item => ({ ...item, partition: String(item.partition) }))
       const badSlotDiscs = liveDiscs.map((item, idx) => (idx === 0 ? { ...item, partition: "1.5" } : item))
-      const key = "zzz-calculator.webapp.optimizer-results.v1"
-      localStorage.setItem(key, JSON.stringify({
-        version: 2,
-        entries: {
-          "default::agent_a": {
-            savedAt: "2026-12-22T00:00:00.000Z",
-            calculationSemanticsVersion: 9,
-            catalogFingerprint: "",
-            completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
-            completedSettingsFingerprint: JSON.stringify({ constraintSemanticsVersion: 4, algorithm: "exact-super-bound", enableUpperBoundPruning: true }),
-            resultSchemes: [
-              { rank: 1, score: 300, driveDiscs: stringSlotDiscs },
-              { rank: 2, score: 250, driveDiscs: badSlotDiscs },
-            ],
-          },
+      storeRankings({
+        "default::agent_a": {
+          ...cachedRanking([
+            { rank: 1, score: 300, driveDiscs: stringSlotDiscs },
+            { rank: 2, score: 250, driveDiscs: badSlotDiscs },
+          ], ""),
+          savedAt: "2026-12-22T00:00:00.000Z",
         },
-      }))
+      })
       setActivePinia(createPinia())
       const store = useOptimizerStore()
       expect(store.restoreSavedResults("default", "agent_a", liveDiscs)).toBe(true)
@@ -2145,7 +2150,7 @@ describe("optimizer store", () => {
       expect(store.status).toBe("error")
       expect(store.error).toContain("已失效的动态优化目标")
       expect(store.resultSchemes).toEqual([])
-      expect(localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1")).toBeNull()
+      expect(localStorage.getItem(RESULTS_KEY)).toBeNull()
 
       // Explicitly switching to damage mode allows running cleanly
       store.setObjectiveMode("damage", yaojiayin, yaojiayin.id)
@@ -2163,10 +2168,10 @@ describe("optimizer store", () => {
       await dmgRun
       expect(store.status).toBe("done")
       expect(store.resultSchemes).toHaveLength(1)
-      expect(localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1")).not.toBeNull()
+      expect(localStorage.getItem(RESULTS_KEY)).not.toBeNull()
 
       // Defense in depth: priority completion missing rankingValues must fail and not write cache
-      localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+      localStorage.removeItem(RESULTS_KEY)
       store.applyAdvancedSettings({
         objectiveMode: "priority",
         objectiveModeSource: "manual",
@@ -2191,7 +2196,7 @@ describe("optimizer store", () => {
       await badPrioRun
       expect(store.status).toBe("error")
       expect(store.error).toContain("缺少优先级排序向量")
-      expect(localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1")).toBeNull()
+      expect(localStorage.getItem(RESULTS_KEY)).toBeNull()
     })
 
     it("validates priority worker replies and cached v5 entries strictly against submitted intent", async () => {
@@ -2224,7 +2229,7 @@ describe("optimizer store", () => {
       }, yaojiayin.id)
 
       const runWithMockReply = async (resultPayload: any) => {
-        localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+        localStorage.removeItem(RESULTS_KEY)
         const pending = store.run(catalogWithYao, inventoryStore(), { ...optimizerInput(), agentId: "yaojiayin" })
         const worker = MockWorker.instances.at(-1)!
         worker.emit({
@@ -2244,7 +2249,7 @@ describe("optimizer store", () => {
       })
       expect(store.status).toBe("error")
       expect(store.error).toContain("缺少优先级排序向量")
-      expect(localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1")).toBeNull()
+      expect(localStorage.getItem(RESULTS_KEY)).toBeNull()
 
       // 2. Truncated rankingValues ([1], expected 3) must fail and not write cache
       await runWithMockReply({
@@ -2261,7 +2266,7 @@ describe("optimizer store", () => {
       })
       expect(store.status).toBe("error")
       expect(store.error).toContain("缺少优先级排序向量")
-      expect(localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1")).toBeNull()
+      expect(localStorage.getItem(RESULTS_KEY)).toBeNull()
 
       // 3. Missing objectiveValues or missing target stat key must fail and not write cache
       for (const badRow of [
@@ -2275,7 +2280,7 @@ describe("optimizer store", () => {
         })
         expect(store.status).toBe("error")
         expect(store.error).toContain("缺少优先级排序向量")
-        expect(localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1")).toBeNull()
+        expect(localStorage.getItem(RESULTS_KEY)).toBeNull()
       }
 
       // 4. Valid 3-element rankingValues + complete objectiveValues succeeds, saves cache, and restores cleanly
@@ -2293,7 +2298,7 @@ describe("optimizer store", () => {
       })
       expect(store.status).toBe("done")
       expect(store.resultSchemes).toHaveLength(1)
-      const savedRaw = localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1")
+      const savedRaw = localStorage.getItem(RESULTS_KEY)
       expect(savedRaw).not.toBeNull()
 
       const restoredValid = useOptimizerStore(createPinia())
@@ -2339,14 +2344,14 @@ describe("optimizer store", () => {
       ]) {
         const parsed = JSON.parse(savedRaw!)
         mutate(parsed.entries["default::yaojiayin"])
-        localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify(parsed))
+        localStorage.setItem(RESULTS_KEY, JSON.stringify(parsed))
         const restoredBad = useOptimizerStore(createPinia())
         expect(restoredBad.restoreSavedResults("default", "yaojiayin", baseDiscs, "cat-fp-1")).toBe(false)
         expect(restoredBad.resultSchemes).toEqual([])
       }
 
       // 6. Normal stale-result viewing still works: changing UI threshold to 3 restores intact 1.8 cache and marks it stale
-      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", savedRaw!)
+      localStorage.setItem(RESULTS_KEY, savedRaw!)
       const staleViewer = useOptimizerStore(createPinia())
       staleViewer.loadAgentSettings(yaojiayin, catalogWithYao)
       staleViewer.applyAdvancedSettings({
@@ -2396,14 +2401,14 @@ describe("optimizer store", () => {
       for (const mutate of parsedTamperCases) {
         const parsed = JSON.parse(savedRaw!)
         mutate(parsed.entries["default::yaojiayin"])
-        localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify(parsed))
+        localStorage.setItem(RESULTS_KEY, JSON.stringify(parsed))
         const bad = useOptimizerStore(createPinia())
         expect(bad.restoreSavedResults("default", "yaojiayin", baseDiscs, "cat-fp-1")).toBe(false)
         expect(bad.resultSchemes).toEqual([])
       }
 
       // Empty inventory/calculation fingerprints on an existing completed result must mark stale
-      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", savedRaw!)
+      localStorage.setItem(RESULTS_KEY, savedRaw!)
       const missingFpStore = useOptimizerStore(createPinia())
       expect(missingFpStore.restoreSavedResults("default", "yaojiayin", baseDiscs, "cat-fp-1")).toBe(true)
       missingFpStore.completedCalculationInputFingerprint = ""
@@ -2425,7 +2430,7 @@ describe("optimizer store", () => {
       }
       const baseDiscs = inventoryStore().driveDiscs
       for (const mode of ["priority", "damage"] as const) {
-        localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
+        localStorage.removeItem(RESULTS_KEY)
         const store = useOptimizerStore(createPinia())
         store.setCatalogFingerprint("cat-fp-1")
         store.loadAgentSettings(robinAgent, catalogWithRobin)
@@ -2487,10 +2492,9 @@ describe("optimizer store", () => {
         expect(reloaded.resultsAreStale).toBe(false)
 
         // Tampering a non-empty slot 1 constraint in completedSettings.explicitMainStatLimits must be rejected
-        const key = "zzz-calculator.webapp.optimizer-results.v1"
-        const parsed = JSON.parse(localStorage.getItem(key)!)
+        const parsed = JSON.parse(localStorage.getItem(RESULTS_KEY)!)
         parsed.entries["default::robin"].completedSettings.explicitMainStatLimits["1"] = ["hpFlat"]
-        localStorage.setItem(key, JSON.stringify(parsed))
+        localStorage.setItem(RESULTS_KEY, JSON.stringify(parsed))
         const tampered = useOptimizerStore(createPinia())
         expect(tampered.restoreSavedResults("default", "robin", baseDiscs, "cat-fp-1")).toBe(false)
         expect(tampered.resultSchemes).toEqual([])
@@ -2534,10 +2538,9 @@ describe("optimizer store", () => {
         agentsMap: new Map([["robin", robinAgent]]),
       }
       const baseDiscs = inventoryStore().driveDiscs
-      const key = "zzz-calculator.webapp.optimizer-results.v1"
 
       const runPriority = async (priorities: any[], row: any) => {
-        localStorage.removeItem(key)
+        localStorage.removeItem(RESULTS_KEY)
         const store = useOptimizerStore(createPinia())
         store.setCatalogFingerprint("cat-fp-1")
         store.loadAgentSettings(robinAgent, catalogWithRobin)
@@ -2567,7 +2570,7 @@ describe("optimizer store", () => {
           },
         })
         await pending
-        return { store, savedRaw: localStorage.getItem(key)! }
+        return { store, savedRaw: localStorage.getItem(RESULTS_KEY)! }
       }
 
       // 1. Static reach hp=16908: valid [1, 0, score] with hp=16908; reject objectiveValues.hp=1 and [0, 16908, score]
@@ -2597,7 +2600,7 @@ describe("optimizer store", () => {
       ]) {
         const parsed = JSON.parse(metStatic.savedRaw)
         mutate(parsed.entries["default::robin"])
-        localStorage.setItem(key, JSON.stringify(parsed))
+        localStorage.setItem(RESULTS_KEY, JSON.stringify(parsed))
         expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "robin", baseDiscs, "cat-fp-1")).toBe(false)
       }
 
@@ -2610,7 +2613,7 @@ describe("optimizer store", () => {
       expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "robin", baseDiscs, "cat-fp-1")).toBe(true)
       const parsedUnmet = JSON.parse(unmetStatic.savedRaw)
       parsedUnmet.entries["default::robin"].resultSchemes[0].rankingValues = [1, 0, 120000]
-      localStorage.setItem(key, JSON.stringify(parsedUnmet))
+      localStorage.setItem(RESULTS_KEY, JSON.stringify(parsedUnmet))
       expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "robin", baseDiscs, "cat-fp-1")).toBe(false)
 
       // 3. Dynamic reach (guardian_aria -> 26000): persists resolvedOptimizationPriorities, rejects forged [1, 0, score]
@@ -2659,7 +2662,7 @@ describe("optimizer store", () => {
       ]) {
         const parsed = JSON.parse(dynRun.savedRaw)
         mutate(parsed.entries["default::robin"])
-        localStorage.setItem(key, JSON.stringify(parsed))
+        localStorage.setItem(RESULTS_KEY, JSON.stringify(parsed))
         expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "robin", baseDiscs, "cat-fp-1")).toBe(false)
       }
     })
@@ -2669,7 +2672,6 @@ describe("optimizer store", () => {
       const discs2 = sampleWorkerDiscs("r2")
       const discs10 = sampleWorkerDiscs("r10")
       const allLiveDiscs = [...discs1, ...discs2, ...discs10]
-      const key = "zzz-calculator.webapp.optimizer-results.v1"
 
       const robinAgent = {
         id: "robin",
@@ -2715,10 +2717,10 @@ describe("optimizer store", () => {
       })
       await pending
       expect(store.status).toBe("done")
-      const savedBase = JSON.parse(localStorage.getItem(key)!)
+      const savedBase = JSON.parse(localStorage.getItem(RESULTS_KEY)!)
       savedBase.entries["default::robin"].resultSchemes[2].rank = 10
       const savedRaw = JSON.stringify(savedBase)
-      localStorage.setItem(key, savedRaw)
+      localStorage.setItem(RESULTS_KEY, savedRaw)
 
       // Intact gapped [1, 2, 10] restores cleanly
       const ok = useOptimizerStore(createPinia())
@@ -2758,12 +2760,12 @@ describe("optimizer store", () => {
       ]) {
         const parsed = JSON.parse(savedRaw)
         mutate(parsed.entries["default::robin"])
-        localStorage.setItem(key, JSON.stringify(parsed))
+        localStorage.setItem(RESULTS_KEY, JSON.stringify(parsed))
         expect(useOptimizerStore(createPinia()).restoreSavedResults("default", "robin", allLiveDiscs, "cat-fp-1")).toBe(false)
       }
 
       // Damage mode out-of-order scores (rank 1: 100 < rank 2: 200) must be rejected on complete and restore
-      localStorage.removeItem(key)
+      localStorage.removeItem(RESULTS_KEY)
       const dmgStore = useOptimizerStore(createPinia())
       dmgStore.setCatalogFingerprint("cat-fp-1")
       dmgStore.loadAgentSettings(robinAgent, catalogWithRobin)
@@ -2788,7 +2790,7 @@ describe("optimizer store", () => {
       })
       await dmgPending
       expect(dmgStore.status).toBe("error")
-      expect(localStorage.getItem(key)).toBeNull()
+      expect(localStorage.getItem(RESULTS_KEY)).toBeNull()
     })
 
     it.each([
@@ -3207,7 +3209,6 @@ describe("optimizer store", () => {
   })
 
   describe("R20 provisional, final, cache, and failed-worker guards", () => {
-    const RESULTS_KEY = "zzz-calculator.webapp.optimizer-results.v1"
 
     function makeDisc(id: string, partition: number | string, overrides: Record<string, unknown> = {}) {
       return {
@@ -3328,24 +3329,12 @@ describe("optimizer store", () => {
     it("filters cross-owner discs when restoring from mixed-owner inventory snapshots", () => {
       const discsA = sixDiscs("shared", { ownerId: "account_a" })
       const discsB = sixDiscs("shared", { ownerId: "account_b" })
-      const entry = {
-        savedAt: "2026-12-28T00:00:00.000Z",
-        calculationSemanticsVersion: 9,
-        catalogFingerprint: "cat-r20",
-        completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
-        completedSettingsFingerprint: JSON.stringify({
-          constraintSemanticsVersion: 4,
-          algorithm: "exact-super-bound",
-          enableUpperBoundPruning: true,
-        }),
-        resultSchemes: [
-          { rank: 1, score: 100, driveDiscs: discsB },
-        ],
-      }
-      localStorage.setItem(RESULTS_KEY, JSON.stringify({
-        version: 2,
-        entries: { "account_a::agent_a": entry },
-      }))
+      storeRankings({
+        "account_a::agent_a": {
+          ...cachedRanking([{ rank: 1, score: 100, driveDiscs: discsB }], "cat-r20"),
+          savedAt: "2026-12-28T00:00:00.000Z",
+        },
+      })
       const store = useOptimizerStore(createPinia())
       expect(store.restoreSavedResults("account_a", "agent_a", [...discsA, ...discsB], "cat-r20")).toBe(false)
       expect(store.resultSchemes).toEqual([])
@@ -3553,24 +3542,12 @@ describe("optimizer store", () => {
       makeDisc("d5", 5, "hormone_punk"),
       makeDisc("d6", 6, "hormone_punk"),
     ]
-    const fp = JSON.stringify({
-      constraintSemanticsVersion: 4,
-      algorithm: "exact-super-bound",
-      enableUpperBoundPruning: true,
-    })
-    localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
-      version: 2,
-      entries: {
-        "default::ellen_joe": {
-          calculationSemanticsVersion: 9,
-          catalogFingerprint: "cat-v1",
-          completedSettings: { algorithm: "exact-super-bound", enableUpperBoundPruning: true },
-          completedSettingsFingerprint: fp,
-          resultSchemes: [{ rank: 1, score: 500000, driveDiscs: discs }],
-          savedAt: "2026-12-30T00:00:00.000Z",
-        },
+    storeRankings({
+      "default::ellen_joe": {
+        ...cachedRanking([{ rank: 1, score: 500000, driveDiscs: discs }], "cat-v1"),
+        savedAt: "2026-12-30T00:00:00.000Z",
       },
-    }))
+    })
     store.$patch({
       status: "cancelled",
       progress: { status: "cancelled", processedCombinations: 10 },

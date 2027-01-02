@@ -1,5 +1,5 @@
 import { damageElementForAgent } from "@core/shared-combat.js"
-import { isWindAgent } from "@core/anomalySettlement.js"
+import { isWindAgent, turbulenceBaseEffects } from "@core/anomalySettlement.js"
 import { normalizeElapsedSeconds, turbulenceElapsedStepSeconds } from "@core/damageEventMultipliers.js"
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -20,8 +20,9 @@ const EFFECT_BY_ELEMENT: Record<string, string> = {
 }
 
 export function turbulenceEffectsFor(catalog: any): any[] {
-  return (catalog?.turbulenceEffects ?? catalog?.anomalyEffects?.effects ?? catalog?.anomalyEffects ?? [])
-    .filter((effect: any) => effect?.settlementType === "turbulence" && effect?.element !== "wind" && effect?.id !== "wind_corrosion")
+  if (Array.isArray(catalog?.turbulenceEffects)) return turbulenceBaseEffects({ turbulenceEffects: catalog.turbulenceEffects })
+  const payload = catalog?.anomalyEffects
+  return turbulenceBaseEffects(Array.isArray(payload) ? { effects: payload } : payload ?? {})
 }
 
 export function turbulenceEffectLabel(value: unknown, catalog?: any): string {

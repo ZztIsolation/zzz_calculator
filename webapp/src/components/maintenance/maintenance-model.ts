@@ -1,3 +1,7 @@
+import { DEFAULT_TARGET_DEFENSE } from "@core/damageTargetPresets.js"
+import { teammateAbilityType, teammateCinemaLevel } from "@/calculation/teammateSelection"
+import { isLegacySharpOverflowRule, LEGACY_SHARP_OVERFLOW_STATS } from "@core/legacySharpOverflow.js"
+import { DAMAGE_ELEMENTS, DAMAGE_ELEMENT_SHORT_LABELS, SPECIALTY_LABELS } from "@core/combatDefinitions.js"
 import { AGENT_ATTRIBUTE_LABELS } from "@core/agentAttributes.js"
 import {
   applySystemManagedMaintenanceFields,
@@ -98,6 +102,7 @@ const FIELD_LABELS: Record<string, string> = {
   eventCountRange: "事件次数范围",
   cinemaBuffs: "影画 Buff",
   cinemaLevel: "影画等级",
+  abilityType: "来源类型",
   cinemaName: "影画名称",
   defaultChecked: "默认启用",
   description: "说明",
@@ -240,9 +245,9 @@ function options(...entries: Array<[string | number, string]>): SelectOption[] {
 export const ENUM_OPTIONS: Record<string, SelectOption[]> = {
   rarity: options(["S", "S"], ["A", "A"], ["B", "B"]),
   attribute: Object.entries(AGENT_ATTRIBUTE_LABELS).map(([value, label]) => ({ value, label: label.replace(/属性$/, "") })),
-  damageElement: options(["physical", "物理"], ["fire", "火"], ["ice", "冰"], ["electric", "电"], ["ether", "以太"], ["wind", "风"], ["lumiflux", "流明"]),
-  element: options(["physical", "物理"], ["fire", "火"], ["ice", "冰"], ["electric", "电"], ["ether", "以太"], ["wind", "风"]),
-  specialty: options(["attack", "强攻"], ["stun", "击破"], ["anomaly", "异常"], ["support", "支援"], ["defense", "防护"], ["rupture", "命破"], ["armorer", "锋御"]),
+  damageElement: options(...Object.entries(DAMAGE_ELEMENT_SHORT_LABELS)),
+  element: options(...Object.entries(DAMAGE_ELEMENT_SHORT_LABELS).filter(([key]) => DAMAGE_ELEMENTS.includes(key))),
+  specialty: options(...Object.entries(SPECIALTY_LABELS)),
   scope: options(["outOfCombat", "局外面板"], ["inCombat", "局内战斗"]),
   mode: options(["flat", "固定值"], ["pct", "百分比"]),
   basis: options(["baseHp", "基础生命"], ["outOfCombatHp", "局外生命"], ["baseAtk", "基础攻击"], ["outOfCombatAtk", "局外攻击"], ["baseDef", "基础防御"], ["outOfCombatDef", "局外防御"]),
@@ -298,18 +303,14 @@ const SHARP_LEGACY_FIELDS = new Set([
   "remnantEdgeActive",
   "perfectDodgeCoverage",
   "triggeredEngineEffects",
-  "sharpOverflowPerCritRate",
-  "sharpOverflowCap",
+  ...LEGACY_SHARP_OVERFLOW_STATS,
 ])
 
 function stripSharpLegacyFields(value: any): any {
   if (Array.isArray(value)) {
     for (let index = value.length - 1; index >= 0; index -= 1) {
       const child = value[index]
-      if (child && typeof child === "object" && !Array.isArray(child)
-        && (["sharpOverflowPerCritRate", "sharpOverflowCap"].includes(String(child.stat ?? ""))
-          || ["sharpOverflowPerCritRate", "sharpOverflowCap"].includes(String(child.kind ?? ""))
-          || ["marrow-overflow-rate", "marrow-overflow-cap"].includes(String(child.id ?? "")))) {
+      if (isLegacySharpOverflowRule(child)) {
         value.splice(index, 1)
       } else {
         stripSharpLegacyFields(child)
@@ -321,14 +322,6 @@ function stripSharpLegacyFields(value: any): any {
   for (const key of Object.keys(value)) {
     if (SHARP_LEGACY_FIELDS.has(key)) delete value[key]
     else stripSharpLegacyFields(value[key])
-  }
-  for (const key of ["effects", "stats"]) {
-    if (Array.isArray(value[key])) {
-      value[key] = value[key].filter(child => !(child && typeof child === "object"
-        && (["sharpOverflowPerCritRate", "sharpOverflowCap"].includes(String(child.stat ?? ""))
-          || ["sharpOverflowPerCritRate", "sharpOverflowCap"].includes(String(child.kind ?? ""))
-          || ["marrow-overflow-rate", "marrow-overflow-cap"].includes(String(child.id ?? "")))))
-    }
   }
   return value
 }
@@ -645,7 +638,7 @@ export function prepareDraft(resource: ResourceValue, input: any): any {
     item.name ??= { zhCN: "" }
     item.aliases ??= []
     item.images ??= { icon: "", source: "" }
-    item.target ??= { defense: 952.8, weaknessElements: [], resistanceElements: [], resistanceOverrides: {} }
+    item.target ??= { defense: DEFAULT_TARGET_DEFENSE, weaknessElements: [], resistanceElements: [], resistanceOverrides: {} }
     item.target.weaknessElements ??= []
     item.target.resistanceElements ??= []
     item.target.resistanceOverrides ??= {}
@@ -656,6 +649,8 @@ export function prepareDraft(resource: ResourceValue, input: any): any {
     item.effects ??= []
     item.buffModifiers ??= []
     if (resource === "teammate-buffs") {
+      item.cinemaLevel ??= teammateCinemaLevel(item) ?? 0
+      item.abilityType ??= teammateAbilityType(item)
       item.source ??= { zhCN: "" }
       item.runtimeParameters ??= []
     }
@@ -783,7 +778,7 @@ export function blankRecord(resource: ResourceValue, catalog: any, options: Crea
         name: localizedName(name),
         aliases: [],
         images: { icon: "", source: "" },
-        target: { defense: 952.8, weaknessElements: [], resistanceElements: [], resistanceOverrides: {} },
+        target: { defense: DEFAULT_TARGET_DEFENSE, weaknessElements: [], resistanceElements: [], resistanceOverrides: {} },
         encounters: [],
         hidden: false,
       }

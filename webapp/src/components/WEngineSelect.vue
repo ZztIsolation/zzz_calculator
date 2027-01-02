@@ -2,19 +2,20 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue"
 import { ChevronDown, Search } from "lucide-vue-next"
 import ImageAvatar from "@/components/ImageAvatar.vue"
+import { SPECIALTY_LABELS } from "@core/combatDefinitions.js"
 import { specialtyFilterIcon } from "@/utils/agentTaxonomy"
 import { thumbnailForWEngine } from "@/utils/assets"
 import { entityMetaText, entitySearchText, labelOf, specialtyLabel } from "@/utils/format"
 
 const props = defineProps<{
-  items: any[]
+  items: readonly any[]
   agent?: { id: string, specialty?: string }
   value: string
 }>()
 const emit = defineEmits<{ "update:value": [value: string] }>()
 
 const ALL_CATEGORY = "__all__"
-const specialtyOrder = ["attack", "stun", "anomaly", "support", "defense", "rupture", "armorer"]
+const specialtyOrder = Object.keys(SPECIALTY_LABELS)
 const rarityOrder: Record<string, number> = { S: 0, A: 1, B: 2 }
 
 const show = ref(false)

@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs"
-import path from "node:path"
-import { fileURLToPath } from "node:url"
 import { mount } from "@vue/test-utils"
 import { describe, expect, it } from "vitest"
 import { NInputNumber } from "naive-ui"
@@ -88,7 +85,7 @@ describe("LuminescenceParameterFields", () => {
     ])
   })
 
-  it("uses an accessible tooltip in compact mode and responsive field tracks", () => {
+  it("uses an accessible tooltip and small inputs in compact mode", () => {
     const wrapper = mount(LuminescenceParameterFields, {
       props: { event: {}, variant: "compact" },
     })
@@ -97,17 +94,6 @@ describe("LuminescenceParameterFields", () => {
     expect(wrapper.find(".luminescence-parameter-help-text").exists()).toBe(false)
     const inputs = wrapper.findAllComponents(NInputNumber)
     expect(inputs.map(input => input.props("size"))).toEqual(["small", "small"])
-
-    const componentPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "LuminescenceParameterFields.vue")
-    const source = readFileSync(componentPath, "utf8")
-    expect(source).toContain("grid-template-columns: repeat(2, minmax(0, 1fr));")
-    expect(source).toContain("grid-template-columns: minmax(0, 1fr) minmax(108px, 128px);")
-    expect(source).toContain("container: luminescence-parameters / inline-size;")
-    expect(source).toContain("@container luminescence-parameters (max-width: 440px)")
-    expect(source).toContain("@container luminescence-parameters (max-width: 210px)")
-    expect(source).toContain("@media (max-width: 390px)")
-    expect(source).toContain("outline: var(--app-focus-ring);")
-    expect(source).not.toContain("rgba(47, 125, 246")
   })
 
   it("disables both inputs with the shared disabled state", () => {

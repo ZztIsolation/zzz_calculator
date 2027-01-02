@@ -5,6 +5,7 @@ import { Plus, Trash2 } from "lucide-vue-next"
 import MaintenanceSection from "../MaintenanceSection.vue"
 import EffectRulesEditor from "../EffectRulesEditor.vue"
 import BuffModifiersEditor from "../BuffModifiersEditor.vue"
+import { TEAMMATE_ABILITY_LABELS } from "@core/combatDefinitions.js"
 import { SCOPE_OPTIONS } from "../maintenance-options"
 import { textOf } from "../maintenance-model"
 import { usesSharedMechanism, projectTeammateMechanismBuff } from "@core/sharedMechanism.js"
@@ -13,6 +14,10 @@ import { formatSharedMechanismPreview, isExpandedLinkedBuff } from "@/utils/shar
 const props = defineProps<{ model: any, catalog: any, group?: any, disabled?: boolean }>()
 const emit = defineEmits<{ change: [] }>()
 const changed = () => emit("change")
+const abilityOptions = Object.entries(TEAMMATE_ABILITY_LABELS).map(([value, label]) => ({ value, label }))
+const cinemaOptions = Array.from({ length: 7 }, (_, value) => ({
+  value, label: value === 0 ? "不限" : `${value} 影及以上`,
+}))
 
 const isLinkedMechanism = computed(() => usesSharedMechanism(props.model))
 
@@ -89,6 +94,16 @@ function setRuntimeParameterValues(parameter: any, value: string) {
     <MaintenanceSection title="当前 Buff">
       <div class="maintenance-grid">
         <label class="maintenance-field"><span>来源中文名</span><NInput :value="textOf(model.source)" :disabled="disabled" @update:value="model.source = { ...model.source, zhCN: String($event) }; changed()" /></label>
+        <label v-if="group" class="maintenance-field">
+          <span>来源类型</span>
+          <NSelect :value="model.abilityType" :options="abilityOptions" :disabled="disabled"
+            @update:value="model.abilityType = $event; changed()" />
+        </label>
+        <label v-if="group" class="maintenance-field">
+          <span>影画要求</span>
+          <NSelect :value="model.cinemaLevel" :options="cinemaOptions" :disabled="disabled"
+            @update:value="model.cinemaLevel = $event; changed()" />
+        </label>
         <label class="maintenance-field"><span>范围</span><NSelect :value="model.scope" :options="SCOPE_OPTIONS" :disabled="disabled" @update:value="setScope(String($event))" /></label>
         <label class="maintenance-field"><span>条件标签</span><NInput :value="textOf(model.conditionLabel)" :disabled="disabled" @update:value="model.conditionLabel = String($event) ? { zhCN: String($event) } : undefined; changed()" /></label>
         <label class="maintenance-switch-field"><span>首页/优化器显示</span><NSwitch :value="model.hidden !== true" :disabled="disabled" @update:value="model.hidden = !$event; changed()" /></label>

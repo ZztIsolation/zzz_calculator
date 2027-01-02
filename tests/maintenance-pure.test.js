@@ -1,6 +1,22 @@
 import assert from "node:assert/strict"
 import { maintenanceBuffCleaners } from "../backend/maintenance/buffCleaners.js"
 import { createMaintenanceQueue } from "../backend/maintenance/catalogState.js"
+import { migrateLegacySharpOverflowEffect } from "../core/legacySharpOverflow.js"
+
+{
+    const { cleanEffectRule } = maintenanceBuffCleaners(() => "generated")
+    const rate = { id: "marrow-overflow-rate", stat: "sharpOverflowPerCritRate", value: 0.8 }
+    const cap = { id: "marrow-overflow-cap", stat: "sharpOverflowCap", value: 40 }
+    for (const remnant of [rate, { kind: cap.stat }, { id: cap.id }]) {
+        assert.equal(cleanEffectRule(remnant), null)
+        const partial = { effects: [remnant] }
+        assert.equal(migrateLegacySharpOverflowEffect(partial), partial)
+    }
+    const next = migrateLegacySharpOverflowEffect({ effects: [rate, cap] })
+    assert.equal(next.effects.length, 1)
+    assert.equal(cleanEffectRule(next.effects[0]).id, "marrow-overflow-damage")
+    assert.equal(cleanEffectRule({ stat: "sharpCritRate" }).stat, "critRate")
+}
 
 {
     const { cleanFieldBuff } = maintenanceBuffCleaners(prefix => prefix + "-id")

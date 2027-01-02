@@ -331,6 +331,22 @@ function inventoryReadState(instance: object) {
   return state
 }
 
+// 跨页切号可能因未保存的配装而暂缓。库存不能自行改用另一账号。
+function matchesPageOwner(ownerId: string | undefined, expected?: string | null) {
+  const pageOwner = useAccountStore().currentOwnerId
+  return (!pageOwner || pageOwner === ownerId) && (!expected || expected === ownerId)
+}
+
+function inventoryOwner(store: { currentOwnerId?: string } | null, expected?: string | null) {
+  const ownerId = store?.currentOwnerId ?? useAccountStore().currentOwnerId ?? undefined
+  if (!matchesPageOwner(ownerId, expected)) throw new Error("账号已变化，请重新加载最新数据。")
+  return ownerId
+}
+
+function acceptInventoryWrite(view: { store: any }, result: any) {
+  if (matchesPageOwner(result.currentOwnerId, view.store?.currentOwnerId)) view.store = result
+}
+
 // The scanner can report a successful terminal even when it stopped at maxItems.
 function reachedScanLimit(request: ScanRequestSnapshot | null, raw: any, count: number) {
   const limit = request?.maxItems ?? 0
@@ -876,7 +892,7 @@ export const useInventoryStore = defineStore("inventory", {
       this.restrictionStatusFilter = ""
       this.restrictionAgentFilter = ""
     },
-    async load(valid: () => boolean = () => true) {
+    async load(valid: () => boolean = () => true, expectedOwnerId?: string | null) {
       const reads = inventoryReadState(this)
       const request = reads.begin()
       const previousOwnerId = String(this.store?.currentOwnerId ?? reads.ownerId).trim()
@@ -885,6 +901,10 @@ export const useInventoryStore = defineStore("inventory", {
         const store = await loadCurrentUserDriveDiscStoreFresh()
         if (!reads.current(request) || !valid()) return "superseded" as const
         const nextOwnerId = String(store?.currentOwnerId ?? "").trim()
+        if (!matchesPageOwner(nextOwnerId, expectedOwnerId)) {
+          if (!matchesPageOwner(this.store?.currentOwnerId)) this.store = null
+          throw new Error("账号已变化，请重新加载最新数据。")
+        }
         if (previousOwnerId && nextOwnerId && previousOwnerId !== nextOwnerId) {
           this.resetFilters()
         }
@@ -902,7 +922,7 @@ export const useInventoryStore = defineStore("inventory", {
     },
     async ensureLoaded(ownerId: string | null) {
       const reads = inventoryReadState(this)
-      if (!this.loading && !this.error && reads.reusable(this.store, ownerId)) return
+      if (!this.loading && !this.error && reads.reusable(this.store, ownerId) && matchesPageOwner(ownerId ?? undefined)) return
       const previousOwnerId = String(this.store?.currentOwnerId ?? reads.ownerId).trim()
       if (this.store?.currentOwnerId !== ownerId) {
         this.store = null
@@ -910,11 +930,12 @@ export const useInventoryStore = defineStore("inventory", {
           this.resetFilters()
         }
       }
-      await this.load()
+      await this.load(undefined, ownerId)
     },
     // Full (all-owners) store + current owner id, for building an Enka drive-disc plan.
     async fullStoreWithOwner() {
       const store = await loadUserDriveDiscStore()
+      inventoryOwner(store)
       return { store, ownerId: String(store?.currentOwnerId ?? "default") }
     },
     calculatorDriveDiscs(options: any = {}) {
@@ -970,29 +991,31 @@ export const useInventoryStore = defineStore("inventory", {
       return this.driveDiscs.filter((disc: any) => Number(disc.partition) === slotNumber)
     },
     async saveDisc(driveDisc: any) {
-      const expectedOwnerId = this.store?.currentOwnerId
+      const expectedOwnerId = inventoryOwner(this.store)
       if (driveDisc?.ownerId && expectedOwnerId && driveDisc.ownerId !== expectedOwnerId) {
         throw new Error("当前账号已变化，请重新打开驱动盘。")
       }
-      this.store = await upsertUserDriveDisc(normalizeDiscDraft(driveDisc), { expectedOwnerId })
+      acceptInventoryWrite(this, await upsertUserDriveDisc(normalizeDiscDraft(driveDisc), { expectedOwnerId }))
       await this.load()
     },
     async removeDisc(id: string) {
-      const result = await deleteUserDriveDisc(id, { expectedOwnerId: this.store?.currentOwnerId })
-      this.store = result.store
+      const result = await deleteUserDriveDisc(id, { expectedOwnerId: inventoryOwner(this.store) })
+      acceptInventoryWrite(this, result.store)
       await this.load()
     },
     async clearCurrentStore() {
-      const result = await clearUserDriveDiscStore(null, { expectedOwnerId: this.store?.currentOwnerId })
-      this.store = result.store
+      const result = await clearUserDriveDiscStore(null, { expectedOwnerId: inventoryOwner(this.store) })
+      acceptInventoryWrite(this, result.store)
       return result.previous
     },
     async prepareCurrentAccountExport(now = new Date()) {
+      const ownerId = inventoryOwner(this.store)
       const gameIdIndex = useCatalogStore().catalog?.gameIdIndex
       const payload = await exportCurrentUserDriveDiscs({
         exportedAt: now.toISOString(),
         ...(gameIdIndex ? { gameIdIndex } : {}),
       })
+      inventoryOwner({ currentOwnerId: payload.sourceAccount?.id }, ownerId)
       const accountLabel = String(payload.sourceAccount?.label ?? "account")
       return {
         payload,
@@ -1003,7 +1026,8 @@ export const useInventoryStore = defineStore("inventory", {
     },
     async saveLoadout(loadout: any, options: DriveDiscLoadoutSaveOptions = {}) {
       const activeOwnerId = String(this.store?.currentOwnerId ?? "default")
-      const ownerId = String(options.ownerId ?? loadout?.ownerId ?? this.store?.currentOwnerId ?? "default")
+      const expectedOwnerId = options.ownerId == null ? inventoryOwner(this.store, loadout?.ownerId) : undefined
+      const ownerId = String(options.ownerId ?? expectedOwnerId ?? "default")
       const draft = normalizeLoadoutDraft({
         ...loadout,
         ownerId,
@@ -1011,7 +1035,7 @@ export const useInventoryStore = defineStore("inventory", {
       const result = await upsertDriveDiscLoadout(draft, {
         ...options,
         // A workbench save dialog explicitly pins its owner when it opens.
-        expectedOwnerId: options.ownerId == null ? this.store?.currentOwnerId : undefined,
+        expectedOwnerId,
         ownerId,
       })
       if (ownerId === activeOwnerId && this.store?.currentOwnerId === ownerId) {
@@ -1019,7 +1043,7 @@ export const useInventoryStore = defineStore("inventory", {
         // Refresh only on overlap, so an in-flight account switch also wins.
         // Keep the committed snapshot available even when the overlap refresh
         // fails. A newer successful read can still replace it.
-        this.store = result.store
+        acceptInventoryWrite(this, result.store)
         if (this.loading) await this.load()
       }
       return result.loadout
@@ -1031,8 +1055,7 @@ export const useInventoryStore = defineStore("inventory", {
       allowExclusionOverride = false,
       options: { ownerId?: string, expectedReservedForAgentId?: string } = {},
     ) {
-      const activeOwnerId = String(this.store?.currentOwnerId
-        ?? (await loadUserDriveDiscStoreFresh()).currentOwnerId ?? "default")
+      const activeOwnerId = String(inventoryOwner(this.store ?? await loadUserDriveDiscStoreFresh()) ?? "default")
       const ownerId = String(options.ownerId ?? activeOwnerId)
       if (options.ownerId !== undefined && ownerId !== activeOwnerId) {
         throw new Error("账号已切换，请重新选择方案后操作")
@@ -1049,7 +1072,7 @@ export const useInventoryStore = defineStore("inventory", {
         await this.load()
         return result
       }
-      this.store = result.store
+      acceptInventoryWrite(this, result.store)
       if (result.applied) {
         await this.load()
       }
@@ -1061,14 +1084,16 @@ export const useInventoryStore = defineStore("inventory", {
       excluded: boolean,
       allowReservationRelease = false,
     ) {
+      const ownerId = inventoryOwner(this.store)
       const result = await setDriveDiscExclusions({
-        ownerId: this.store?.currentOwnerId,
+        ownerId,
         discIds,
         excludedForAgentId,
         excluded,
         allowReservationRelease,
-      }, { expectedOwnerId: this.store?.currentOwnerId })
-      this.store = result.store
+      }, { expectedOwnerId: ownerId })
+      if (this.store?.currentOwnerId !== ownerId) return result
+      acceptInventoryWrite(this, result.store)
       if (result.applied) {
         await this.load()
       }
@@ -1077,8 +1102,7 @@ export const useInventoryStore = defineStore("inventory", {
     async resetDiscRestrictions(
       options: { ownerId?: string; clearReservations?: boolean; clearExclusions?: boolean } = {},
     ) {
-      const activeOwnerId = String(this.store?.currentOwnerId
-        ?? (await loadUserDriveDiscStoreFresh()).currentOwnerId ?? "default")
+      const activeOwnerId = String(inventoryOwner(this.store ?? await loadUserDriveDiscStoreFresh()) ?? "default")
       const ownerId = String(options.ownerId ?? activeOwnerId)
       if (options.ownerId !== undefined && ownerId !== activeOwnerId) {
         throw new Error("账号已切换，请重新操作")
@@ -1092,15 +1116,15 @@ export const useInventoryStore = defineStore("inventory", {
         await this.load()
         return result
       }
-      this.store = result.store
+      acceptInventoryWrite(this, result.store)
       if (result.applied) {
         await this.load()
       }
       return result
     },
     async removeLoadout(id: string) {
-      const result = await deleteDriveDiscLoadout(id, { expectedOwnerId: this.store?.currentOwnerId })
-      this.store = result.store
+      const result = await deleteDriveDiscLoadout(id, { expectedOwnerId: inventoryOwner(this.store) })
+      acceptInventoryWrite(this, result.store)
       await this.load()
     },
     createImportDraft(payload: any, removeMissing = false, sourcePath = "webapp-paste", removeMissingRarities: string[] | null = null, ownerId?: string) {
@@ -1146,7 +1170,7 @@ export const useInventoryStore = defineStore("inventory", {
       try {
         const plan = await this.createFrozenImportPlan(draft)
         if (request !== this.importRequest) return null
-        if (this.store && (this.store.currentOwnerId !== plan.ownerId
+        if (!matchesPageOwner(plan.ownerId) || this.store && (this.store.currentOwnerId !== plan.ownerId
           || !this.store.owners.some((owner: any) => owner.id === plan.ownerId))) {
           throw new Error("账号已变化，请重新预览。")
         }
@@ -1162,12 +1186,12 @@ export const useInventoryStore = defineStore("inventory", {
     },
     async previewImportPayload(payload: any, removeMissing = false, sourcePath = "webapp-paste", removeMissingRarities: string[] | null = null) {
       const request = this.clearImportPreview()
-      const draft = this.createImportDraft(payload, removeMissing, sourcePath, removeMissingRarities, this.store?.currentOwnerId)
+      const draft = this.createImportDraft(payload, removeMissing, sourcePath, removeMissingRarities, inventoryOwner(this.store))
       return this.rebuildManualPlan(draft, request)
     },
     async previewImportText(text: string, removeMissing = false) {
       const request = this.clearImportPreview()
-      const draft = this.createImportDraft(JSON.parse(text), removeMissing, "webapp-paste", null, this.store?.currentOwnerId)
+      const draft = this.createImportDraft(JSON.parse(text), removeMissing, "webapp-paste", null, inventoryOwner(this.store))
       return this.rebuildManualPlan(draft, request)
     },
     async resolveImportConflict(resolution: any) {
@@ -1204,7 +1228,10 @@ export const useInventoryStore = defineStore("inventory", {
         this.importRefreshOwner = owner
       } else if (this.store.currentOwnerId === owner) {
         const mounted = (getActivePinia() as any)?._s?.get("build")
-        mounted?.refreshMountedBaselines?.(owner)
+        const catalog = useCatalogStore()
+        if (mounted?.loadedOwnerId === owner && catalog.catalog && catalog.meta) {
+          mounted.initialize(catalog.catalog, catalog.meta, { ownerId: owner, preserveSavedSelection: true, resumePending: true })
+        }
       }
       return summary
     },
@@ -1221,8 +1248,7 @@ export const useInventoryStore = defineStore("inventory", {
         if (accounts.currentOwnerId && accounts.currentOwnerId !== owner) return "switched"
         const outcome = accounts.currentOwnerId
           ? await refreshCommittedImport(owner, this, accounts, catalog, () => {
-              mounted?.initialize?.(catalog.catalog, catalog.meta, { preserveSavedSelection: true, ownerId: owner })
-              mounted?.refreshMountedBaselines?.(owner)
+              mounted?.initialize?.(catalog.catalog, catalog.meta, { preserveSavedSelection: true, resumePending: true, ownerId: owner })
             }, valid)
           : await this.load(valid).catch(() => "failed")
         if (!valid() || outcome === "switched" || (accounts.currentOwnerId && accounts.currentOwnerId !== owner)) return "switched"
@@ -1243,8 +1269,8 @@ export const useInventoryStore = defineStore("inventory", {
     async confirmImportPreview(confirmedRemovalPlan?: object) {
       const plan = this.importPlan
       if (this.importResolving) throw new Error("正在重新预览，请稍候。")
-      if (plan && this.store && (this.store.currentOwnerId !== plan.ownerId
-        || !this.store.owners.some((owner: any) => owner.id === plan.ownerId))) {
+      if (plan && (!matchesPageOwner(plan.ownerId) || this.store && (this.store.currentOwnerId !== plan.ownerId
+        || !this.store.owners.some((owner: any) => owner.id === plan.ownerId)))) {
         throw new Error("账号已变化，请重新预览。")
       }
       if (confirmedRemovalPlan || this.importDraft?.options.removeMissing || plan?.summary?.removed) {

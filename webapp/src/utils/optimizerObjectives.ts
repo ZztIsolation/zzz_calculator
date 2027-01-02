@@ -119,7 +119,7 @@ export function formatPriorityRuleShort(
 }
 
 export function formatPriorityChain(
-  priorities: Array<OptimizationPriorityRule | ResolvedOptimizationPriorityRule>,
+  priorities: ReadonlyArray<OptimizationPriorityRule | ResolvedOptimizationPriorityRule>,
   meta?: any,
   priorityContext?: PriorityResolutionContext,
 ): string {

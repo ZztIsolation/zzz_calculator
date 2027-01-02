@@ -12,11 +12,11 @@ const props = withDefaults(defineProps<{
   includeSheerForce?: boolean
   /** 当前角色伤害结算元素（如 fire/ice/ether/physical/electric/wind），用于将末尾增伤行补齐为“本属性+通用增伤” */
   damageElement?: string | null
-  importantStats?: string[] | null
+  importantStats?: readonly string[] | null
   /** 仅展示配置的重要属性（用于工作台“只看重点”筛选） */
   focusImportantOnly?: boolean
   /** 属性优先模式下的局外目标微型达标徽标（不加列、不折行） */
-  objectiveBadges?: Record<string, PriorityPanelBadge> | null
+  objectiveBadges?: Readonly<Record<string, Readonly<PriorityPanelBadge>>> | null
 }>(), {
   inCombatPanel: undefined,
   includeSheerForce: false,

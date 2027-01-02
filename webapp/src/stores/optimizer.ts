@@ -1,3 +1,5 @@
+import type { Catalog, CatalogAgent } from "@/types/calculation"
+import type { OptimizationSettings } from "@/workers/optimizerProtocolTypes"
 import {
   isFiniteOptimizerNumber,
   isPositiveSafeRank,
@@ -14,7 +16,9 @@ import {
 } from "@/workers/optimizerProtocol"
 import { defineStore } from "pinia"
 import { cleanMinimumExtras, minimumStats } from "@/utils/optimizerMinimums"
-import { toRaw } from "vue"
+import {
+  CALCULATION_SEMANTICS_VERSION, calculationInputFingerprint, canonicalFingerprint, restoredCalculationFingerprint,
+} from "@/calculation/inputFingerprint"
 import { driveDiscContentFingerprint, driveDiscOptimizationInventoryFingerprint } from "@core/inventory-model.js"
 import { toCalculatorDriveDisc } from "@core/drive-disc-core.js"
 import {
@@ -48,12 +52,6 @@ const MINIMUM_DEFAULTS_VERSION = 2
 const TWO_PIECE_DEFAULTS_VERSION = 1
 const FOUR_PIECE_BUFF_DEFAULTS_VERSION = 1
 const PREFERRED_FOUR_PIECE_BUFF_DEFAULTS_VERSION = 1
-const CALCULATION_INPUT_FINGERPRINT_EXCLUDED_KEYS = new Set([
-  "label",
-  "settings",
-  "ownerId",
-  "driveDiscs",
-])
 const LEGACY_MINIMUM_DEFAULTS: Partial<Record<typeof MINIMUM_STAT_KEYS[number], number>> = {
   atk: 2500,
   anomalyProficiency: 250,
@@ -81,7 +79,6 @@ function readSettings() {
 // 只保留最近几组，避免占满本地存储；读取失败时当作没有保存，不影响优化设置。
 const RESULTS_KEY = "zzz-calculator.webapp.optimizer-results.v1"
 const RESULTS_VERSION = 2
-const CALCULATION_SEMANTICS_VERSION = 9
 const CONSTRAINT_SEMANTICS_VERSION = 4
 const BROWSER_ALGORITHM = "exact-super-bound"
 const BROWSER_EXECUTION_SETTINGS = {
@@ -432,7 +429,7 @@ function normalizeFourPieceBuffMode(value: any): "auto" | "manual" {
   return String(value ?? "manual").trim() === "auto" ? "auto" : "manual"
 }
 
-function cleanMinimums(value: any = {}) {
+function cleanMinimums(value: any = {}): Record<string, number | null> {
   return Object.fromEntries(
     MINIMUM_STAT_KEYS
       .filter(key => Object.prototype.hasOwnProperty.call(value ?? {}, key))
@@ -477,20 +474,6 @@ function cleanMainStatLimits(value: any = {}) {
   }
 }
 
-function canonicalValue(value: any): any {
-  if (Array.isArray(value)) {
-    return value.map(canonicalValue)
-  }
-  if (!value || typeof value !== "object") {
-    return value
-  }
-  return Object.fromEntries(
-    Object.keys(value)
-      .sort()
-      .map(key => [key, canonicalValue(value[key])]),
-  )
-}
-
 function normalizedSetIds(value: any, fallback: any = "") {
   const values = normalizeArray(value)
   if (!values.length && fallback) {
@@ -511,15 +494,17 @@ function normalizeFourPieceBuffRuntimeInputs(value: any = {}) {
   )
 }
 
-function buildPriorityResolveOptions(workerInputCheck: any, catalogAgent: any) {
-  const combat = (workerInputCheck as any)?.combatBuffs ?? (workerInputCheck as any)?.combat
+type SubmittedInput = CalculationRequest & { ownerId: string; settings: OptimizationSettings }
+
+function buildPriorityResolveOptions(workerInputCheck: SubmittedInput, catalogAgent?: CatalogAgent) {
+  const combat = workerInputCheck?.combatBuffs ?? workerInputCheck?.combat
   return {
     agent: catalogAgent,
     percentUnit: workerInputCheck.settings.minimumPercentUnit ?? "percent",
-    coreSkillLevel: (workerInputCheck as any).coreSkillLevel,
-    cinemaLevel: (workerInputCheck as any).cinemaLevel,
-    potentialLevel: (workerInputCheck as any).potentialLevel,
-    skillLevelsByCategory: (workerInputCheck as any).damage?.skillLevelsByCategory ?? (workerInputCheck as any).skillLevelsByCategory,
+    coreSkillLevel: workerInputCheck.coreSkillLevel,
+    cinemaLevel: workerInputCheck.cinemaLevel,
+    potentialLevel: workerInputCheck.potentialLevel,
+    skillLevelsByCategory: workerInputCheck.damage?.skillLevelsByCategory ?? workerInputCheck.skillLevelsByCategory,
     ...(Array.isArray(combat?.activeBuffIds)
       ? { activeBuffIds: combat.activeBuffIds }
       : {}),
@@ -529,9 +514,9 @@ function buildPriorityResolveOptions(workerInputCheck: any, catalogAgent: any) {
 
 const UNRESOLVED_SUBMIT_PRIORITY_MESSAGE = "存在已失效的动态优化目标，无法执行优化。请打开优化条件修正或恢复推荐，或切换为伤害优先模式。"
 
-function inspectSubmitPriorities(workerInput: any, catalog: any) {
+function inspectSubmitPriorities(workerInput: SubmittedInput, catalog: Catalog) {
   const catalogAgent = catalog?.agentsMap?.get?.(workerInput.agentId)
-    ?? catalog?.agents?.find?.((item: any) => item?.id === workerInput.agentId)
+    ?? catalog?.agents?.find?.(item => item?.id === workerInput.agentId)
   const priorities = workerInput.settings?.optimizationPriorities
   const priorityActive = hasActivePriorityObjectives(workerInput.settings?.objectiveMode, priorities)
   const priorityResolveOptions = buildPriorityResolveOptions(workerInput, catalogAgent)
@@ -548,7 +533,7 @@ function optimizerSettingsFingerprint(settings: any = {}) {
     ? normalizeOptimizationPriorities(settings.optimizationPriorities, { ensureOutputTail: true })
     : []
   const priorityActive = hasActivePriorityObjectives(objectiveMode, priorities)
-  return JSON.stringify(canonicalValue({
+  return canonicalFingerprint({
     constraintSemanticsVersion: CONSTRAINT_SEMANTICS_VERSION,
     ...BROWSER_EXECUTION_SETTINGS,
     ...(priorityActive ? { objectiveMode: "priority", optimizationPriorities: priorities } : {}),
@@ -562,22 +547,7 @@ function optimizerSettingsFingerprint(settings: any = {}) {
         .filter(([slot, values]) => slot === "4" || slot === "5" || slot === "6" || values.length > 0),
     ),
     minimums: Object.fromEntries(Object.entries(cleanMinimums(settings.minimums)).filter(([, value]) => value != null)),
-  }))
-}
-
-function optimizerCalculationInputFingerprint(input: any = {}) {
-  const rawInput = toRaw(input)
-  if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
-    return JSON.stringify({ calculationSemanticsVersion: CALCULATION_SEMANTICS_VERSION })
-  }
-  const calculationInput = Object.fromEntries(
-    Object.entries(rawInput)
-      .filter(([key]) => !CALCULATION_INPUT_FINGERPRINT_EXCLUDED_KEYS.has(key)),
-  )
-  return JSON.stringify(canonicalValue({
-    ...calculationInput,
-    calculationSemanticsVersion: CALCULATION_SEMANTICS_VERSION,
-  }))
+  })
 }
 
 function settingsFromState(state: any) {
@@ -1042,10 +1012,10 @@ export const useOptimizerStore = defineStore("optimizer", {
       && (!state.completedInventoryFingerprint
         || state.completedInventoryFingerprint !== driveDiscOptimizationInventoryFingerprint(store, { ownerId, agentId })),
     ),
-    calculationInputChanged: state => (input: any) => Boolean(
+    calculationInputChanged: state => (input: CalculationRequest) => Boolean(
       state.resultSchemes.length
       && (!state.completedCalculationInputFingerprint
-        || state.completedCalculationInputFingerprint !== optimizerCalculationInputFingerprint(input)),
+        || state.completedCalculationInputFingerprint !== calculationInputFingerprint(input, "optimizer")),
     ),
   },
   actions: {
@@ -1317,7 +1287,7 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.completedSettings = entry.completedSettings ?? null
       this.completedSettingsFingerprint = String(entry.completedSettingsFingerprint ?? "")
       this.completedInventoryFingerprint = String(entry.completedInventoryFingerprint ?? "")
-      this.completedCalculationInputFingerprint = String(entry.completedCalculationInputFingerprint ?? "")
+      this.completedCalculationInputFingerprint = restoredCalculationFingerprint(entry.completedCalculationInputFingerprint ?? "")
       this.restoredResultsSavedAt = String(entry.savedAt ?? "")
       this.progress = null
       this.metrics = null
@@ -1385,7 +1355,7 @@ export const useOptimizerStore = defineStore("optimizer", {
         this.status = "idle"
       }
     },
-    preview(catalog: object, store: OptimizerInventory, input: CalculationRequest) {
+    preview(catalog: Catalog, store: OptimizerInventory, input: CalculationRequest) {
       if (this.resultsAreProvisional) clearPartialResultState(this)
       this.cancelRequested = false
       this.status = "estimating"
@@ -1480,7 +1450,7 @@ export const useOptimizerStore = defineStore("optimizer", {
         }
       })
     },
-    async run(catalog: object, store: OptimizerInventory, input: CalculationRequest) {
+    async run(catalog: Catalog, store: OptimizerInventory, input: CalculationRequest) {
       this.status = "preparing"
       this.resultsAreProvisional = false
       this.restoredResultsSavedAt = ""
@@ -1529,7 +1499,7 @@ export const useOptimizerStore = defineStore("optimizer", {
         const { worker, id } = session
         const workerInput = this.inputWithSettings(input, store)
         const submittedSettingsFingerprint = optimizerSettingsFingerprint(workerInput.settings)
-        const submittedCalculationInputFingerprint = optimizerCalculationInputFingerprint(workerInput)
+        const submittedCalculationInputFingerprint = calculationInputFingerprint(workerInput, "optimizer")
         const inventoryFingerprint = driveDiscOptimizationInventoryFingerprint(store, {
           ownerId: workerInput.ownerId,
           agentId: workerInput.agentId,
@@ -1640,8 +1610,8 @@ export const useOptimizerStore = defineStore("optimizer", {
             }
             const results = validatedResults
             const hasResults = results.length > 0
-            const submittedSettings: any = workerInput.settings
-            const returnedSettings: any = result.settings
+            const submittedSettings = workerInput.settings
+            const returnedSettings = result.settings
             if (hasResults && !matchesBrowserExecution(returnedSettings)) {
               failRunWithError("优化结果与本次使用的计算方式不符，请重新优化。")
               return
@@ -1665,7 +1635,7 @@ export const useOptimizerStore = defineStore("optimizer", {
                   return
                 }
               }
-              const baseCompletedSettings: any = returnedSettings && typeof returnedSettings === "object" && !Array.isArray(returnedSettings)
+              const baseCompletedSettings = returnedSettings && typeof returnedSettings === "object" && !Array.isArray(returnedSettings)
                 ? {
                   ...submittedSettings,
                   ...returnedSettings,

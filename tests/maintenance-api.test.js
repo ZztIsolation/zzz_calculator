@@ -299,6 +299,36 @@ try {
         }
     }
 
+    // 风化来自异常目录。保存队友时须保留精确目标，并拒绝错用结算类型或不存在的条目。
+    const velinaGroup = (await catalog()).combatBuffs.teammates.find(item => item.id === "velina")
+    const { buffs: velinaBuffs, ...velinaTeammate } = velinaGroup
+    const windBuffs = velinaBuffs.filter(buff => buff.effects.some(rule => rule.target?.anomalyEffects?.includes("wind_corrosion")))
+    assert.equal(windBuffs.length, 3)
+    for (const buff of windBuffs) {
+        const result = await save("teammate-buffs", { teammate: velinaTeammate, buff })
+        assert.deepEqual(result.savedItem.effects.map(rule => rule.target), buff.effects.map(rule => rule.target))
+    }
+    const targetWindRule = (settlementType, id) => {
+        const buff = structuredClone(windBuffs[0])
+        const rule = buff.effects.find(rule => rule.target?.anomalyEffects?.includes("wind_corrosion"))
+        rule.target = { kind: "anomaly", settlementType, anomalyEffects: [id] }
+        return { teammate: velinaTeammate, buff }
+    }
+    for (const [type, id] of [
+        ["turbulence", "wind_corrosion"], ["attribute", "missing_anomaly"], ["attribute", "maintenance_api_turbulence_quarter"],
+    ]) {
+        await saveRejected("teammate-buffs", targetWindRule(type, id), "异常效果不存在或不属于所选结算类型")
+    }
+    const reread = (await catalog()).combatBuffs.teammates.find(item => item.id === "velina")
+    for (const buff of windBuffs) {
+        assert.deepEqual(reread.buffs.find(item => item.id === buff.id).effects.map(rule => rule.target), buff.effects.map(rule => rule.target))
+    }
+    const frost = targetWindRule("turbulence", "frost_frozen")
+    await save("teammate-buffs", frost)
+    const savedFrost = (await catalog()).combatBuffs.teammates.find(item => item.id === "velina").buffs.find(buff => buff.id === frost.buff.id)
+    assert.deepEqual(savedFrost.effects.map(rule => rule.target), frost.buff.effects.map(rule => rule.target))
+    await save("teammate-buffs", { teammate: velinaTeammate, buff: windBuffs[0] })
+
     const velina = structuredClone((await catalog()).agents.agents.find(item => item.id === "velina"))
     assert.ok(velina, "Velina must be available for compatibility repair coverage")
     velina.combatBuffs.corePassive.description.zhCN += " 文本维护回归"

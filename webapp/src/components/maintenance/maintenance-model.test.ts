@@ -10,6 +10,23 @@ import {
 } from "./maintenance-options"
 
 describe("maintenance structured model", () => {
+  it("migrates a paired overflow formula but drops obsolete fragments from a cloned draft", () => {
+    const rate = { id: "marrow-overflow-rate", stat: "sharpOverflowPerCritRate", value: 0.8 }
+    const cap = { id: "marrow-overflow-cap", stat: "sharpOverflowCap", value: 40 }
+    const item = {
+      id: "zzz_wiki_2189",
+      effect: {
+        selfBuff: { effects: [rate, cap] },
+        teamBuff: { effects: [{ id: "keep", stat: "atkPct", value: 5 }, { kind: cap.stat }, { id: rate.id }] },
+      },
+    }
+    const draft = prepareDraft("w-engines", item)
+    expect(draft.effect.selfBuff.effects.map((rule: any) => rule.id)).toEqual(["marrow-overflow-damage"])
+    expect(draft.effect.teamBuff.effects.map((rule: any) => rule.id)).toEqual(["keep"])
+    expect(item.effect.selfBuff.effects).toEqual([rate, cap])
+    expect(item.effect.teamBuff.effects).toHaveLength(3)
+  })
+
   it("preserves Severian's global crit to attack conversion and its independent windows", () => {
     const agent = agentsCatalog.agents.find(agent => agent.id === "severian_lowell")!
     const draft = prepareDraft("agents", agent)
@@ -618,6 +635,19 @@ describe("maintenance structured model", () => {
       }
     }
   })
+})
+
+it("retains the inferred tier when renaming an old teammate buff and allows an unrestricted choice", () => {
+  const source = { zhCN: "影画二" }
+  const buff = prepareDraft("teammate-buffs", { id: "old_buff", source })
+  expect(buff.cinemaLevel).toBe(2)
+  expect(buff.abilityType).toBe("cinema")
+  buff.source = { zhCN: "队伍强化" }
+  expect(prepareDraft("teammate-buffs", buff)).toMatchObject({ cinemaLevel: 2, abilityType: "cinema" })
+  const core = prepareDraft("teammate-buffs", { source: { zhCN: "核心被动" }, cinemaLevel: 2 })
+  core.source = { zhCN: "增益" }
+  expect(prepareDraft("teammate-buffs", core).abilityType).toBe("corePassive")
+  expect(prepareDraft("teammate-buffs", { ...buff, source, cinemaLevel: 0 }).cinemaLevel).toBe(0)
 })
 
 it("preserves Roxy formulas and imbuement when preparing maintenance drafts", () => {

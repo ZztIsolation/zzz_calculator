@@ -140,7 +140,7 @@ export function countEffectiveDriveDiscSubstats(
 }
 
 /** 角色配置的重要副词条：优先目录元数据，其次传入的角色列表 */
-export function importantSubStatsForAgent(agentId: unknown, meta?: any, agents: any[] = []): string[] {
+export function importantSubStatsForAgent(agentId: unknown, meta?: any, agents: readonly any[] = []): string[] {
   const id = String(agentId ?? "").trim()
   if (!id) return []
   const fromMeta = (meta?.agents ?? []).find((agent: any) => String(agent?.id ?? "") === id)?.importantSubStats

@@ -261,6 +261,7 @@ defineExpose({
                     <span class="ta-more-label">{{ slotEntry.name }} · 驱动盘方案</span>
                     <NSelect
                       class="ta-loadout-select"
+                      :to="false"
                       :class="{ 'is-warn': team.teamSlotIssues(slotEntry.index).some(issue => issue.code === 'invalid_loadout') }"
                       size="small"
                       :value="slotEntry.slot.loadoutId ?? null"

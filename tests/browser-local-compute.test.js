@@ -3,10 +3,9 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { calculateInCombatPanel as backendCalculateInCombatPanel, loadCalculatorContext } from "../backend/calculator.js"
-import { analyzeDriveDiscStatDiffs as backendAnalyzeDriveDiscStatDiffs, analyzeDriveDiscStatGains as backendAnalyzeDriveDiscStatGains, analyzeDriveDiscSubstats as backendAnalyzeDriveDiscSubstats } from "../core/driveDiscAnalysis-core.js"
 import { optimizeDriveDiscsAsync as backendOptimizeDriveDiscsAsync, previewDriveDiscOptimization as backendPreviewDriveDiscOptimization } from "../backend/driveDiscOptimizer.js"
-import { calculateInCombatPanel as browserCalculateInCombatPanel } from "../core/calculator-core.js"
-import { analyzeDriveDiscStatDiffs as browserAnalyzeDriveDiscStatDiffs, analyzeDriveDiscStatGains as browserAnalyzeDriveDiscStatGains, analyzeDriveDiscSubstats as browserAnalyzeDriveDiscSubstats } from "../core/driveDiscAnalysis-core.js"
+import { calculateInCombatPanel as browserCalculateInCombatPanel, normalizeCatalog, toWireCatalog } from "../core/calculator-core.js"
+import { analyzeDriveDiscStatDiffs, analyzeDriveDiscStatGains, analyzeDriveDiscSubstats } from "../core/driveDiscAnalysis-core.js"
 import { createDriveDiscOptimizerRuntime, previewDriveDiscOptimization as browserPreviewDriveDiscOptimization } from "../core/driveDiscOptimizer-core.js"
 import { evaluateLuminescence } from "../core/luminescence.js"
 import {
@@ -17,7 +16,14 @@ import {
 } from "./luminescence-cross-path-fixture.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
-const catalog = await loadCalculatorContext(rootDir)
+// Node uses the loaded catalog. The browser receives JSON without indexes,
+// then reconstructs them. Compare the boundary, not two aliases of one function.
+const serverCatalog = await loadCalculatorContext(rootDir)
+const wire = JSON.parse(JSON.stringify(toWireCatalog(serverCatalog)))
+assert.ok(!("agentsMap" in wire))
+const catalog = normalizeCatalog(wire)
+assert.notEqual(catalog.agentsMap, serverCatalog.agentsMap)
+assert.deepEqual([...catalog.agentsMap.keys()], [...serverCatalog.agentsMap.keys()])
 const exampleInput = catalog.examples.yeShunguang.input
 
 function disc(id, setId, partition, mainStat, subStats = []) {
@@ -112,7 +118,7 @@ const optimizerInput = {
 }
 
 const browserPayloadResult = browserCalculateInCombatPanel(catalog, payload)
-const backendPayloadResult = backendCalculateInCombatPanel(catalog, payload)
+const backendPayloadResult = backendCalculateInCombatPanel(serverCatalog, payload)
 assert.deepEqual(
     browserPayloadResult,
     backendPayloadResult,
@@ -143,7 +149,7 @@ const lingduPayload = {
     },
 }
 const browserLingduResult = browserCalculateInCombatPanel(catalog, lingduPayload)
-const backendLingduResult = backendCalculateInCombatPanel(catalog, lingduPayload)
+const backendLingduResult = backendCalculateInCombatPanel(serverCatalog, lingduPayload)
 assert.deepEqual(browserLingduResult, backendLingduResult, "Browser targeted CRIT DMG should match backend calculation.")
 const currentSkillLevelPayload = {
     ...lingduPayload,
@@ -153,7 +159,7 @@ const currentSkillLevelPayload = {
     },
 }
 const browserCurrentSkillLevel = browserCalculateInCombatPanel(catalog, currentSkillLevelPayload)
-const backendCurrentSkillLevel = backendCalculateInCombatPanel(catalog, currentSkillLevelPayload)
+const backendCurrentSkillLevel = backendCalculateInCombatPanel(serverCatalog, currentSkillLevelPayload)
 assert.deepEqual(browserCurrentSkillLevel, backendCurrentSkillLevel, "Browser current skill levels should match backend calculation.")
 assert.equal(browserCurrentSkillLevel.damage.input.skillSource?.level, 1, "Browser calculation should override the stored skill level snapshot.")
 assert.ok(browserLingduResult.damage.finalDamage > browserCurrentSkillLevel.damage.finalDamage, "A higher current skill level should produce higher browser-local damage.")
@@ -188,7 +194,7 @@ const alicePayload = {
     damage: catalog.agentsMap.get("alice_thymefield").defaultCalculationConfig,
 }
 const browserAlice = browserCalculateInCombatPanel(catalog, alicePayload)
-const backendAlice = backendCalculateInCombatPanel(catalog, alicePayload)
+const backendAlice = backendCalculateInCombatPanel(serverCatalog, alicePayload)
 assert.deepEqual(browserAlice, backendAlice, "Browser Alice mastery calculation should match backend.")
 assert.equal(browserAlice.outOfCombat.panel.anomalyMastery, 195.96)
 assert.equal(browserAlice.inCombat.panel.anomalyProficiency, 206)
@@ -211,14 +217,14 @@ const remielleTeammatePayload = {
     },
 }
 const browserRemielleTeammate = browserCalculateInCombatPanel(catalog, remielleTeammatePayload)
-const backendRemielleTeammate = backendCalculateInCombatPanel(catalog, remielleTeammatePayload)
+const backendRemielleTeammate = backendCalculateInCombatPanel(serverCatalog, remielleTeammatePayload)
 assert.deepEqual(browserRemielleTeammate, backendRemielleTeammate,
     "Browser-local Remielle teammate runtime should match the backend wrapper.")
 assert.equal(browserRemielleTeammate.damage.multipliers.alienation, 1.09)
 
 const fixedDanInput = fixedDanLuminescenceInput()
 const browserFixedDan = browserCalculateInCombatPanel(catalog, fixedDanInput)
-const backendFixedDan = backendCalculateInCombatPanel(catalog, fixedDanInput)
+const backendFixedDan = backendCalculateInCombatPanel(serverCatalog, fixedDanInput)
 assert.deepEqual(browserFixedDan, backendFixedDan, "Browser-local Dan Luminescence should match the backend core wrapper.")
 const browserFixedDanEvent = browserFixedDan.damage.events[0]
 const fixedDanCoreEvaluation = evaluateLuminescence(browserFixedDanEvent.input)
@@ -453,31 +459,31 @@ assert.equal(
 )
 
 assert.deepEqual(
-    browserAnalyzeDriveDiscSubstats(catalog, payload),
-    backendAnalyzeDriveDiscSubstats(catalog, payload),
-    "Browser drive-disc substat analysis should match backend.",
+    analyzeDriveDiscSubstats(catalog, payload),
+    analyzeDriveDiscSubstats(serverCatalog, payload),
+    "Browser drive-disc substat analysis should survive catalog serialization.",
 )
 
 assert.deepEqual(
-    browserAnalyzeDriveDiscStatGains(catalog, payload),
-    backendAnalyzeDriveDiscStatGains(catalog, payload),
-    "Browser drive-disc gain analysis should match backend.",
+    analyzeDriveDiscStatGains(catalog, payload),
+    analyzeDriveDiscStatGains(serverCatalog, payload),
+    "Browser drive-disc gain analysis should survive catalog serialization.",
 )
 
 assert.deepEqual(
-    browserAnalyzeDriveDiscStatDiffs(catalog, payload),
-    backendAnalyzeDriveDiscStatDiffs(catalog, payload),
-    "Browser drive-disc difference analysis should match backend.",
+    analyzeDriveDiscStatDiffs(catalog, payload),
+    analyzeDriveDiscStatDiffs(serverCatalog, payload),
+    "Browser drive-disc difference analysis should survive catalog serialization.",
 )
 
 const browserPreview = browserPreviewDriveDiscOptimization(catalog, store, optimizerInput)
-const backendPreview = backendPreviewDriveDiscOptimization(catalog, store, optimizerInput)
+const backendPreview = backendPreviewDriveDiscOptimization(serverCatalog, store, optimizerInput)
 assert.equal(browserPreview.metrics.algorithmId, backendPreview.metrics.algorithmId)
 assert.equal(browserPreview.metrics.estimatedCombinationCount, backendPreview.metrics.estimatedCombinationCount)
 assert.deepEqual(browserPreview.metrics.candidateCountsBySlot, backendPreview.metrics.candidateCountsBySlot)
 assert.deepEqual(browserPreview.settings.mainStatLimits, backendPreview.settings.mainStatLimits)
 
-const backendOptimized = await backendOptimizeDriveDiscsAsync(catalog, store, optimizerInput, {
+const backendOptimized = await backendOptimizeDriveDiscsAsync(serverCatalog, store, optimizerInput, {
     chunkSize: 2,
     progressIntervalMs: 0,
     yieldIntervalMs: 0,
@@ -562,7 +568,7 @@ for (const [cinema, defense] of [[3, 1075], [6, 1150], [2, 1000]]) {
         settings: { ...optimizerInput.settings, mainStatLimits: { 4: [], 5: [], 6: [] } },
     }
     const actual = await fallbackRuntime.optimizeDriveDiscsAsync(catalog, store, robinInput)
-    const reference = await backendOptimizeDriveDiscsAsync(catalog, store, {
+    const reference = await backendOptimizeDriveDiscsAsync(serverCatalog, store, {
         ...robinInput,
         combatBuffs: { activeBuffIds: [], manualStats: [{ stat: "defFlat", value: defense, mode: "flat" }] },
         settings: { ...robinInput.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false },
@@ -596,7 +602,7 @@ for (const [astraCinema, partner, partnerCinema, dmg, crit, sheer] of [
         settings: { ...optimizerInput.settings, mainStatLimits: { 4: [], 5: [], 6: [] } },
     }
     const actual = await fallbackRuntime.optimizeDriveDiscsAsync(catalog, store, req)
-    const reference = await backendOptimizeDriveDiscsAsync(catalog, store, {
+    const reference = await backendOptimizeDriveDiscsAsync(serverCatalog, store, {
         ...req,
         combatBuffs: { activeBuffIds: [], manualStats: [
             { stat: "dmgBonus", value: dmg, mode: "flat" },
@@ -622,7 +628,7 @@ const lingduOptimizerInput = {
         enableUpperBoundPruning: true,
     },
 }
-const backendLingduOptimized = await backendOptimizeDriveDiscsAsync(catalog, store, lingduOptimizerInput)
+const backendLingduOptimized = await backendOptimizeDriveDiscsAsync(serverCatalog, store, lingduOptimizerInput)
 const browserLingduRuntime = createDriveDiscOptimizerRuntime({
     availableParallelism: () => 1,
     yieldControl: async () => {},
@@ -690,7 +696,7 @@ const aliceOptimizerInput = {
         algorithm: "exact-super-bound",
     },
 }
-const backendAliceOptimized = await backendOptimizeDriveDiscsAsync(catalog, aliceOptimizerStore, aliceOptimizerInput)
+const backendAliceOptimized = await backendOptimizeDriveDiscsAsync(serverCatalog, aliceOptimizerStore, aliceOptimizerInput)
 const aliceBrowserRuntime = createDriveDiscOptimizerRuntime({
     availableParallelism: () => 1,
     yieldControl: async () => {},

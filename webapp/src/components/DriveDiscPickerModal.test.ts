@@ -20,7 +20,9 @@ vi.mock("naive-ui", () => ({
     template: "<section v-if=\"show\"><h2>{{ title }}</h2><slot /><slot name=\"footer\" /></section>",
   },
   NSelect: {
+    name: "NSelect",
     props: ["value", "options"],
+    emits: ["update:value"],
     template: "<select><option v-for=\"option in options\" :key=\"option.value\" :value=\"option.value\">{{ option.label }}</option></select>",
   },
   NTag: {
@@ -54,6 +56,29 @@ const mixedDisc = {
 }
 
 describe("DriveDiscPickerModal provenance", () => {
+  it("preserves set selection but clears search and main stat when switching slots", async () => {
+    const discs = [1, 2].flatMap(slot => ["woodpecker_electro", "other", "third"].map(setId => ({
+      ...mixedDisc, id: `${setId}-${slot}`, partition: slot, setId, setName: setId,
+      mainStat: { stat: slot === 1 ? "hpFlat" : "atkFlat", value: 10 },
+    })))
+    const wrapper = mount(DriveDiscPickerModal, { props: { show: true, slot: 1, discs, driveDiscSets } })
+    const [sets, mainStat] = wrapper.findAllComponents({ name: "NSelect" })
+    sets.vm.$emit("update:value", ["woodpecker_electro", "third"])
+    mainStat.vm.$emit("update:value", "hpFlat")
+    const search = wrapper.get<HTMLInputElement>('input[aria-label="搜索驱动盘"]')
+    await search.setValue("third-1")
+    expect(wrapper.findAll(".manual-disc-option")).toHaveLength(1)
+    await wrapper.setProps({ slot: 2 })
+    expect(search.element.value).toBe("")
+    expect(mainStat.props("value")).toBe("")
+    expect(sets.props("value")).toEqual(["woodpecker_electro", "third"])
+    expect(wrapper.findAll(".manual-disc-option")).toHaveLength(2)
+    await wrapper.setProps({ discs: discs.filter(disc => disc.setId !== "third") })
+    expect(sets.props("value")).toEqual(["woodpecker_electro"])
+    await wrapper.get(".manual-disc-option").trigger("click")
+    expect(wrapper.emitted("select")?.[0]?.[0]).toMatchObject({ id: "woodpecker_electro-2" })
+  })
+
   it("pages the visible rows but searches the complete inventory and resets the page", async () => {
     const discs = Array.from({ length: 123 }, (_, index) => ({ ...mixedDisc, id: `disc-${String(index).padStart(3, '0')}`, source: null, provenance: null }))
     const wrapper = mount(DriveDiscPickerModal, { props: { show: true, slot: 1, discs, driveDiscSets } })

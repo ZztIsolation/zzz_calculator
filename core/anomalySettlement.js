@@ -16,6 +16,15 @@ export function isTurbulenceSettlement(event = {}) {
     return event?.settlementType === "turbulence" || event?.anomalyVariant === "turbulence"
 }
 
+// 统一目录按结算类型区分同名条目，旧分表的乱流条目可以没有 settlementType。
+export function turbulenceBaseEffects({ effects, turbulenceEffects } = {}) {
+    const unified = Array.isArray(effects)
+    const rows = unified ? effects : turbulenceEffects
+    if (!Array.isArray(rows)) return []
+    return rows.filter(item => item?.id && item.id !== "wind_corrosion" && item.element !== "wind"
+        && (item.settlementType === "turbulence" || (!unified && item.settlementType == null)))
+}
+
 export function isWindAgent(agent = {}) {
     return agent?.attribute === "wind" || agent?.damageElement === "wind"
 }

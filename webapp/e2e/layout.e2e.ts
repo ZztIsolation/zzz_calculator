@@ -558,6 +558,11 @@ test("Dan team score parameters stay synchronized inline in Step 4 and in calcul
   await expect(teammateAttack).toHaveValue("2800")
   await expect(damageShare).toHaveValue("50")
   await expectStableLayout(page, "calculation-summary")
+  const help = lumRow.getByRole("button", { name: "耀变伤害占比说明" })
+  await teammateAttack.focus()
+  await help.focus()
+  await expect(help).toBeFocused()
+  await expect(help).not.toHaveCSS("outline-style", "none")
 
   const initialScore = await currentScore.innerText()
   await teammateAttack.fill("3200")
@@ -1306,6 +1311,15 @@ test("workbench drive disc cards show a subtle tooltip icon only for slots diffe
   const slot2 = page.locator('.disc-slot-card[data-slot="2"]')
   const slot3 = page.locator('.disc-slot-card[data-slot="3"]')
   const slot4 = page.locator('.disc-slot-card[data-slot="4"]')
+
+  const important = slot1.locator(".disc-slot-card-sub-stat-important")
+  await expect(important.locator("dt")).toBeVisible()
+  await expect(important.locator("dt")).toHaveCSS("font-weight", "700")
+  await expect(important.locator("dt")).toHaveCSS("overflow-wrap", "anywhere")
+  await expect(important.locator("dd")).toHaveCSS("white-space", "nowrap")
+  const labelColor = await important.locator("dt").evaluate(element => getComputedStyle(element).color)
+  await expect(important.locator(".disc-slot-card-sub-stat-rolls")).toHaveCSS("color", labelColor)
+  await expect(important.locator("dd")).not.toHaveCSS("color", labelColor)
 
   await expect(slot1.getByTestId("disc-manual-diff-indicator")).toHaveCount(0)
   await expect(slot4.getByTestId("disc-manual-diff-indicator")).toHaveCount(0)

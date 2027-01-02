@@ -1,3 +1,4 @@
+import { DAMAGE_ELEMENT_SHORT_LABELS } from "./combatDefinitions.js"
 import {
     defenseWhiteBoxRow, finalDamageWhiteBoxRow, formatDamageNumber, formatDamagePercent,
     imbuementWhiteBoxRow, resistanceWhiteBoxRow, stunWhiteBoxRow,
@@ -5,18 +6,8 @@ import {
 import { directCritWhiteBoxFormula } from "./guaranteedCrit.js"
 import { PANEL_STAT_ROUNDING_EPSILON } from "./panelNumbers.js"
 
-const DAMAGE_ELEMENT_LABELS = {
-    physical: "物理",
-    fire: "火",
-    ice: "冰",
-    electric: "电",
-    ether: "以太",
-    wind: "风",
-    lumiflux: "流明",
-}
-
 export function damageElementLabel(damageElement) {
-    return DAMAGE_ELEMENT_LABELS[damageElement] ?? damageElement
+    return DAMAGE_ELEMENT_SHORT_LABELS[damageElement] ?? damageElement
 }
 
 export function critDmgBonusWhiteBoxText(skillTargetedCritDmgBonus, elementCritDmgBonus) {

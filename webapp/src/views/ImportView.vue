@@ -781,7 +781,7 @@ async function refreshAfterImport(expectedOwner: string, generation: number) {
   requireImportReadback(expectedOwner, inventoryStore, inventory, catalogStore)
   if (!bindingReady) throw new Error("展柜绑定刷新失败")
   buildStore.initialize(catalogStore.catalog, catalogStore.meta, {
-    preserveSavedSelection: true,
+    preserveSavedSelection: true, resumePending: true,
     ownerId: expectedOwner,
   })
   return true

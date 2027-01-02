@@ -284,6 +284,35 @@ describe("inventory store", () => {
     }
   })
 
+  it("does not publish or mutate a different warehouse while the page keeps the previous account", async () => {
+    const { useAccountStore } = await import("./account")
+    const account = useAccountStore()
+    account.summary = { currentOwnerId: "default" }
+    const store = useInventoryStore()
+    const other = { currentOwnerId: "other", driveDiscs: [{ id: "private" }], driveDiscLoadouts: [] }
+    const read = vi.spyOn(persistence, "loadCurrentUserDriveDiscStoreFresh").mockResolvedValue(other)
+    const remove = vi.spyOn(persistence, "deleteUserDriveDisc")
+    const clear = vi.spyOn(persistence, "clearUserDriveDiscStore")
+    try {
+      await store.ensureLoaded("default")
+      expect(store.driveDiscs).toEqual([])
+      expect(store.error).toContain("账号")
+      store.store = other
+      await expect(store.removeDisc("private")).rejects.toThrow("账号")
+      await expect(store.clearCurrentStore()).rejects.toThrow("账号")
+      expect(remove).not.toHaveBeenCalled()
+      expect(clear).not.toHaveBeenCalled()
+      account.summary = { currentOwnerId: "other" }
+      await store.ensureLoaded("other")
+      expect(store.error).toBe("")
+      expect(store.driveDiscs).toEqual(other.driveDiscs)
+    } finally {
+      read.mockRestore()
+      remove.mockRestore()
+      clear.mockRestore()
+    }
+  })
+
   it("preserves the new warehouse if a pinned loadout save completes after an account switch", async () => {
     const dataKey = "zzz-calculator.userStore.v1"
     const selectionKey = "zzz-calculator.currentAccount.v1"
@@ -971,6 +1000,25 @@ describe("inventory store", () => {
       "loadout-agent-b",
       "legacy-unassigned-loadout",
     ])
+  })
+
+  it("does not publish an exclusion conflict from a previous account", async () => {
+    const store = useInventoryStore()
+    await store.load()
+    const previous = store.store
+    const response = vi.spyOn(persistence, "setDriveDiscExclusions").mockResolvedValue({
+      applied: false, store: previous, conflicts: [{ discId: "disc-a", kind: "reserved-current" }],
+    })
+    const reload = vi.spyOn(store, "load").mockResolvedValue("loaded")
+    try {
+      const request = store.excludeDiscs(["disc-a"], "agent-a", true)
+      store.store = { ...previous, currentOwnerId: "new-owner", driveDiscs: [] }
+      await request
+      expect(store.store.currentOwnerId).toBe("new-owner")
+    } finally {
+      response.mockRestore()
+      reload.mockRestore()
+    }
   })
 
   it("keeps reservation conflicts atomic and filters known, unknown, and public reservations", async () => {
@@ -2107,7 +2155,7 @@ describe("inventory store", () => {
     expect(store.restrictionAgentFilter).toBe("")
   })
 
-  it("refreshes mounted buildStore baselines and broadcasts import-committed after commitFrozenImport", async () => {
+  it("reloads the mounted selection and broadcasts import-committed after commitFrozenImport", async () => {
     const { useBuildStore } = await import("@/stores/build")
     const crossTab = await import("@runtime/cross-tab-sync")
     const broadcastMessages: any[] = []
@@ -2122,12 +2170,17 @@ describe("inventory store", () => {
       const store = useInventoryStore()
       await store.load()
       const buildStore = useBuildStore()
-      const refreshSpy = vi.spyOn(buildStore, "refreshMountedBaselines")
+      const { useCatalogStore } = await import("./catalog")
+      const catalog = useCatalogStore()
+      const meta = { agents: [{ id: "agent_a" }] }
+      catalog.$patch({ catalog: meta as any, meta: meta as any })
+      buildStore.initialize(meta, meta)
+      const refreshSpy = vi.spyOn(buildStore, "initialize")
 
       await store.previewImportPayload([scannerDisc(1)], false, "webapp-paste")
       await store.confirmImportPreview()
 
-      expect(refreshSpy).toHaveBeenCalledWith("default")
+      expect(refreshSpy).toHaveBeenCalledWith(catalog.catalog, catalog.meta, expect.objectContaining({ ownerId: "default", resumePending: true }))
       expect(broadcastMessages).toContainEqual(expect.objectContaining({
         kind: "import-committed",
         ownerId: "default",

@@ -40,7 +40,7 @@ const props = withDefaults(defineProps<{
   input: any
   maxRolls?: number
   objectiveMode?: OptimizerObjectiveMode
-  optimizationPriorities?: OptimizationPriorityRule[]
+  optimizationPriorities?: readonly OptimizationPriorityRule[]
   agent?: any
   priorityContext?: PriorityResolutionContext | null
 }>(), {

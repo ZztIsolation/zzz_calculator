@@ -2416,7 +2416,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         if (!current()) return "switched"
         const build = useBuildStore()
         const result = await refreshCommittedImport(owner, inventory, accounts, catalog, () => {
-          build.initialize(catalog.catalog, catalog.meta, { preserveSavedSelection: true, ownerId: owner })
+          build.initialize(catalog.catalog, catalog.meta, { preserveSavedSelection: true, resumePending: true, ownerId: owner })
           if (current()) accounts.notifyExternalReload?.()
         }, current)
         if (!current()) return "switched"

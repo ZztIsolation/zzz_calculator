@@ -1,4 +1,10 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest"
+import { loadCalculatorContext } from "../../../backend/calculator.js"
+import { normalizeCatalog, toWireCatalog, buildMeta } from "@core/calculator-core.js"
+import { fileURLToPath } from "node:url"
+import path from "node:path"
+import { restoreBuffConfig } from "@/calculation/buffConfig"
 import catalog from "../../../data/combat_buffs.json"
 import { buildCombatBuffGroups } from "@/utils/combatBuffs"
 import {
@@ -16,6 +22,50 @@ const catalogBuffs = catalog.teammates.flatMap(group => group.buffs
   .map(buff => ({ ...buff, ownerId: group.id })))
 
 describe("teammate Buff picker helpers", () => {
+  it("keeps cinema requirements through the wire catalog and a change of display name", async () => {
+    const raw = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const wire = JSON.parse(JSON.stringify(toWireCatalog(raw)))
+    const ordinary = "buff_1f08564414"
+    const restricted = ["buff_a9ab2c0d63", "buff_2c59dfda5b", "buff_8857e98214"]
+    for (const group of wire.teammateCombatBuffGroups) {
+      for (const buff of group.buffs) {
+        if (restricted.includes(buff.id)) buff.source = buff.sourceLabel = { zhCN: "潜能强化" }
+        if (buff.id === ordinary) buff.source = buff.sourceLabel = { zhCN: "核心被动（影画六另计）" }
+      }
+    }
+    const meta = buildMeta(normalizeCatalog(wire))
+    const selected = (cinemaLevel: number) => {
+      const defaultTeammates = ["nangongyu", "youye"].map(teammateId => ({ teammateId, cinemaLevel }))
+      const agent = { ...meta.displayAgents[0], defaultTeammates }
+      return restoreBuffConfig(agent, meta, {}, "").selectedBuffIds.filter(id => id === ordinary || restricted.includes(id))
+    }
+    expect(selected(0)).toEqual([ordinary])
+    expect(selected(1)).toEqual([ordinary, "buff_a9ab2c0d63"])
+    expect(selected(2)).toEqual([ordinary, ...restricted])
+  })
+
+  it("applies both team and cinema requirements to authored teams and legacy Zhao selections", async () => {
+    const raw = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(raw)
+    const id = "zhao.additional.cohesion"
+    const zhao = meta.teammateCombatBuffGroups.find(group => group.id === "zhao")!
+    zhao.buffs.find(buff => buff.id === id)!.cinemaLevel = 2
+    function selected(main: string, cinemaLevel: number, legacy = false) {
+      const slot = { teammateId: "zhao", cinemaLevel }
+      const agent = { ...meta.displayAgents.find(item => item.id === main)!, defaultTeammates: [slot] }
+      const config = legacy ? {
+        combat: { activeBuffIds: ["buff_7a09645b2f"] },
+        buffPickerState: { teammateSlots: [slot, null] },
+      } : {}
+      return restoreBuffConfig(agent, meta, config, "").selectedBuffIds.includes(id)
+    }
+    for (const legacy of [false, true]) {
+      expect(selected("hoshimi_miyabi", 0, legacy)).toBe(false)
+      expect(selected("hoshimi_miyabi", 2, legacy)).toBe(true)
+      expect(selected("yixuan", 2, legacy)).toBe(false)
+    }
+  })
+
   it("uses owner identity rather than the Buff ID prefix, with legacy owner fallback", () => {
     expect(teammateOwnerId({ id: "yanagi.cinema_4.insight_pen_ratio", ownerId: "tsukishiro_yanagi" }))
       .toBe("tsukishiro_yanagi")
@@ -30,6 +80,7 @@ describe("teammate Buff picker helpers", () => {
     expect(teammateCinemaLevel({ source: { en: "Cinema 4: Afterglow" } })).toBe(4)
     expect(teammateCinemaLevel({ id: "owner.cinema_6.buff", sourceLabel: "影画一" })).toBe(1)
     expect(teammateCinemaLevel({ id: "owner.cinema_6.buff", source: "影画一", cinemaLevel: 2 })).toBe(2)
+    expect(teammateCinemaLevel({ id: "owner.cinema_6.buff", source: "影画一", cinemaLevel: 0 })).toBeNull()
     expect(teammateCinemaLevel({ id: "owner.cinema_4_buff" })).toBe(4)
     expect(teammateCinemaLevel({ id: "owner.cinema.3" })).toBe(3)
     for (const buff of [{}, { source: "核心被动" }, { source: "影画十二" }, { source: "影画10" }, { id: "owner.cinema_12" }]) {
@@ -111,9 +162,10 @@ describe("teammate Buff picker helpers", () => {
 
   it("identifies every visible catalog cinema while preserving effects, modifiers and potential runtime", () => {
     const original = JSON.stringify(catalogBuffs)
-    const cinemaBuffs = catalogBuffs.filter(buff => buff.source?.zhCN.startsWith("影画"))
-    expect(cinemaBuffs.length).toBeGreaterThan(40)
-    for (const buff of cinemaBuffs) expect(teammateCinemaLevel(buff)).toBeGreaterThan(0)
+    for (const buff of catalogBuffs) {
+      expect(teammateCinemaLevel({ ...buff, source: "影画六", sourceLabel: "" }), buff.id)
+        .toBe(buff.cinemaLevel || null)
+    }
     expect(catalogBuffs.some(buff => buff.id === "lighter.cinema_4_front_energy_regen")).toBe(false)
     const potentialBuffs = catalogBuffs.filter(isTeammatePotentialBuff)
     expect(potentialBuffs.map(buff => buff.id)).toEqual([

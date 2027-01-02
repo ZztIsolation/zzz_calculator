@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { currentAgentBuffCandidates as calculationCandidates } from "@/calculation/combatBuffCandidates"
 import {
   buffLabelForId,
   buildCombatBuffGroups,
@@ -18,6 +19,10 @@ describe("skill buff without a skill source", () => {
     }
     const buff = currentAgentBuffCandidates(meta, "agent_a", 0).find((item: any) => item.id === "agent:agent_a.skill.imbuement")
     expect(buff.source).toEqual({ zhCN: "异常效果｜浸染" })
+    const [candidate] = calculationCandidates(meta, "agent_a", 0)
+    expect(candidate.id).toBe(buff.id)
+    expect(candidate.effects).toEqual(buff.effects)
+    expect(candidate.source).toEqual({ zhCN: "异常效果" })
   })
 })
 

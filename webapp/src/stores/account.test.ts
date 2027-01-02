@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from "pinia"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 import { DEFAULT_DRIVE_DISC_STORE_LOCK_TIMEOUT_MS, DRIVE_DISC_STORE_BUSY } from "@runtime/drive-disc-import-lock"
+import { useBuildStore } from "@/stores/build"
 import { useAccountStore } from "@/stores/account"
 import {
   readBuildSelectionDocument,
@@ -78,6 +79,71 @@ describe("account store transactions", () => {
     }))
     localStorage.setItem(WEBAPP_BUILD_STORAGE_KEY, JSON.stringify(selectionDocument()))
     localStorage.setItem(HOME_SELECTION_STORAGE_KEY, JSON.stringify(selectionDocument()))
+  })
+
+  it("defers a different owner when an edit fails while the account summary is loading", async () => {
+    const accounts = useAccountStore()
+    await accounts.load()
+    const build = useBuildStore()
+    build.initialize({}, { agents: [{ id: "agent-a" }] })
+    let finish!: (summary: any) => void
+    runtimeMocks.accountSummary.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const loading = accounts.load()
+    localStorage.setItem(CURRENT_ACCOUNT_STORAGE_KEY, "alt")
+    build.cinemaLevel = 2
+    await expect(build.persist()).rejects.toThrow("已切换当前账号")
+    finish({ ...accounts.summary, currentOwnerId: "alt" })
+    await loading
+    expect(accounts.currentOwnerId).toBe("default")
+    expect(build.hasPendingSelections).toBe(true)
+    expect(build.cinemaLevel).toBe(2)
+    expect(accounts.loading).toBe(false)
+  })
+
+  it.each([false, true])("checks a late draft before publishing a different owner (shared read: %s)", async shared => {
+    const accounts = useAccountStore()
+    await accounts.load()
+    let finish!: (summary: any) => void
+    runtimeMocks.accountSummary.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    let draftOpen = false
+    const first = shared ? accounts.load() : null
+    const automatic = accounts.load({ canApply: () => !draftOpen })
+    draftOpen = true
+    localStorage.setItem(CURRENT_ACCOUNT_STORAGE_KEY, "alt")
+    const switched = { ...accounts.summary, currentOwnerId: "alt" }
+    finish(switched)
+    await Promise.all([first, automatic])
+    expect(accounts.currentOwnerId).toBe("default")
+    expect(accounts.loadState).toBe("ready")
+    runtimeMocks.accountSummary.mockResolvedValueOnce(switched)
+    await accounts.load()
+    expect(accounts.currentOwnerId).toBe("alt")
+  })
+
+  it("applies a forceApply explicit reload even while a guarded automatic read is in flight", async () => {
+    const accounts = useAccountStore()
+    await accounts.load()
+    const switched = { ...accounts.summary, currentOwnerId: "alt" }
+    localStorage.setItem(CURRENT_ACCOUNT_STORAGE_KEY, "alt")
+
+    // Passive concurrent read still respects an active draft guard.
+    let finishPassive!: (summary: any) => void
+    runtimeMocks.accountSummary.mockImplementationOnce(() => new Promise(resolve => { finishPassive = resolve }))
+    const guarded = accounts.load({ canApply: () => false })
+    const passive = accounts.load()
+    finishPassive(switched)
+    await Promise.all([guarded, passive])
+    expect(accounts.currentOwnerId).toBe("default")
+
+    // Explicit user reload overrides the in-flight guard and applies the fresh owner.
+    let finishExplicit!: (summary: any) => void
+    runtimeMocks.accountSummary.mockImplementationOnce(() => new Promise(resolve => { finishExplicit = resolve }))
+    const autoLoad = accounts.load({ canApply: () => false })
+    const explicitLoad = accounts.load({ forceApply: true })
+    finishExplicit(switched)
+    await Promise.all([autoLoad, explicitLoad])
+    expect(accounts.currentOwnerId).toBe("alt")
+    expect(accounts.loadState).toBe("ready")
   })
 
   it("coalesces concurrent loading and exposes labels only after the account summary is ready", async () => {

@@ -19,7 +19,7 @@ const RECENT_AGENTS_STORAGE_KEY = "zzz-calculator.webapp.recentAgents.v1"
 const MAX_RECENT_AGENTS = 5
 
 const props = withDefaults(defineProps<{
-  items: any[]
+  items: readonly any[]
   value: string
   importedAgentIds?: string[]
 }>(), {

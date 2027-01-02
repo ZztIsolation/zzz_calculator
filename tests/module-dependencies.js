@@ -16,6 +16,22 @@ function scripts(file, source) {
     return [descriptor.script, descriptor.scriptSetup].filter(Boolean).map(script => script.content)
 }
 
+// Runtime imports point from the UI towards business logic and adapters.
+// Type references do not load the referenced module.
+function crossesBoundary(file, target) {
+    if (file.startsWith("core/")) return /^(webapp|backend)\//.test(target)
+    if (file.startsWith("backend/")) return target.startsWith("webapp/")
+    if (!file.startsWith("webapp/src/")) return false
+    if (target.startsWith("backend/")) return true
+    const from = file.split("/")[2]
+    if (["calculation", "runtime", "utils", "stores", "workbench"].includes(from)
+        && /^webapp\/src\/(components\/|views\/|App\.vue$)/.test(target)) return true
+    if (["calculation", "runtime", "utils"].includes(from)
+        && /^webapp\/src\/(stores|workbench)\//.test(target)) return true
+    if (from === "stores" && target.startsWith("webapp/src/workbench/")) return true
+    return from === "calculation" && /^webapp\/src\/(runtime|workers)\//.test(target)
+}
+
 export function moduleGraph(files) {
     const edges = []
     const cycles = []
@@ -35,13 +51,14 @@ export function moduleGraph(files) {
                 const prefix = alias.slice(0, -1)
                 if (name.startsWith(prefix)) target = path.posix.join("webapp", directory.slice(0, -1), name.slice(prefix.length))
             }
-            if (!target) return
+            // Keep package and platform imports as leaves so layer checks can see them.
+            target ??= name
             const resolved = ["", ".ts", ".js", ".vue", "/index.ts", "/index.js"]
                 .map(suffix => target + suffix).find(candidate => files.has(candidate)) ?? target
             const edge = { file, target: resolved, kind }
             edges.push(edge)
             if (kind === "type") return
-            if (file.startsWith("core/") && /^(webapp|backend)\//.test(resolved)) forbidden.push(edge)
+            if (crossesBoundary(file, resolved)) forbidden.push(edge)
             if (kind === "static" && files.has(resolved)) dependencies.push(resolved)
         }
         function visit(node) {
@@ -75,6 +92,17 @@ export function moduleGraph(files) {
     }
     for (const file of graph.keys()) follow(file)
     return { edges, cycles, forbidden }
+}
+
+// Include re-exports, lazy imports and Worker entries, without following type-only imports.
+export function runtimeDependencies(edges, roots) {
+    const reached = new Set(roots)
+    for (const file of reached) {
+        for (const edge of edges) {
+            if (edge.file === file && edge.kind !== "type") reached.add(edge.target)
+        }
+    }
+    return reached
 }
 
 export function applicationFiles() {

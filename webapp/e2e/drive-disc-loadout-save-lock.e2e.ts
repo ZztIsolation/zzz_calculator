@@ -320,6 +320,40 @@ async function pendingGlobalStoreLockCount(page: Page): Promise<number> {
   }, GLOBAL_DRIVE_DISC_STORE_LOCK)
 }
 
+test("switching back under a different tab's write lock preserves the latest edit", async ({ context, page }) => {
+  await seedBrowserState(page)
+  const locker = await context.newPage()
+  await locker.goto("/api/health")
+  const cinema = page.locator(".build-compact-grid .compact-field").filter({ hasText: "影画" }).locator(".n-base-selection")
+  const ready = page.getByTestId("open-buff-picker")
+  await expect(ready).toBeEnabled()
+  await holdGlobalStoreLock(locker)
+  try {
+    await cinema.click()
+    await page.locator(".n-base-select-option:visible").filter({ hasText: /^2 影$/ }).click()
+    await expect.poll(() => pendingGlobalStoreLockCount(locker)).toBeGreaterThan(0)
+    for (const agent of ["evelyn_chevalier", AGENT_ID]) {
+      await page.getByTestId("agent-select-trigger").click()
+      await page.getByTestId("agent-picker-grid").locator(`[data-agent-id="${agent}"]`).click()
+    }
+    await expect(cinema).toContainText("2 影")
+    const nav = page.getByRole("navigation", { name: "主导航" })
+    await nav.getByRole("link", { name: "设置" }).click()
+    await expect(page.getByTestId("settings-workbench-mode-row")).toBeVisible()
+    await nav.getByRole("link", { name: "计算" }).click()
+    await expect(cinema).toContainText("2 影")
+    await expect(ready).toBeDisabled()
+  } finally {
+    await releaseGlobalStoreLock(locker)
+    await locker.close()
+  }
+  await expect(ready).toBeEnabled()
+  await page.reload()
+  await expect(ready).toBeEnabled()
+  await expect(page.getByTestId("agent-select-trigger")).toContainText("叶瞬光")
+  await expect(cinema).toContainText("2 影")
+})
+
 test("workbench saves an optimized loadout through real Web Locks and IndexedDB", async ({ page }) => {
   test.slow()
   await prepareOptimizedScheme(page)

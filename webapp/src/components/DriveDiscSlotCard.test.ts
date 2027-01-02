@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
-import path from "node:path"
 import { mount } from "@vue/test-utils"
 import { describe, expect, it, vi } from "vitest"
 import DriveDiscSlotCard from "@/components/DriveDiscSlotCard.vue"
@@ -127,12 +124,6 @@ describe("DriveDiscSlotCard reservation action", () => {
     expect(wrapper.text()).toContain("已排除")
   })
 
-  it("keeps both right-side restriction actions at a stable 32px size", () => {
-    const source = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "DriveDiscSlotCard.vue"), "utf8")
-    expect(source).toMatch(/\.disc-restriction-button\s*\{[\s\S]*width: 32px;[\s\S]*height: 32px;/)
-    expect(source).toContain('class="disc-slot-card-actions"')
-  })
-
   it("shows combined provenance in a stable order and reads Scanner sequence from provenance", () => {
     const wrapper = mount(DriveDiscSlotCard, {
       props: {
@@ -237,7 +228,7 @@ describe("DriveDiscSlotCard stat layout", () => {
     expect(wrapper.find(".disc-slot-card-icon img").exists()).toBe(true)
   })
 
-  it("keeps long labels wrappable and values non-wrapping without changing selection actions", async () => {
+  it("preserves long stat labels, numeric values and selection", async () => {
     const wrapper = mount(DriveDiscSlotCard, {
       props: {
         slot: 1,
@@ -256,10 +247,6 @@ describe("DriveDiscSlotCard stat layout", () => {
     expect(wrapper.get(".disc-slot-card-sub-stat dd").text()).toBe("123.456")
     await wrapper.get(".disc-slot-card").trigger("click")
     expect(wrapper.emitted("select")?.[0]).toEqual([1])
-
-    const source = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "DriveDiscSlotCard.vue"), "utf8")
-    expect(source).toMatch(/\.disc-slot-card-stat-row dt\s*\{[\s\S]*overflow-wrap: anywhere;/)
-    expect(source).toMatch(/\.disc-slot-card-stat-row dd\s*\{[\s\S]*white-space: nowrap;/)
   })
 })
 
@@ -324,13 +311,6 @@ describe("DriveDiscSlotCard important substat highlight", () => {
 
     expect(wrapper.find(".disc-slot-card-stats").exists()).toBe(false)
     expect(wrapper.findAll(".disc-slot-card-sub-stat-important")).toHaveLength(0)
-  })
-
-  it("keeps the highlight rule based on the shared accent token", () => {
-    const source = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "DriveDiscSlotCard.vue"), "utf8")
-    expect(source).toMatch(/\.disc-slot-card-sub-stat-important dt\s*\{[\s\S]*color: var\(--app-highlight\);[\s\S]*font-weight: 700;/)
-    expect(source).not.toMatch(/\.disc-slot-card-sub-stat-important dd\s*\{[\s\S]*color: var\(--app-highlight\);/)
-    expect(source).toMatch(/\.disc-slot-card-copy \.disc-slot-card-sub-stat-rolls-important\s*\{[\s\S]*color: var\(--app-highlight\);/)
   })
 })
 

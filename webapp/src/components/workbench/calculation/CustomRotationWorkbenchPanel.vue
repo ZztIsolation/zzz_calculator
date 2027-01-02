@@ -39,7 +39,7 @@ const props = withDefaults(defineProps<{
   skillCatalog?: any
   skillLevels?: Record<string, any>
   cinemaLevel?: number
-  combatEffects?: any[]
+  combatEffects?: readonly any[]
   releaseContext?: ReleaseContext
   releaseSnapshotError?: string
 }>(), {

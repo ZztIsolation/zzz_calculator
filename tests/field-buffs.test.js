@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import assert from "node:assert/strict"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -196,9 +197,19 @@ for (const id of Object.values(FIELD_BUFF_IDS)) {
 }
 
 const allFieldBuffs = catalog.combatBuffs.filter(buff => buff.sourceType === "field")
-assert.equal(allFieldBuffs.length, 81, "Field Buff catalog should keep all maintained entries")
 const visibleFieldBuffs = buildMeta(catalog).fieldCombatBuffs
-assert.equal(visibleFieldBuffs.length, 78, "Only 3.4 phase 3 Defense should remain hidden")
+const periods = JSON.parse(readFileSync(new URL("./fixtures/field-periods.json", import.meta.url), "utf8"))
+function namesByPeriod(buffs) {
+    const names = {}
+    for (const { period, name } of buffs) {
+        const key = [period.modeId, period.gameVersion, period.phaseNo].join("|")
+        ;(names[key] ??= []).push(name.zhCN)
+    }
+    return names
+}
+assert.deepEqual(namesByPeriod(allFieldBuffs.filter(buff => !buff.hidden)), periods.visible)
+assert.deepEqual(namesByPeriod(allFieldBuffs.filter(buff => buff.hidden)), periods.hidden)
+assert.deepEqual(namesByPeriod(visibleFieldBuffs), periods.visible)
 assert.deepEqual(
     allFieldBuffs
         .filter(buff => buff.period?.modeId === "defense_v5" && buff.period?.gameVersion === "3.1" && buff.period?.phaseNo === 3)
@@ -2142,7 +2153,7 @@ const CRITICAL_ASSAULT_3_4_PHASE_3_IDS = {
     dianli: "field.critical_assault.v3_4.p3.dianli",
     yanzhan: "field.critical_assault.v3_4.p3.yanzhan",
 }
-const HIDDEN_3_4_FIELD_BUFF_IDS = [
+const DEFENSE_3_4_PHASE_3_IDS = [
     "field.defense_v5.v3_4.p3.changqu_zhiru",
     "field.defense_v5.v3_4.p3.huanbian_guanghua",
     "field.defense_v5.v3_4.p3.lingfeng_zhengao",
@@ -2155,23 +2166,11 @@ for (const id of [
     ...Object.values(CRITICAL_ASSAULT_3_4_PHASE_2_IDS),
     ...Object.values(DEFENSE_3_4_PHASE_2_IDS),
     ...Object.values(CRITICAL_ASSAULT_3_4_PHASE_3_IDS),
+    ...DEFENSE_3_4_PHASE_3_IDS,
 ]) {
     const buff = allFieldBuffs.find(item => item.id === id)
     assert.ok(buff, `${id} should exist in catalog`)
-    assert.notEqual(buff.hidden, true, `${id} should be visible`)
-    assert.equal(visibleFieldBuffIdSet.has(id), true, `${id} should be exposed in buildMeta`)
-    const validation = validateMaintenanceItem("field-buffs", buff, {
-        items: catalog.combatBuffs,
-        currentId: id,
-        agentSkills: catalog.agentSkills,
-    })
-    assert.equal(validation.ok, true, `${id} should pass validation: ${JSON.stringify(validation.errors)}`)
-}
-for (const id of HIDDEN_3_4_FIELD_BUFF_IDS) {
-    const buff = allFieldBuffs.find(item => item.id === id)
-    assert.ok(buff, `${id} should exist in catalog`)
-    assert.equal(buff.hidden, true, `${id} should stay hidden until scheduled release`)
-    assert.equal(visibleFieldBuffIdSet.has(id), false, `${id} must be excluded from buildMeta while hidden`)
+    assert.equal(visibleFieldBuffIdSet.has(id), !buff.hidden, id)
     const validation = validateMaintenanceItem("field-buffs", buff, {
         items: catalog.combatBuffs,
         currentId: id,

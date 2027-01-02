@@ -1,54 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import { NButton, NModal } from "naive-ui"
-import type { BuffCategory } from "@/utils/combatBuffs"
-import type { TeammateSources } from "@/utils/enkaTeammates"
-import type { BuffPickerState } from "@/utils/teammateBuffPicker"
 import CharacterBuffModalPanel from "@/components/workbench/buffs/CharacterBuffModalPanel.vue"
 import TeamBuffModalPanel from "@/components/workbench/buffs/TeamBuffModalPanel.vue"
 import EnvironmentBuffModalPanel from "@/components/workbench/buffs/EnvironmentBuffModalPanel.vue"
-import {
-  type BuffPickerAgentSummary,
-  type BuffPickerApplyPayload,
-  type BuffPickerScope,
-  type SkillLevelControl,
-} from "@/components/workbench/buffs/buffPickerHelpers"
+import type { BuffPickerApplyPayload, BuffPickerModalProps } from "./workbench/buffs/buffPickerHelpers"
 import { useBuffDraftSession } from "@/components/workbench/buffs/useBuffDraftSession"
 
-const props = defineProps<{
-  show: boolean
-  buffs: any[]
-  selectedIds: string[]
-  defaultIds?: string[]
-  addedBuffs?: any[]
-  runtimeInputs?: Record<string, any>
-  buffPickerState?: BuffPickerState | null
-  resetNotice?: string
-  meta?: any
-  driveDiscSets?: any[]
-  agentId?: string
-  coreSkillLevel?: string
-  cinemaLevel?: number
-  potentialLevel?: number
-  wEngineId?: string
-  wEngineModificationLevel?: number
-  inCombatPanel?: Record<string, number> | null
-  teammateSources?: TeammateSources
-  save?: (payload: BuffPickerApplyPayload) => Promise<void>
-  outOfCombatPanel?: Record<string, number> | null
-  modalTitle?: string
-  allowedCategories?: BuffCategory[]
-  initialTab?: BuffCategory | "skills"
-  includeSkillsTab?: boolean
-  skillLevelControls?: SkillLevelControl[]
-  scope?: BuffPickerScope
-  initialTeamTarget?: "slot0" | "slot1" | "wengine" | "disc4"
-  agentSummary?: BuffPickerAgentSummary | null
-  targetConfig?: any
-  damageElement?: string
-  nextStepLabel?: string
-  advanceNext?: () => void | Promise<void>
-}>()
+const props = defineProps<BuffPickerModalProps>()
 
 const emit = defineEmits<{
   "update:show": [value: boolean]

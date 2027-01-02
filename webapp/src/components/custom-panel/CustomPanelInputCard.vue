@@ -14,7 +14,7 @@ const props = defineProps<{
   catalog: any
   meta: any
   selectedAgent: any
-  driveDiscSets: any[]
+  driveDiscSets: readonly any[]
   canImportFromEquipped: boolean
 }>()
 

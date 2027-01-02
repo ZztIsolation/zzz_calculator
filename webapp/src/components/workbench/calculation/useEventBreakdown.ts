@@ -89,7 +89,7 @@ export interface EventBreakdownInput {
   skillCatalog: MaybeRefOrGetter<any>
   skillLevels: MaybeRefOrGetter<Record<string, any>>
   cinemaLevel?: MaybeRefOrGetter<number>
-  combatEffects?: MaybeRefOrGetter<any[]>
+  combatEffects?: MaybeRefOrGetter<readonly any[]>
   releaseContext?: MaybeRefOrGetter<ReleaseContext | undefined>
   releaseSnapshotError?: MaybeRefOrGetter<string>
   selectedEventId?: MaybeRefOrGetter<string | null | undefined>

@@ -1,4 +1,4 @@
-import { configFingerprint, stableAnomalySnapshot } from "@/utils/anomalySnapshot"
+import { configFingerprint, stableAnomalySnapshot } from "@/calculation/anomalySnapshot"
 import { defineStore } from "pinia"
 import { createAnomalySourceSnapshot, normalizeAnomalySourceSnapshot } from "@core/anomalyRelease.js"
 import { hasCombatTwoPieceEffect } from "@core/calculator-core.js"
