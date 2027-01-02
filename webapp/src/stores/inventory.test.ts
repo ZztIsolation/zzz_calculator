@@ -1039,6 +1039,47 @@ describe("inventory store", () => {
     expect(store.filteredDriveDiscs.map((disc: any) => disc.id)).toEqual(["public-disc"])
   })
 
+  it("resets all reservations and active/dormant exclusions atomically for the current owner only", async () => {
+    const store = useInventoryStore()
+    await store.load()
+    await store.saveDisc({
+      id: "locked-with-dormant",
+      setId: "woodpecker_electro",
+      setName: "啄木鸟电音",
+      partition: 1,
+      mainStat: { stat: "hpFlat", value: 2200 },
+      subStats: [],
+      level: 15,
+    })
+    await store.saveDisc({
+      id: "excluded-only",
+      setId: "woodpecker_electro",
+      setName: "啄木鸟电音",
+      partition: 3,
+      mainStat: { stat: "defFlat", value: 184 },
+      subStats: [],
+      level: 15,
+    })
+    await store.excludeDiscs(["locked-with-dormant"], "agent-b", true)
+    await store.reserveDiscs(["locked-with-dormant"], "agent-a")
+    await store.excludeDiscs(["excluded-only"], "agent-b", true)
+
+    await expect(store.resetDiscRestrictions({ ownerId: "other-owner" })).rejects.toThrow("账号已切换")
+
+    const resetResult = await store.resetDiscRestrictions({
+      ownerId: "default",
+      clearReservations: true,
+      clearExclusions: true,
+    })
+    expect(resetResult.applied).toBe(true)
+    expect(resetResult.changedIds).toEqual(["locked-with-dormant", "excluded-only"])
+    expect(resetResult.clearedReservationCount).toBe(1)
+    expect(resetResult.clearedExclusionCount).toBe(2)
+    expect(store.driveDiscs.find((disc: any) => disc.id === "locked-with-dormant")?.reservedForAgentId).toBeNull()
+    expect(store.driveDiscs.find((disc: any) => disc.id === "locked-with-dormant")?.excludedForAgentIds).toEqual([])
+    expect(store.driveDiscs.find((disc: any) => disc.id === "excluded-only")?.excludedForAgentIds).toEqual([])
+  })
+
   it("does not auto-fill explicit manual or loadout selections", async () => {
     const store = useInventoryStore()
     await store.load()

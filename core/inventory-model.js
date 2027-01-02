@@ -2007,6 +2007,62 @@ export function setDriveDiscExclusions(store, input = {}) {
     }
 }
 
+export function resetDriveDiscRestrictions(store, input = {}) {
+    const ownerId = String(input.ownerId ?? store.currentOwnerId ?? "default")
+    const clearReservations = input.clearReservations !== false
+    const clearExclusions = input.clearExclusions !== false
+    if (!clearReservations && !clearExclusions) {
+        return {
+            ownerId,
+            applied: true,
+            changedIds: [],
+            clearedReservationCount: 0,
+            clearedExclusionCount: 0,
+            nextStore: store,
+        }
+    }
+
+    const changedIds = []
+    let clearedReservationCount = 0
+    let clearedExclusionCount = 0
+    const updatedAt = nowIso()
+
+    const driveDiscs = (store.driveDiscs ?? []).map(disc => {
+        if ((disc.ownerId ?? "default") !== ownerId) {
+            return disc
+        }
+        const currentReservation = cleanReservedForAgentId(disc.reservedForAgentId)
+        const currentExclusions = normalizeExcludedForAgentIds(disc.excludedForAgentIds, currentReservation)
+        const willClearReservation = clearReservations && Boolean(currentReservation)
+        const willClearExclusions = clearExclusions && currentExclusions.length > 0
+        if (!willClearReservation && !willClearExclusions) {
+            return disc
+        }
+        changedIds.push(String(disc.id))
+        if (willClearReservation) clearedReservationCount += 1
+        if (willClearExclusions) clearedExclusionCount += 1
+        const nextReservedForAgentId = clearReservations ? null : currentReservation
+        const nextExclusions = clearExclusions
+            ? []
+            : normalizeExcludedForAgentIds(currentExclusions, nextReservedForAgentId)
+        return {
+            ...disc,
+            reservedForAgentId: nextReservedForAgentId,
+            excludedForAgentIds: nextExclusions,
+            updatedAt,
+        }
+    })
+
+    return {
+        ownerId,
+        applied: true,
+        changedIds,
+        clearedReservationCount,
+        clearedExclusionCount,
+        nextStore: changedIds.length ? { ...store, driveDiscs } : store,
+    }
+}
+
 export function deleteDriveDisc(store, id) {
     const ownerId = store.currentOwnerId
     const before = store.driveDiscs ?? []

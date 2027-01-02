@@ -207,7 +207,9 @@ async function mountView(
       plugins: [pinia],
       stubs: {
         ConfirmDialog: {
-          template: "<div></div>",
+          props: ["show", "title", "message", "confirmText", "danger", "busy", "error", "warning"],
+          emits: ["update:show", "confirm"],
+          template: `<div v-if="show" class="test-confirm-dialog"><h2>{{ title }}</h2><p>{{ message }}</p><aside v-if="error" role="alert">{{ error }}</aside><button type="button" :disabled="busy" @click="$emit('update:show', false)">取消</button><button type="button" :disabled="busy" @click="!busy && $emit('confirm')">{{ confirmText || '确认' }}</button></div>`,
         },
         RouterLink: {
           props: ["to"],
@@ -488,6 +490,7 @@ describe("DiscsView", () => {
 
     expect(wrapper.find('[aria-label="专属角色筛选"]').exists()).toBe(false)
     expect(wrapper.find('[aria-label="调整专属角色"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="reset-disc-restrictions-btn"]').exists()).toBe(false)
     expect(wrapper.find(".loadout-visual-grid").exists()).toBe(false)
   })
 
@@ -2124,6 +2127,117 @@ describe("DiscsView", () => {
     await flushPromises()
     expect(retrySpy).toHaveBeenCalledTimes(2)
     expect(messageFixture.success).toHaveBeenCalledWith("页面已重新加载。")
+    wrapper.unmount()
+  })
+
+  it("resets all reservations and active/dormant exclusions atomically after confirmation", async () => {
+    localStorage.setItem("zzz-calculator.userStore.v1", JSON.stringify({
+      version: 1,
+      currentOwnerId: "default",
+      owners: [
+        { id: "default", label: "默认用户" },
+        { id: "alt", label: "第二账号" },
+      ],
+      imports: [],
+      driveDiscs: [
+        driveDisc(1, {
+          id: "disc-locked-dormant",
+          locked: true,
+          equippedBy: "agent-a",
+          reservedForAgentId: "agent-a",
+          excludedForAgentIds: ["agent-b"],
+        }),
+        driveDisc(2, {
+          id: "disc-excluded",
+          excludedForAgentIds: ["agent-a"],
+        }),
+        driveDisc(3, { id: "disc-public" }),
+        driveDisc(4, {
+          id: "disc-other-owner",
+          ownerId: "alt",
+          reservedForAgentId: "agent-a",
+          excludedForAgentIds: ["agent-b"],
+        }),
+      ],
+      driveDiscLoadouts: [{
+        id: "preset-keep",
+        ownerId: "default",
+        name: "保留预设",
+        agentId: "agent-a",
+        driveDiscIdsBySlot: { "1": "disc-locked-dormant", "2": "disc-excluded" },
+      }],
+    }))
+
+    const wrapper = await mountView(true, true)
+    const resetBtn = wrapper.get('[data-testid="reset-disc-restrictions-btn"]')
+    expect(resetBtn.text().trim()).toBe("重置使用限制（2）")
+    expect(resetBtn.attributes("data-button-type")).toBeUndefined()
+
+    await resetBtn.trigger("click")
+    await flushPromises()
+    const dialog = wrapper.get(".test-confirm-dialog")
+    expect(dialog.text()).toContain("重置全部使用限制")
+    expect(dialog.text()).toContain("全部 2 张已标记驱动盘（含 1 张专属锁定、2 张主动排除）")
+
+    // Cancel keeps persisted storage untouched.
+    await dialog.findAll("button").find(item => item.text().trim() === "取消")!.trigger("click")
+    await flushPromises()
+    expect(wrapper.find(".test-confirm-dialog").exists()).toBe(false)
+    let persisted = JSON.parse(localStorage.getItem("zzz-calculator.userStore.v1") || "{}")
+    expect(persisted.driveDiscs.find((item: any) => item.id === "disc-locked-dormant").reservedForAgentId).toBe("agent-a")
+
+    // Confirm clears reservations and exclusions atomically for current account only.
+    await wrapper.get('[data-testid="reset-disc-restrictions-btn"]').trigger("click")
+    await flushPromises()
+    await wrapper.get(".test-confirm-dialog").findAll("button").find(item => item.text().trim() === "确认重置")!.trigger("click")
+    await flushPromises()
+
+    expect(wrapper.find(".test-confirm-dialog").exists()).toBe(false)
+    expect(wrapper.find('[data-testid="reset-disc-restrictions-btn"]').exists()).toBe(false)
+    expect(messageFixture.success).toHaveBeenCalledWith("已重置 2 张驱动盘的使用限制")
+
+    persisted = JSON.parse(localStorage.getItem("zzz-calculator.userStore.v1") || "{}")
+    const clearedLocked = persisted.driveDiscs.find((item: any) => item.id === "disc-locked-dormant")
+    expect(clearedLocked.reservedForAgentId).toBeNull()
+    expect(clearedLocked.excludedForAgentIds).toEqual([])
+    expect(clearedLocked.locked).toBe(true)
+    expect(clearedLocked.equippedBy).toBe("agent-a")
+    expect(persisted.driveDiscs.find((item: any) => item.id === "disc-excluded").excludedForAgentIds).toEqual([])
+    expect(persisted.driveDiscs.find((item: any) => item.id === "disc-other-owner").reservedForAgentId).toBe("agent-a")
+    expect(persisted.driveDiscs.find((item: any) => item.id === "disc-other-owner").excludedForAgentIds).toEqual(["agent-b"])
+    expect(persisted.driveDiscLoadouts).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it("only counts and resets reservations when exclusion UI is disabled and keeps dialog open on error", async () => {
+    seedInventory([
+      driveDisc(1, { id: "disc-locked", reservedForAgentId: "agent-a", excludedForAgentIds: ["agent-b"] }),
+      driveDisc(2, { id: "disc-excluded-hidden", excludedForAgentIds: ["agent-a"] }),
+    ])
+    const wrapper = await mountView(true, false)
+    const resetBtn = wrapper.get('[data-testid="reset-disc-restrictions-btn"]')
+    expect(resetBtn.text().trim()).toBe("重置专属锁定（1）")
+
+    const inventory = useInventoryStore()
+    const failSpy = vi.spyOn(inventory, "resetDiscRestrictions").mockRejectedValueOnce(new Error("写入锁超时"))
+    await resetBtn.trigger("click")
+    await flushPromises()
+    expect(wrapper.get(".test-confirm-dialog").text()).toContain("重置全部专属锁定")
+    expect(wrapper.get(".test-confirm-dialog").text()).toContain("全部 1 张驱动盘的专属锁定")
+
+    await wrapper.get(".test-confirm-dialog").findAll("button").find(item => item.text().trim() === "确认重置")!.trigger("click")
+    await flushPromises()
+    expect(wrapper.find(".test-confirm-dialog").exists()).toBe(true)
+    expect(wrapper.get(".test-confirm-dialog").text()).toContain("写入锁超时")
+    failSpy.mockRestore()
+
+    await wrapper.get(".test-confirm-dialog").findAll("button").find(item => item.text().trim() === "确认重置")!.trigger("click")
+    await flushPromises()
+    expect(wrapper.find('[data-testid="reset-disc-restrictions-btn"]').exists()).toBe(false)
+    const persisted = JSON.parse(localStorage.getItem("zzz-calculator.userStore.v1") || "{}")
+    expect(persisted.driveDiscs.find((item: any) => item.id === "disc-locked").reservedForAgentId).toBeNull()
+    expect(persisted.driveDiscs.find((item: any) => item.id === "disc-locked").excludedForAgentIds).toEqual(["agent-b"])
+    expect(persisted.driveDiscs.find((item: any) => item.id === "disc-excluded-hidden").excludedForAgentIds).toEqual(["agent-a"])
     wrapper.unmount()
   })
 })

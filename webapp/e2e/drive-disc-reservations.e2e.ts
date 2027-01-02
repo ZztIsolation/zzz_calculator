@@ -247,4 +247,28 @@ test("exclusion UI supports effective states and both confirmed conversions", as
     await expect(preset).toBeVisible()
     await expectNoHorizontalOverflow(page)
   }
+
+  // Return to inventory tab and verify one-click restriction reset on desktop and mobile widths.
+  await page.getByRole("radio", { name: /库存/ }).click()
+  const resetBtn = page.getByTestId("reset-disc-restrictions-btn")
+  await expect(resetBtn).toBeVisible()
+  await expect(resetBtn).toContainText("重置使用限制（3）")
+  for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport)
+    await expect(resetBtn).toBeVisible()
+    await expectNoHorizontalOverflow(page)
+  }
+
+  await resetBtn.click()
+  await expect(page.getByText("重置全部使用限制", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "确认重置", exact: true }).click()
+  await expect(resetBtn).toHaveCount(0)
+
+  const afterReset = await page.evaluate(() => JSON.parse(localStorage.getItem("zzz-calculator.userStore.v1") || "{}"))
+  for (const disc of afterReset.driveDiscs) {
+    expect(disc.reservedForAgentId).toBeNull()
+    expect(disc.excludedForAgentIds).toEqual([])
+  }
+  expect(afterReset.driveDiscLoadouts).toHaveLength(1)
+  expect(await page.evaluate(() => localStorage.getItem("zzz-calculator.reservation-e2e-sentinel"))).toBe("preserve-me")
 })

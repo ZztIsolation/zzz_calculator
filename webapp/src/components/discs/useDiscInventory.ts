@@ -119,6 +119,51 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
   const showDiscExclusions = ref(false)
   const exclusionDisc = ref<InventoryDisc | null>(null)
   const exclusionAgentIds = ref<string[]>([])
+  const confirmResetRestrictions = ref(false)
+  const resetRestrictionsBusy = ref(false)
+  const resetRestrictionsError = ref("")
+
+  const restrictionResetSummary = computed(() => {
+    if (!reservationUiEnabled.value) {
+      return { affectedCount: 0, reservedCount: 0, excludedCount: 0 }
+    }
+    const includeExclusions = exclusionUiEnabled.value
+    let affectedCount = 0
+    let reservedCount = 0
+    let excludedCount = 0
+    for (const disc of inventoryStore.driveDiscs) {
+      const reservedForAgentId = String(disc?.reservedForAgentId ?? "").trim()
+      const hasReservation = Boolean(reservedForAgentId)
+      const hasExclusion = includeExclusions
+        && explicitExclusionIds(disc).some(agentId => agentId !== reservedForAgentId)
+      if (hasReservation) reservedCount += 1
+      if (hasExclusion) excludedCount += 1
+      if (hasReservation || hasExclusion) affectedCount += 1
+    }
+    return { affectedCount, reservedCount, excludedCount }
+  })
+
+  const resetRestrictionsTitle = computed(() => (
+    exclusionUiEnabled.value ? "重置全部使用限制" : "重置全部专属锁定"
+  ))
+
+  const resetRestrictionsMessage = computed(() => {
+    const { affectedCount, reservedCount, excludedCount } = restrictionResetSummary.value
+    if (!exclusionUiEnabled.value) {
+      return `将解除当前账号下全部 ${reservedCount} 张驱动盘的专属锁定，恢复为公共可用状态。不会删除驱动盘或套装预设。`
+    }
+    if (reservedCount > 0 && excludedCount > 0) {
+      return `将重置当前账号下全部 ${affectedCount} 张已标记驱动盘（含 ${reservedCount} 张专属锁定、${excludedCount} 张主动排除），恢复为公共可用状态。不会删除驱动盘或套装预设。`
+    }
+    if (reservedCount > 0) {
+      return `将解除当前账号下全部 ${reservedCount} 张驱动盘的专属锁定，恢复为公共可用状态。不会删除驱动盘或套装预设。`
+    }
+    return `将清空当前账号下全部 ${excludedCount} 张驱动盘的主动排除标记，恢复为公共可用状态。不会删除驱动盘或套装预设。`
+  })
+
+  watch(confirmResetRestrictions, visible => {
+    if (!visible) resetRestrictionsError.value = ""
+  }, { flush: "sync" })
 
   const agentName = (agentId: string | null | undefined) =>
     resolveAgentDisplayName(agentId, catalogStore.knownAgents)
@@ -350,6 +395,39 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     exclusionDisc.value = disc
     exclusionAgentIds.value = explicitExclusionIds(disc)
     showDiscExclusions.value = true
+  }
+
+  function openResetRestrictionsConfirm() {
+    if (!reservationUiEnabled.value || resetRestrictionsBusy.value || !restrictionResetSummary.value.affectedCount) return
+    resetRestrictionsError.value = ""
+    confirmResetRestrictions.value = true
+  }
+
+  async function confirmResetAllRestrictions() {
+    if (resetRestrictionsBusy.value || !reservationUiEnabled.value) return
+    const ownerId = String(inventoryStore.store?.currentOwnerId ?? "").trim()
+    resetRestrictionsBusy.value = true
+    resetRestrictionsError.value = ""
+    try {
+      const result = await inventoryStore.resetDiscRestrictions({
+        ownerId: ownerId || undefined,
+        clearReservations: true,
+        clearExclusions: exclusionUiEnabled.value,
+      })
+      confirmResetRestrictions.value = false
+      const changedCount = Array.isArray(result?.changedIds) ? result.changedIds.length : 0
+      if (changedCount > 0) {
+        message.success(exclusionUiEnabled.value
+          ? `已重置 ${changedCount} 张驱动盘的使用限制`
+          : `已解除 ${changedCount} 张驱动盘的专属锁定`)
+      } else {
+        message.success("当前账号已无需要重置的驱动盘标记")
+      }
+    } catch (error) {
+      resetRestrictionsError.value = error instanceof Error ? error.message : String(error)
+    } finally {
+      resetRestrictionsBusy.value = false
+    }
   }
 
   async function commitReservation(action: ReservationAction, opts: { allowTransfer?: boolean; allowExclusionOverride?: boolean } = {}) {
@@ -808,6 +886,8 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     showDiscReservation.value = false
     showReservationConflict.value = false
     showDiscExclusions.value = false
+    confirmResetRestrictions.value = false
+    resetRestrictionsError.value = ""
     showImport.value = false
     confirmRemoveMissingImport.value = false
     updateShowAccountSnapshot(false)
@@ -857,8 +937,16 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     showDiscExclusions,
     exclusionDisc,
     exclusionAgentIds,
+    confirmResetRestrictions,
+    resetRestrictionsBusy,
+    resetRestrictionsError,
+    restrictionResetSummary,
+    resetRestrictionsTitle,
+    resetRestrictionsMessage,
     openDiscReservation,
     openDiscExclusions,
+    openResetRestrictionsConfirm,
+    confirmResetAllRestrictions,
     applyDiscReservation,
     applyDiscExclusions,
     convertLockedDiscToExclusion,

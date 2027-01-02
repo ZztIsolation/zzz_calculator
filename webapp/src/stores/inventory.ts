@@ -21,6 +21,7 @@ import {
   loadUserDriveDiscStore,
   loadUserDriveDiscStoreFresh,
   planScannerExportImport,
+  resetDriveDiscRestrictions,
   setDriveDiscExclusions,
   setDriveDiscReservations,
   upsertDriveDiscLoadout,
@@ -1067,6 +1068,30 @@ export const useInventoryStore = defineStore("inventory", {
         excluded,
         allowReservationRelease,
       }, { expectedOwnerId: this.store?.currentOwnerId })
+      this.store = result.store
+      if (result.applied) {
+        await this.load()
+      }
+      return result
+    },
+    async resetDiscRestrictions(
+      options: { ownerId?: string; clearReservations?: boolean; clearExclusions?: boolean } = {},
+    ) {
+      const activeOwnerId = String(this.store?.currentOwnerId
+        ?? (await loadUserDriveDiscStoreFresh()).currentOwnerId ?? "default")
+      const ownerId = String(options.ownerId ?? activeOwnerId)
+      if (options.ownerId !== undefined && ownerId !== activeOwnerId) {
+        throw new Error("账号已切换，请重新操作")
+      }
+      const result = await resetDriveDiscRestrictions({
+        ownerId,
+        clearReservations: options.clearReservations !== false,
+        clearExclusions: options.clearExclusions !== false,
+      }, { expectedOwnerId: ownerId })
+      if (String(this.store?.currentOwnerId ?? "default") !== ownerId) {
+        await this.load()
+        return result
+      }
       this.store = result.store
       if (result.applied) {
         await this.load()
